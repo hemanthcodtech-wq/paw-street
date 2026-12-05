@@ -43,6 +43,7 @@ export default function VendorAuthScreen({ navigation }) {
     gpsCaptured: false
   });
   const [detectingGps, setDetectingGps] = useState(false);
+  const [mapsLinkInput, setMapsLinkInput] = useState('');
 
   const handleAuthUrl = useCallback((url) => {
     if (!url) return;
@@ -190,44 +191,46 @@ export default function VendorAuthScreen({ navigation }) {
               ...prev,
               lat: String(lat),
               lng: String(lng),
-              address: geo.area ? `${geo.area}, ${geo.city}` : prev.address,
+              address: geo.formattedAddress || geo.area || prev.address,
               city: geo.city || prev.city,
               pincode: geo.pincode || prev.pincode,
               gpsCaptured: true
             }));
             setDetectingGps(false);
-            Alert.alert('Store GPS Pinned! 📍', `Location captured: ${geo.area || 'Current Location'}, ${geo.city} (${lat}, ${lng})`);
+            Alert.alert('Store GPS Pinned! 📍', `Location captured:\n${geo.formattedAddress || geo.area}\n(${lat}, ${lng})`);
           },
           async () => {
             // Fallback to Banjara Hills hub
             const hub = HYDERABAD_HUBS[0];
+            const fallbackAddress = `${hub.area}, Road No 12, ${hub.city}, Telangana ${hub.pincode}`;
             setFormData(prev => ({
               ...prev,
               lat: String(hub.lat),
               lng: String(hub.lng),
-              address: prev.address || `${hub.area}, Road No 12`,
+              address: prev.address || fallbackAddress,
               city: hub.city,
               pincode: hub.pincode,
               gpsCaptured: true
             }));
             setDetectingGps(false);
-            Alert.alert('Store GPS Set 📍', `Defaulted to ${hub.area}, ${hub.city} (${hub.lat}, ${hub.lng}). You can adjust the coordinates below.`);
+            Alert.alert('Store GPS Set 📍', `Defaulted to:\n${fallbackAddress}\n(${hub.lat}, ${hub.lng})`);
           },
           { enableHighAccuracy: true, timeout: 6000 }
         );
       } else {
         const hub = HYDERABAD_HUBS[0];
+        const fallbackAddress = `${hub.area}, Road No 12, ${hub.city}, Telangana ${hub.pincode}`;
         setFormData(prev => ({
           ...prev,
           lat: String(hub.lat),
           lng: String(hub.lng),
-          address: prev.address || `${hub.area}, Road No 12`,
+          address: prev.address || fallbackAddress,
           city: hub.city,
           pincode: hub.pincode,
           gpsCaptured: true
         }));
         setDetectingGps(false);
-        Alert.alert('Store Location Pinned 📍', `Location coordinates set to ${hub.area}, ${hub.city} (${hub.lat}, ${hub.lng}).`);
+        Alert.alert('Store Location Pinned 📍', `Location coordinates set to:\n${fallbackAddress}\n(${hub.lat}, ${hub.lng})`);
       }
     } catch (e) {
       setDetectingGps(false);
@@ -249,11 +252,12 @@ export default function VendorAuthScreen({ navigation }) {
           ...prev,
           lat: String(geo.lat),
           lng: String(geo.lng),
+          address: geo.formattedAddress || prev.address,
           city: geo.city || prev.city,
           pincode: geo.pincode || prev.pincode,
           gpsCaptured: true
         }));
-        Alert.alert('Address Geocoded! 🎯', `Store coordinates resolved to ${geo.lat}, ${geo.lng}`);
+        Alert.alert('Address Geocoded! 🎯', `Store location resolved to:\n${geo.formattedAddress}\n(${geo.lat}, ${geo.lng})`);
       } else {
         Alert.alert('Geocoding Notice', 'Could not resolve exact coordinates. Defaulted to Hyderabad center.');
       }
@@ -261,6 +265,76 @@ export default function VendorAuthScreen({ navigation }) {
       Alert.alert('Geocoding Error', e.message);
     } finally {
       setDetectingGps(false);
+    }
+  };
+
+  // Parse Google Maps URL and extract coordinates
+  const extractCoordsFromMapsLink = (url) => {
+    try {
+      // Pattern 1: https://maps.app.goo.gl/... or https://goo.gl/maps/...
+      // Pattern 2: https://www.google.com/maps/place/.../@17.1234,78.5678
+      // Pattern 3: https://www.google.com/maps?q=17.1234,78.5678
+      // Pattern 4: https://maps.google.com/?q=17.1234,78.5678
+      
+      // Check for @lat,lng pattern
+      const atPattern = /@(-?\d+\.\d+),(-?\d+\.\d+)/;
+      const atMatch = url.match(atPattern);
+      if (atMatch) {
+        return { lat: parseFloat(atMatch[1]), lng: parseFloat(atMatch[2]) };
+      }
+
+      // Check for q=lat,lng pattern
+      const qPattern = /[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/;
+      const qMatch = url.match(qPattern);
+      if (qMatch) {
+        return { lat: parseFloat(qMatch[1]), lng: parseFloat(qMatch[2]) };
+      }
+
+      // Check for /place/name/@lat,lng pattern
+      const placePattern = /place\/[^@]+@(-?\d+\.\d+),(-?\d+\.\d+)/;
+      const placeMatch = url.match(placePattern);
+      if (placeMatch) {
+        return { lat: parseFloat(placeMatch[1]), lng: parseFloat(placeMatch[2]) };
+      }
+
+      return null;
+    } catch (err) {
+      console.warn('Maps URL parse error:', err);
+      return null;
+    }
+  };
+
+  const handlePasteMapsLink = async () => {
+    const trimmedLink = mapsLinkInput.trim();
+    if (!trimmedLink) {
+      Alert.alert('No Link', 'Please paste a Google Maps link first.');
+      return;
+    }
+
+    const coords = extractCoordsFromMapsLink(trimmedLink);
+    if (!coords) {
+      Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link. Please try copying the link again.');
+      return;
+    }
+
+    setDetectingGps(true);
+    try {
+      const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+      setFormData(prev => ({
+        ...prev,
+        lat: String(coords.lat),
+        lng: String(coords.lng),
+        address: geo.formattedAddress || geo.area || prev.address,
+        city: geo.city || prev.city,
+        pincode: geo.pincode || prev.pincode,
+        gpsCaptured: true
+      }));
+      setDetectingGps(false);
+      Alert.alert('Location Extracted! 🔗', `From Google Maps link:\n${geo.formattedAddress || geo.area}\n(${coords.lat}, ${coords.lng})`);
+      setMapsLinkInput(''); // Clear the input after successful extraction
+    } catch (e) {
+      setDetectingGps(false);
+      Alert.alert('Reverse Geocoding Error', e.message || 'Could not get address details for these coordinates.');
     }
   };
 
@@ -599,33 +673,39 @@ export default function VendorAuthScreen({ navigation }) {
               </Text>
             </TouchableOpacity>
 
-            <Text style={styles.label}>Store Street Address *</Text>
+            {/* Google Maps Link Paste Section */}
+            <Text style={styles.label}>Or Paste Google Maps Link 🔗</Text>
+            <View style={styles.mapsLinkContainer}>
+              <TextInput
+                style={styles.mapsLinkInput}
+                placeholder="e.g. https://maps.app.goo.gl/xyz or https://goo.gl/maps/abc"
+                placeholderTextColor="#94A3B8"
+                value={mapsLinkInput}
+                onChangeText={setMapsLinkInput}
+                autoCapitalize="none"
+                multiline
+              />
+              <TouchableOpacity
+                style={styles.mapsLinkBtn}
+                onPress={handlePasteMapsLink}
+                disabled={detectingGps || !mapsLinkInput.trim()}
+              >
+                <Ionicons name="link" size={16} color="#FFF" />
+                <Text style={styles.mapsLinkBtnText}>Extract</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Full Address Field */}
+            <Text style={styles.label}>Complete Store Address (Auto-filled with detailed location) *</Text>
             <TextInput
-              style={styles.inputSimple}
-              placeholder="e.g. Road No 12, Banjara Hills"
+              style={[styles.inputSimple, styles.addressTextArea]}
+              placeholder="e.g. Plot No 89, Rd Number 1, near Vinayaka mandapamu, Chaitanya Hills, Hyderabad, Almasguda, Telangana 500097"
               placeholderTextColor="#94A3B8"
               value={formData.address}
               onChangeText={(val) => setFormData({ ...formData, address: val })}
+              multiline
+              numberOfLines={3}
             />
-
-            <View style={styles.twoCol}>
-              <View style={{ flex: 1, marginRight: 6 }}>
-                <Text style={styles.label}>City *</Text>
-                <TextInput
-                  style={styles.inputSimple}
-                  value={formData.city}
-                  onChangeText={(val) => setFormData({ ...formData, city: val })}
-                />
-              </View>
-              <View style={{ flex: 1, marginLeft: 6 }}>
-                <Text style={styles.label}>Pincode *</Text>
-                <TextInput
-                  style={styles.inputSimple}
-                  value={formData.pincode}
-                  onChangeText={(val) => setFormData({ ...formData, pincode: val })}
-                />
-              </View>
-            </View>
 
             {/* GPS Coordinates (Lat / Lng) */}
             <View style={styles.twoCol}>
@@ -993,6 +1073,45 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#C2410C',
+  },
+  mapsLinkContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  mapsLinkInput: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 12,
+    color: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    minHeight: 44,
+  },
+  mapsLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: '#3B82F6',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    minHeight: 44,
+  },
+  mapsLinkBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  addressTextArea: {
+    minHeight: 70,
+    textAlignVertical: 'top',
+    paddingTop: 12,
   },
 });
 

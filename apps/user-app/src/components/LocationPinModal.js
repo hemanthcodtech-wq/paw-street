@@ -29,6 +29,7 @@ export default function LocationPinModal({ visible, onClose }) {
   const [detecting, setDetecting] = useState(false);
   const [searching, setSearching] = useState(false);
   const [currentDraft, setCurrentDraft] = useState(selectedLocation);
+  const [mapsLinkInput, setMapsLinkInput] = useState('');
 
   const handleUseGPS = async () => {
     setDetecting(true);
@@ -46,7 +47,7 @@ export default function LocationPinModal({ visible, onClose }) {
               pincode: geo.pincode || '500034',
               lat,
               lng,
-              formattedAddress: geo.formattedAddress
+              formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
             };
             setCurrentDraft(newLoc);
             updateLocation(newLoc);
@@ -58,11 +59,12 @@ export default function LocationPinModal({ visible, onClose }) {
             const hub = HYDERABAD_HUBS[0];
             const fallbackLoc = {
               label: 'Current Location',
-              area: `${hub.area}, Road No 12`,
+              area: hub.area,
               city: hub.city,
               pincode: hub.pincode,
               lat: hub.lat,
-              lng: hub.lng
+              lng: hub.lng,
+              formattedAddress: `${hub.area}, Road No 12, ${hub.city}, Telangana ${hub.pincode}`
             };
             setCurrentDraft(fallbackLoc);
             updateLocation(fallbackLoc);
@@ -75,11 +77,12 @@ export default function LocationPinModal({ visible, onClose }) {
         const hub = HYDERABAD_HUBS[0];
         const fallbackLoc = {
           label: 'Current Location',
-          area: `${hub.area}, Road No 12`,
+          area: hub.area,
           city: hub.city,
           pincode: hub.pincode,
           lat: hub.lat,
-          lng: hub.lng
+          lng: hub.lng,
+          formattedAddress: `${hub.area}, Road No 12, ${hub.city}, Telangana ${hub.pincode}`
         };
         setCurrentDraft(fallbackLoc);
         updateLocation(fallbackLoc);
@@ -105,7 +108,7 @@ export default function LocationPinModal({ visible, onClose }) {
           pincode: geo.pincode || '500034',
           lat: geo.lat,
           lng: geo.lng,
-          formattedAddress: geo.formattedAddress
+          formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
         };
         setCurrentDraft(newLoc);
       } else {
@@ -115,6 +118,77 @@ export default function LocationPinModal({ visible, onClose }) {
       Alert.alert('Search Error', e.message);
     } finally {
       setSearching(false);
+    }
+  };
+
+  // Parse Google Maps URL and extract coordinates
+  const extractCoordsFromMapsLink = (url) => {
+    try {
+      // Pattern 1: https://maps.app.goo.gl/... or https://goo.gl/maps/...
+      // Pattern 2: https://www.google.com/maps/place/.../@17.1234,78.5678
+      // Pattern 3: https://www.google.com/maps?q=17.1234,78.5678
+      // Pattern 4: https://maps.google.com/?q=17.1234,78.5678
+      
+      // Check for @lat,lng pattern
+      const atPattern = /@(-?\d+\.\d+),(-?\d+\.\d+)/;
+      const atMatch = url.match(atPattern);
+      if (atMatch) {
+        return { lat: parseFloat(atMatch[1]), lng: parseFloat(atMatch[2]) };
+      }
+
+      // Check for q=lat,lng pattern
+      const qPattern = /[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/;
+      const qMatch = url.match(qPattern);
+      if (qMatch) {
+        return { lat: parseFloat(qMatch[1]), lng: parseFloat(qMatch[2]) };
+      }
+
+      // Check for /place/name/@lat,lng pattern
+      const placePattern = /place\/[^@]+@(-?\d+\.\d+),(-?\d+\.\d+)/;
+      const placeMatch = url.match(placePattern);
+      if (placeMatch) {
+        return { lat: parseFloat(placeMatch[1]), lng: parseFloat(placeMatch[2]) };
+      }
+
+      return null;
+    } catch (err) {
+      console.warn('Maps URL parse error:', err);
+      return null;
+    }
+  };
+
+  const handlePasteMapsLink = async () => {
+    const trimmedLink = mapsLinkInput.trim();
+    if (!trimmedLink) {
+      Alert.alert('No Link', 'Please paste a Google Maps link first.');
+      return;
+    }
+
+    const coords = extractCoordsFromMapsLink(trimmedLink);
+    if (!coords) {
+      Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link. Please try copying the link again.');
+      return;
+    }
+
+    setSearching(true);
+    try {
+      const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+      const newLoc = {
+        label: 'Pinned Location',
+        area: geo.area || 'Selected Location',
+        city: geo.city || 'Hyderabad',
+        pincode: geo.pincode || '500034',
+        lat: coords.lat,
+        lng: coords.lng,
+        formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
+      };
+      setCurrentDraft(newLoc);
+      setSearching(false);
+      Alert.alert('Location Extracted! 🔗', `From Google Maps:\n${geo.formattedAddress || geo.area}\n(${coords.lat}, ${coords.lng})`);
+      setMapsLinkInput(''); // Clear the input after successful extraction
+    } catch (e) {
+      setSearching(false);
+      Alert.alert('Reverse Geocoding Error', e.message || 'Could not get address details for these coordinates.');
     }
   };
 
@@ -209,6 +283,28 @@ export default function LocationPinModal({ visible, onClose }) {
               )}
             </View>
 
+            {/* Google Maps Link Paste Section */}
+            <Text style={styles.mapsLinkLabel}>Or Paste Google Maps Link 🔗</Text>
+            <View style={styles.mapsLinkContainer}>
+              <TextInput
+                style={styles.mapsLinkInput}
+                placeholder="https://maps.app.goo.gl/xyz or https://goo.gl/maps/abc"
+                placeholderTextColor="#94A3B8"
+                value={mapsLinkInput}
+                onChangeText={setMapsLinkInput}
+                autoCapitalize="none"
+                multiline
+              />
+              <TouchableOpacity
+                style={styles.mapsLinkBtn}
+                onPress={handlePasteMapsLink}
+                disabled={searching || !mapsLinkInput.trim()}
+              >
+                <Ionicons name="link" size={16} color="#FFF" />
+                <Text style={styles.mapsLinkBtnText}>Pin</Text>
+              </TouchableOpacity>
+            </View>
+
             {/* Popular Hubs / Localities */}
             <Text style={styles.sectionLabel}>Popular Delivery Areas in Hyderabad</Text>
             <View style={styles.hubsGrid}>
@@ -244,12 +340,20 @@ export default function LocationPinModal({ visible, onClose }) {
                 <Ionicons name="pin" size={16} color="#FB8500" />
                 <Text style={styles.pinCardLabel}>SELECTED LOCATION PIN</Text>
               </View>
-              <Text style={styles.pinCardArea}>
-                {currentDraft?.area || 'Banjara Hills, Road No 12'}
-              </Text>
-              <Text style={styles.pinCardCity}>
-                {currentDraft?.city || 'Hyderabad'} - {currentDraft?.pincode || '500034'}
-              </Text>
+              {currentDraft?.formattedAddress ? (
+                <Text style={styles.pinCardAddress}>
+                  {currentDraft.formattedAddress}
+                </Text>
+              ) : (
+                <>
+                  <Text style={styles.pinCardArea}>
+                    {currentDraft?.area || 'Banjara Hills, Road No 12'}
+                  </Text>
+                  <Text style={styles.pinCardCity}>
+                    {currentDraft?.city || 'Hyderabad'} - {currentDraft?.pincode || '500034'}
+                  </Text>
+                </>
+              )}
               <Text style={styles.pinCardCoords}>
                 📍 Lat: {currentDraft?.lat || 17.4156} | Lng: {currentDraft?.lng || 78.4350}
               </Text>
@@ -478,6 +582,54 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '900',
     color: '#0F172A',
+  },
+  mapsLinkLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#475569',
+    marginBottom: 6,
+    marginTop: 4,
+  },
+  mapsLinkContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 16,
+  },
+  mapsLinkInput: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 11,
+    color: '#0F172A',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    minHeight: 44,
+  },
+  mapsLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: '#3B82F6',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    minHeight: 44,
+  },
+  mapsLinkBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  pinCardAddress: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+    lineHeight: 20,
+    marginTop: 2,
   },
 });
 
