@@ -91,9 +91,13 @@ export default function AuthScreen({ navigation }) {
       
       // Get user info from Google Sign In
       const userInfo = await GoogleSignin.signIn();
-      const idToken = userInfo.idToken;
+      console.log('Google Sign-In userInfo:', JSON.stringify(userInfo, null, 2));
+      
+      // Try different ways to get the ID token
+      const idToken = userInfo?.data?.idToken || userInfo?.idToken || null;
       
       if (!idToken) {
+        console.error('No ID token found in userInfo:', userInfo);
         throw new Error('No ID token received from Google');
       }
 
