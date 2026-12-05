@@ -24,10 +24,10 @@
       "favicon": "./assets/icon.png",
       "bundler": "metro"
     },
-    "owner": "neelaakhil143",
+    "owner": "harishneela71",
     "extra": {
       "eas": {
-        "projectId": "5032f132-1d36-4600-bdc8-7385f668db8c"
+        "projectId": "3a63a621-264f-424c-849b-7a70e6301635"
       }
     },
     "plugins": [

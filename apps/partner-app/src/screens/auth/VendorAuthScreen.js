@@ -7,13 +7,6 @@ import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 import { geocodeAddress, reverseGeocodeCoords, HYDERABAD_HUBS } from '../../services/geocoding';
 
-// Configure Google Sign In
-GoogleSignin.configure({
-  webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
-  offlineAccess: true,
-  forceCodeForRefreshToken: true,
-});
-
 export default function VendorAuthScreen({ navigation }) {
   const { switchRole, loginPartner, registerPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
 

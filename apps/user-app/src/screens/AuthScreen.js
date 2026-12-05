@@ -6,13 +6,6 @@ import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 
-// Configure Google Sign In
-GoogleSignin.configure({
-  webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
-  offlineAccess: true,
-  forceCodeForRefreshToken: true,
-});
-
 export default function AuthScreen({ navigation }) {
   const { login, register, loginWithTokenAndUser } = useAuth();
   const [isSignUp, setIsSignUp] = useState(false);

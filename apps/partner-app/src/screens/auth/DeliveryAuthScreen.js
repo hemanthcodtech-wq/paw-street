@@ -6,13 +6,6 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
-// Configure Google Sign In
-GoogleSignin.configure({
-  webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
-  offlineAccess: true,
-  forceCodeForRefreshToken: true,
-});
-
 export default function DeliveryAuthScreen({ navigation }) {
   const { switchRole, loginPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
 
