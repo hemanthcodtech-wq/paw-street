@@ -27,6 +27,11 @@
     "owner": "neelaakhil13",
     "plugins": [
       "expo-web-browser"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ff5e1d28-ccbc-4700-a029-f8fd5e7aad38"
+      }
+    }
   }
 }
