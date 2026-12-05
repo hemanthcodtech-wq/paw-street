@@ -65,7 +65,7 @@ export default function App() {
     if (Platform.OS !== 'web') {
       try {
         GoogleSignin.configure({
-          webClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || '899383879002-7sdgdaqu71ei184louvkbit3qiq1nig0.apps.googleusercontent.com',
+          webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '899383879002-podgjhf439dkmj18lo5jkkoisr83e7r3.apps.googleusercontent.com',
           offlineAccess: true,
           forceCodeForRefreshToken: true,
         });
