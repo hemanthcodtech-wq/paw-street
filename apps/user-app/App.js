@@ -66,8 +66,10 @@ export default function App() {
       try {
         GoogleSignin.configure({
           webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '899383879002-podgjhf439dkmj18lo5jkkoisr83e7r3.apps.googleusercontent.com',
+          androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || '899383879002-7sdgdaqu71ei184louvkbit3qiq1nig0.apps.googleusercontent.com',
           offlineAccess: true,
           forceCodeForRefreshToken: true,
+          scopes: ['profile', 'email'],
         });
         
         // Sign out any previous session to ensure fresh login every time
