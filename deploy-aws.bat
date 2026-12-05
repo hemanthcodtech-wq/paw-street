@@ -25,6 +25,11 @@ ssh -i "paw.pem" -o StrictHostKeyChecking=no ubuntu@13.60.77.153 "if [ ! -d ~/pa
 
 echo.
 echo ========================================================
+echo 🎉 DEPLOYMENT COMPLETE! Your website is live at:
+echo 👉 https://pawsnear.com
+echo 👉 https://www.pawsnear.com
+echo ========================================================
+echo.
 echo Deployment finished!
 echo ========================================================
 pause

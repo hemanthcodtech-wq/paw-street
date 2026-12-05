@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # PAW NEAR - AWS EC2 Production Deployment Script
-# Automatically configures Nginx, Node.js PM2, and Free HTTPS SSL for pawnear.in
+# Automatically configures Nginx, Node.js PM2, and Free HTTPS SSL for pawsnear.com
 # ==============================================================================
 
 set -e
@@ -10,8 +10,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLIENT_DIR="$SCRIPT_DIR/client"
 SERVER_DIR="$SCRIPT_DIR/server"
 
-DOMAIN="pawnear.in"
-WWW_DOMAIN="www.pawnear.in"
+DOMAIN="pawsnear.com"
+WWW_DOMAIN="www.pawsnear.com"
 PORT=5001
 
 echo "=========================================================="
