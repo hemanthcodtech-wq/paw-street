@@ -69,6 +69,9 @@ export default function App() {
           offlineAccess: true,
           forceCodeForRefreshToken: true,
         });
+        
+        // Sign out any previous session to ensure fresh login every time
+        GoogleSignin.signOut().catch(() => {});
       } catch (error) {
         console.log('Google Sign In configuration error:', error);
       }

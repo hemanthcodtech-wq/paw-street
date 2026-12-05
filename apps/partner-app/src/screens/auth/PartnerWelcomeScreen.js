@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
@@ -8,6 +8,15 @@ export default function PartnerWelcomeScreen({ navigation }) {
   return (
     <SafeScreen backgroundColor="#FAF7F2">
       <ScrollView contentContainerStyle={styles.container}>
+      {/* Logo at the top */}
+      <View style={styles.logoContainer}>
+        <Image 
+          source={require('../../assets/logo.png')} 
+          style={styles.logo}
+          resizeMode="contain"
+        />
+      </View>
+
       <Text style={styles.mainTitle}>Welcome, Business Partner</Text>
       <Text style={styles.subTitle}>Select your role to access your dedicated portal</Text>
 
@@ -62,6 +71,14 @@ const styles = StyleSheet.create({
     padding: 22,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  logo: {
+    width: 120,
+    height: 120,
   },
   glowTop: {
     position: 'absolute',

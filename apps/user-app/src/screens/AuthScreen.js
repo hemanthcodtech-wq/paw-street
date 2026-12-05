@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Linking } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Linking, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { useAuth } from '../context/AuthContext';
@@ -164,6 +164,15 @@ export default function AuthScreen({ navigation }) {
   return (
     <SafeScreen backgroundColor="#FAF7F2">
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      {/* Logo at the top */}
+      <View style={styles.logoContainer}>
+        <Image 
+          source={require('../assets/logo.png')} 
+          style={styles.logo}
+          resizeMode="contain"
+        />
+      </View>
+
       {/* Main Auth Card */}
       <View style={styles.card}>
         <Text style={styles.cardHeading}>
@@ -364,6 +373,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF7F2',
     padding: 20,
     justifyContent: 'center',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  logo: {
+    width: 100,
+    height: 100,
   },
   brandHeader: {
     alignItems: 'center',
