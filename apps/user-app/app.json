@@ -24,7 +24,7 @@
       "favicon": "./assets/icon.png",
       "bundler": "metro"
     },
-    "owner": "harishneela71",
+    "owner": "neelaakhil13",
     "extra": {
       "eas": {
         "projectId": "3a63a621-264f-424c-849b-7a70e6301635"
