@@ -24,7 +24,7 @@ export default function VendorAuthScreen({ navigation }) {
     phone: '',
     password: '',
     storeName: '',
-    businessType: 'Pet Food & Retail Store',
+    businessTypes: [], // Changed to array for multiple selection
     tradeLicenceNumber: '',
     gstin: '',
     panNumber: '',
@@ -157,6 +157,19 @@ export default function VendorAuthScreen({ navigation }) {
     'Pet Boarding & Daycare',
     'Dog Walking & Training'
   ];
+
+  const toggleBusinessType = (bType) => {
+    setFormData(prev => {
+      const isSelected = prev.businessTypes.includes(bType);
+      if (isSelected) {
+        // Remove if already selected
+        return { ...prev, businessTypes: prev.businessTypes.filter(t => t !== bType) };
+      } else {
+        // Add if not selected
+        return { ...prev, businessTypes: [...prev.businessTypes, bType] };
+      }
+    });
+  };
 
   const handleVendorLogin = async () => {
     const trimmedEmail = email.trim();
@@ -343,6 +356,10 @@ export default function VendorAuthScreen({ navigation }) {
       Alert.alert('Required Fields', 'Please fill in Owner Name, Email, and Store Display Name.');
       return;
     }
+    if (formData.businessTypes.length === 0) {
+      Alert.alert('Business Type Required', 'Please select at least one business service type.');
+      return;
+    }
     setLoading(true);
     try {
       await switchRole('vendor');
@@ -352,6 +369,7 @@ export default function VendorAuthScreen({ navigation }) {
           email: formData.email,
           phone: formData.phone,
           storeName: formData.storeName,
+          businessTypes: formData.businessTypes, // Send as array
           city: formData.city,
           location: {
             address: formData.address,
@@ -542,19 +560,28 @@ export default function VendorAuthScreen({ navigation }) {
               onChangeText={(val) => setFormData({ ...formData, storeName: val })}
             />
 
-            <Text style={styles.label}>Primary Business Model</Text>
+            <Text style={styles.label}>Business Services (Select all that apply)</Text>
             <View style={styles.typeSelectorRow}>
-              {businessTypes.map((bType) => (
-                <TouchableOpacity
-                  key={bType}
-                  style={[styles.typeChip, formData.businessType === bType && styles.typeChipActive]}
-                  onPress={() => setFormData({ ...formData, businessType: bType })}
-                >
-                  <Text style={[styles.typeChipText, formData.businessType === bType && styles.typeChipTextActive]}>
-                    {bType}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+              {businessTypes.map((bType) => {
+                const isSelected = formData.businessTypes.includes(bType);
+                return (
+                  <TouchableOpacity
+                    key={bType}
+                    style={[styles.typeChip, isSelected && styles.typeChipActive]}
+                    onPress={() => toggleBusinessType(bType)}
+                  >
+                    <Ionicons 
+                      name={isSelected ? "checkmark-circle" : "ellipse-outline"} 
+                      size={14} 
+                      color={isSelected ? "#FFFFFF" : "#64748B"} 
+                      style={{ marginRight: 4 }}
+                    />
+                    <Text style={[styles.typeChipText, isSelected && styles.typeChipTextActive]}>
+                      {bType}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             {/* Section 3 */}

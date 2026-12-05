@@ -132,7 +132,9 @@ export default function HomeScreen({ navigation }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.petScroll}>
             {pets.map(pet => (
               <View key={pet.id} style={styles.petChip}>
-                <Image source={{ uri: pet.avatar }} style={styles.petAvatar} />
+                <View style={styles.petAvatarPlaceholder}>
+                  <Ionicons name="paw" size={16} color="#FB8500" />
+                </View>
                 <View>
                   <Text style={styles.petName}>{pet.name}</Text>
                   <Text style={styles.petBreed}>{pet.breed} • {pet.age}</Text>
@@ -501,6 +503,16 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
+  },
+  petAvatarPlaceholder: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FFF8E7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#FED7AA',
   },
   petName: {
     fontSize: 13,

@@ -262,7 +262,6 @@ export const USER_SEED = {
   email: 'customer@thepawstreet.com',
   phone: '+91 98450 11223',
   role: 'customer',
-  avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80',
   pets: [
     {
       id: 'pet-1',
@@ -272,7 +271,6 @@ export const USER_SEED = {
       age: '2.5 Years',
       gender: 'Male',
       weight: '31 kg',
-      avatar: 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=400&q=80'
     },
     {
       id: 'pet-2',
@@ -282,7 +280,6 @@ export const USER_SEED = {
       age: '1 Year',
       gender: 'Female',
       weight: '4.2 kg',
-      avatar: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=400&q=80'
     }
   ]
 };

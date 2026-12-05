@@ -79,8 +79,7 @@ export function AuthProvider({ children }) {
         breed: userData.breed || 'Companion',
         age: userData.age || '1 Year',
         gender: userData.gender || 'Male',
-        weight: '10 kg',
-        avatar: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=400&q=80'
+        weight: '10 kg'
       }] : USER_SEED.pets
     };
     setUser(newUser);
@@ -100,7 +99,6 @@ export function AuthProvider({ children }) {
   const addPet = async (petData) => {
     const newPet = {
       id: `pet-${Date.now()}`,
-      avatar: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=400&q=80',
       ...petData
     };
     const updatedPets = [...pets, newPet];

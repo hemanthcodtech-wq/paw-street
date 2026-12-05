@@ -75,10 +75,11 @@ export default function AccountScreen({ navigation }) {
       >
       {/* Profile Header */}
       <View style={styles.profileHeader}>
-        <Image
-          source={{ uri: user?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80' }}
-          style={styles.avatar}
-        />
+        <View style={styles.avatarPlaceholder}>
+          <Text style={styles.avatarInitials}>
+            {(user?.name || 'Pet Parent').split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2)}
+          </Text>
+        </View>
         <View style={styles.profileInfo}>
           <Text style={styles.userName}>{user?.name || 'Pet Parent'}</Text>
           <Text style={styles.userEmail}>{user?.email || 'customer@thepawstreet.com'}</Text>
@@ -115,7 +116,9 @@ export default function AccountScreen({ navigation }) {
         <View style={styles.petsList}>
           {pets && pets.map(pet => (
             <View key={pet.id} style={styles.petCard}>
-              <Image source={{ uri: pet.avatar }} style={styles.petAvatar} />
+              <View style={styles.petAvatarPlaceholder}>
+                <Ionicons name="paw" size={20} color="#FB8500" />
+              </View>
               <View style={{ flex: 1, marginLeft: 10 }}>
                 <Text style={styles.petName}>{pet.name}</Text>
                 <Text style={styles.petSub}>{pet.species} • {pet.breed}</Text>
@@ -339,6 +342,19 @@ const styles = StyleSheet.create({
     height: 60,
     borderRadius: 30,
   },
+  avatarPlaceholder: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#FFB703',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
   profileInfo: {
     flex: 1,
     marginLeft: 14,
@@ -413,6 +429,16 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
+  },
+  petAvatarPlaceholder: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FFF8E7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#FED7AA',
   },
   petName: {
     fontSize: 13,
