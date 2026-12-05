@@ -481,9 +481,16 @@ router.post('/google', async (req, res) => {
 
     if (credential) {
       try {
+        // Verify the ID token with Google (support both Web and Android client IDs)
+        const audiences = [
+          process.env.GOOGLE_CLIENT_ID,  // Web client ID
+          process.env.GOOGLE_ANDROID_USER_CLIENT_ID,  // Android user app client ID
+          process.env.GOOGLE_ANDROID_PARTNER_CLIENT_ID  // Android partner app client ID
+        ].filter(Boolean);  // Remove any undefined values
+
         const ticket = await googleClient.verifyIdToken({
           idToken: credential,
-          audience: process.env.GOOGLE_CLIENT_ID
+          audience: audiences
         });
         const payload = ticket.getPayload();
         email = payload.email;
@@ -556,10 +563,16 @@ router.post('/google/verify', async (req, res) => {
       });
     }
 
-    // Verify the ID token with Google
+    // Verify the ID token with Google (support both Web and Android client IDs)
+    const audiences = [
+      process.env.GOOGLE_CLIENT_ID,  // Web client ID
+      process.env.GOOGLE_ANDROID_USER_CLIENT_ID,  // Android user app client ID
+      process.env.GOOGLE_ANDROID_PARTNER_CLIENT_ID  // Android partner app client ID
+    ].filter(Boolean);  // Remove any undefined values
+
     const ticket = await googleClient.verifyIdToken({
       idToken: idToken,
-      audience: process.env.GOOGLE_CLIENT_ID
+      audience: audiences
     });
 
     const payload = ticket.getPayload();
