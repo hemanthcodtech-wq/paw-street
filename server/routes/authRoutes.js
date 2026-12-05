@@ -543,6 +543,81 @@ router.post('/google', async (req, res) => {
   }
 });
 
+// @route   POST /api/auth/google/verify
+// @desc    Verify Google ID Token from Native Apps (Android/iOS)
+router.post('/google/verify', async (req, res) => {
+  try {
+    const { idToken, role = 'customer' } = req.body;
+
+    if (!idToken) {
+      return res.status(400).json({ 
+        status: 'error', 
+        message: 'ID token is required' 
+      });
+    }
+
+    // Verify the ID token with Google
+    const ticket = await googleClient.verifyIdToken({
+      idToken: idToken,
+      audience: process.env.GOOGLE_CLIENT_ID
+    });
+
+    const payload = ticket.getPayload();
+    const email = payload.email;
+    const name = payload.name;
+    const picture = payload.picture;
+    const googleId = payload.sub;
+
+    if (!email) {
+      return res.status(400).json({ 
+        status: 'error', 
+        message: 'Could not retrieve email from Google token' 
+      });
+    }
+
+    // Check if user exists
+    let user = await User.findOne({ email: email.toLowerCase() });
+
+    if (!user) {
+      return res.status(200).json({
+        status: 'not_registered',
+        email,
+        name: name || '',
+        message: `No account found with ${email}. Please sign up to create your account.`
+      });
+    }
+
+    // Check if role matches (optional)
+    if (role && user.role !== role) {
+      return res.status(403).json({
+        status: 'error',
+        message: `This account is registered as ${user.role}. Please use the correct portal.`
+      });
+    }
+
+    // Update Google ID if not set
+    if (!user.googleId) {
+      user.googleId = googleId;
+      await user.save();
+    }
+
+    const token = generateToken(user._id, user.role, user.email);
+
+    res.json({
+      status: 'success',
+      message: 'Google Sign-in successful!',
+      token,
+      user: formatUser(user)
+    });
+  } catch (error) {
+    console.error('Google verification error:', error);
+    res.status(500).json({ 
+      status: 'error', 
+      message: error.message || 'Google authentication failed' 
+    });
+  }
+});
+
 // @route   GET /api/auth/me
 // @desc    Get currently logged in user profile
 router.get('/me', protect, async (req, res) => {

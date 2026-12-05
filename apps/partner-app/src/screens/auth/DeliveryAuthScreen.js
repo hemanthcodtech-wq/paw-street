@@ -1,12 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser';
+import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
-WebBrowser.maybeCompleteAuthSession();
+// Configure Google Sign In
+GoogleSignin.configure({
+  webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+  offlineAccess: true,
+  forceCodeForRefreshToken: true,
+});
 
 export default function DeliveryAuthScreen({ navigation }) {
   const { switchRole, loginPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
@@ -71,21 +76,45 @@ export default function DeliveryAuthScreen({ navigation }) {
   const handleGoogleSignIn = async () => {
     setLoading(true);
     try {
+      await GoogleSignin.hasPlayServices();
+      const userInfo = await GoogleSignin.signIn();
+      const idToken = userInfo.idToken;
+      
+      if (!idToken) {
+        throw new Error('No ID token received from Google');
+      }
+
       const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-      const authUrl = `${baseUrl}/auth/google/start?app=partner&role=delivery`;
+      const response = await fetch(`${baseUrl}/auth/google/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: idToken, role: 'delivery' }),
+      });
 
-      if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.location.href = authUrl;
-        return;
-      }
+      const data = await response.json();
 
-      // Native In-App Web Browser Sheet (Custom Tabs)
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, 'pawnearpartner://auth');
-      if (result.type === 'success' && result.url) {
-        handleAuthUrl(result.url);
+      if (data.status === 'success' && data.token && data.user) {
+        loginPartnerWithTokenAndUser(data.token, data.user, 'delivery');
+        navigation.replace('MainTabs');
+      } else if (data.status === 'not_registered') {
+        Alert.alert(
+          'Rider Account Not Found',
+          `No registered delivery account found for ${data.email || 'this email'}. Please contact support to register.`
+        );
+      } else {
+        Alert.alert('Sign In Error', data.message || 'Google authentication failed.');
       }
-    } catch (e) {
-      Alert.alert('Google Sign-In Error', e.message || 'Unable to complete in-app Google sign in.');
+    } catch (error) {
+      if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+        Alert.alert('Cancelled', 'Google sign in was cancelled');
+      } else if (error.code === statusCodes.IN_PROGRESS) {
+        Alert.alert('In Progress', 'Sign in is already in progress');
+      } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+        Alert.alert('Error', 'Google Play Services not available');
+      } else {
+        console.error('Google Sign-In Error:', error);
+        Alert.alert('Google Sign-In Error', error.message || 'Unable to complete Google sign in.');
+      }
     } finally {
       setLoading(false);
     }

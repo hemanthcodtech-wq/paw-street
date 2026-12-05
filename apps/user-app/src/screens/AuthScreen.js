@@ -1,12 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser';
+import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 
-WebBrowser.maybeCompleteAuthSession();
+// Configure Google Sign In
+GoogleSignin.configure({
+  webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+  offlineAccess: true,
+  forceCodeForRefreshToken: true,
+});
 
 export default function AuthScreen({ navigation }) {
   const { login, register, loginWithTokenAndUser } = useAuth();
@@ -88,21 +93,60 @@ export default function AuthScreen({ navigation }) {
   const handleGoogleSignIn = async () => {
     setLoading(true);
     try {
+      // Check if device supports Google Play Services
+      await GoogleSignin.hasPlayServices();
+      
+      // Get user info from Google Sign In
+      const userInfo = await GoogleSignin.signIn();
+      const idToken = userInfo.idToken;
+      
+      if (!idToken) {
+        throw new Error('No ID token received from Google');
+      }
+
+      // Send the ID token to your backend for verification
       const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-      const authUrl = `${baseUrl}/auth/google/start?app=user&role=customer`;
+      const response = await fetch(`${baseUrl}/auth/google/verify`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          idToken: idToken,
+          role: 'customer',
+        }),
+      });
 
-      if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.location.href = authUrl;
-        return;
-      }
+      const data = await response.json();
 
-      // Native In-App Web Browser Sheet (Custom Tabs) - does not navigate away from app!
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, 'pawnearuser://auth');
-      if (result.type === 'success' && result.url) {
-        handleAuthUrl(result.url);
+      if (data.status === 'success' && data.token && data.user) {
+        loginWithTokenAndUser(data.token, data.user);
+        navigation.replace('MainTabs');
+      } else if (data.status === 'not_registered') {
+        Alert.alert(
+          'Account Not Found',
+          `No registered account found for ${data.email || 'this Google email'}. Please complete sign up to create your account.`
+        );
+        setIsSignUp(true);
+        if (data.email) setEmail(data.email);
+        if (data.name) setName(data.name);
+      } else {
+        Alert.alert('Sign In Error', data.message || 'Google authentication failed.');
       }
-    } catch (e) {
-      Alert.alert('Google Sign-In Error', e.message || 'Unable to complete in-app Google sign in.');
+    } catch (error) {
+      if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+        // User cancelled the login flow
+        Alert.alert('Cancelled', 'Google sign in was cancelled');
+      } else if (error.code === statusCodes.IN_PROGRESS) {
+        // Operation is in progress already
+        Alert.alert('In Progress', 'Sign in is already in progress');
+      } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+        // Play services not available or outdated
+        Alert.alert('Error', 'Google Play Services not available');
+      } else {
+        console.error('Google Sign-In Error:', error);
+        Alert.alert('Google Sign-In Error', error.message || 'Unable to complete Google sign in.');
+      }
     } finally {
       setLoading(false);
     }
