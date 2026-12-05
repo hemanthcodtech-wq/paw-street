@@ -52,6 +52,7 @@ export default function App() {
       try {
         GoogleSignin.configure({
           webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '899383879002-podgjhf439dkmj18lo5jkkoisr83e7r3.apps.googleusercontent.com',
+          androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || '899383879002-fbdgpfge3sgbr9n7r0hco35rbgh8pvt8.apps.googleusercontent.com',
           offlineAccess: true,
           forceCodeForRefreshToken: true,
         });
