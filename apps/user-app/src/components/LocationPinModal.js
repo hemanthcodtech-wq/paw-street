@@ -9,7 +9,8 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
-  Platform
+  Platform,
+  KeyboardAvoidingView
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -187,8 +188,11 @@ export default function LocationPinModal({ visible, onClose }) {
       transparent={true}
       onRequestClose={handleConfirm}
     >
-      <View style={styles.overlay}>
-        <View style={[styles.modalBox, { paddingBottom: Math.max(insets.bottom, 16) + 14 }]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.overlay}
+      >
+        <View style={[styles.modalBox, { paddingBottom: 20 }]}>
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerTitleWrap}>
@@ -291,7 +295,7 @@ export default function LocationPinModal({ visible, onClose }) {
             <Ionicons name="arrow-forward" size={18} color="#0F172A" />
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -300,18 +304,19 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
   },
   modalBox: {
     backgroundColor: '#FAF7F2',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: '88%',
+    borderRadius: 24,
+    maxHeight: '85%',
+    width: '100%',
     padding: 20,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
+    shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.25,
-    shadowRadius: 10,
+    shadowRadius: 12,
     elevation: 20,
   },
   headerRow: {
