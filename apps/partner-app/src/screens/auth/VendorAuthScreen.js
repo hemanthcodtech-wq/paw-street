@@ -36,10 +36,10 @@ export default function VendorAuthScreen({ navigation }) {
     ifscCode: '',
     upiId: '',
     address: '',
-    city: 'Hyderabad',
-    pincode: '500034',
-    lat: '17.4156',
-    lng: '78.4350',
+    city: '',
+    pincode: '',
+    lat: '',
+    lng: '',
     landmark: '',
     gpsCaptured: false
   });
