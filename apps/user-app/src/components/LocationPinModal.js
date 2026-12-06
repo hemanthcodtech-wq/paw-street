@@ -58,9 +58,8 @@ export default function LocationPinModal({ visible, onClose }) {
         formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
       };
       setCurrentDraft(newLoc);
-      updateLocation(newLoc);
+      setMapsLinkInput(`https://www.google.com/maps?q=${lat},${lng}`);
       setDetecting(false);
-      if (onClose) onClose();
     } catch (err) {
       setDetecting(false);
       Alert.alert('GPS Notice', 'Unable to detect device GPS. Please search your area or paste a Google Maps link.');
@@ -230,29 +229,8 @@ export default function LocationPinModal({ visible, onClose }) {
             {/* Divider */}
             <View style={styles.dividerRow}>
               <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>OR SEARCH & SELECT AREA</Text>
+              <Text style={styles.dividerText}>OR PASTE GOOGLE MAPS LINK</Text>
               <View style={styles.dividerLine} />
-            </View>
-
-            {/* Search Input with Geocoding */}
-            <View style={styles.searchBar}>
-              <Ionicons name="search" size={18} color="#64748B" style={{ marginRight: 8 }} />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search area, landmark or street in Hyderabad..."
-                placeholderTextColor="#94A3B8"
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                onSubmitEditing={handleSearchLocation}
-                returnKeyType="search"
-              />
-              {searching ? (
-                <ActivityIndicator size="small" color="#FFB703" />
-              ) : (
-                <TouchableOpacity onPress={handleSearchLocation}>
-                  <Text style={styles.searchBtnText}>Locate</Text>
-                </TouchableOpacity>
-              )}
             </View>
 
             {/* Google Maps Link Paste Section */}

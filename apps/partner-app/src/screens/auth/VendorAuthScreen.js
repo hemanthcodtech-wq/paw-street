@@ -102,7 +102,6 @@ export default function VendorAuthScreen({ navigation }) {
     setLoading(true);
     try {
       await GoogleSignin.hasPlayServices();
-      await GoogleSignin.signOut().catch(() => {});
       const userInfo = await GoogleSignin.signIn();
       console.log('Google Sign-In userInfo:', JSON.stringify(userInfo, null, 2));
       
@@ -222,6 +221,7 @@ export default function VendorAuthScreen({ navigation }) {
         pincode: geo.pincode || prev.pincode,
         gpsCaptured: true
       }));
+      setMapsLinkInput(`https://www.google.com/maps?q=${lat},${lng}`);
       setDetectingGps(false);
       Alert.alert('Store GPS Pinned! 📍', `Location captured:\n${geo.formattedAddress || geo.area}\n(${lat}, ${lng})`);
     } catch (e) {

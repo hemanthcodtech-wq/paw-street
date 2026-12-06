@@ -70,7 +70,6 @@ export default function DeliveryAuthScreen({ navigation }) {
     setLoading(true);
     try {
       await GoogleSignin.hasPlayServices();
-      await GoogleSignin.signOut().catch(() => {});
       const userInfo = await GoogleSignin.signIn();
       console.log('Google Sign-In userInfo:', JSON.stringify(userInfo, null, 2));
       
