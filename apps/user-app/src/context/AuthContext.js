@@ -13,12 +13,12 @@ export function AuthProvider({ children }) {
   const [hasPinnedLocation, setHasPinnedLocation] = useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState({
-    city: 'Hyderabad',
-    area: 'Banjara Hills, Road No 12',
-    pincode: '500034',
-    lat: 17.4156,
-    lng: 78.4350,
-    label: 'Home'
+    city: '',
+    area: 'Select Location',
+    pincode: '',
+    lat: null,
+    lng: null,
+    label: ''
   });
   const [loading, setLoading] = useState(true);
 

@@ -213,10 +213,10 @@ export default function LocationPinModal({ visible, onClose }) {
               <View style={styles.pinIconCircle}>
                 <Ionicons name="location" size={20} color="#FFFFFF" />
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.modalHeading}>Pin Delivery Location</Text>
                 <Text style={styles.modalSubheading}>
-                  Track & explore nearby stores within 15-minute delivery
+                  Pin your exact delivery address using GPS or a Google Maps link
                 </Text>
               </View>
             </View>
@@ -283,19 +283,25 @@ export default function LocationPinModal({ visible, onClose }) {
                 <Text style={styles.pinCardAddress}>
                   {currentDraft.formattedAddress}
                 </Text>
-              ) : (
+              ) : currentDraft?.lat ? (
                 <>
                   <Text style={styles.pinCardArea}>
-                    {currentDraft?.area || 'Banjara Hills, Road No 12'}
+                    {currentDraft.area}
                   </Text>
                   <Text style={styles.pinCardCity}>
-                    {currentDraft?.city || 'Hyderabad'} - {currentDraft?.pincode || '500034'}
+                    {currentDraft.city}{currentDraft.pincode ? ` - ${currentDraft.pincode}` : ''}
                   </Text>
                 </>
+              ) : (
+                <Text style={styles.pinCardCity}>
+                  No location pinned yet. Use GPS or paste a Google Maps link above.
+                </Text>
               )}
-              <Text style={styles.pinCardCoords}>
-                📍 Lat: {currentDraft?.lat || 17.4156} | Lng: {currentDraft?.lng || 78.4350}
-              </Text>
+              {currentDraft?.lat && currentDraft?.lng ? (
+                <Text style={styles.pinCardCoords}>
+                  📍 Lat: {currentDraft.lat} | Lng: {currentDraft.lng}
+                </Text>
+              ) : null}
             </View>
           </ScrollView>
 
@@ -305,7 +311,7 @@ export default function LocationPinModal({ visible, onClose }) {
             onPress={handleConfirm}
             activeOpacity={0.85}
           >
-            <Text style={styles.confirmBtnText}>Confirm Location & Explore Nearby Stores</Text>
+            <Text style={styles.confirmBtnText} numberOfLines={1}>Confirm Location</Text>
             <Ionicons name="arrow-forward" size={18} color="#0F172A" />
           </TouchableOpacity>
         </View>
