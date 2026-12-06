@@ -86,16 +86,17 @@ export default function HomeScreen({ navigation }) {
           onPress={openLocationModal}
           activeOpacity={0.8}
         >
-          <View style={styles.locationBadge}>
-            <Ionicons name="flash" size={14} color="#FFF" />
-            <Text style={styles.locationBadgeText}>15 MINS</Text>
-          </View>
+          <Ionicons name="location" size={22} color={colors.primaryDark} />
           <View style={styles.locationTextGroup}>
             <View style={styles.locationRow}>
-              <Text style={styles.locationTitle}>{selectedLocation.label || 'Home'} - {selectedLocation.city}</Text>
+              <Text style={styles.locationTitle} numberOfLines={1}>
+                {selectedLocation?.area || 'Select Location'}
+              </Text>
               <Ionicons name="chevron-down" size={14} color={colors.textPrimary} />
             </View>
-            <Text style={styles.locationSubtitle} numberOfLines={1}>{selectedLocation.area}</Text>
+            <Text style={styles.locationSubtitle} numberOfLines={1}>
+              {selectedLocation?.formattedAddress || selectedLocation?.city || 'Tap to pin delivery location'}
+            </Text>
           </View>
         </TouchableOpacity>
 
