@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
 import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -34,64 +35,35 @@ export default function LocationPinModal({ visible, onClose }) {
   const handleUseGPS = async () => {
     setDetecting(true);
     try {
-      if (typeof navigator !== 'undefined' && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          async (pos) => {
-            const lat = Number(pos.coords.latitude.toFixed(6));
-            const lng = Number(pos.coords.longitude.toFixed(6));
-            const geo = await reverseGeocodeCoords(lat, lng);
-            const newLoc = {
-              label: 'Current Location',
-              area: geo.area || 'Current Location',
-              city: geo.city || 'Hyderabad',
-              pincode: geo.pincode || '500034',
-              lat,
-              lng,
-              formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
-            };
-            setCurrentDraft(newLoc);
-            updateLocation(newLoc);
-            setDetecting(false);
-            if (onClose) onClose();
-          },
-          async () => {
-            // Default to central Banjara Hills hub
-            const hub = HYDERABAD_HUBS[0];
-            const fallbackLoc = {
-              label: 'Current Location',
-              area: hub.area,
-              city: hub.city,
-              pincode: hub.pincode,
-              lat: hub.lat,
-              lng: hub.lng,
-              formattedAddress: `${hub.area}, Road No 12, ${hub.city}, Telangana ${hub.pincode}`
-            };
-            setCurrentDraft(fallbackLoc);
-            updateLocation(fallbackLoc);
-            setDetecting(false);
-            if (onClose) onClose();
-          },
-          { enableHighAccuracy: true, timeout: 6000 }
-        );
-      } else {
-        const hub = HYDERABAD_HUBS[0];
-        const fallbackLoc = {
-          label: 'Current Location',
-          area: hub.area,
-          city: hub.city,
-          pincode: hub.pincode,
-          lat: hub.lat,
-          lng: hub.lng,
-          formattedAddress: `${hub.area}, Road No 12, ${hub.city}, Telangana ${hub.pincode}`
-        };
-        setCurrentDraft(fallbackLoc);
-        updateLocation(fallbackLoc);
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Needed', 'Please allow location permission to detect your current address.');
         setDetecting(false);
-        if (onClose) onClose();
+        return;
       }
+
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      const geo = await reverseGeocodeCoords(lat, lng);
+      const newLoc = {
+        label: 'Current Location',
+        area: geo.area || 'Current Location',
+        city: geo.city || 'Hyderabad',
+        pincode: geo.pincode || '500034',
+        lat,
+        lng,
+        formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
+      };
+      setCurrentDraft(newLoc);
+      updateLocation(newLoc);
+      setDetecting(false);
+      if (onClose) onClose();
     } catch (err) {
       setDetecting(false);
-      Alert.alert('GPS Notice', 'Unable to detect device GPS. Please pick a locality below.');
+      Alert.alert('GPS Notice', 'Unable to detect device GPS. Please search your area or paste a Google Maps link.');
     }
   };
 
@@ -303,35 +275,6 @@ export default function LocationPinModal({ visible, onClose }) {
                 <Ionicons name="link" size={16} color="#FFF" />
                 <Text style={styles.mapsLinkBtnText}>Pin</Text>
               </TouchableOpacity>
-            </View>
-
-            {/* Popular Hubs / Localities */}
-            <Text style={styles.sectionLabel}>Popular Delivery Areas in Hyderabad</Text>
-            <View style={styles.hubsGrid}>
-              {HYDERABAD_HUBS.map((hub) => {
-                const isSelected =
-                  currentDraft?.area === hub.area ||
-                  (currentDraft?.lat === hub.lat && currentDraft?.lng === hub.lng);
-                return (
-                  <TouchableOpacity
-                    key={hub.area}
-                    style={[styles.hubChip, isSelected && styles.hubChipSelected]}
-                    onPress={() => handleSelectHub(hub)}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name={isSelected ? 'checkmark-circle' : 'location-outline'}
-                      size={14}
-                      color={isSelected ? '#0F172A' : '#64748B'}
-                    />
-                    <Text
-                      style={[styles.hubChipText, isSelected && styles.hubChipTextSelected]}
-                    >
-                      {hub.area}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
             </View>
 
             {/* Currently Pinned Location Card */}

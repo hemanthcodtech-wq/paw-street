@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
+import * as Location from 'expo-location';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
@@ -199,57 +200,30 @@ export default function VendorAuthScreen({ navigation }) {
   const handleDetectStoreGPS = async () => {
     setDetectingGps(true);
     try {
-      if (typeof navigator !== 'undefined' && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          async (pos) => {
-            const lat = Number(pos.coords.latitude.toFixed(6));
-            const lng = Number(pos.coords.longitude.toFixed(6));
-            const geo = await reverseGeocodeCoords(lat, lng);
-            setFormData(prev => ({
-              ...prev,
-              lat: String(lat),
-              lng: String(lng),
-              address: geo.formattedAddress || geo.area || prev.address,
-              city: geo.city || prev.city,
-              pincode: geo.pincode || prev.pincode,
-              gpsCaptured: true
-            }));
-            setDetectingGps(false);
-            Alert.alert('Store GPS Pinned! 📍', `Location captured:\n${geo.formattedAddress || geo.area}\n(${lat}, ${lng})`);
-          },
-          async () => {
-            // Fallback to Banjara Hills hub
-            const hub = HYDERABAD_HUBS[0];
-            const fallbackAddress = `${hub.area}, Road No 12, ${hub.city}, Telangana ${hub.pincode}`;
-            setFormData(prev => ({
-              ...prev,
-              lat: String(hub.lat),
-              lng: String(hub.lng),
-              address: prev.address || fallbackAddress,
-              city: hub.city,
-              pincode: hub.pincode,
-              gpsCaptured: true
-            }));
-            setDetectingGps(false);
-            Alert.alert('Store GPS Set 📍', `Defaulted to:\n${fallbackAddress}\n(${hub.lat}, ${hub.lng})`);
-          },
-          { enableHighAccuracy: true, timeout: 6000 }
-        );
-      } else {
-        const hub = HYDERABAD_HUBS[0];
-        const fallbackAddress = `${hub.area}, Road No 12, ${hub.city}, Telangana ${hub.pincode}`;
-        setFormData(prev => ({
-          ...prev,
-          lat: String(hub.lat),
-          lng: String(hub.lng),
-          address: prev.address || fallbackAddress,
-          city: hub.city,
-          pincode: hub.pincode,
-          gpsCaptured: true
-        }));
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Needed', 'Please allow location permission to detect your store GPS.');
         setDetectingGps(false);
-        Alert.alert('Store Location Pinned 📍', `Location coordinates set to:\n${fallbackAddress}\n(${hub.lat}, ${hub.lng})`);
+        return;
       }
+
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      const geo = await reverseGeocodeCoords(lat, lng);
+      setFormData(prev => ({
+        ...prev,
+        lat: String(lat),
+        lng: String(lng),
+        address: geo.formattedAddress || geo.area || prev.address,
+        city: geo.city || prev.city,
+        pincode: geo.pincode || prev.pincode,
+        gpsCaptured: true
+      }));
+      setDetectingGps(false);
+      Alert.alert('Store GPS Pinned! 📍', `Location captured:\n${geo.formattedAddress || geo.area}\n(${lat}, ${lng})`);
     } catch (e) {
       setDetectingGps(false);
       Alert.alert('Location Error', e.message || 'Could not fetch device GPS.');
