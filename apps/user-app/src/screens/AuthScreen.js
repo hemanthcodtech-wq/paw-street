@@ -156,7 +156,7 @@ export default function AuthScreen({ navigation }) {
     }
     setLoading(true);
     try {
-      await register({ name, email, phone, petName: petName || 'My Pet', breed: petBreed || 'Companion' });
+      await register({ name, email, password, phone, petName: petName || 'My Pet', breed: petBreed || 'Companion' });
       navigation.replace('MainTabs');
     } catch (e) {
       Alert.alert('Sign Up Failed', e.message);

@@ -46,6 +46,24 @@ class PartnerApiService {
     }
   }
 
+  async partnerRegister(formData, role = 'vendor') {
+    const res = await this.request('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: formData.fullName || formData.name || formData.storeName || 'Partner',
+        email: formData.email,
+        password: formData.password,
+        phone: formData.phone || '',
+        role
+      })
+    });
+    if (res && res.success && res.token) {
+      await AsyncStorage.setItem('paw_partner_token', res.token);
+      return { success: true, token: res.token, user: res.user };
+    }
+    throw new Error(res?.message || 'Partner registration failed. Please check your internet connection.');
+  }
+
   async partnerLogin(email, password, role = 'vendor') {
     const res = await this.request('/auth/login', {
       method: 'POST',

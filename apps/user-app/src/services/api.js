@@ -75,6 +75,24 @@ class ApiService {
     return SERVICES;
   }
 
+  async register(userData) {
+    const res = await this.request('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: userData.name,
+        email: userData.email,
+        password: userData.password,
+        phone: userData.phone || '',
+        role: 'customer'
+      })
+    });
+    if (res && res.success && res.token) {
+      await AsyncStorage.setItem('paw_user_token', res.token);
+      return { success: true, token: res.token, user: res.user };
+    }
+    throw new Error(res?.message || 'Registration failed. Please check your internet connection.');
+  }
+
   async login(emailOrPhone, password) {
     const res = await this.request('/auth/login', {
       method: 'POST',

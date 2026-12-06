@@ -65,13 +65,9 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (userData) => {
-    const newUser = {
-      ...USER_SEED,
-      id: `usr-${Date.now().toString().slice(-5)}`,
-      name: userData.name || 'Pet Parent',
-      email: userData.email,
-      phone: userData.phone ? `+91 ${userData.phone}` : '+91 98450 11223',
-      role: 'customer',
+    const res = await api.register(userData);
+    const savedUser = {
+      ...res.user,
       pets: userData.petName ? [{
         id: `pet-${Date.now()}`,
         name: userData.petName,
@@ -80,13 +76,13 @@ export function AuthProvider({ children }) {
         age: userData.age || '1 Year',
         gender: userData.gender || 'Male',
         weight: '10 kg'
-      }] : USER_SEED.pets
+      }] : (res.user?.pets?.length ? res.user.pets : USER_SEED.pets)
     };
-    setUser(newUser);
+    setUser(savedUser);
     setIsLoggedIn(true);
-    setPets(newUser.pets);
-    await AsyncStorage.setItem('paw_user_profile', JSON.stringify(newUser));
-    return { success: true, user: newUser };
+    setPets(savedUser.pets);
+    await AsyncStorage.setItem('paw_user_profile', JSON.stringify(savedUser));
+    return { success: true, user: savedUser };
   };
 
   const logout = async () => {

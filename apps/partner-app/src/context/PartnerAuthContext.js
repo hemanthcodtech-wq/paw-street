@@ -70,24 +70,19 @@ export function PartnerAuthProvider({ children }) {
   };
 
   const registerPartner = async (formData, role) => {
+    const res = await partnerApi.partnerRegister(formData, role);
     let newUser;
     if (role === 'vendor') {
       newUser = {
-        ...SEED_VENDOR,
-        id: `vnd-${Date.now().toString().slice(-4)}`,
-        storeName: formData.storeName || 'My Pet Store',
-        ownerName: formData.name || 'Store Owner',
-        email: formData.email,
-        phone: formData.phone || '+91 98765 43210',
+        ...res.user,
+        storeName: formData.storeName || res.user?.name || 'My Pet Store',
+        ownerName: formData.fullName || formData.name || res.user?.name || 'Store Owner',
         city: formData.city || 'Hyderabad'
       };
     } else {
       newUser = {
-        ...SEED_DELIVERY_RIDER,
-        id: `rid-${Date.now().toString().slice(-4)}`,
-        name: formData.name || 'Fleet Captain',
-        email: formData.email,
-        phone: formData.phone || '+91 98451 22334',
+        ...res.user,
+        name: formData.name || res.user?.name || 'Fleet Captain',
         vehicleType: formData.vehicleType || 'EV Bike',
         vehicleNumber: formData.vehicleNumber || 'TS 09 NEW 0001'
       };
