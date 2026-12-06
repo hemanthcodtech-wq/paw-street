@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { SEED_VENDOR, SEED_DELIVERY_RIDER } from '../data/mockPartnerData';
 import { partnerApi } from '../services/api';
 
@@ -97,6 +98,9 @@ export function PartnerAuthProvider({ children }) {
   };
 
   const logoutPartner = async () => {
+    try {
+      await GoogleSignin.signOut();
+    } catch (e) {}
     await AsyncStorage.removeItem('paw_partner_token');
     await AsyncStorage.removeItem('paw_partner_user');
     setIsLoggedIn(false);
