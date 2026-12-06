@@ -345,8 +345,12 @@ export default function VendorAuthScreen({ navigation }) {
   };
 
   const handleOnboardingSubmit = async () => {
-    if (!formData.fullName || !formData.email || !formData.storeName) {
-      Alert.alert('Required Fields', 'Please fill in Owner Name, Email, and Store Display Name.');
+    if (!formData.fullName || !formData.email || !formData.storeName || !formData.password) {
+      Alert.alert('Required Fields', 'Please fill in Owner Name, Email, Password, and Store Display Name.');
+      return;
+    }
+    if (formData.password.length < 6) {
+      Alert.alert('Weak Password', 'Password must be at least 6 characters long.');
       return;
     }
     if (formData.businessTypes.length === 0) {
@@ -360,6 +364,7 @@ export default function VendorAuthScreen({ navigation }) {
         {
           name: formData.fullName,
           email: formData.email,
+          password: formData.password,
           phone: formData.phone,
           storeName: formData.storeName,
           businessTypes: formData.businessTypes, // Send as array
