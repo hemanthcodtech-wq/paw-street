@@ -809,4 +809,59 @@ router.post('/logout', (req, res) => {
   });
 });
 
+// @route   POST /api/auth/resolve-maps-link
+// @desc    Resolve shortened Google Maps links (maps.app.goo.gl) and extract lat/lng
+router.post('/resolve-maps-link', async (req, res) => {
+  try {
+    const { url } = req.body;
+    if (!url || typeof url !== 'string') {
+      return res.status(400).json({ success: false, message: 'URL is required' });
+    }
+
+    const extractCoords = (text) => {
+      if (!text) return null;
+      const patterns = [
+        /@(-?\d+\.\d+),(-?\d+\.\d+)/,
+        /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
+        /[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)/,
+        /(-?\d{1,2}\.\d{4,}),\s*(-?\d{1,3}\.\d{4,})/
+      ];
+      for (const p of patterns) {
+        const m = text.match(p);
+        if (m) {
+          return { lat: Number(parseFloat(m[1]).toFixed(6)), lng: Number(parseFloat(m[2]).toFixed(6)) };
+        }
+      }
+      return null;
+    };
+
+    let coords = extractCoords(url);
+    if (coords) {
+      return res.json({ success: true, ...coords, resolvedUrl: url });
+    }
+
+    const response = await fetch(url.trim(), {
+      method: 'GET',
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
+      }
+    });
+
+    coords = extractCoords(response.url);
+    if (!coords) {
+      const html = await response.text();
+      coords = extractCoords(html);
+    }
+
+    if (coords) {
+      return res.json({ success: true, ...coords, resolvedUrl: response.url });
+    }
+
+    return res.status(400).json({ success: false, message: 'Could not extract coordinates from this Google Maps link.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 module.exports = router;

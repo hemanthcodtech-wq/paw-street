@@ -136,14 +136,28 @@ export default function LocationPinModal({ visible, onClose }) {
       return;
     }
 
-    const coords = extractCoordsFromMapsLink(trimmedLink);
-    if (!coords) {
-      Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link. Please try copying the link again.');
-      return;
-    }
-
     setSearching(true);
     try {
+      let coords = extractCoordsFromMapsLink(trimmedLink);
+      if (!coords) {
+        const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+        const res = await fetch(`${baseUrl}/auth/resolve-maps-link`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: trimmedLink })
+        });
+        const data = await res.json();
+        if (data && data.success && data.lat && data.lng) {
+          coords = { lat: data.lat, lng: data.lng };
+        }
+      }
+
+      if (!coords) {
+        setSearching(false);
+        Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link. Please try copying the link again.');
+        return;
+      }
+
       const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
       const newLoc = {
         label: 'Pinned Location',

@@ -86,7 +86,7 @@ class PartnerApiService {
     if (res && res.success && Array.isArray(res.orders)) {
       return res.orders;
     }
-    return VENDOR_ORDERS;
+    return [];
   }
 
   async getDeliveryDutyProfile() {
