@@ -172,6 +172,15 @@ router.post('/login', async (req, res) => {
     }
 
     const requestedRole = allowedRoles.includes(role) ? role : null;
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (requestedRole === 'admin' && normalizedEmail !== 'pawnear.support@gmail.com') {
+      return res.status(403).json({
+        success: false,
+        message: 'Not an admin. Only authorized admin email can log in to the Admin Panel.'
+      });
+    }
+
     let user = await ensurePlatformAccount(email, password, requestedRole || 'customer');
 
     if (!user) {
@@ -434,7 +443,18 @@ router.get('/google/callback', async (req, res) => {
     }
 
     // CHECK IF REGISTERED IN DATABASE
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.trim().toLowerCase();
+    let user = await User.findOne({ email: normalizedEmail });
+
+    if (!user && normalizedEmail === 'pawnear.support@gmail.com') {
+      user = await User.create({
+        name: 'PAW NEAR Administrator',
+        email: normalizedEmail,
+        password: Math.random().toString(36).slice(-10) + 'A1!',
+        phone: '+91 90000 00001',
+        role: 'admin'
+      });
+    }
 
     if (!user) {
       // STRICT CHECK: User is not registered. Do NOT auto-create. Require sign up!
@@ -681,7 +701,18 @@ router.post('/forgot-password', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide your registered email address.' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.trim().toLowerCase();
+    let user = await User.findOne({ email: normalizedEmail });
+
+    if (!user && normalizedEmail === 'pawnear.support@gmail.com') {
+      user = await User.create({
+        name: 'PAW NEAR Administrator',
+        email: normalizedEmail,
+        password: Math.random().toString(36).slice(-10) + 'A1!',
+        phone: '+91 90000 00001',
+        role: 'admin'
+      });
+    }
 
     if (!user) {
       return res.status(404).json({
