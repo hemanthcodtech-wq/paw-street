@@ -27,6 +27,7 @@ export default function HomeScreen({ navigation }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [banners, setBanners] = useState([]);
+  const [liveStores, setLiveStores] = useState(STORES);
 
   useEffect(() => {
     let mounted = true;
@@ -42,6 +43,15 @@ export default function HomeScreen({ navigation }) {
         }
       })
       .catch(() => {});
+    fetch('https://pawsnear.com/api/stores')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!mounted || !data?.success) return;
+        if (Array.isArray(data.stores) && data.stores.length > 0) {
+          setLiveStores(data.stores);
+        }
+      })
+      .catch(() => {});
     return () => { mounted = false; };
   }, []);
   
@@ -51,7 +61,7 @@ export default function HomeScreen({ navigation }) {
   const [isRelocationModalOpen, setIsRelocationModalOpen] = useState(false);
 
   // Dynamically compute nearby stores sorted by proximity to user's pinned location
-  const nearbyStores = STORES.map(s => {
+  const nearbyStores = liveStores.map(s => {
     const dist = haversineDistanceKm(
       selectedLocation?.lat || 17.4156,
       selectedLocation?.lng || 78.4350,

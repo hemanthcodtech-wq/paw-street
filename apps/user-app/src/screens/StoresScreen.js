@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { STORES } from '../data/mockData';
@@ -10,9 +10,23 @@ import { haversineDistanceKm } from '../services/geocoding';
 export default function StoresScreen({ navigation }) {
   const { selectedLocation, openLocationModal } = useAuth();
   const [filterNearbyOnly, setFilterNearbyOnly] = useState(false);
+  const [liveStores, setLiveStores] = useState(STORES);
+
+  useEffect(() => {
+    let mounted = true;
+    fetch('https://pawsnear.com/api/stores')
+      .then(res => res.json())
+      .then(data => {
+        if (mounted && data?.success && Array.isArray(data.stores) && data.stores.length > 0) {
+          setLiveStores(data.stores);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   // Compute dynamic distance from user's current pinned location
-  const storesWithDistance = STORES.map(item => {
+  const storesWithDistance = liveStores.map(item => {
     const dist = haversineDistanceKm(
       selectedLocation?.lat || 17.4156,
       selectedLocation?.lng || 78.4350,

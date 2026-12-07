@@ -150,6 +150,31 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), (req, 
   res.json({ success: true, ...appCategories });
 });
 
+// Public Nearby Stores endpoint (live from MongoDB vendors)
+app.get('/api/stores', async (req, res) => {
+  try {
+    const User = require('./models/User');
+    const vendors = await User.find({ role: 'vendor' }).select(
+      'name storeName storeImage avatar address city lat lng isOnline isApproved'
+    );
+    const stores = vendors.map((v) => ({
+      id: v._id.toString(),
+      name: v.storeName || v.name || 'Pet Store',
+      image: v.storeImage || v.avatar || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=400&q=80',
+      address: v.address || v.city || 'Hyderabad',
+      lat: typeof v.lat === 'number' ? v.lat : 17.4156,
+      lng: typeof v.lng === 'number' ? v.lng : 78.4350,
+      isOnline: v.isOnline !== false,
+      rating: 4.8,
+      reviews: 120,
+      badge: v.isOnline !== false ? 'Open Now' : 'Closed',
+    }));
+    res.json({ success: true, stores });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // AI Pet Care Chatbot (Google Gemini) + Per-User MongoDB History
 const PawBotChat = require('./models/PawBotChat');
 const jwt = require('jsonwebtoken');
