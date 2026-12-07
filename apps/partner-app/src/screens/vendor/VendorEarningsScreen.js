@@ -202,8 +202,9 @@ export default function VendorEarningsScreen() {
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 400 }}>
                 <Text style={styles.inputLabel}>Amount (₹)</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: '#111827' }]}
                   placeholder={`₹${limits.minAmount} - ₹${limits.maxAmount}`}
+                  placeholderTextColor="#4B5563"
                   keyboardType="numeric"
                   value={amount}
                   onChangeText={setAmount}

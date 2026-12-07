@@ -27,9 +27,11 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
 
   const getValidToken = useCallback(async () => {
     if (partnerToken) return partnerToken;
-    const stored = await AsyncStorage.getItem('partnerToken');
-    if (stored) return stored;
-    return await AsyncStorage.getItem('token');
+    for (const key of ['partnerToken', 'paw_partner_token', 'paw_vendor_token', 'token']) {
+      const stored = await AsyncStorage.getItem(key);
+      if (stored) return stored;
+    }
+    return null;
   }, [partnerToken]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

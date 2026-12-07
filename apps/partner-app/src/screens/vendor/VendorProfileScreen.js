@@ -203,20 +203,6 @@ export default function VendorProfileScreen({ navigation }) {
           ) : null}
         </View>
 
-        {/* Delivery Fleet */}
-        <View style={styles.infoCard}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>Delivery Fleet</Text>
-              <Text style={styles.sectionSub}>Create & manage delivery partners for your store</Text>
-            </View>
-            <TouchableOpacity style={styles.addFleetBtn} onPress={() => setFleetModalVisible(true)}>
-              <Ionicons name="add" size={16} color="#FFF" />
-              <Text style={styles.addFleetText}>Add Delivery Fleet</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
         {/* Legal & Policies */}
         <View style={styles.infoCard}>
           {/* Verification Documents & Licences */}
