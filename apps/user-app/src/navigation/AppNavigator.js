@@ -22,6 +22,7 @@ import OrderSuccessScreen from '../screens/OrderSuccessScreen';
 import OrderTrackingScreen from '../screens/OrderTrackingScreen';
 import AccountScreen from '../screens/AccountScreen';
 import ChatBotScreen from '../screens/ChatBotScreen';
+import LegalScreen from '../screens/LegalScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -154,6 +155,7 @@ export default function AppNavigator() {
           }}
         />
         <Stack.Screen name="ChatBot" component={ChatBotScreen} />
+        <Stack.Screen name="Legal" component={LegalScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

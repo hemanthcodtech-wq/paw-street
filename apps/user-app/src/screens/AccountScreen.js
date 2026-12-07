@@ -201,13 +201,13 @@ export default function AccountScreen({ navigation }) {
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.menuItem} onPress={() => openLegalModal('terms')}>
+        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Legal', { type: 'terms' })}>
           <Ionicons name="document-text-outline" size={20} color={colors.textPrimary} />
           <Text style={styles.menuText}>Terms & Conditions</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </TouchableOpacity>
 
-        <TouchableOpacity style={[styles.menuItem, { borderBottomWidth: 0 }]} onPress={() => openLegalModal('privacy')}>
+        <TouchableOpacity style={[styles.menuItem, { borderBottomWidth: 0 }]} onPress={() => navigation.navigate('Legal', { type: 'privacy' })}>
           <Ionicons name="shield-checkmark-outline" size={20} color={colors.textPrimary} />
           <Text style={styles.menuText}>Privacy Policy</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />

@@ -57,7 +57,7 @@ export default function VendorProductsScreen() {
       <FlatList
         data={products}
         numColumns={2}
-        columnWrapperStyle={{ justifyContent: 'space-between' }}
+        columnWrapperStyle={products.length > 0 ? { justifyContent: 'space-between' } : undefined}
         keyExtractor={item => item.id}
         contentContainerStyle={[styles.listContent, { paddingBottom: 110 }]}
         ListEmptyComponent={

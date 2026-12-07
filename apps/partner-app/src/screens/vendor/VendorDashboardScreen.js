@@ -100,17 +100,6 @@ export default function VendorDashboardScreen({ navigation }) {
         </View>
       ))}
 
-      {/* Low Stock Warning */}
-      <View style={styles.stockAlertCard}>
-        <Ionicons name="alert-circle" size={24} color={colors.accent} />
-        <View style={{ flex: 1, marginLeft: 10 }}>
-          <Text style={styles.stockAlertTitle}>Inventory Health Alert</Text>
-          <Text style={styles.stockAlertSubtitle}>
-            1 item is currently marked out of stock. Tap Products to update quantity.
-          </Text>
-        </View>
-      </View>
-
       <View style={{ height: 40 }} />
     </ScrollView>
     </SafeScreen>
