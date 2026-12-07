@@ -433,6 +433,8 @@ export default function VendorAuthScreen({ navigation }) {
             <View style={styles.inputBox}>
               <Ionicons name="mail-outline" size={18} color="#64748B" style={{ marginRight: 8 }} />
               <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                 style={styles.input}
                 placeholder="vendor@pawstreet.com"
                 placeholderTextColor="#94A3B8"
@@ -447,6 +449,8 @@ export default function VendorAuthScreen({ navigation }) {
             <View style={styles.inputBox}>
               <Ionicons name="lock-closed-outline" size={18} color="#64748B" style={{ marginRight: 8 }} />
               <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                 style={styles.input}
                 placeholder="••••••••"
                 placeholderTextColor="#94A3B8"
@@ -506,6 +510,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>Owner Full Legal Name *</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. Rajesh Kumar Sharma"
               placeholderTextColor="#94A3B8"
@@ -515,6 +521,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>Owner Email Address *</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. rajesh@pawstreet.com"
               placeholderTextColor="#94A3B8"
@@ -526,6 +534,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>Mobile Phone Number *</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. +91 98765 43210"
               placeholderTextColor="#94A3B8"
@@ -536,6 +546,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>Account Password *</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="••••••••"
               placeholderTextColor="#94A3B8"
@@ -551,6 +563,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>Store Display Name *</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. Paw Street Central Superstore"
               placeholderTextColor="#94A3B8"
@@ -589,6 +603,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>Trade Licence / Municipal Registration No.</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. TL-HYD-2024-8921"
               placeholderTextColor="#94A3B8"
@@ -598,6 +614,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>GSTIN (Goods & Services Tax ID)</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. 36AAECP1245K1Z9"
               placeholderTextColor="#94A3B8"
@@ -610,6 +628,8 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginRight: 6 }}>
                 <Text style={styles.label}>Business PAN</Text>
                 <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                   style={styles.inputSimple}
                   placeholder="ABCDE1234F"
                   placeholderTextColor="#94A3B8"
@@ -621,6 +641,8 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginLeft: 6 }}>
                 <Text style={styles.label}>Aadhaar No</Text>
                 <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                   style={styles.inputSimple}
                   placeholder="XXXX XXXX XXXX"
                   placeholderTextColor="#94A3B8"
@@ -638,6 +660,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>Bank Name & Account Holder</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="HDFC Bank - Rajesh Sharma"
               placeholderTextColor="#94A3B8"
@@ -649,6 +673,8 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginRight: 6 }}>
                 <Text style={styles.label}>Account Number</Text>
                 <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                   style={styles.inputSimple}
                   placeholder="50200034821901"
                   placeholderTextColor="#94A3B8"
@@ -660,6 +686,8 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginLeft: 6 }}>
                 <Text style={styles.label}>IFSC Code</Text>
                 <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                   style={styles.inputSimple}
                   placeholder="HDFC0001244"
                   placeholderTextColor="#94A3B8"
@@ -672,6 +700,8 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>UPI ID (Instant Payouts)</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="storename@okhdfcbank"
               placeholderTextColor="#94A3B8"
@@ -702,6 +732,8 @@ export default function VendorAuthScreen({ navigation }) {
             <Text style={styles.label}>Or Paste Google Maps Link 🔗</Text>
             <View style={styles.mapsLinkContainer}>
               <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                 style={styles.mapsLinkInput}
                 placeholder="e.g. https://maps.app.goo.gl/xyz or https://goo.gl/maps/abc"
                 placeholderTextColor="#94A3B8"
@@ -723,6 +755,8 @@ export default function VendorAuthScreen({ navigation }) {
             {/* Full Address Field */}
             <Text style={styles.label}>Complete Store Address (Auto-filled with detailed location) *</Text>
             <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
               style={[styles.inputSimple, styles.addressTextArea]}
               placeholder="e.g. Plot No 89, Rd Number 1, near Vinayaka mandapamu, Chaitanya Hills, Hyderabad, Almasguda, Telangana 500097"
               placeholderTextColor="#94A3B8"
@@ -737,6 +771,8 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginRight: 6 }}>
                 <Text style={styles.label}>GPS Latitude</Text>
                 <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                   style={[styles.inputSimple, styles.monoInput]}
                   value={formData.lat}
                   onChangeText={(val) => setFormData({ ...formData, lat: val })}
@@ -747,6 +783,8 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginLeft: 6 }}>
                 <Text style={styles.label}>GPS Longitude</Text>
                 <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
                   style={[styles.inputSimple, styles.monoInput]}
                   value={formData.lng}
                   onChangeText={(val) => setFormData({ ...formData, lng: val })}
