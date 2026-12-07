@@ -26,6 +26,10 @@ export default function VendorAuthScreen({ navigation }) {
     password: '',
     storeName: '',
     businessTypes: [], // Changed to array for multiple selection
+    atHomeService: false,
+    inClinicService: true,
+    homeVisitCharge: '0',
+    maxServiceRadiusKm: '5',
     tradeLicenceNumber: '',
     gstin: '',
     panNumber: '',
@@ -509,12 +513,98 @@ export default function VendorAuthScreen({ navigation }) {
               <Text style={styles.sectionBadgeText}>SECTION 1: OWNER & ACCOUNT</Text>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-              {['Pet Store', 'Veterinary Clinic', 'Pet Grooming', 'Pet Boarding'].map((bt) => (
-                <View key={bt} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74' }}>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#9A3412' }}>{bt}</Text>
-                </View>
-              ))}
+              {['Pet Store', 'Veterinary Clinic', 'Pet Grooming', 'Pet Boarding'].map((bt) => {
+                const selected = (formData.businessTypes || []).includes(bt);
+                return (
+                  <TouchableOpacity
+                    key={bt}
+                    onPress={() => {
+                      const prev = formData.businessTypes || [];
+                      const next = selected ? prev.filter((x) => x !== bt) : [...prev, bt];
+                      setFormData({ ...formData, businessTypes: next });
+                    }}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      backgroundColor: selected ? '#F59E0B' : '#FFF7ED',
+                      borderWidth: 1,
+                      borderColor: selected ? '#D97706' : '#FDBA74',
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: selected ? '#FFF' : '#9A3412' }}>{bt}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
+
+            {(formData.businessTypes || []).length > 0 && (
+              <View style={{ backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: '#FDE68A' }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', marginBottom: 8 }}>
+                  Service Delivery Channels (Home vs Clinic)
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                  <TouchableOpacity
+                    onPress={() => setFormData({ ...formData, atHomeService: !formData.atHomeService })}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      paddingHorizontal: 10,
+                      borderRadius: 10,
+                      backgroundColor: formData.atHomeService ? '#F59E0B' : '#FFF',
+                      borderWidth: 1,
+                      borderColor: '#F59E0B',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: formData.atHomeService ? '#FFF' : '#92400E' }}>
+                      At-Home Service
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setFormData({ ...formData, inClinicService: !formData.inClinicService })}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      paddingHorizontal: 10,
+                      borderRadius: 10,
+                      backgroundColor: formData.inClinicService ? '#F59E0B' : '#FFF',
+                      borderWidth: 1,
+                      borderColor: '#F59E0B',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: formData.inClinicService ? '#FFF' : '#92400E' }}>
+                      In-Clinic / Store
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F', marginBottom: 4 }}>Home Visit Charge (₹)</Text>
+                    <TextInput
+                      style={[styles.input, { marginBottom: 0 }]}
+                      placeholder="0"
+                      placeholderTextColor="#4B5563"
+                      keyboardType="numeric"
+                      value={String(formData.homeVisitCharge || '')}
+                      onChangeText={(v) => setFormData({ ...formData, homeVisitCharge: v })}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F', marginBottom: 4 }}>Max Radius (km)</Text>
+                    <TextInput
+                      style={[styles.input, { marginBottom: 0 }]}
+                      placeholder="5"
+                      placeholderTextColor="#4B5563"
+                      keyboardType="numeric"
+                      value={String(formData.maxServiceRadiusKm || '')}
+                      onChangeText={(v) => setFormData({ ...formData, maxServiceRadiusKm: v })}
+                    />
+                  </View>
+                </View>
+              </View>
+            )}
 
             <Text style={styles.label}>Owner Full Legal Name *</Text>
             <TextInput
