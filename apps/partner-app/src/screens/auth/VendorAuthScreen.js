@@ -512,31 +512,6 @@ export default function VendorAuthScreen({ navigation }) {
             <View style={styles.sectionBadge}>
               <Text style={styles.sectionBadgeText}>SECTION 1: OWNER & ACCOUNT</Text>
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-              {['Pet Store', 'Veterinary Clinic', 'Pet Grooming', 'Pet Boarding'].map((bt) => {
-                const selected = (formData.businessTypes || []).includes(bt);
-                return (
-                  <TouchableOpacity
-                    key={bt}
-                    onPress={() => {
-                      const prev = formData.businessTypes || [];
-                      const next = selected ? prev.filter((x) => x !== bt) : [...prev, bt];
-                      setFormData({ ...formData, businessTypes: next });
-                    }}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      borderRadius: 10,
-                      backgroundColor: selected ? '#F59E0B' : '#FFF7ED',
-                      borderWidth: 1,
-                      borderColor: selected ? '#D97706' : '#FDBA74',
-                    }}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: selected ? '#FFF' : '#9A3412' }}>{bt}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
 
             {(formData.businessTypes || []).length > 0 && (
               <View style={{ backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: '#FDE68A' }}>
