@@ -23,7 +23,7 @@ export default function ChatBotScreen({ navigation }) {
     'Recommend top cat wet food'
   ];
 
-  const handleSend = (textToSend) => {
+  const handleSend = async (textToSend) => {
     const query = textToSend || inputText;
     if (!query.trim()) return;
 
@@ -31,19 +31,19 @@ export default function ChatBotScreen({ navigation }) {
     setMessages(prev => [...prev, userMsg]);
     setInputText('');
 
-    setTimeout(() => {
-      let botReply = "That's a wonderful question! Based on vet guidelines, consistent hydration, protein-rich diets, and routine exercise keep your pet vibrant and healthy. For specific symptoms, consult our verified home-visit vets in the Services tab!";
-      const lower = query.toLowerCase();
-      if (lower.includes('puppy') || lower.includes('food')) {
-        botReply = "For growing puppies, feed 3-4 small meals daily with nutrient-dense puppy kibble like Royal Canin Mini or Pedigree Pro Puppy. Ensure fresh water is always available!";
-      } else if (lower.includes('tick')) {
-        botReply = "For ticks & fleas, use herbal tick shampoos (like Himalaya Erina-EP) alongside spot-on treatments recommended by our certified clinics in the Stores tab.";
-      } else if (lower.includes('chocolate')) {
-        botReply = "⚠️ CAUTION: Chocolate contains theobromine which is toxic to both cats and dogs! If ingested, reach out to an emergency vet right away.";
-      }
-
+    try {
+      const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+      const res = await fetch(`${baseUrl}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: query })
+      });
+      const data = await res.json();
+      const botReply = data?.reply || "I'm here to help with your pet care questions! 🐾";
       setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), sender: 'bot', text: botReply }]);
-    }, 600);
+    } catch (e) {
+      setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), sender: 'bot', text: "Unable to connect right now. Please check your internet and try again! 🐾" }]);
+    }
   };
 
   return (

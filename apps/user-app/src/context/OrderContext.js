@@ -3,32 +3,7 @@ import React, { createContext, useContext, useState } from 'react';
 const OrderContext = createContext();
 
 export function OrderProvider({ children }) {
-  const [orders, setOrders] = useState([
-    {
-      id: 'PAW-782910',
-      date: 'Today, 2:15 PM',
-      total: 3499,
-      status: 'Out for Delivery',
-      estimatedDelivery: 'Today by 4:30 PM',
-      otp: '4821',
-      rider: {
-        name: 'Raju Kumar (Paw Rider)',
-        phone: '+91 98451 22334',
-        vehicle: 'EV Scooter (TS 09 EQ 4421)',
-        rating: 4.9
-      },
-      items: [
-        {
-          name: 'Royal Canin Maxi Adult Dog Food',
-          quantity: 1,
-          price: 3499,
-          image: 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80'
-        }
-      ],
-      deliveryAddress: 'Flat 402, Green Valley Apts, Road 12, Banjara Hills, Hyderabad',
-      paymentMethod: 'Prepaid (UPI)'
-    }
-  ]);
+  const [orders, setOrders] = useState([]);
   const [activeTrackingOrder, setActiveTrackingOrder] = useState(null);
 
   const placeOrder = (orderDetails) => {

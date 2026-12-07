@@ -123,6 +123,42 @@ app.use('/api/subscriptions', require('./routes/subscriptionRoutes'));
 app.use('/api/relocation', require('./routes/relocationRoutes'));
 app.use('/api/legal', require('./routes/legalRoutes'));
 
+// AI Pet Care Chatbot (Google Gemini)
+app.post('/api/chat', async (req, res) => {
+  try {
+    const { message } = req.body;
+    if (!message || !message.trim()) {
+      return res.status(400).json({ success: false, message: 'Message is required' });
+    }
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.json({
+        success: true,
+        reply: "I'm PawBot! 🐾 Please add GEMINI_API_KEY on the server to enable live AI responses. Meanwhile, check our Services tab for Pet Van & Vet care!"
+      });
+    }
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: `You are PawBot, the friendly AI Pet Care Assistant for PAW NEAR (an Indian pet care app offering 15-minute pet food/meds delivery, Doorstep Pet Van grooming/vet, Pet Relocation, and Lost Pet SOS). Keep answers concise, helpful, and pet-safe.\n\nUser question: ${message}`
+            }]
+          }]
+        })
+      }
+    );
+    const data = await response.json();
+    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "I'm here to help with your pet care questions! 🐾";
+    res.json({ success: true, reply });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Serve Frontend Website Build from AWS Server
 const fs = require('fs');
 const clientBuildPath = path.join(__dirname, '..', 'client', 'dist');

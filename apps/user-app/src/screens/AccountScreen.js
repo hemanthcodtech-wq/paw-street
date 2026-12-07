@@ -159,74 +159,42 @@ export default function AccountScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Furry Family (My Pets) */}
+      {/* Track Your Order */}
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>My Furry Family ({pets?.length || 0})</Text>
-          <TouchableOpacity
-            style={styles.addPetBtn}
-            onPress={() => setModalVisible(true)}
-          >
-            <Ionicons name="add" size={14} color="#FFF" />
-            <Text style={styles.addPetBtnText}>Add Pet</Text>
-          </TouchableOpacity>
+          <Text style={styles.sectionTitle}>Track Your Order</Text>
         </View>
-
-        <View style={styles.petsList}>
-          {pets && pets.map(pet => (
-            <View key={pet.id} style={styles.petCard}>
-              <View style={styles.petAvatarPlaceholder}>
-                <Ionicons name="paw" size={20} color="#FB8500" />
+        {orders && orders.length > 0 ? (
+          orders.map(ord => (
+            <TouchableOpacity
+              key={ord.id}
+              style={styles.orderTile}
+              onPress={() => navigation.navigate('OrderTracking', { order: ord })}
+            >
+              <View style={styles.orderLeft}>
+                <Text style={styles.orderId}>{ord.id}</Text>
+                <Text style={styles.orderDate}>{ord.date} • ₹{ord.total}</Text>
+                <Text style={styles.orderStatusText}>Status: {ord.status}</Text>
               </View>
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.petName}>{pet.name}</Text>
-                <Text style={styles.petSub}>{pet.species} • {pet.breed}</Text>
-                <Text style={styles.petSub}>{pet.age} • {pet.weight || '10 kg'}</Text>
-              </View>
-              <View style={styles.badgeShield}>
-                <Ionicons name="shield-checkmark" size={14} color="#15803D" />
-                <Text style={styles.badgeShieldText}>Vaccinated</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {/* Recent Orders */}
-      <View style={styles.sectionCard}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Orders ({orders?.length || 0})</Text>
-        </View>
-        {orders && orders.map(ord => (
-          <TouchableOpacity
-            key={ord.id}
-            style={styles.orderTile}
-            onPress={() => navigation.navigate('OrderTracking', { order: ord })}
-          >
-            <View style={styles.orderLeft}>
-              <Text style={styles.orderId}>{ord.id}</Text>
-              <Text style={styles.orderDate}>{ord.date} • ₹{ord.total}</Text>
-              <Text style={styles.orderStatusText}>Status: {ord.status}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-          </TouchableOpacity>
-        ))}
+              <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+          ))
+        ) : (
+          <View style={styles.emptyOrdersBox}>
+            <Text style={styles.emptyOrdersText}>No orders yet</Text>
+            <TouchableOpacity
+              style={styles.orderNowBtn}
+              onPress={() => navigation.navigate('CatalogTab')}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.orderNowBtnText}>Order Now →</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
       {/* Account Settings / Links */}
       <View style={styles.menuCard}>
-        <TouchableOpacity style={styles.menuItem}>
-          <Ionicons name="location-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.menuText}>Saved Delivery Addresses</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.menuItem}>
-          <Ionicons name="card-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.menuText}>Payment Methods & UPI</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
         <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('ChatBot')}>
           <Ionicons name="help-buoy-outline" size={20} color={colors.textPrimary} />
           <Text style={styles.menuText}>Help & Pet Care Support</Text>
@@ -807,6 +775,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
     lineHeight: 18,
+  },
+  emptyOrdersBox: {
+    alignItems: 'center',
+    paddingVertical: 16,
+    gap: 10,
+  },
+  emptyOrdersText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  orderNowBtn: {
+    backgroundColor: colors.primaryDark,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  orderNowBtnText: {
+    color: '#FFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });
 
