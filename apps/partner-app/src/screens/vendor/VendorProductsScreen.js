@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, Switch, Modal, TextInput, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, Switch, Modal, TextInput, Alert, Platform, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVendor } from '../../context/VendorContext';
@@ -16,6 +16,45 @@ export default function VendorProductsScreen({ navigation }) {
   const [category, setCategory] = useState('Dog Food');
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('25');
+  const [activeSection, setActiveSection] = useState('retail'); // 'retail' | 'pets' | 'services'
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All Categories');
+  const [stockFilter, setStockFilter] = useState('All Stock Status');
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [stockModalOpen, setStockModalOpen] = useState(false);
+
+  const FILTER_CATEGORIES = [
+    'All Categories',
+    'Pet Food',
+    'Accessories & Collars',
+    'Grooming & Shampoos',
+    'Pharmacy & Healthcare',
+    'Toys & Beds',
+    'Pets for Sale',
+  ];
+  const STOCK_FILTERS = ['All Stock Status', 'In Stock Only', 'Out of Stock Only'];
+
+  const filteredProducts = products.filter((p) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.brand || '').toLowerCase().includes(q) ||
+      (p.petType || '').toLowerCase().includes(q);
+    const matchSection =
+      activeSection === 'pets'
+        ? (p.category || '').toLowerCase().includes('pets for sale')
+        : activeSection === 'services'
+          ? (p.category || '').toLowerCase().includes('service')
+          : !(p.category || '').toLowerCase().includes('pets for sale');
+    const matchCat =
+      selectedCategory === 'All Categories' ||
+      (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
+    const matchStock =
+      stockFilter === 'All Stock Status' ||
+      (stockFilter === 'In Stock Only' ? (p.stock || 0) > 0 : (p.stock || 0) <= 0);
+    return matchSearch && matchSection && matchCat && matchStock;
+  });
 
   const openAddModal = () => {
     navigation.navigate('VendorAddProduct');
@@ -72,19 +111,79 @@ export default function VendorProductsScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
+      {/* Section Tabs */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+        {[
+          { id: 'retail', label: `Retail Products (${products.filter((p) => !(p.category || '').toLowerCase().includes('pets for sale')).length})` },
+          { id: 'pets', label: `Pets for Sale (${products.filter((p) => (p.category || '').toLowerCase().includes('pets for sale')).length})` },
+          { id: 'services', label: 'Services & Clinic Visits (0)' },
+        ].map((tab) => (
+          <TouchableOpacity
+            key={tab.id}
+            onPress={() => setActiveSection(tab.id)}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 12,
+              backgroundColor: activeSection === tab.id ? colors.vendor : colors.surface,
+              borderWidth: 1,
+              borderColor: activeSection === tab.id ? colors.vendor : colors.surfaceBorder,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '800', color: activeSection === tab.id ? '#FFF' : colors.textSecondary }}>
+              {tab.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      {/* Search & Dropdown Filters */}
+      <View style={{ paddingHorizontal: 16, marginBottom: 10, gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.surfaceBorder, paddingHorizontal: 12 }}>
+          <Ionicons name="search" size={16} color={colors.textMuted} />
+          <TextInput
+            style={{ flex: 1, paddingVertical: 9, paddingHorizontal: 8, fontSize: 13, color: '#111827' }}
+            placeholder="Search products by title, pet type, or brand..."
+            placeholderTextColor="#4B5563"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity
+            style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.surfaceBorder, paddingHorizontal: 10, paddingVertical: 8 }}
+            onPress={() => setCatModalOpen(true)}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>{selectedCategory}</Text>
+            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.surfaceBorder, paddingHorizontal: 10, paddingVertical: 8 }}
+            onPress={() => setStockModalOpen(true)}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>{stockFilter}</Text>
+            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
       {/* Product List (2-column Grid) */}
       <FlatList
-        data={products}
+        data={filteredProducts}
         numColumns={2}
-        columnWrapperStyle={products.length > 0 ? { justifyContent: 'space-between' } : undefined}
+        columnWrapperStyle={filteredProducts.length > 0 ? { justifyContent: 'space-between' } : undefined}
         keyExtractor={item => item.id}
         contentContainerStyle={[styles.listContent, { paddingBottom: 110 }]}
         ListEmptyComponent={
           <View style={{ alignItems: 'center', paddingVertical: 48 }}>
             <Ionicons name="cube-outline" size={44} color={colors.textMuted} />
             <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textSecondary, marginTop: 10 }}>
-              No products added yet
+              No products listed in your store catalog yet
             </Text>
+            <TouchableOpacity style={[styles.addBtn, { marginTop: 14 }]} onPress={openAddModal}>
+              <Ionicons name="add" size={18} color={colors.white} />
+              <Text style={styles.addBtnText}>Add Your First Product</Text>
+            </TouchableOpacity>
           </View>
         }
         renderItem={({ item }) => (
@@ -179,6 +278,39 @@ export default function VendorProductsScreen({ navigation }) {
         </View>
       </Modal>
     </View>
+      {/* Category Filter Dropdown */}
+      <Modal visible={catModalOpen} transparent animationType="fade" onRequestClose={() => setCatModalOpen(false)}>
+        <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 24 }} activeOpacity={1} onPress={() => setCatModalOpen(false)}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 18, padding: 16 }}>
+            {FILTER_CATEGORIES.map((c) => (
+              <TouchableOpacity
+                key={c}
+                style={{ paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: selectedCategory === c ? '#FFF7ED' : 'transparent' }}
+                onPress={() => { setSelectedCategory(c); setCatModalOpen(false); }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: selectedCategory === c ? '800' : '600', color: selectedCategory === c ? colors.vendor : colors.textPrimary }}>{c}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Stock Filter Dropdown */}
+      <Modal visible={stockModalOpen} transparent animationType="fade" onRequestClose={() => setStockModalOpen(false)}>
+        <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 24 }} activeOpacity={1} onPress={() => setStockModalOpen(false)}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 18, padding: 16 }}>
+            {STOCK_FILTERS.map((s) => (
+              <TouchableOpacity
+                key={s}
+                style={{ paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: stockFilter === s ? '#FFF7ED' : 'transparent' }}
+                onPress={() => { setStockFilter(s); setStockModalOpen(false); }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: stockFilter === s ? '800' : '600', color: stockFilter === s ? colors.vendor : colors.textPrimary }}>{s}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeScreen>
   );
 }
