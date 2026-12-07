@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import MapView, { Marker } from 'react-native-maps';
 import { io } from 'socket.io-client';
@@ -105,7 +105,13 @@ export default function OrderTrackingScreen({ route }) {
                   onPanDrag={() => setUserZoomedOrPanned(true)}
                   onRegionChangeComplete={() => {}}
                 >
-                  <Marker coordinate={captainCoords} title={riderName} description="Delivery Captain" />
+                  <Marker coordinate={captainCoords} title={riderName} description="Delivery Captain">
+                    <Image
+                      source={require('../../assets/rider-avatar.jpg')}
+                      style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#FFB703' }}
+                      resizeMode="cover"
+                    />
+                  </Marker>
                 </MapView>
                 {userZoomedOrPanned && (
                   <TouchableOpacity style={styles.recenterBtn} onPress={handleRecenter}>
@@ -143,9 +149,11 @@ export default function OrderTrackingScreen({ route }) {
         {/* Rider Info Card (Only shown when assigned) */}
         {isLiveDelivery && (
           <View style={styles.riderCard}>
-            <View style={styles.riderIcon}>
-              <Ionicons name="person" size={24} color="#FFF" />
-            </View>
+            <Image
+              source={require('../../assets/rider-avatar.jpg')}
+              style={styles.riderAvatarImg}
+              resizeMode="cover"
+            />
             <View style={styles.riderInfo}>
               <Text style={styles.riderName}>{riderName}</Text>
               <Text style={styles.riderSub}>{vehicleInfo}</Text>
@@ -297,6 +305,13 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     borderWidth: 1,
     borderColor: colors.borderLight,
+  },
+  riderAvatarImg: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: '#FFB703',
   },
   riderIcon: {
     width: 44,
