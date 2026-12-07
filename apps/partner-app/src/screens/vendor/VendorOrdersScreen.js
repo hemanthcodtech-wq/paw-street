@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react
 import { Ionicons } from '@expo/vector-icons';
 import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
+import SafeScreen from '../../components/SafeScreen';
 
 export default function VendorOrdersScreen() {
   const { vendorOrders, updateOrderStatus } = useVendor();
@@ -21,7 +22,8 @@ export default function VendorOrdersScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <SafeScreen backgroundColor={colors.background}>
+      <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Order Fulfillment</Text>
@@ -126,6 +128,7 @@ export default function VendorOrdersScreen() {
         )}
       />
     </View>
+    </SafeScreen>
   );
 }
 

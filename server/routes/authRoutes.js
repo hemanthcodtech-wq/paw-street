@@ -864,4 +864,64 @@ router.post('/resolve-maps-link', async (req, res) => {
   }
 });
 
+// @route   PUT /api/auth/profile
+// @desc    Persist user/vendor profile updates (avatar, name, phone, email) in MongoDB
+router.put('/profile', protect, async (req, res) => {
+  try {
+    const { name, phone, avatar, storeName, address, operatingHours } = req.body;
+    const updates = {};
+    if (name !== undefined) updates.name = name;
+    if (phone !== undefined) updates.phone = phone;
+    if (avatar !== undefined) updates.avatar = avatar;
+
+    const user = await User.findByIdAndUpdate(req.user._id, { $set: updates }, { new: true });
+    if (req.user.role === 'vendor') {
+      const vendorUpdates = {};
+      if (storeName !== undefined) vendorUpdates.storeName = storeName;
+      if (address !== undefined) vendorUpdates.address = address;
+      if (operatingHours !== undefined) vendorUpdates.operatingHours = operatingHours;
+      if (avatar !== undefined) vendorUpdates.logo = avatar;
+      if (Object.keys(vendorUpdates).length > 0) {
+        await Vendor.findOneAndUpdate({ email: req.user.email }, { $set: vendorUpdates });
+      }
+    }
+    res.json({ success: true, user: formatUser(user) });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   POST /api/auth/vendor-fleet
+// @desc    Create a delivery partner under the logged-in vendor
+router.post('/vendor-fleet', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+  try {
+    const { name, email, phone, password } = req.body;
+    if (!name || !email || !password) {
+      return res.status(400).json({ success: false, message: 'Name, email, and password are required.' });
+    }
+    const existing = await User.findOne({ email: email.toLowerCase() });
+    if (existing) {
+      return res.status(400).json({ success: false, message: 'An account with this email already exists.' });
+    }
+    const riderUser = await User.create({
+      name,
+      email: email.toLowerCase(),
+      password,
+      phone: phone || '',
+      role: 'delivery'
+    });
+    const rider = await DeliveryPartner.create({
+      user: riderUser._id,
+      name,
+      email: email.toLowerCase(),
+      phone: phone || '',
+      vehicleType: 'EV Bike',
+      vehicleNumber: 'Assigned by Store'
+    });
+    res.json({ success: true, rider: { id: riderUser._id, name: riderUser.name, email: riderUser.email, phone: riderUser.phone } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 module.exports = router;

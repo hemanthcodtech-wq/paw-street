@@ -1,11 +1,10 @@
 import React, { createContext, useContext, useState } from 'react';
-import { VENDOR_ORDERS, VENDOR_PRODUCTS } from '../data/mockPartnerData';
 
 const VendorContext = createContext();
 
 export function VendorProvider({ children }) {
-  const [vendorOrders, setVendorOrders] = useState(VENDOR_ORDERS);
-  const [products, setProducts] = useState(VENDOR_PRODUCTS);
+  const [vendorOrders, setVendorOrders] = useState([]);
+  const [products, setProducts] = useState([]);
   const [isStoreOpen, setIsStoreOpen] = useState(true);
 
   const toggleStock = (productId) => {
@@ -23,6 +22,12 @@ export function VendorProvider({ children }) {
       ...newProduct
     };
     setProducts(prev => [prod, ...prev]);
+  };
+
+  const updateProduct = (productId, updatedFields) => {
+    setProducts(prev =>
+      prev.map(p => (p.id === productId ? { ...p, ...updatedFields } : p))
+    );
   };
 
   const updateOrderStatus = (orderId, newStatus) => {
@@ -43,6 +48,7 @@ export function VendorProvider({ children }) {
         isStoreOpen,
         toggleStock,
         addProduct,
+        updateProduct,
         updateOrderStatus,
         toggleStoreStatus
       }}

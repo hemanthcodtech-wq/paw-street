@@ -4,12 +4,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
+import SafeScreen from '../../components/SafeScreen';
 
 export default function VendorProductsScreen() {
   const insets = useSafeAreaInsets();
-  const { products, toggleStock, addProduct } = useVendor();
+  const { products, toggleStock, addProduct, updateProduct } = useVendor();
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Dog Food');
   const [price, setPrice] = useState('');
@@ -43,32 +45,42 @@ export default function VendorProductsScreen() {
         </View>
         <TouchableOpacity
           style={styles.addBtn}
-          onPress={() => setModalVisible(true)}
+          onPress={openAddModal}
         >
           <Ionicons name="add" size={18} color={colors.white} />
           <Text style={styles.addBtnText}>Add Product</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Product List */}
+      {/* Product List (2-column Grid) */}
       <FlatList
         data={products}
+        numColumns={2}
+        columnWrapperStyle={{ justifyContent: 'space-between' }}
         keyExtractor={item => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: 110 }]}
+        ListEmptyComponent={
+          <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+            <Ionicons name="cube-outline" size={44} color={colors.textMuted} />
+            <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textSecondary, marginTop: 10 }}>
+              No products added yet
+            </Text>
+          </View>
+        }
         renderItem={({ item }) => (
           <View style={styles.productCard}>
             <Image source={{ uri: item.image }} style={styles.productImg} />
-            <View style={styles.productInfo}>
-              <Text style={styles.productCategory}>{item.category}</Text>
-              <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
-              <Text style={styles.productPrice}>₹{item.price}</Text>
-              <Text style={styles.stockCount}>Current Stock: {item.stock} units</Text>
-            </View>
-
-            <View style={styles.stockToggleGroup}>
-              <Text style={[styles.stockStatusLabel, item.inStock ? styles.textGreen : styles.textRed]}>
-                {item.inStock ? 'In Stock' : 'Out of Stock'}
-              </Text>
+            <Text style={styles.productCategory}>{item.category}</Text>
+            <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
+            <Text style={styles.productPrice}>₹{item.price}</Text>
+            <Text style={styles.stockCount}>Stock: {item.stock}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+              <TouchableOpacity
+                onPress={() => openEditModal(item)}
+                style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '800', color: '#B45309' }}>Edit</Text>
+              </TouchableOpacity>
               <Switch
                 value={item.inStock}
                 onValueChange={() => toggleStock(item.id)}
@@ -147,6 +159,7 @@ export default function VendorProductsScreen() {
         </View>
       </Modal>
     </View>
+    </SafeScreen>
   );
 }
 

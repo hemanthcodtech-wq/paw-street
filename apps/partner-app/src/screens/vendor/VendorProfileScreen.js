@@ -1,319 +1,361 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Image, TextInput, Modal, Platform, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
-import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
-import VendorSubscriptionModal from './VendorSubscriptionModal';
+import SafeScreen from '../../components/SafeScreen';
+import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/geocoding';
+
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
 export default function VendorProfileScreen({ navigation }) {
-  const { partnerUser, logoutPartner, switchRole } = usePartnerAuth();
-  const { isStoreOpen, toggleStoreStatus } = useVendor();
-  const [activePlan, setActivePlan] = useState('pro');
-  const [isSubModalOpen, setIsSubModalOpen] = useState(false);
+  const { partnerUser, logoutPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
+
+  const [storeImage, setStoreImage] = useState(partnerUser?.logo || partnerUser?.avatar || '');
+  const [operatingHours, setOperatingHours] = useState(partnerUser?.operatingHours || '9:00 AM - 9:00 PM');
+  const [storeAddress, setStoreAddress] = useState(partnerUser?.address || partnerUser?.city || '');
+  const [hoursModalVisible, setHoursModalVisible] = useState(false);
+  const [addressModalVisible, setAddressModalVisible] = useState(false);
+  const [mapsLink, setMapsLink] = useState('');
+
+  // Delivery Fleet Modal
+  const [fleetModalVisible, setFleetModalVisible] = useState(false);
+  const [fleetName, setFleetName] = useState('');
+  const [fleetPhone, setFleetPhone] = useState('');
+  const [fleetEmail, setFleetEmail] = useState('');
+  const [fleetPassword, setFleetPassword] = useState('');
+  const [fleetConfirmPassword, setFleetConfirmPassword] = useState('');
+  const [savingFleet, setSavingFleet] = useState(false);
+
+  const persistProfile = async (fields) => {
+    try {
+      const token = await AsyncStorage.getItem('paw_partner_token');
+      const updated = { ...(partnerUser || {}), ...fields };
+      await AsyncStorage.setItem('paw_partner_user', JSON.stringify(updated));
+      if (loginPartnerWithTokenAndUser && token) {
+        loginPartnerWithTokenAndUser(token, updated, 'vendor');
+      }
+      if (token) {
+        await fetch(`${API_BASE_URL}/auth/profile`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(fields)
+        });
+      }
+    } catch (e) {}
+  };
+
+  const handlePickStoreImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Needed', 'Please allow photo library access to upload your store image.');
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7
+    });
+    if (!res.canceled && res.assets?.[0]?.uri) {
+      const uri = res.assets[0].uri;
+      setStoreImage(uri);
+      await persistProfile({ avatar: uri, logo: uri });
+      Alert.alert('Updated', 'Store image saved permanently!');
+    }
+  };
+
+  const handleDetectGps = async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Needed', 'Please allow location permission.');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      const geo = await reverseGeocodeCoords(lat, lng);
+      const addr = geo.formattedAddress || geo.area || `${lat}, ${lng}`;
+      setStoreAddress(addr);
+      setMapsLink(`https://www.google.com/maps?q=${lat},${lng}`);
+    } catch (e) {
+      Alert.alert('GPS Error', 'Could not detect GPS.');
+    }
+  };
+
+  const handlePinMapsLink = async () => {
+    const trimmed = mapsLink.trim();
+    if (!trimmed) return;
+    try {
+      let coords = extractCoordsFromMapsLink(trimmed);
+      if (!coords) {
+        const res = await fetch(`${API_BASE_URL}/auth/resolve-maps-link`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: trimmed })
+        });
+        const data = await res.json();
+        if (data?.success && data.lat && data.lng) coords = { lat: data.lat, lng: data.lng };
+      }
+      if (!coords) {
+        Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link.');
+        return;
+      }
+      const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+      setStoreAddress(geo.formattedAddress || geo.area || `${coords.lat}, ${coords.lng}`);
+    } catch (e) {
+      Alert.alert('Error', 'Could not resolve link.');
+    }
+  };
+
+  const handleCreateFleet = async () => {
+    if (!fleetName.trim() || !fleetPhone.trim() || !fleetEmail.trim() || !fleetPassword) {
+      Alert.alert('Required', 'Please fill all fields.');
+      return;
+    }
+    if (fleetPassword !== fleetConfirmPassword) {
+      Alert.alert('Password Mismatch', 'Create password and confirm password must match.');
+      return;
+    }
+    setSavingFleet(true);
+    try {
+      const token = await AsyncStorage.getItem('paw_partner_token');
+      const res = await fetch(`${API_BASE_URL}/auth/vendor-fleet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: fleetName.trim(),
+          phone: fleetPhone.trim(),
+          email: fleetEmail.trim(),
+          password: fleetPassword
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFleetModalVisible(false);
+        setFleetName('');
+        setFleetPhone('');
+        setFleetEmail('');
+        setFleetPassword('');
+        setFleetConfirmPassword('');
+        Alert.alert('Delivery Fleet Added!', `${data.rider.name} can now log in to the Delivery Partner app.`);
+      } else {
+        Alert.alert('Error', data.message || 'Could not create delivery partner.');
+      }
+    } catch (e) {
+      Alert.alert('Error', 'Network error.');
+    } finally {
+      setSavingFleet(false);
+    }
+  };
 
   return (
-    <ScrollView style={styles.container}>
-      <VendorSubscriptionModal
-        visible={isSubModalOpen}
-        onClose={() => setIsSubModalOpen(false)}
-        activePlan={activePlan}
-        onPlanUpdated={(plan) => setActivePlan(plan)}
-      />
-
-      {/* Store Header */}
-      <View style={styles.profileHeader}>
-        <View style={styles.storeAvatar}>
-          <Ionicons name="storefront" size={28} color={colors.white} />
-        </View>
-        <View style={styles.profileText}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={styles.storeName}>{partnerUser?.storeName || 'Paw Street Central Store'}</Text>
-            {activePlan !== 'starter' && (
-              <Ionicons name="shield-checkmark" size={16} color="#D97706" />
+    <SafeScreen backgroundColor={colors.background}>
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+        {/* Store Header */}
+        <View style={styles.headerCard}>
+          <TouchableOpacity onPress={handlePickStoreImage} activeOpacity={0.8} style={{ position: 'relative' }}>
+            {storeImage ? (
+              <Image source={{ uri: storeImage }} style={styles.storeImg} />
+            ) : (
+              <View style={styles.storeIconBox}>
+                <Ionicons name="storefront" size={32} color={colors.white} />
+              </View>
             )}
-          </View>
-          <Text style={styles.ownerText}>Owner: {partnerUser?.ownerName || 'Rajesh Sharma'}</Text>
-          <Text style={styles.contactText}>{partnerUser?.phone} • {partnerUser?.email}</Text>
-        </View>
-      </View>
-
-      {/* Subscription Tier Card */}
-      <View style={styles.subPlanCard}>
-        <View style={styles.subPlanLeft}>
-          <View style={styles.subPlanBadge}>
-            <Ionicons name="ribbon" size={14} color="#B45309" />
-            <Text style={styles.subPlanBadgeText}>{activePlan.toUpperCase()} SELLER</Text>
-          </View>
-          <Text style={styles.subPlanTitle}>
-            {activePlan === 'starter' ? '12% Platform Commission' : activePlan === 'pro' ? '7% Comm. • Verified Golden Store' : '3% Comm. • Elite Superstore VIP'}
-          </Text>
-          <Text style={styles.subPlanHint}>
-            {activePlan === 'starter' ? 'Upgrade to Pro to cut commission to 7%' : 'Enjoying high margin & search priority'}
-          </Text>
-        </View>
-        <TouchableOpacity
-          style={styles.subPlanBtn}
-          onPress={() => setIsSubModalOpen(true)}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.subPlanBtnText}>Plans →</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Store Open Status Setting */}
-      <View style={styles.settingCard}>
-        <View style={styles.settingRow}>
-          <View>
-            <Text style={styles.settingTitle}>Accepting Customer Orders</Text>
-            <Text style={styles.settingSub}>
-              {isStoreOpen ? 'Store is online and visible in customer feed' : 'Store is paused / closed'}
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={[styles.toggleBtn, isStoreOpen ? styles.toggleOpen : styles.toggleClosed]}
-            onPress={toggleStoreStatus}
-          >
-            <Text style={styles.toggleBtnText}>{isStoreOpen ? 'ACTIVE' : 'PAUSED'}</Text>
+            <View style={styles.cameraBadge}>
+              <Ionicons name="camera" size={12} color="#FFF" />
+            </View>
           </TouchableOpacity>
-        </View>
-      </View>
-
-
-      {/* Store Details List */}
-      <View style={styles.menuCard}>
-        <View style={styles.menuItem}>
-          <Ionicons name="location-outline" size={20} color={colors.textPrimary} />
-          <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={styles.menuLabel}>Store Address</Text>
-            <Text style={styles.menuVal}>Road No 12, Banjara Hills, Hyderabad, 500034</Text>
+          <View style={{ flex: 1, marginLeft: 14 }}>
+            <Text style={styles.storeName}>{partnerUser?.storeName || partnerUser?.name || 'My Pet Store'}</Text>
+            <Text style={styles.ownerText}>{partnerUser?.email || ''}</Text>
+            <Text style={styles.ownerText}>{partnerUser?.phone || ''}</Text>
           </View>
         </View>
 
-        <View style={styles.menuItem}>
-          <Ionicons name="time-outline" size={20} color={colors.textPrimary} />
-          <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={styles.menuLabel}>Operating Hours</Text>
-            <Text style={styles.menuVal}>Monday - Sunday: 9:00 AM – 10:30 PM</Text>
+        {/* Store Details */}
+        <View style={styles.infoCard}>
+          <View style={styles.infoRow}>
+            <Ionicons name="location-outline" size={18} color={colors.textSecondary} />
+            <Text style={[styles.infoText, { flex: 1 }]}>{storeAddress || 'No address pinned yet'}</Text>
+            <TouchableOpacity onPress={() => setAddressModalVisible(true)}>
+              <Text style={styles.editLink}>Edit</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.infoRow}>
+            <Ionicons name="time-outline" size={18} color={colors.textSecondary} />
+            <Text style={[styles.infoText, { flex: 1 }]}>Hours: {operatingHours}</Text>
+            <TouchableOpacity onPress={() => setHoursModalVisible(true)}>
+              <Text style={styles.editLink}>Edit</Text>
+            </TouchableOpacity>
+          </View>
+          {partnerUser?.gstin ? (
+            <View style={styles.infoRow}>
+              <Ionicons name="document-text-outline" size={18} color={colors.textSecondary} />
+              <Text style={styles.infoText}>GSTIN: {partnerUser.gstin}</Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Delivery Fleet */}
+        <View style={styles.infoCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sectionTitle}>Delivery Fleet</Text>
+              <Text style={styles.sectionSub}>Create & manage delivery partners for your store</Text>
+            </View>
+            <TouchableOpacity style={styles.addFleetBtn} onPress={() => setFleetModalVisible(true)}>
+              <Ionicons name="add" size={16} color="#FFF" />
+              <Text style={styles.addFleetText}>Add Delivery Fleet</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
-        <View style={styles.menuItem}>
-          <Ionicons name="document-text-outline" size={20} color={colors.textPrimary} />
-          <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={styles.menuLabel}>GST & Trade License</Text>
-            <Text style={styles.menuVal}>GSTIN: 36AAECP1245K1Z9 (Verified)</Text>
-          </View>
-        </View>
-      </View>
+        {/* Sign Out */}
+        <TouchableOpacity
+          style={styles.logoutBtn}
+          onPress={async () => {
+            await logoutPartner();
+            navigation.replace('PartnerWelcome');
+          }}
+        >
+          <Ionicons name="log-out-outline" size={18} color="#EF4444" />
+          <Text style={styles.logoutText}>Sign Out</Text>
+        </TouchableOpacity>
 
-      {/* Sign Out */}
-      <TouchableOpacity
-        style={styles.logoutBtn}
-        onPress={async () => {
-          await logoutPartner();
-          navigation.replace('PartnerWelcome');
-        }}
-      >
-        <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-        <Text style={styles.logoutBtnText}>Sign Out of Partner Portal</Text>
-      </TouchableOpacity>
+        {/* Edit Hours Modal */}
+        <Modal visible={hoursModalVisible} transparent animationType="fade" onRequestClose={() => setHoursModalVisible(false)}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Edit Operating Hours</Text>
+              <TextInput
+                style={styles.input}
+                value={operatingHours}
+                onChangeText={setOperatingHours}
+                placeholder="e.g. 9:00 AM - 9:00 PM"
+              />
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setHoursModalVisible(false)}>
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.saveBtn}
+                  onPress={async () => {
+                    await persistProfile({ operatingHours });
+                    setHoursModalVisible(false);
+                  }}
+                >
+                  <Text style={styles.saveText}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
 
-      <View style={{ height: 40 }} />
-    </ScrollView>
+        {/* Edit Address Modal (GPS + Paste Link) */}
+        <Modal visible={addressModalVisible} transparent animationType="fade" onRequestClose={() => setAddressModalVisible(false)}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Update Store Address</Text>
+              <TouchableOpacity style={styles.gpsBtn} onPress={handleDetectGps}>
+                <Ionicons name="navigate" size={16} color="#0F172A" />
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>Use Current GPS Location</Text>
+              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <TextInput
+                  style={[styles.input, { flex: 1, marginTop: 0 }]}
+                  placeholder="Paste Google Maps link"
+                  value={mapsLink}
+                  onChangeText={setMapsLink}
+                  autoCapitalize="none"
+                />
+                <TouchableOpacity style={styles.pinBtn} onPress={handlePinMapsLink}>
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>Pin</Text>
+                </TouchableOpacity>
+              </View>
+              <TextInput
+                style={[styles.input, { height: 70, textAlignVertical: 'top' }]}
+                multiline
+                value={storeAddress}
+                onChangeText={setStoreAddress}
+                placeholder="Complete store address"
+              />
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setAddressModalVisible(false)}>
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.saveBtn}
+                  onPress={async () => {
+                    await persistProfile({ address: storeAddress });
+                    setAddressModalVisible(false);
+                  }}
+                >
+                  <Text style={styles.saveText}>Save Address</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+
+        {/* Add Delivery Fleet Modal */}
+        <Modal visible={fleetModalVisible} transparent animationType="fade" onRequestClose={() => setFleetModalVisible(false)}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Add Delivery Fleet</Text>
+              <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}>
+                <TextInput style={styles.input} placeholder="Full Name" value={fleetName} onChangeText={setFleetName} />
+                <TextInput style={styles.input} placeholder="Mobile Number" keyboardType="phone-pad" value={fleetPhone} onChangeText={setFleetPhone} />
+                <TextInput style={styles.input} placeholder="Email Address" keyboardType="email-address" autoCapitalize="none" value={fleetEmail} onChangeText={setFleetEmail} />
+                <TextInput style={styles.input} placeholder="Create Password" secureTextEntry value={fleetPassword} onChangeText={setFleetPassword} />
+                <TextInput style={styles.input} placeholder="Confirm Password" secureTextEntry value={fleetConfirmPassword} onChangeText={setFleetConfirmPassword} />
+              </ScrollView>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setFleetModalVisible(false)}>
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.saveBtn} onPress={handleCreateFleet} disabled={savingFleet}>
+                  <Text style={styles.saveText}>{savingFleet ? 'Creating...' : 'Create Fleet'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+      </ScrollView>
+    </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    padding: 16,
-  },
-  profileHeader: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    marginBottom: 14,
-  },
-  subPlanCard: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1.5,
-    borderColor: '#FDE68A',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  subPlanLeft: {
-    flex: 1,
-    marginRight: 10,
-  },
-  subPlanBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 4,
-  },
-  subPlanBadgeText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#B45309',
-  },
-  subPlanTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#78350F',
-    marginBottom: 2,
-  },
-  subPlanHint: {
-    fontSize: 11,
-    color: '#92400E',
-  },
-  subPlanBtn: {
-    backgroundColor: '#D97706',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  subPlanBtnText: {
-    color: '#FFF',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  storeAvatar: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.vendor,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  profileText: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  storeName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  ownerText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  contactText: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  settingCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    marginBottom: 14,
-  },
-  settingRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  settingTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  settingSub: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  toggleBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  toggleOpen: {
-    backgroundColor: '#22C55E',
-  },
-  toggleClosed: {
-    backgroundColor: '#EF4444',
-  },
-  toggleBtnText: {
-    color: colors.white,
-    fontSize: 10,
-    fontWeight: '900',
-  },
-  switchModeCard: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    borderRadius: 16,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.delivery,
-    marginBottom: 14,
-  },
-  switchModeTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.delivery,
-  },
-  switchModeSub: {
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  menuCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    marginBottom: 16,
-    overflow: 'hidden',
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceBorder,
-  },
-  menuLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-  },
-  menuVal: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  logoutBtn: {
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    borderRadius: 14,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: colors.danger,
-  },
-  logoutBtnText: {
-    color: colors.danger,
-    fontSize: 13,
-    fontWeight: '800',
-  },
+  container: { flex: 1, backgroundColor: colors.background, padding: 16 },
+  headerCard: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.surfaceBorder, marginBottom: 14 },
+  storeImg: { width: 64, height: 64, borderRadius: 18 },
+  storeIconBox: { width: 64, height: 64, borderRadius: 18, backgroundColor: colors.primaryDark, alignItems: 'center', justifyContent: 'center' },
+  cameraBadge: { position: 'absolute', bottom: -2, right: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.primaryDark, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFF' },
+  storeName: { fontSize: 17, fontWeight: '900', color: colors.textPrimary },
+  ownerText: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  infoCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 16, gap: 12, borderWidth: 1, borderColor: colors.surfaceBorder, marginBottom: 14 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  infoText: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+  editLink: { fontSize: 12, fontWeight: '800', color: colors.primaryDark },
+  sectionTitle: { fontSize: 15, fontWeight: '800', color: colors.textPrimary },
+  sectionSub: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
+  addFleetBtn: { backgroundColor: colors.primaryDark, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  addFleetText: { color: '#FFF', fontSize: 12, fontWeight: '800' },
+  logoutBtn: { backgroundColor: '#FEE2E2', borderRadius: 14, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6 },
+  logoutText: { color: '#DC2626', fontSize: 14, fontWeight: '800' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', paddingHorizontal: 16 },
+  modalCard: { backgroundColor: colors.surface, borderRadius: 22, padding: 20 },
+  modalTitle: { fontSize: 17, fontWeight: '900', color: colors.textPrimary, marginBottom: 10 },
+  input: { backgroundColor: colors.surfaceSecondary, borderRadius: 10, padding: 11, fontSize: 13, color: colors.textPrimary, marginTop: 10 },
+  gpsBtn: { backgroundColor: '#FFB703', borderRadius: 10, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  pinBtn: { backgroundColor: '#0284C7', borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' },
+  cancelBtn: { flex: 1, backgroundColor: colors.surfaceSecondary, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
+  cancelText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
+  saveBtn: { flex: 1, backgroundColor: colors.primaryDark, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
+  saveText: { fontSize: 13, fontWeight: '800', color: '#FFF' }
 });
-

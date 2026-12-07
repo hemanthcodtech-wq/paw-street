@@ -4,15 +4,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
+import SafeScreen from '../../components/SafeScreen';
 
 export default function VendorDashboardScreen({ navigation }) {
   const { partnerUser, switchRole } = usePartnerAuth();
   const { isStoreOpen, toggleStoreStatus, vendorOrders, products } = useVendor();
 
   const pendingOrders = vendorOrders.filter(o => o.status !== 'Delivered');
+  const todaySales = vendorOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <SafeScreen backgroundColor={colors.background}>
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.storeInfo}>
@@ -34,7 +37,7 @@ export default function VendorDashboardScreen({ navigation }) {
       <View style={styles.metricsGrid}>
         <View style={styles.metricCard}>
           <Ionicons name="cash-outline" size={24} color={colors.accent} />
-          <Text style={styles.metricVal}>₹12,450</Text>
+          <Text style={styles.metricVal}>₹{todaySales.toLocaleString('en-IN')}</Text>
           <Text style={styles.metricLabel}>Today's Sales</Text>
         </View>
 
@@ -52,7 +55,7 @@ export default function VendorDashboardScreen({ navigation }) {
 
         <View style={styles.metricCard}>
           <Ionicons name="star" size={24} color="#F59E0B" />
-          <Text style={styles.metricVal}>4.9 ★</Text>
+          <Text style={styles.metricVal}>{partnerUser?.rating ? `${partnerUser.rating} ★` : 'New'}</Text>
           <Text style={styles.metricLabel}>Store Rating</Text>
         </View>
       </View>
@@ -110,6 +113,7 @@ export default function VendorDashboardScreen({ navigation }) {
 
       <View style={{ height: 40 }} />
     </ScrollView>
+    </SafeScreen>
   );
 }
 

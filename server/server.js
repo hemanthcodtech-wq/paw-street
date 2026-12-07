@@ -122,6 +122,7 @@ app.use('/api/lost-pets', require('./routes/lostPetRoutes'));
 app.use('/api/subscriptions', require('./routes/subscriptionRoutes'));
 app.use('/api/relocation', require('./routes/relocationRoutes'));
 app.use('/api/legal', require('./routes/legalRoutes'));
+app.use('/api/payouts', require('./routes/payoutRoutes'));
 
 // AI Pet Care Chatbot (Google Gemini)
 app.post('/api/chat', async (req, res) => {

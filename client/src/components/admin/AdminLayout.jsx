@@ -100,6 +100,14 @@ export default function AdminLayout({ children }) {
       badge: null,
       section: '3.4 Legal'
     },
+    {
+      name: 'Vendor Payouts',
+      shortName: 'Payouts',
+      path: '/admin/payouts',
+      icon: DollarSign,
+      badge: null,
+      section: '3.2 Finance'
+    },
   ];
 
   const totalAlertsCount = pendingVendorsCount + pendingProductsCount;

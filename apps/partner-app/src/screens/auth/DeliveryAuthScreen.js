@@ -13,6 +13,62 @@ export default function DeliveryAuthScreen({ navigation }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [forgotVisible, setForgotVisible] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+
+  const handleSendResetOtp = async () => {
+    if (!forgotEmail.trim()) {
+      Alert.alert('Required', 'Please enter your registered email.');
+      return;
+    }
+    try {
+      const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+      const res = await fetch(`${baseUrl}/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: forgotEmail.trim() })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setOtpSent(true);
+        Alert.alert('OTP Sent', `Password reset OTP sent to ${forgotEmail.trim()}`);
+      } else {
+        Alert.alert('Error', data.message || 'Could not send OTP.');
+      }
+    } catch (e) {
+      Alert.alert('Error', 'Network error.');
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!forgotOtp.trim() || !newPassword.trim()) {
+      Alert.alert('Required', 'Please enter OTP and new password.');
+      return;
+    }
+    try {
+      const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+      const res = await fetch(`${baseUrl}/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: forgotEmail.trim(), otp: forgotOtp.trim(), newPassword })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setForgotVisible(false);
+        setOtpSent(false);
+        setForgotOtp('');
+        setNewPassword('');
+        Alert.alert('Success', 'Password updated! You can now sign in.');
+      } else {
+        Alert.alert('Error', data.message || 'Invalid OTP.');
+      }
+    } catch (e) {
+      Alert.alert('Error', 'Network error.');
+    }
+  };
 
   const handleAuthUrl = useCallback((url) => {
     if (!url) return;
@@ -197,10 +253,8 @@ export default function DeliveryAuthScreen({ navigation }) {
           <TouchableOpacity
             style={{ alignSelf: 'flex-end', marginTop: 8, marginBottom: 16 }}
             onPress={() => {
-              Alert.alert(
-                'Forgot Password',
-                'Your delivery captain credentials are created and managed by your store vendor. Please contact your vendor administrator to reset your password.'
-              );
+              setForgotEmail(email || '');
+              setForgotVisible(true);
             }}
           >
             <Text style={{ fontSize: 12, fontWeight: '700', color: '#059669' }}>

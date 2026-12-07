@@ -112,6 +112,17 @@ export function AuthProvider({ children }) {
     const updatedUser = { ...(user || {}), ...updatedFields };
     setUser(updatedUser);
     await AsyncStorage.setItem('paw_user_profile', JSON.stringify(updatedUser));
+    try {
+      const token = await AsyncStorage.getItem('paw_user_token');
+      if (token) {
+        const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+        await fetch(`${baseUrl}/auth/profile`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(updatedFields)
+        });
+      }
+    } catch (e) {}
     return { success: true, user: updatedUser };
   };
 
