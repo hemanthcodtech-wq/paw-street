@@ -14,6 +14,8 @@ export default function DeliveryAuthScreen({ navigation }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [forgotVisible, setForgotVisible] = useState(false);
+  const [forgotStep2, setForgotStep2] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotOtp, setForgotOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
