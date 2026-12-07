@@ -6,7 +6,7 @@ import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
-export default function VendorProductsScreen() {
+export default function VendorProductsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { products, toggleStock, addProduct, updateProduct } = useVendor();
 
@@ -18,21 +18,11 @@ export default function VendorProductsScreen() {
   const [stock, setStock] = useState('25');
 
   const openAddModal = () => {
-    setEditingId(null);
-    setName('');
-    setCategory('Dog Food');
-    setPrice('');
-    setStock('25');
-    setModalVisible(true);
+    navigation.navigate('VendorAddProduct');
   };
 
   const openEditModal = (item) => {
-    setEditingId(item.id);
-    setName(item.name || '');
-    setCategory(item.category || 'Dog Food');
-    setPrice(String(item.price ?? ''));
-    setStock(String(item.stock ?? '25'));
-    setModalVisible(true);
+    navigation.navigate('VendorAddProduct', { product: item });
   };
 
   const handleSaveProduct = () => {
