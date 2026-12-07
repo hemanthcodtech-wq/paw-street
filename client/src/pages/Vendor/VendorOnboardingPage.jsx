@@ -359,13 +359,13 @@ export default function VendorOnboardingPage() {
     switch (step) {
       case 1:
         if (!formData.fullName || !formData.email || !formData.phone || !formData.storeName || formData.businessTypes.length === 0) {
-          alert('Please fill all required fields in Step 1 (Full Name, Email, Phone, Store Name, and Business Type).');
+          // Step 1 restriction removed for single scrollable form
           return false;
         }
         return true;
       case 2:
         if (!formData.storeLicenceNumber || !formData.panNumber || !formData.aadhaarNumber || !formData.kycDocs.tradeLicenceUrl || !formData.kycDocs.panCardUrl || !formData.kycDocs.aadhaarUrl) {
-          alert('Please fill all required fields and upload all KYC documents in Step 2.');
+          // Step 2 restriction removed for single scrollable form
           return false;
         }
         return true;
