@@ -223,6 +223,17 @@ router.post('/login', async (req, res) => {
       });
     }
 
+    if (user.role === 'vendor') {
+      const Vendor = require('../models/Vendor');
+      const vendorDoc = await Vendor.findOne({ $or: [{ userId: user._id }, { email: user.email }] });
+      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
+        return res.status(403).json({
+          success: false,
+          message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
+        });
+      }
+    }
+
     const token = generateToken(user._id, user.role, user.email);
 
     res.json({
@@ -561,6 +572,17 @@ router.post('/google', async (req, res) => {
         success: false,
         message: `This account is registered as ${user.role}. Please use the correct portal.`
       });
+    }
+
+    if (user.role === 'vendor') {
+      const Vendor = require('../models/Vendor');
+      const vendorDoc = await Vendor.findOne({ $or: [{ userId: user._id }, { email: user.email }] });
+      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
+        return res.status(403).json({
+          success: false,
+          message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
+        });
+      }
     }
 
     const token = generateToken(user._id, user.role, user.email);

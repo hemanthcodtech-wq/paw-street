@@ -97,25 +97,24 @@ export default function VendorLoginPage() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      const res = await api.googleAuth(null, {
-        email: 'vendor@pawnear.com',
-        name: 'Vendor Store Manager',
-        id: `GOOGLE-VENDOR-${Date.now()}`,
-        role: 'vendor'
-      });
-      if (res && res.success) {
-        if (res.token) {
-          localStorage.setItem('paw_vendor_token', res.token);
-          localStorage.setItem('paw_token', res.token);
+      if (typeof loginWithGoogle === 'function') {
+        const res = await loginWithGoogle('vendor');
+        if (res && res.success) {
+          if (res.token) {
+            localStorage.setItem('paw_vendor_token', res.token);
+            localStorage.setItem('paw_token', res.token);
+          }
+          if (res.user) {
+            localStorage.setItem('paw_user', JSON.stringify({ ...res.user, isLoggedIn: true }));
+          }
+          setApprovalStatus('approved');
+          navigate('/vendor/dashboard');
+          return;
         }
-        if (res.user) {
-          localStorage.setItem('paw_user', JSON.stringify({ ...res.user, isLoggedIn: true }));
-        }
-        setApprovalStatus('approved');
-        navigate('/vendor/dashboard');
-      } else {
         setErrorMessage(res?.message || 'Google sign-in failed');
+        return;
       }
+      setErrorMessage('Google Sign-In is not configured on this browser.');
     } catch (err) {
       setErrorMessage(err.message || 'Google sign-in failed');
     } finally {
