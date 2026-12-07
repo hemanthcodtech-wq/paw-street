@@ -36,7 +36,8 @@ export default function VendorProductsScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <SafeScreen backgroundColor={colors.background}>
+      <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <View>
