@@ -15,6 +15,7 @@ export default function CatalogScreen({ navigation }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
+  const [liveProducts, setLiveProducts] = useState(PRODUCTS);
 
   useEffect(() => {
     let mounted = true;
@@ -30,10 +31,29 @@ export default function CatalogScreen({ navigation }) {
         }
       })
       .catch(() => {});
+
+    fetch(`${API_URL}/products`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!mounted) return;
+        const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
+        if (list.length > 0) {
+          setLiveProducts(
+            list.map((p) => ({
+              ...p,
+              id: p._id || p.id,
+              brand: p.brand || 'PAW NEAR',
+              petType: (p.petType || 'all').toLowerCase(),
+              category: p.category || 'Food',
+            }))
+          );
+        }
+      })
+      .catch(() => {});
     return () => { mounted = false; };
   }, []);
 
-  const filtered = PRODUCTS.filter(p => {
+  const filtered = liveProducts.filter(p => {
     const matchPet = selectedPet === 'all' || p.petType === selectedPet;
     const matchCat = selectedCategory === 'All' || p.category.toLowerCase() === selectedCategory.toLowerCase();
     const matchQuery = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||

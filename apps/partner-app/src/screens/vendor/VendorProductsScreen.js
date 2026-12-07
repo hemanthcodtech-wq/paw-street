@@ -8,7 +8,7 @@ import SafeScreen from '../../components/SafeScreen';
 
 export default function VendorProductsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
-  const { products, toggleStock, addProduct, updateProduct } = useVendor();
+  const { products, toggleStock, addProduct, updateProduct, deleteProduct } = useVendor();
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -200,6 +200,17 @@ export default function VendorProductsScreen({ navigation }) {
               >
                 <Text style={{ fontSize: 11, fontWeight: '800', color: '#B45309' }}>Edit</Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  Alert.alert('Delete Product', `Remove "${item.name}" from catalog?`, [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Delete', style: 'destructive', onPress: () => deleteProduct?.(item.id) },
+                  ]);
+                }}
+                style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 }}
+              >
+                <Ionicons name="trash-outline" size={14} color="#DC2626" />
+              </TouchableOpacity>
               <Switch
                 value={item.inStock}
                 onValueChange={() => toggleStock(item.id)}
@@ -357,16 +368,23 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   productCard: {
+    width: '48.5%',
     backgroundColor: colors.surface,
     borderRadius: 16,
-    padding: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
+    padding: 10,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
   },
   productImg: {
-    width: 70,
+    width: '100%',
+    height: 110,
+    borderRadius: 12,
+    marginBottom: 8,
+    backgroundColor: colors.background,
+  },
     height: 70,
     borderRadius: 10,
     resizeMode: 'cover',
