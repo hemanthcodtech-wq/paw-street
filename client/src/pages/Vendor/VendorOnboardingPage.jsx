@@ -850,7 +850,7 @@ export default function VendorOnboardingPage() {
                   onClick={() => handleNextStep(2)}
                   className="px-6 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-xs transition-all flex items-center gap-2 active:scale-95"
                 >
-                  <span>Proceed to Licence & ID (PAN/Aadhaar)</span>
+                  <span className="hidden">Proceed to Licence & ID (PAN/Aadhaar)</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -1015,7 +1015,7 @@ export default function VendorOnboardingPage() {
                   onClick={() => handleNextStep(3)}
                   className="px-6 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 active:scale-95"
                 >
-                  <span>Proceed to Banking & Payout Details</span>
+                  <span className="hidden">Proceed to Banking & Payout Details</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -1168,7 +1168,7 @@ export default function VendorOnboardingPage() {
                   onClick={() => handleNextStep(4)}
                   className="px-6 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 active:scale-95"
                 >
-                  <span>Proceed to Real-Time Location Capture</span>
+                  <span className="hidden">Proceed to Real-Time Location Capture</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -1332,7 +1332,7 @@ export default function VendorOnboardingPage() {
                   onClick={() => handleNextStep(5)}
                   className="px-6 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 active:scale-95"
                 >
-                  <span>Proceed to Store Photographs</span>
+                  <span className="hidden">Proceed to Store Photographs</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
