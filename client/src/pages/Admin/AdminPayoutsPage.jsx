@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Wallet, CheckCircle2, XCircle, RefreshCw, Save } from 'lucide-react';
-import { API_BASE_URL } from '../../services/api';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 export default function AdminPayoutsPage() {
   const [payouts, setPayouts] = useState([]);

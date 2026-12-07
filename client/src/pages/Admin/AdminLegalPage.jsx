@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FileText, ShieldCheck, Plus, Edit2, Trash2, Save, X, RefreshCw } from 'lucide-react';
-import { API_BASE_URL } from '../../services/api';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 export default function AdminLegalPage({ type = 'terms' }) {
   const [points, setPoints] = useState([]);
