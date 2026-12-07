@@ -4,18 +4,7 @@ import { COUPONS } from '../data/mockData';
 const CartContext = createContext();
 
 export function CartProvider({ children }) {
-  const [cartItems, setCartItems] = useState([
-    {
-      id: 'prod-1',
-      name: 'Royal Canin Maxi Adult Dog Food',
-      price: 3499,
-      originalPrice: 3899,
-      quantity: 1,
-      image: 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
-      storeName: 'Paw Street Central Store',
-      weight: '4 kg'
-    }
-  ]);
+  const [cartItems, setCartItems] = useState([]);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [deliverySpeed, setDeliverySpeed] = useState('standard'); // standard | express
   const [toastMessage, setToastMessage] = useState(null);

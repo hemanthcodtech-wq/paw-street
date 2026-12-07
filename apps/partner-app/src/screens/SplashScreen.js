@@ -1,9 +1,22 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, TouchableOpacity, Image } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 
 export default function SplashScreen({ navigation }) {
   const progressAnim = useRef(new Animated.Value(0)).current;
+
+  const navigateNext = async () => {
+    try {
+      const token = await AsyncStorage.getItem('paw_partner_token');
+      const user = await AsyncStorage.getItem('paw_partner_user');
+      if (token && user) {
+        navigation.replace('MainTabs');
+        return;
+      }
+    } catch (e) {}
+    navigation.replace('PartnerWelcome');
+  };
 
   useEffect(() => {
     Animated.timing(progressAnim, {
@@ -11,7 +24,7 @@ export default function SplashScreen({ navigation }) {
       duration: 2200,
       useNativeDriver: false,
     }).start(() => {
-      navigation.replace('PartnerWelcome');
+      navigateNext();
     });
   }, [navigation, progressAnim]);
 
@@ -47,7 +60,7 @@ export default function SplashScreen({ navigation }) {
       {/* Skip button for instant testing */}
       <TouchableOpacity
         style={styles.skipBtn}
-        onPress={() => navigation.replace('PartnerWelcome')}
+        onPress={navigateNext}
       >
         <Text style={styles.skipText}>Skip Animation →</Text>
       </TouchableOpacity>
