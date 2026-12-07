@@ -1,20 +1,66 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 
+const WELCOME_MSG = {
+  id: 'welcome-1',
+  sender: 'bot',
+  text: "Woof! 🐾 I'm PawBot, your AI Pet Care Assistant. Ask me anything about your pet's diet, puppy training, vaccines, or product recommendations!"
+};
+
 export default function ChatBotScreen({ navigation }) {
   const insets = useSafeAreaInsets();
-  const [messages, setMessages] = useState([
-    {
-      id: '1',
-      sender: 'bot',
-      text: "Woof! 🐾 I'm PawBot, your AI Pet Care Assistant. Ask me anything about your pet's diet, puppy training, vaccines, or product recommendations!"
-    }
-  ]);
+  const { token } = useAuth();
+  const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+  const [messages, setMessages] = useState([WELCOME_MSG]);
   const [inputText, setInputText] = useState('');
+
+  useEffect(() => {
+    if (!token) {
+      setMessages([WELCOME_MSG]);
+      return;
+    }
+    let mounted = true;
+    fetch(`${baseUrl}/chat/history`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (!mounted) return;
+        if (data?.success && Array.isArray(data.messages) && data.messages.length > 0) {
+          setMessages([WELCOME_MSG, ...data.messages]);
+        } else {
+          setMessages([WELCOME_MSG]);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [token]);
+
+  const handleClearChat = () => {
+    Alert.alert('Clear Chat', 'Start a fresh conversation with PawBot?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear',
+        style: 'destructive',
+        onPress: async () => {
+          setMessages([WELCOME_MSG]);
+          if (token) {
+            try {
+              await fetch(`${baseUrl}/chat/history`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` }
+              });
+            } catch (_) {}
+          }
+        }
+      }
+    ]);
+  };
 
   const quickPrompts = [
     'How much food should I feed my puppy?',
@@ -32,10 +78,11 @@ export default function ChatBotScreen({ navigation }) {
     setInputText('');
 
     try {
-      const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch(`${baseUrl}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ message: query })
       });
       const data = await res.json();
@@ -64,6 +111,9 @@ export default function ChatBotScreen({ navigation }) {
             <Text style={styles.onlineText}>Instant AI Support</Text>
           </View>
         </View>
+        <TouchableOpacity style={styles.backBtn} onPress={handleClearChat}>
+          <Ionicons name="trash-outline" size={20} color={colors.textSecondary} />
+        </TouchableOpacity>
       </View>
 
       {/* Messages List */}

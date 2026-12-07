@@ -150,19 +150,72 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), (req, 
   res.json({ success: true, ...appCategories });
 });
 
-// AI Pet Care Chatbot (Google Gemini)
+// AI Pet Care Chatbot (Google Gemini) + Per-User MongoDB History
+const PawBotChat = require('./models/PawBotChat');
+const jwt = require('jsonwebtoken');
+
+app.get('/api/chat/history', protect, async (req, res) => {
+  try {
+    const doc = await PawBotChat.findOne({ userId: req.user._id });
+    res.json({ success: true, messages: doc?.messages || [] });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/api/chat/history', protect, async (req, res) => {
+  try {
+    await PawBotChat.findOneAndUpdate(
+      { userId: req.user._id },
+      { $set: { messages: [] } },
+      { upsert: true }
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 app.post('/api/chat', async (req, res) => {
   try {
     const { message } = req.body;
     if (!message || !message.trim()) {
       return res.status(400).json({ success: false, message: 'Message is required' });
     }
+
+    let authUserId = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+        authUserId = decoded.id || decoded._id || null;
+      } catch (_) {}
+    }
+
+    const savePairToDb = async (replyText) => {
+      if (!authUserId) return;
+      const now = Date.now();
+      await PawBotChat.findOneAndUpdate(
+        { userId: authUserId },
+        {
+          $push: {
+            messages: {
+              $each: [
+                { id: `${now}-u`, sender: 'user', text: message.trim() },
+                { id: `${now + 1}-b`, sender: 'bot', text: replyText },
+              ],
+            },
+          },
+        },
+        { upsert: true }
+      );
+    };
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return res.json({
-        success: true,
-        reply: "I'm PawBot! 🐾 Please add GEMINI_API_KEY on the server to enable live AI responses. Meanwhile, check our Services tab for Pet Van & Vet care!"
-      });
+      const fallback = "I'm PawBot! 🐾 Please add GEMINI_API_KEY on the server to enable live AI responses. Meanwhile, check our Services tab for Pet Van & Vet care!";
+      await savePairToDb(fallback);
+      return res.json({ success: true, reply: fallback });
     }
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
@@ -182,13 +235,13 @@ app.post('/api/chat', async (req, res) => {
     const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!reply) {
       console.error('Gemini API error:', JSON.stringify(data));
-      return res.json({
-        success: true,
-        reply: data?.error?.message
-          ? `AI Notice: ${data.error.message}`
-          : "I'm here to help with your pet care questions! 🐾"
-      });
+      const errReply = data?.error?.message
+        ? `AI Notice: ${data.error.message}`
+        : "I'm here to help with your pet care questions! 🐾";
+      await savePairToDb(errReply);
+      return res.json({ success: true, reply: errReply });
     }
+    await savePairToDb(reply);
     res.json({ success: true, reply });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
