@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', paddingHorizontal: 16 },
   modalCard: { backgroundColor: colors.surface, borderRadius: 22, padding: 20 },
   modalTitle: { fontSize: 17, fontWeight: '900', color: colors.textPrimary, marginBottom: 10 },
-  input: { backgroundColor: colors.surfaceSecondary, borderRadius: 10, padding: 11, fontSize: 13, color: colors.textPrimary, marginTop: 10 },
+  input: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 11, fontSize: 13, color: colors.textPrimary, marginTop: 10 },
   gpsBtn: { backgroundColor: '#FFB703', borderRadius: 10, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pinBtn: { backgroundColor: '#0284C7', borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' },
   cancelBtn: { flex: 1, backgroundColor: colors.surfaceSecondary, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },

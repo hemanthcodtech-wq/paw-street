@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   modalCard: { backgroundColor: colors.surface, borderRadius: 24, padding: 20, maxHeight: '85%' },
   modalTitle: { fontSize: 18, fontWeight: '900', color: colors.textPrimary },
   inputLabel: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, marginTop: 8, marginBottom: 4 },
-  input: { backgroundColor: colors.surfaceSecondary, borderRadius: 10, padding: 10, fontSize: 13, color: colors.textPrimary },
+  input: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 11, fontSize: 13, color: colors.textPrimary },
   methodChip: { flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.surfaceSecondary, alignItems: 'center' },
   methodChipActive: { backgroundColor: colors.primaryDark },
   methodChipText: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },

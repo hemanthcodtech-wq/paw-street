@@ -5,7 +5,7 @@ const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const Vendor = require('../models/Vendor');
 const DeliveryPartner = require('../models/DeliveryPartner');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { sendOtpEmail } = require('../config/email');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
