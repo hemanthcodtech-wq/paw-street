@@ -88,7 +88,10 @@ export default function AuthScreen({ navigation }) {
     try {
       // Check if device supports Google Play Services
       await GoogleSignin.hasPlayServices();
-      await GoogleSignin.signOut().catch(() => {});
+      await Promise.race([
+        GoogleSignin.signOut().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 400)),
+      ]);
       
       // Get user info from Google Sign In
       const userInfo = await GoogleSignin.signIn();
