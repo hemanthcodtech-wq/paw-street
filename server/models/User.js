@@ -66,6 +66,13 @@ const userSchema = new mongoose.Schema({
   pets: [petProfileSchema],
   // Saved delivery locations
   addresses: [addressSchema],
+  address: { type: String, default: '' },
+  city: { type: String, default: '' },
+  storeName: { type: String, default: '' },
+  storeImage: { type: String, default: '' },
+  lat: { type: Number, default: 17.4156 },
+  lng: { type: Number, default: 78.4350 },
+  operatingHours: { type: String, default: '9:00 AM - 9:00 PM' },
   // Active OTP verification
   otp: {
     code: { type: String, default: null },
