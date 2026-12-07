@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Image, TextInput, Modal, Platform, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -17,6 +17,12 @@ export default function VendorProfileScreen({ navigation }) {
   const [storeImage, setStoreImage] = useState(partnerUser?.logo || partnerUser?.avatar || '');
   const [operatingHours, setOperatingHours] = useState(partnerUser?.operatingHours || '9:00 AM - 9:00 PM');
   const [storeAddress, setStoreAddress] = useState(partnerUser?.address || partnerUser?.city || '');
+
+  useEffect(() => {
+    if (partnerUser?.address || partnerUser?.city) {
+      setStoreAddress(partnerUser.address || partnerUser.city);
+    }
+  }, [partnerUser?.address, partnerUser?.city]);
   const [hoursModalVisible, setHoursModalVisible] = useState(false);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
   const [mapsLink, setMapsLink] = useState('');
