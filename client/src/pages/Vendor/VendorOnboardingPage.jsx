@@ -603,7 +603,7 @@ export default function VendorOnboardingPage() {
         <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 border border-slate-200/90 shadow-xl shadow-slate-200/50">
 
           {/* STEP 1: Store & Owner Basic Info */}
-          {currentStep === 1 && (
+          {true && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
@@ -858,7 +858,7 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 2: Store Licence, PAN & Aadhaar (Section 4.1) */}
-          {currentStep === 2 && (
+          {true && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
@@ -1023,7 +1023,7 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 3: Bank Account & UPI Settlement Information (Section 4.1) */}
-          {currentStep === 3 && (
+          {true && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
@@ -1176,7 +1176,7 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 4: Real-Time Store Location Capture (Google Maps GPS) */}
-          {currentStep === 4 && (
+          {true && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
@@ -1340,7 +1340,7 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 5: Store Photographs */}
-          {currentStep === 5 && (
+          {true && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
@@ -1472,7 +1472,7 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 6: Final Review & Application Submission */}
-          {currentStep === 6 && (
+          {true && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
