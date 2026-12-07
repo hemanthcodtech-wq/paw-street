@@ -242,26 +242,34 @@ app.post('/api/chat', async (req, res) => {
       await savePairToDb(fallback);
       return res.json({ success: true, reply: fallback });
     }
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{
-            parts: [{
-              text: `You are PawBot, the friendly AI Pet Care Assistant for PAW NEAR (an Indian pet care app offering 15-minute pet food/meds delivery, Doorstep Pet Van grooming/vet, Pet Relocation, and Lost Pet SOS). Keep answers concise, helpful, and pet-safe.\n\nUser question: ${message}`
+    const models = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-2.5-flash-lite'];
+    let reply = null;
+    let lastData = null;
+
+    for (const model of models) {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [{
+                text: `You are PawBot, the friendly AI Pet Care Assistant for PAW NEAR (an Indian pet care app offering 15-minute pet food/meds delivery, Doorstep Pet Van grooming/vet, Pet Relocation, and Lost Pet SOS). Keep answers concise, helpful, and pet-safe.\n\nUser question: ${message}`
+              }]
             }]
-          }]
-        })
-      }
-    );
-    const data = await response.json();
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          })
+        }
+      );
+      lastData = await response.json();
+      reply = lastData?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (reply) break;
+    }
+
     if (!reply) {
-      console.error('Gemini API error:', JSON.stringify(data));
-      const errReply = data?.error?.message
-        ? `AI Notice: ${data.error.message}`
+      console.error('Gemini API error:', JSON.stringify(lastData));
+      const errReply = lastData?.error?.message
+        ? `AI Notice: ${lastData.error.message}`
         : "I'm here to help with your pet care questions! 🐾";
       await savePairToDb(errReply);
       return res.json({ success: true, reply: errReply });
