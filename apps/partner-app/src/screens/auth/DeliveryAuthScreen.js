@@ -152,8 +152,8 @@ export default function DeliveryAuthScreen({ navigation }) {
         navigation.replace('MainTabs');
       } else if (data.status === 'not_registered') {
         Alert.alert(
-          'Rider Account Not Found',
-          `No registered delivery account found for ${data.email || 'this email'}. Please contact support to register.`
+          'Account Not Registered',
+          'This email has not been registered by a vendor. Please contact your store owner.'
         );
       } else {
         Alert.alert('Sign In Error', data.message || 'Google authentication failed.');

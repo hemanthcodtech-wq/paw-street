@@ -1166,6 +1166,18 @@ router.put('/delivery-team/:id', protect, authorizeRoles('vendor', 'admin'), asy
     if (req.body.phone) boy.phone = req.body.phone;
     if (req.body.vehicleNumber) boy.vehicleNumber = req.body.vehicleNumber;
 
+    if (boy.email) {
+      const riderUser = await User.findOne({ email: boy.email.toLowerCase(), role: 'delivery' });
+      if (riderUser) {
+        if (req.body.name) riderUser.name = req.body.name;
+        if (req.body.phone) riderUser.phone = req.body.phone;
+        if (req.body.password && req.body.password.length >= 6) {
+          riderUser.password = req.body.password;
+        }
+        await riderUser.save();
+      }
+    }
+
     await vendor.save();
 
     res.json({

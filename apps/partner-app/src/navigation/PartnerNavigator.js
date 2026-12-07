@@ -19,6 +19,7 @@ import VendorProductsScreen from '../screens/vendor/VendorProductsScreen';
 import VendorEarningsScreen from '../screens/vendor/VendorEarningsScreen';
 import VendorProfileScreen from '../screens/vendor/VendorProfileScreen';
 import VendorLegalScreen from '../screens/vendor/VendorLegalScreen';
+import VendorDeliveryFleetScreen from '../screens/vendor/VendorDeliveryFleetScreen';
 
 import DeliveryDashboardScreen from '../screens/delivery/DeliveryDashboardScreen';
 import ActiveDeliveryScreen from '../screens/delivery/ActiveDeliveryScreen';
@@ -96,6 +97,7 @@ function VendorTabNavigator() {
       sceneContainerStyle={{ paddingTop: topInset, backgroundColor: '#FAF7F2' }}
       backBehavior="history"
     >
+      <Tab.Screen name="VendorFleetTab" component={VendorDeliveryFleetScreen} options={{ tabBarLabel: 'Fleet' }} />
       <Tab.Screen name="VendorHomeTab" component={VendorDashboardScreen} options={{ tabBarLabel: 'Dashboard' }} />
       <Tab.Screen name="OrdersTab" component={VendorOrdersScreen} options={{ tabBarLabel: 'Orders' }} />
       <Tab.Screen name="ProductsTab" component={VendorProductsScreen} options={{ tabBarLabel: 'Catalog' }} />
