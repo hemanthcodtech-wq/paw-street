@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import './src/services/backgroundLocationService';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, Text, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';

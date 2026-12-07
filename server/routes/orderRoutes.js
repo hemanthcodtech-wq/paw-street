@@ -280,4 +280,45 @@ router.put('/:id/status', protect, async (req, res) => {
   }
 });
 
+// @route   POST /api/orders/:id/location
+// @desc    Update delivery captain live GPS location and broadcast via Socket.io
+router.post('/:id/location', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { lat, lon, heading = 0, speed = 0 } = req.body;
+    if (lat == null || lon == null) {
+      return res.status(400).json({ success: false, message: 'lat and lon are required' });
+    }
+
+    const lastLocationUpdate = new Date();
+    if (isMongoObjectId(id)) {
+      await Order.findByIdAndUpdate(id, {
+        $set: {
+          captainLat: Number(lat),
+          captainLon: Number(lon),
+          captainHeading: Number(heading) || 0,
+          captainSpeed: Number(speed) || 0,
+          lastLocationUpdate
+        }
+      });
+    }
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`order_${id}`).emit('captain_location_changed', {
+        orderId: id,
+        lat: Number(lat),
+        lon: Number(lon),
+        heading: Number(heading) || 0,
+        speed: Number(speed) || 0,
+        lastLocationUpdate: lastLocationUpdate.toISOString()
+      });
+    }
+
+    res.json({ success: true, orderId: id, lat: Number(lat), lon: Number(lon) });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 module.exports = router;

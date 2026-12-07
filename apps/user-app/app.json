@@ -24,14 +24,14 @@
       "favicon": "./assets/icon.png",
       "bundler": "metro"
     },
-    "owner": "neelaakhil13",
     "plugins": [
       "expo-web-browser"
     ],
     "extra": {
       "eas": {
-        "projectId": "3dc508a9-33bd-4e65-b285-1334e768358d"
+        "projectId": "85245bad-cfd6-42a8-a032-c6fd16beca64"
       }
-    }
+    },
+    "owner": "sathyam12"
   }
 }

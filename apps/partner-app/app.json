@@ -18,20 +18,35 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#FAF7F2"
-      }
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "favicon": "./assets/icon.png",
       "bundler": "metro"
     },
-    "owner": "neelaakhil13",
     "plugins": [
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ]
     ],
     "extra": {
       "eas": {
-        "projectId": "ff5e1d28-ccbc-4700-a029-f8fd5e7aad38"
+        "projectId": "be9030a5-cf4b-4db4-9755-89680f62dacf"
       }
-    }
+    },
+    "owner": "sathyam12"
   }
 }

@@ -140,10 +140,37 @@ app.use(notFound);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
+const http = require('http');
+const { Server } = require('socket.io');
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: '*', methods: ['GET', 'POST'] }
+});
+app.set('io', io);
+
+io.on('connection', (socket) => {
+  socket.on('join_order', (orderId) => {
+    if (orderId) socket.join(`order_${orderId}`);
+  });
+
+  socket.on('captain_location_update', ({ orderId, lat, lon, heading, speed }) => {
+    if (orderId && lat != null && lon != null) {
+      io.to(`order_${orderId}`).emit('captain_location_changed', {
+        orderId,
+        lat,
+        lon,
+        heading: heading || 0,
+        speed: speed || 0,
+        lastLocationUpdate: new Date().toISOString()
+      });
+    }
+  });
+});
 
 if (!process.env.VERCEL) {
-  app.listen(PORT, () => {
-    console.log(`\n🚀 PAW NEAR Backend Server is running on: http://localhost:${PORT}`);
+  server.listen(PORT, () => {
+    console.log(`\n🚀 PAW NEAR Backend Server + Socket.io running on: http://localhost:${PORT}`);
     console.log(`📋 API Health Check: http://localhost:${PORT}/api/health`);
     console.log(`🔑 Environment: ${process.env.NODE_ENV || 'development'}\n`);
   });

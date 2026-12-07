@@ -1,110 +1,179 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import MapView, { Marker } from 'react-native-maps';
+import { io } from 'socket.io-client';
+import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
+import SafeScreen from '../components/SafeScreen';
 
-export default function OrderTrackingScreen({ route, navigation }) {
-  const { order } = route.params || {};
+const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
 
-  const orderData = order || {
-    id: 'PAW-782910',
-    status: 'Out for Delivery',
-    estimatedDelivery: 'Today by 4:30 PM',
-    otp: '4821',
-    rider: {
-      name: 'Raju Kumar (Paw Captain)',
-      phone: '+91 98451 22334',
-      vehicle: 'EV Scooter (TS 09 EQ 4421)',
-      rating: 4.9
-    },
-    items: [
-      {
-        name: 'Royal Canin Maxi Adult Dog Food',
-        quantity: 1,
-        price: 3499,
-        image: 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80'
+export default function OrderTrackingScreen({ route }) {
+  const { user, selectedLocation } = useAuth();
+  const initialOrder = route.params?.order || {};
+  const [order, setOrder] = useState(initialOrder);
+  const [captainCoords, setCaptainCoords] = useState(
+    initialOrder.captainLat && initialOrder.captainLon
+      ? { latitude: Number(initialOrder.captainLat), longitude: Number(initialOrder.captainLon) }
+      : null
+  );
+  const [userZoomedOrPanned, setUserZoomedOrPanned] = useState(false);
+  const mapRef = useRef(null);
+
+  const orderId = order._id || order.id;
+  const statusLower = (order.status || '').toLowerCase().replace(/\s+/g, '_');
+  const isLiveDelivery = ['out_for_delivery', 'arrived', 'delivered'].includes(statusLower);
+
+  useEffect(() => {
+    if (!orderId) return;
+
+    const socket = io(SOCKET_URL, { transports: ['websocket'] });
+    socket.on('connect', () => {
+      socket.emit('join_order', orderId);
+    });
+
+    socket.on('captain_location_changed', (payload) => {
+      if (payload && String(payload.orderId) === String(orderId) && payload.lat != null && payload.lon != null) {
+        const next = { latitude: Number(payload.lat), longitude: Number(payload.lon) };
+        setCaptainCoords(next);
+        // Only auto-center if user hasn't manually zoomed/panned
+        if (!userZoomedOrPanned && mapRef.current) {
+          mapRef.current.animateToRegion({
+            ...next,
+            latitudeDelta: 0.015,
+            longitudeDelta: 0.015
+          }, 500);
+        }
       }
-    ],
-    deliveryAddress: 'Flat 402, Green Valley Apts, Road 12, Banjara Hills, Hyderabad'
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [orderId, userZoomedOrPanned]);
+
+  const deliveryAddress =
+    order.deliveryAddress ||
+    selectedLocation?.formattedAddress ||
+    selectedLocation?.area ||
+    'Delivery address not specified';
+
+  const otpCode = order.deliveryOtp || order.otp || '----';
+  const riderName = order.captainName || order.riderName || 'Assigned Captain';
+  const riderPhone = order.captainPhone || order.riderPhone || '';
+  const vehicleInfo = order.captainVehicle || 'Delivery Partner';
+
+  const handleRecenter = () => {
+    setUserZoomedOrPanned(false);
+    if (captainCoords && mapRef.current) {
+      mapRef.current.animateToRegion({
+        ...captainCoords,
+        latitudeDelta: 0.015,
+        longitudeDelta: 0.015
+      }, 400);
+    }
   };
 
-  const steps = [
-    { label: 'Order Confirmed', time: '2:15 PM', done: true },
-    { label: 'Store Packing Goods', time: '2:18 PM', done: true },
-    { label: 'Rider Picked Up Package', time: '2:24 PM', done: true },
-    { label: 'Rider on the Way to You', time: '2:27 PM', done: true, current: true },
-    { label: 'Delivered', time: 'Est. 2:35 PM', done: false }
-  ];
-
   return (
-    <ScrollView style={styles.container}>
-      {/* Top Status Card */}
-      <View style={styles.statusCard}>
-        <View style={styles.statusHeader}>
-          <Text style={styles.statusTitle}>Arriving in 8-12 Minutes</Text>
-          <View style={styles.liveBadge}>
-            <View style={styles.pulseDot} />
-            <Text style={styles.liveText}>LIVE</Text>
-          </View>
-        </View>
-        <Text style={styles.statusSubtitle}>Rider is 1.4 km away from your location</Text>
-
-        <View style={styles.otpBox}>
-          <Text style={styles.otpLabel}>Delivery Verification Code</Text>
-          <Text style={styles.otpCode}>{orderData.otp || '4821'}</Text>
-        </View>
-      </View>
-
-      {/* Rider Info Card */}
-      <View style={styles.riderCard}>
-        <View style={styles.riderAvatar}>
-          <Ionicons name="person" size={24} color="#FFF" />
-        </View>
-        <View style={styles.riderInfo}>
-          <Text style={styles.riderName}>{orderData.rider?.name}</Text>
-          <Text style={styles.riderVehicle}>{orderData.rider?.vehicle}</Text>
-          <View style={styles.ratingRow}>
-            <Ionicons name="star" size={12} color={colors.star} />
-            <Text style={styles.ratingVal}>{orderData.rider?.rating || '4.9'}</Text>
-          </View>
-        </View>
-        <TouchableOpacity style={styles.callBtn}>
-          <Ionicons name="call" size={18} color="#FFF" />
-        </TouchableOpacity>
-      </View>
-
-      {/* Tracking Timeline */}
-      <View style={styles.timelineCard}>
-        <Text style={styles.sectionTitle}>Order Progress</Text>
-        {steps.map((s, idx) => (
-          <View key={idx} style={styles.stepRow}>
-            <View style={styles.stepIndicator}>
-              <View style={[styles.circle, s.done && styles.circleDone, s.current && styles.circleCurrent]}>
-                {s.done && <Ionicons name="checkmark" size={12} color="#FFF" />}
+    <SafeScreen backgroundColor={colors.background}>
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+        {/* Live Map or Awaiting Dispatch */}
+        {isLiveDelivery ? (
+          <View style={styles.mapCard}>
+            <View style={styles.mapHeader}>
+              <Text style={styles.etaTitle}>
+                {statusLower === 'delivered' ? 'Order Delivered' : 'Live Captain Tracking'}
+              </Text>
+              <View style={styles.liveBadge}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>LIVE</Text>
               </View>
-              {idx < steps.length - 1 && (
-                <View style={[styles.line, s.done && styles.lineDone]} />
-              )}
             </View>
-            <View style={styles.stepTextGroup}>
-              <Text style={[styles.stepLabel, s.current && styles.stepLabelCurrent]}>{s.label}</Text>
-              <Text style={styles.stepTime}>{s.time}</Text>
+
+            {captainCoords ? (
+              <View style={styles.mapWrap}>
+                <MapView
+                  ref={mapRef}
+                  style={styles.map}
+                  initialRegion={{
+                    latitude: captainCoords.latitude,
+                    longitude: captainCoords.longitude,
+                    latitudeDelta: 0.015,
+                    longitudeDelta: 0.015
+                  }}
+                  onPanDrag={() => setUserZoomedOrPanned(true)}
+                  onRegionChangeComplete={() => {}}
+                >
+                  <Marker coordinate={captainCoords} title={riderName} description="Delivery Captain" />
+                </MapView>
+                {userZoomedOrPanned && (
+                  <TouchableOpacity style={styles.recenterBtn} onPress={handleRecenter}>
+                    <Ionicons name="locate" size={16} color="#0F172A" />
+                    <Text style={styles.recenterText}>Recenter</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : (
+              <Text style={styles.etaSub}>Waiting for captain GPS signal...</Text>
+            )}
+
+            <View style={styles.otpBanner}>
+              <Text style={styles.otpLabel}>Delivery Verification Code</Text>
+              <Text style={styles.otpValue}>{otpCode}</Text>
             </View>
           </View>
-        ))}
-      </View>
+        ) : (
+          <View style={styles.etaCard}>
+            <View style={styles.etaHeader}>
+              <Text style={styles.etaTitle}>Awaiting Captain Dispatch</Text>
+            </View>
+            <Text style={styles.etaSub}>
+              Your order ({orderId || 'Pending'}) is being prepared. Live map tracking will appear once the captain starts delivery.
+            </Text>
+            {otpCode !== '----' && (
+              <View style={styles.otpBanner}>
+                <Text style={styles.otpLabel}>Delivery Verification Code</Text>
+                <Text style={styles.otpValue}>{otpCode}</Text>
+              </View>
+            )}
+          </View>
+        )}
 
-      {/* Destination Card */}
-      <View style={styles.destCard}>
-        <Ionicons name="location" size={18} color={colors.primaryDark} />
-        <View style={{ flex: 1, marginLeft: 8 }}>
-          <Text style={styles.destTitle}>Delivery Location</Text>
-          <Text style={styles.destAddress}>{orderData.deliveryAddress}</Text>
+        {/* Rider Info Card (Only shown when assigned) */}
+        {isLiveDelivery && (
+          <View style={styles.riderCard}>
+            <View style={styles.riderIcon}>
+              <Ionicons name="person" size={24} color="#FFF" />
+            </View>
+            <View style={styles.riderInfo}>
+              <Text style={styles.riderName}>{riderName}</Text>
+              <Text style={styles.riderSub}>{vehicleInfo}</Text>
+            </View>
+            {riderPhone ? (
+              <TouchableOpacity
+                style={styles.callBtn}
+                onPress={() => Linking.openURL(`tel:${riderPhone}`)}
+              >
+                <Ionicons name="call" size={18} color="#FFF" />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        )}
+
+        {/* Delivery Address */}
+        <View style={styles.addressCard}>
+          <Ionicons name="location" size={20} color={colors.primaryDark} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.addressTitle}>Delivery Location</Text>
+            <Text style={styles.addressText}>{deliveryAddress}</Text>
+            {user?.email ? (
+              <Text style={styles.emailHint}>Account: {user.email}</Text>
+            ) : null}
+          </View>
         </View>
-      </View>
-
-      <View style={{ height: 40 }} />
-    </ScrollView>
+      </ScrollView>
+    </SafeScreen>
   );
 }
 
@@ -114,35 +183,75 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     padding: 16,
   },
-  statusCard: {
+  mapCard: {
     backgroundColor: colors.surface,
     borderRadius: 18,
-    padding: 18,
+    padding: 16,
+    marginBottom: 14,
     borderWidth: 1,
     borderColor: colors.borderLight,
-    marginBottom: 14,
   },
-  statusHeader: {
+  mapHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 10,
   },
-  statusTitle: {
+  mapWrap: {
+    height: 240,
+    borderRadius: 14,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  map: {
+    flex: 1,
+  },
+  recenterBtn: {
+    position: 'absolute',
+    bottom: 10,
+    right: 10,
+    backgroundColor: '#FFB703',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    elevation: 3,
+  },
+  recenterText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  etaCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  etaHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  etaTitle: {
     fontSize: 18,
     fontWeight: '900',
     color: colors.textPrimary,
   },
   liveBadge: {
-    backgroundColor: '#DCFCE7',
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#DCFCE7',
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingVertical: 4,
+    borderRadius: 8,
     gap: 4,
   },
-  pulseDot: {
+  liveDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
@@ -150,33 +259,34 @@ const styles = StyleSheet.create({
   },
   liveText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '900',
     color: '#15803D',
   },
-  statusSubtitle: {
+  etaSub: {
     fontSize: 12,
     color: colors.textSecondary,
-    marginBottom: 14,
+    marginTop: 6,
   },
-  otpBox: {
-    backgroundColor: '#FFF8E7',
+  otpBanner: {
+    backgroundColor: '#FEF3C7',
     borderRadius: 12,
     padding: 12,
+    marginTop: 14,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#FED7AA',
+    borderColor: '#FDE68A',
   },
   otpLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: colors.primaryDark,
-    marginBottom: 2,
+    color: '#B45309',
   },
-  otpCode: {
+  otpValue: {
     fontSize: 22,
     fontWeight: '900',
     color: colors.textPrimary,
     letterSpacing: 4,
+    marginTop: 2,
   },
   riderCard: {
     backgroundColor: colors.surface,
@@ -184,11 +294,11 @@ const styles = StyleSheet.create({
     padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 14,
     borderWidth: 1,
     borderColor: colors.borderLight,
-    marginBottom: 14,
   },
-  riderAvatar: {
+  riderIcon: {
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -201,118 +311,45 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   riderName: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  riderVehicle: {
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    marginTop: 2,
-  },
-  ratingVal: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  callBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timelineCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    marginBottom: 14,
-  },
-  sectionTitle: {
     fontSize: 14,
     fontWeight: '800',
     color: colors.textPrimary,
-    marginBottom: 14,
   },
-  stepRow: {
-    flexDirection: 'row',
-    minHeight: 44,
-  },
-  stepIndicator: {
-    alignItems: 'center',
-    width: 24,
-  },
-  circle: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.surfaceSecondary,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  circleDone: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  circleCurrent: {
-    borderColor: colors.primaryDark,
-    backgroundColor: colors.primaryDark,
-  },
-  line: {
-    flex: 1,
-    width: 2,
-    backgroundColor: colors.borderLight,
-    marginVertical: 2,
-  },
-  lineDone: {
-    backgroundColor: colors.accent,
-  },
-  stepTextGroup: {
-    flex: 1,
-    marginLeft: 12,
-    paddingBottom: 16,
-  },
-  stepLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  stepLabelCurrent: {
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  stepTime: {
-    fontSize: 10,
-    color: colors.textMuted,
-  },
-  destCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-  },
-  destTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  destAddress: {
+  riderSub: {
     fontSize: 11,
     color: colors.textSecondary,
     marginTop: 2,
   },
+  callBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.secondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addressCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  addressTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  addressText: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  emailHint: {
+    fontSize: 10,
+    color: colors.textMuted,
+    marginTop: 4,
+  },
 });
-

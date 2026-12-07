@@ -1,13 +1,78 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { useDelivery } from '../../context/DeliveryContext';
 import { colors } from '../../theme/colors';
+import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from '../../services/backgroundLocationService';
 
 export default function ActiveDeliveryScreen({ navigation }) {
   const { activeTask, pickupOrder, deliverOrder } = useDelivery();
   const [otpInput, setOtpInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!activeTask?.orderId) return;
+    startBackgroundLocationTracking([activeTask.orderId]);
+
+    let sub;
+    (async () => {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') return;
+      sub = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 3000, distanceInterval: 5 },
+        (pos) => {
+          const { latitude, longitude, heading, speed } = pos.coords;
+          const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+          fetch(`${baseUrl}/orders/${activeTask.orderId}/location`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              lat: latitude,
+              lon: longitude,
+              heading: heading || 0,
+              speed: speed && speed > 0 ? Math.round(speed * 3.6) : 0
+            })
+          }).catch(() => {});
+        }
+      );
+    })();
+
+    return () => {
+      if (sub) sub.remove();
+    };
+  }, [activeTask?.orderId]);
+
+  const openGoogleMaps = () => {
+    const dest = encodeURIComponent(activeTask?.dropAddress || 'Hyderabad');
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}`);
+  };
+
+  const handleNavigatePress = async () => {
+    if (activeTask?.orderId) {
+      await startBackgroundLocationTracking([activeTask.orderId]);
+    }
+    if (Platform.OS === 'android') {
+      Alert.alert(
+        'Display Over Other Apps (PiP)',
+        'Allow PAW NEAR Captain to display a floating live delivery card over Google Maps so you can mark Arrived without leaving navigation.',
+        [
+          { text: 'Deny', style: 'cancel', onPress: openGoogleMaps },
+          {
+            text: 'Allow',
+            onPress: async () => {
+              try {
+                await Linking.sendIntent('android.settings.action.MANAGE_OVERLAY_PERMISSION');
+              } catch (e) {}
+              openGoogleMaps();
+            }
+          }
+        ]
+      );
+    } else {
+      openGoogleMaps();
+    }
+  };
 
   if (!activeTask) {
     return (
@@ -36,6 +101,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
     if (!res.success) {
       setErrorMsg(res.message);
     } else {
+      stopBackgroundLocationTracking();
       Alert.alert('Trip Completed! 🎉', 'Order marked as Delivered. ₹85 credited to your rider wallet.');
       navigation.navigate('DutyTab');
     }
@@ -122,6 +188,15 @@ export default function ActiveDeliveryScreen({ navigation }) {
             <Ionicons name="call" size={18} color={colors.white} />
           </TouchableOpacity>
         </View>
+
+        <TouchableOpacity
+          style={[styles.actionBtn, { backgroundColor: '#0284C7', marginBottom: 12 }]}
+          onPress={handleNavigatePress}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="navigate" size={16} color={colors.white} />
+          <Text style={styles.actionBtnText}>Navigate in Google Maps (Live GPS)</Text>
+        </TouchableOpacity>
 
         <View style={styles.paymentNote}>
           <Ionicons name="cash" size={16} color={colors.accent} />
