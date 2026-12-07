@@ -14,15 +14,23 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
 const API_URL = 'https://pawsnear.com/api';
 
-export default function VendorDeliveryFleetScreen() {
+export default function VendorDeliveryFleetScreen({ navigation }) {
   const { partnerToken } = usePartnerAuth();
   const [fleet, setFleet] = useState([]);
+
+  const getValidToken = useCallback(async () => {
+    if (partnerToken) return partnerToken;
+    const stored = await AsyncStorage.getItem('partnerToken');
+    if (stored) return stored;
+    return await AsyncStorage.getItem('token');
+  }, [partnerToken]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -45,10 +53,15 @@ export default function VendorDeliveryFleetScreen() {
   const [editPassword, setEditPassword] = useState('');
 
   const fetchFleet = useCallback(async () => {
-    if (!partnerToken) return;
+    const tok = await getValidToken();
+    if (!tok) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const res = await fetch(`${API_URL}/vendors/delivery-team`, {
-        headers: { Authorization: `Bearer ${partnerToken}` },
+        headers: { Authorization: `Bearer ${tok}` },
       });
       const data = await res.json();
       if (data?.success && Array.isArray(data.deliveryTeam)) {
@@ -59,7 +72,7 @@ export default function VendorDeliveryFleetScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [partnerToken]);
+  }, [getValidToken]);
 
   useEffect(() => {
     fetchFleet();
@@ -77,11 +90,12 @@ export default function VendorDeliveryFleetScreen() {
     }
     setAdding(true);
     try {
+      const tok = await getValidToken();
       const res = await fetch(`${API_URL}/vendors/delivery-team`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${partnerToken}`,
+          Authorization: `Bearer ${tok}`,
         },
         body: JSON.stringify({
           name: fleetName.trim(),
@@ -138,11 +152,12 @@ export default function VendorDeliveryFleetScreen() {
       };
       if (editPassword.trim()) payload.password = editPassword.trim();
 
+      const tok = await getValidToken();
       const res = await fetch(`${API_URL}/vendors/delivery-team/${editingMember.id || editingMember._id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${partnerToken}`,
+          Authorization: `Bearer ${tok}`,
         },
         body: JSON.stringify(payload),
       });
@@ -168,9 +183,16 @@ export default function VendorDeliveryFleetScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchFleet(); }} />}
       >
         <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.title}>Delivery Fleet</Text>
-            <Text style={styles.subtitle}>{fleet.length} partner{fleet.length === 1 ? '' : 's'} in your store</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            {navigation?.canGoBack?.() && (
+              <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 6, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.surfaceBorder }}>
+                <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+              </TouchableOpacity>
+            )}
+            <View>
+              <Text style={styles.title}>Delivery Fleet</Text>
+              <Text style={styles.subtitle}>{fleet.length} partner{fleet.length === 1 ? '' : 's'} in your store</Text>
+            </View>
           </View>
           <TouchableOpacity style={styles.addBtn} onPress={() => setAddVisible(true)} activeOpacity={0.85}>
             <Ionicons name="add" size={18} color="#FFF" />

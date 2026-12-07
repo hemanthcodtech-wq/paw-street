@@ -221,6 +221,15 @@ export default function VendorProfileScreen({ navigation }) {
         <View style={styles.infoCard}>
           <TouchableOpacity
             style={styles.infoRow}
+            onPress={() => navigation.navigate('VendorDeliveryFleet')}
+          >
+            <Ionicons name="bicycle-outline" size={18} color={colors.vendor} />
+            <Text style={[styles.infoText, { flex: 1, fontWeight: '700' }]}>Delivery Fleet</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+          <View style={styles.divider} />
+          <TouchableOpacity
+            style={styles.infoRow}
             onPress={() => navigation.navigate('VendorLegal', { type: 'vendor_terms' })}
           >
             <Ionicons name="document-text-outline" size={18} color={colors.textPrimary} />

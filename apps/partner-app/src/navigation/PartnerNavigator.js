@@ -97,7 +97,6 @@ function VendorTabNavigator() {
       sceneContainerStyle={{ paddingTop: topInset, backgroundColor: '#FAF7F2' }}
       backBehavior="history"
     >
-      <Tab.Screen name="VendorFleetTab" component={VendorDeliveryFleetScreen} options={{ tabBarLabel: 'Fleet' }} />
       <Tab.Screen name="VendorHomeTab" component={VendorDashboardScreen} options={{ tabBarLabel: 'Dashboard' }} />
       <Tab.Screen name="OrdersTab" component={VendorOrdersScreen} options={{ tabBarLabel: 'Orders' }} />
       <Tab.Screen name="ProductsTab" component={VendorProductsScreen} options={{ tabBarLabel: 'Catalog' }} />
@@ -142,6 +141,7 @@ export default function PartnerNavigator() {
         <Stack.Screen name="DeliveryAuth" component={DeliveryAuthScreen} />
         <Stack.Screen name="MainTabs" component={MainRoleTabs} />
         <Stack.Screen name="VendorLegal" component={VendorLegalScreen} />
+        <Stack.Screen name="VendorDeliveryFleet" component={VendorDeliveryFleetScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

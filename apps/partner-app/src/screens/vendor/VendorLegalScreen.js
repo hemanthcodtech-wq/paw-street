@@ -1,29 +1,59 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
+const INSTANT_VENDOR_FALLBACK = {
+  vendor_terms: [
+    { title: '1. Store Registration & KYC', description: 'All partner stores must provide accurate business registration, FSSAI/trade licenses, and bank details for payouts.' },
+    { title: '2. Product Quality & Authenticity', description: 'Vendors must only list genuine, unexpired pet food, treats, medications, and accessories.' },
+    { title: '3. Order Acceptance & Prep Time', description: 'Orders should be confirmed promptly and packed within 5-10 minutes to support 15-minute delivery.' },
+    { title: '4. Pricing & Inventory Accuracy', description: 'Keep stock counts and selling prices updated in real time to avoid order cancellations.' },
+    { title: '5. Settlements & Payouts', description: 'Completed order earnings are credited to your Store Wallet and settled to your verified bank/UPI account.' },
+  ],
+  vendor_privacy: [
+    { title: '1. Business & Contact Data', description: 'We collect store name, owner contact details, and store coordinates solely to operate your storefront.' },
+    { title: '2. Bank & Payout Security', description: 'Your bank account, IFSC, and UPI details are encrypted and used exclusively for vendor settlements.' },
+    { title: '3. Location & Delivery Radius', description: 'Store GPS coordinates are used to match nearby customers and route delivery partners accurately.' },
+    { title: '4. Order & Customer Privacy', description: 'Customer phone numbers and addresses must only be used for fulfilling active orders.' },
+    { title: '5. Data Retention & Support', description: 'You may request updates or deletion of your store account anytime by contacting PAW NEAR Partner Support.' },
+  ],
+};
+
 export default function VendorLegalScreen({ route, navigation }) {
   const type = route.params?.type || 'vendor_terms';
-  const [points, setPoints] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [points, setPoints] = useState(INSTANT_VENDOR_FALLBACK[type] || INSTANT_VENDOR_FALLBACK.vendor_terms);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem(`legal_cache_${type}`).then((cached) => {
+      if (mounted && cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) setPoints(parsed);
+        } catch (_) {}
+      }
+    }).catch(() => {});
+
     (async () => {
       try {
         const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
         const res = await fetch(`${baseUrl}/legal/${type}`);
         const data = await res.json();
-        if (data.success && Array.isArray(data.points)) {
+        if (mounted && data.success && Array.isArray(data.points) && data.points.length > 0) {
           setPoints(data.points);
+          AsyncStorage.setItem(`legal_cache_${type}`, JSON.stringify(data.points)).catch(() => {});
         }
       } catch (e) {
         console.warn('Vendor legal fetch error:', e);
       } finally {
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     })();
+    return () => { mounted = false; };
   }, [type]);
 
   return (
