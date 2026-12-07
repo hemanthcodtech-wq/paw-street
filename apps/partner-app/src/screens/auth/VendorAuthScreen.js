@@ -508,6 +508,13 @@ export default function VendorAuthScreen({ navigation }) {
             <View style={styles.sectionBadge}>
               <Text style={styles.sectionBadgeText}>SECTION 1: OWNER & ACCOUNT</Text>
             </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+              {['Pet Store', 'Veterinary Clinic', 'Pet Grooming', 'Pet Boarding'].map((bt) => (
+                <View key={bt} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#9A3412' }}>{bt}</Text>
+                </View>
+              ))}
+            </View>
 
             <Text style={styles.label}>Owner Full Legal Name *</Text>
             <TextInput

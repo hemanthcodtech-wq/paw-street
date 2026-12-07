@@ -1220,6 +1220,45 @@ export default function VendorOnboardingPage() {
                 </button>
               </div>
 
+              {/* Paste Google Maps Link */}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Paste Google Maps link to pin store location..."
+                  className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                  onKeyDown={async (e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const val = e.currentTarget.value.trim();
+                      const m = val.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
+                      if (m) {
+                        const lat = parseFloat(m[1]);
+                        const lng = parseFloat(m[2]);
+                        setFormData((prev) => ({ ...prev, location: { ...prev.location, lat, lng } }));
+                        setGpsSuccess(true);
+                      }
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    const input = e.currentTarget.previousSibling;
+                    const val = (input?.value || '').trim();
+                    const m = val.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
+                    if (m) {
+                      const lat = parseFloat(m[1]);
+                      const lng = parseFloat(m[2]);
+                      setFormData((prev) => ({ ...prev, location: { ...prev.location, lat, lng } }));
+                      setGpsSuccess(true);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold"
+                >
+                  Pin Link
+                </button>
+              </div>
+
               {/* Interactive Visual Map Simulation -> Now Real Leaflet Map */}
               <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 h-56 sm:h-64 flex items-center justify-center shadow-inner z-0">
                 <MapContainer
