@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, Modal, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, Modal, Alert, Platform, KeyboardAvoidingView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../context/AuthContext';
 import { useOrder } from '../context/OrderContext';
 import { colors } from '../theme/colors';
@@ -24,6 +25,55 @@ export default function AccountScreen({ navigation }) {
   const [editEmail, setEditEmail] = useState(user?.email || '');
   const [editPhone, setEditPhone] = useState(user?.phone || '');
   const [saveSuccessNotice, setSaveSuccessNotice] = useState(false);
+
+  // Legal Modal state (Terms & Conditions / Privacy Policy)
+  const [legalModalVisible, setLegalModalVisible] = useState(false);
+  const [legalType, setLegalType] = useState('terms');
+  const [legalPoints, setLegalPoints] = useState([]);
+  const [legalLoading, setLegalLoading] = useState(false);
+
+  const handlePickAvatar = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Needed', 'Please allow photo library access to upload a profile picture.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+      if (!result.canceled && result.assets && result.assets[0]?.uri) {
+        if (updateUserProfile) {
+          await updateUserProfile({ avatar: result.assets[0].uri });
+          setSaveSuccessNotice(true);
+          setTimeout(() => setSaveSuccessNotice(false), 2500);
+        }
+      }
+    } catch (err) {
+      Alert.alert('Upload Error', 'Could not select image.');
+    }
+  };
+
+  const openLegalModal = async (type) => {
+    setLegalType(type);
+    setLegalModalVisible(true);
+    setLegalLoading(true);
+    try {
+      const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+      const res = await fetch(`${baseUrl}/legal/${type}`);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.points)) {
+        setLegalPoints(data.points);
+      }
+    } catch (e) {
+      console.warn('Legal fetch error:', e);
+    } finally {
+      setLegalLoading(false);
+    }
+  };
 
   const openEditProfile = () => {
     setEditName(user?.name || 'Pet Parent');
@@ -75,11 +125,20 @@ export default function AccountScreen({ navigation }) {
       >
       {/* Profile Header */}
       <View style={styles.profileHeader}>
-        <View style={styles.avatarPlaceholder}>
-          <Text style={styles.avatarInitials}>
-            {(user?.name || 'Pet Parent').split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2)}
-          </Text>
-        </View>
+        <TouchableOpacity onPress={handlePickAvatar} activeOpacity={0.8} style={{ position: 'relative' }}>
+          {user?.avatar ? (
+            <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
+          ) : (
+            <View style={styles.avatarPlaceholder}>
+              <Text style={styles.avatarInitials}>
+                {(user?.name || 'Pet Parent').split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2)}
+              </Text>
+            </View>
+          )}
+          <View style={styles.cameraBadge}>
+            <Ionicons name="camera" size={12} color="#FFF" />
+          </View>
+        </TouchableOpacity>
         <View style={styles.profileInfo}>
           <Text style={styles.userName}>{user?.name || 'Pet Parent'}</Text>
           <Text style={styles.userEmail}>{user?.email || 'customer@thepawstreet.com'}</Text>
@@ -173,6 +232,18 @@ export default function AccountScreen({ navigation }) {
           <Text style={styles.menuText}>Help & Pet Care Support</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </TouchableOpacity>
+
+        <TouchableOpacity style={styles.menuItem} onPress={() => openLegalModal('terms')}>
+          <Ionicons name="document-text-outline" size={20} color={colors.textPrimary} />
+          <Text style={styles.menuText}>Terms & Conditions</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+
+        <TouchableOpacity style={[styles.menuItem, { borderBottomWidth: 0 }]} onPress={() => openLegalModal('privacy')}>
+          <Ionicons name="shield-checkmark-outline" size={20} color={colors.textPrimary} />
+          <Text style={styles.menuText}>Privacy Policy</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
       </View>
 
       {/* Sign Out Button */}
@@ -248,10 +319,13 @@ export default function AccountScreen({ navigation }) {
         </View>
       </Modal>
 
-      {/* Edit Profile Modal */}
-      <Modal visible={editModalVisible} transparent animationType="slide" onRequestClose={() => setEditModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+      {/* Edit Profile Modal (Centered Popup with KeyboardAvoidingView) */}
+      <Modal visible={editModalVisible} transparent animationType="fade" onRequestClose={() => setEditModalVisible(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.centerModalOverlay}
+        >
+          <View style={styles.centerModalContent}>
             <View style={styles.editModalHeaderRow}>
               <View style={styles.editModalIconCircle}>
                 <Ionicons name="person" size={20} color="#0F172A" />
@@ -265,35 +339,37 @@ export default function AccountScreen({ navigation }) {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.inputLabel}>Full Name</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Your full name"
-              placeholderTextColor={colors.textMuted}
-              value={editName}
-              onChangeText={setEditName}
-            />
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
+              <Text style={styles.inputLabel}>Full Name</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Your full name"
+                placeholderTextColor={colors.textMuted}
+                value={editName}
+                onChangeText={setEditName}
+              />
 
-            <Text style={styles.inputLabel}>Email Address</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="email@example.com"
-              placeholderTextColor={colors.textMuted}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={editEmail}
-              onChangeText={setEditEmail}
-            />
+              <Text style={styles.inputLabel}>Email Address</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="email@example.com"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={editEmail}
+                onChangeText={setEditEmail}
+              />
 
-            <Text style={styles.inputLabel}>Phone Number</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="+91 98450 11223"
-              placeholderTextColor={colors.textMuted}
-              keyboardType="phone-pad"
-              value={editPhone}
-              onChangeText={setEditPhone}
-            />
+              <Text style={styles.inputLabel}>Phone Number</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="+91 98450 11223"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="phone-pad"
+                value={editPhone}
+                onChangeText={setEditPhone}
+              />
+            </ScrollView>
 
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
@@ -311,6 +387,41 @@ export default function AccountScreen({ navigation }) {
                 <Text style={styles.modalSaveText}>Save Profile</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Terms & Privacy Policy Modal */}
+      <Modal visible={legalModalVisible} transparent animationType="slide" onRequestClose={() => setLegalModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxHeight: '85%', paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+            <View style={styles.editModalHeaderRow}>
+              <View style={styles.editModalIconCircle}>
+                <Ionicons name={legalType === 'terms' ? 'document-text' : 'shield-checkmark'} size={20} color="#0F172A" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>
+                  {legalType === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'}
+                </Text>
+                <Text style={styles.modalSubtitle}>PAW NEAR Pet Care Platform</Text>
+              </View>
+              <TouchableOpacity onPress={() => setLegalModalVisible(false)} style={styles.closeModalBtn}>
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            {legalLoading ? (
+              <ActivityIndicator size="large" color={colors.primaryDark} style={{ marginVertical: 40 }} />
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+                {legalPoints.map((pt, idx) => (
+                  <View key={pt._id || idx} style={styles.legalPointCard}>
+                    <Text style={styles.legalPointTitle}>{pt.title}</Text>
+                    <Text style={styles.legalPointDesc}>{pt.description}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
           </View>
         </View>
       </Modal>
@@ -646,6 +757,56 @@ const styles = StyleSheet.create({
   },
   closeModalBtn: {
     padding: 6,
+  },
+  avatarImg: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+  },
+  cameraBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.primaryDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFF',
+  },
+  centerModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  centerModalContent: {
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    padding: 20,
+    maxHeight: '85%',
+    width: '100%',
+  },
+  legalPointCard: {
+    backgroundColor: colors.background,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  legalPointTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    marginBottom: 4,
+  },
+  legalPointDesc: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    lineHeight: 18,
   },
 });
 

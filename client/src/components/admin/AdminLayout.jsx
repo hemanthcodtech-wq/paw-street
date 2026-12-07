@@ -19,7 +19,8 @@ import {
   Search,
   CheckCircle2,
   ChevronRight,
-  Clock
+  Clock,
+  FileText
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import Logo from '../common/Logo';
@@ -82,6 +83,22 @@ export default function AdminLayout({ children }) {
       badge: 'Live',
       badgeColor: 'bg-emerald-500 text-white font-bold',
       section: '3.3 App Control'
+    },
+    {
+      name: 'Terms & Conditions',
+      shortName: 'Terms',
+      path: '/admin/terms',
+      icon: FileText,
+      badge: null,
+      section: '3.4 Legal'
+    },
+    {
+      name: 'Privacy Policy',
+      shortName: 'Privacy',
+      path: '/admin/privacy',
+      icon: ShieldCheck,
+      badge: null,
+      section: '3.4 Legal'
     },
   ];
 

@@ -121,6 +121,7 @@ app.use('/api/van-services', require('./routes/vanRoutes'));
 app.use('/api/lost-pets', require('./routes/lostPetRoutes'));
 app.use('/api/subscriptions', require('./routes/subscriptionRoutes'));
 app.use('/api/relocation', require('./routes/relocationRoutes'));
+app.use('/api/legal', require('./routes/legalRoutes'));
 
 // Serve Frontend Website Build from AWS Server
 const fs = require('fs');
