@@ -27,6 +27,51 @@ export default function LocationModal() {
   } = useLocationContext();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [mapsLink, setMapsLink] = useState('');
+  const [pinningLink, setPinningLink] = useState(false);
+
+  const handlePinMapsLink = async () => {
+    const raw = mapsLink.trim();
+    if (!raw) return;
+    setPinningLink(true);
+    try {
+      const m = raw.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
+      let lat, lng;
+      if (m) {
+        lat = parseFloat(m[1]);
+        lng = parseFloat(m[2]);
+      } else {
+        const res = await fetch('/api/geocode/parse-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: raw }),
+        });
+        const data = await res.json();
+        if (data?.lat && data?.lng) {
+          lat = data.lat;
+          lng = data.lng;
+        }
+      }
+      if (lat && lng) {
+        switchLocation({
+          id: `pin-${Date.now()}`,
+          type: 'Pinned',
+          tag: 'Pinned Location',
+          addressLine1: `Pinned (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+          shortDisplay: `Pinned (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+          area: 'Pinned Location',
+          city: 'Hyderabad',
+          lat,
+          lng,
+        });
+        setMapsLink('');
+        setIsLocationModalOpen(false);
+      }
+    } catch (_) {
+    } finally {
+      setPinningLink(false);
+    }
+  };
   const [showAddForm, setShowAddForm] = useState(false);
   const [newAddr, setNewAddr] = useState({
     type: 'Home',
@@ -109,6 +154,25 @@ export default function LocationModal() {
             </div>
             <span className="text-xs font-bold text-amber-700 underline">Detect</span>
           </button>
+
+          {/* Paste Google Maps Link */}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={mapsLink}
+              onChange={(e) => setMapsLink(e.target.value)}
+              placeholder="Paste Google Maps link to pin location..."
+              className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 text-slate-800"
+            />
+            <button
+              type="button"
+              onClick={handlePinMapsLink}
+              disabled={pinningLink}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold disabled:opacity-60"
+            >
+              {pinningLink ? 'Pinning...' : 'Pin'}
+            </button>
+          </div>
 
           {/* Search Area */}
           <div className="relative">
