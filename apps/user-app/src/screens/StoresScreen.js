@@ -128,7 +128,7 @@ export default function StoresScreen({ navigation }) {
               </View>
 
               <View style={styles.tagsRow}>
-                {item.categories.map((cat, idx) => (
+                {(item.categories || ['Pet Food', 'Supplies']).map((cat, idx) => (
                   <View key={idx} style={styles.tag}>
                     <Text style={styles.tagText}>{cat}</Text>
                   </View>
@@ -136,7 +136,7 @@ export default function StoresScreen({ navigation }) {
               </View>
 
               <View style={styles.bottomRow}>
-                <Text style={styles.openStatus}>{item.openStatus}</Text>
+                <Text style={styles.openStatus}>{item.openStatus || (item.isOnline !== false ? 'Open Now' : 'Closed')}</Text>
                 <Text style={styles.viewShopText}>Visit Shop →</Text>
               </View>
             </View>

@@ -43,9 +43,16 @@ export default function LocationPinModal({ visible, onClose }) {
         return;
       }
 
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
+      let pos = await Location.getLastKnownPositionAsync({
+        maxAge: 120000,
+        requiredAccuracy: 500,
       });
+      if (!pos) {
+        pos = await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('GPS timeout')), 3500)),
+        ]).catch(() => Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }));
+      }
       const lat = Number(pos.coords.latitude.toFixed(6));
       const lng = Number(pos.coords.longitude.toFixed(6));
       const geo = await reverseGeocodeCoords(lat, lng);

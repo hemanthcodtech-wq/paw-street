@@ -27,6 +27,12 @@ const formatUser = (user) => ({
   phone: user.phone,
   role: user.role,
   avatar: user.avatar,
+  address: user.address || '',
+  city: user.city || '',
+  storeName: user.storeName || '',
+  storeImage: user.storeImage || '',
+  lat: user.lat,
+  lng: user.lng,
   pets: user.pets || [],
   addresses: user.addresses || []
 });

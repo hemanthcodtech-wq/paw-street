@@ -17,9 +17,38 @@ export default function VendorProductsScreen() {
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('25');
 
-  const handleCreateProduct = () => {
+  const openAddModal = () => {
+    setEditingId(null);
+    setName('');
+    setCategory('Dog Food');
+    setPrice('');
+    setStock('25');
+    setModalVisible(true);
+  };
+
+  const openEditModal = (item) => {
+    setEditingId(item.id);
+    setName(item.name || '');
+    setCategory(item.category || 'Dog Food');
+    setPrice(String(item.price ?? ''));
+    setStock(String(item.stock ?? '25'));
+    setModalVisible(true);
+  };
+
+  const handleSaveProduct = () => {
     if (!name || !price) {
       Alert.alert('Required', 'Please enter product name and selling price');
+      return;
+    }
+    if (editingId && typeof updateProduct === 'function') {
+      updateProduct(editingId, {
+        name,
+        category,
+        price: Number(price),
+        stock: Number(stock) || 20,
+      });
+      setModalVisible(false);
+      Alert.alert('Success', 'Product updated!');
       return;
     }
     addProduct({
@@ -151,7 +180,7 @@ export default function VendorProductsScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.saveBtn}
-                onPress={handleCreateProduct}
+                onPress={handleSaveProduct}
               >
                 <Text style={styles.saveText}>Save Product</Text>
               </TouchableOpacity>
