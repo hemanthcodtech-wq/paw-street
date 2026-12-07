@@ -215,11 +215,6 @@ export default function VendorEarningsScreen() {
                     Funds will be transferred to your verified bank / UPI account on file. Admin will verify and upload payment proof.
                   </Text>
                 </View>
-                    <TextInput style={styles.input} placeholder="Account Number" keyboardType="numeric" value={accountNumber} onChangeText={setAccountNumber} />
-                    <Text style={styles.inputLabel}>IFSC Code</Text>
-                    <TextInput style={styles.input} placeholder="e.g. HDFC0001244" autoCapitalize="characters" value={ifscCode} onChangeText={setIfscCode} />
-                  </>
-                )}
               </ScrollView>
 
               <TouchableOpacity
