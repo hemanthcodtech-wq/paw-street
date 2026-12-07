@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform, KeyboardAvoidingView, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
@@ -196,6 +196,7 @@ export default function DeliveryAuthScreen({ navigation }) {
 
   return (
     <SafeScreen backgroundColor="#FAF7F2">
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
       {/* Top Header with Back Navigation */}
       <View style={styles.topNavRow}>
@@ -277,6 +278,64 @@ export default function DeliveryAuthScreen({ navigation }) {
 
       <View style={{ height: 40 }} />
     </ScrollView>
+      </KeyboardAvoidingView>
+
+      <Modal visible={forgotVisible} transparent animationType="fade" onRequestClose={() => setForgotVisible(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'center', padding: 20 }}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
+            <View style={{ backgroundColor: '#FFF', borderRadius: 20, padding: 20 }}>
+              <Text style={{ fontSize: 18, fontWeight: '900', color: '#0F172A', marginBottom: 10 }}>Reset Password</Text>
+              <TextInput
+                style={{ borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 12, marginBottom: 10, color: '#111827' }}
+                placeholder="Registered Email"
+                placeholderTextColor="#4B5563"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                value={forgotEmail}
+                onChangeText={setForgotEmail}
+              />
+              {!forgotStep2 ? (
+                <TouchableOpacity
+                  style={{ backgroundColor: '#059669', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginBottom: 10 }}
+                  onPress={handleSendForgotOtp}
+                  disabled={forgotLoading}
+                >
+                  <Text style={{ color: '#FFF', fontWeight: '800' }}>{forgotLoading ? 'Sending...' : 'Send Reset OTP'}</Text>
+                </TouchableOpacity>
+              ) : (
+                <>
+                  <TextInput
+                    style={{ borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 12, marginBottom: 10, color: '#111827' }}
+                    placeholder="Enter OTP"
+                    placeholderTextColor="#4B5563"
+                    keyboardType="number-pad"
+                    value={forgotOtp}
+                    onChangeText={setForgotOtp}
+                  />
+                  <TextInput
+                    style={{ borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 12, marginBottom: 10, color: '#111827' }}
+                    placeholder="New Password"
+                    placeholderTextColor="#4B5563"
+                    secureTextEntry
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                  />
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#059669', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginBottom: 10 }}
+                    onPress={handleResetPassword}
+                    disabled={forgotLoading}
+                  >
+                    <Text style={{ color: '#FFF', fontWeight: '800' }}>{forgotLoading ? 'Resetting...' : 'Reset Password'}</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+              <TouchableOpacity onPress={() => setForgotVisible(false)} style={{ alignItems: 'center', paddingVertical: 8 }}>
+                <Text style={{ color: '#64748B', fontWeight: '700' }}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeScreen>
   );
 }
