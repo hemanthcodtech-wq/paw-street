@@ -52,7 +52,14 @@ const DEFAULT_PRIVACY = [
 const ensureDoc = async (type) => {
   let doc = await LegalDoc.findOne({ type });
   if (!doc || doc.points.length === 0) {
-    const defaults = type === 'terms' ? DEFAULT_TERMS : DEFAULT_PRIVACY;
+    const isVendor = type.startsWith('vendor_');
+    const baseDefaults = type.includes('terms') ? DEFAULT_TERMS : DEFAULT_PRIVACY;
+    const defaults = isVendor
+      ? baseDefaults.map((p, idx) => ({
+          title: p.title,
+          description: `[Vendor Partner Policy #${idx + 1}] ${p.description}`
+        }))
+      : baseDefaults;
     doc = await LegalDoc.findOneAndUpdate(
       { type },
       { type, points: defaults.map((p, idx) => ({ ...p, order: idx + 1 })) },
@@ -62,11 +69,11 @@ const ensureDoc = async (type) => {
   return doc;
 };
 
-// Public: GET /api/legal/:type ('terms' | 'privacy')
+// Public: GET /api/legal/:type ('terms' | 'privacy' | 'vendor_terms' | 'vendor_privacy')
 router.get('/:type', async (req, res) => {
   try {
     const { type } = req.params;
-    if (!['terms', 'privacy'].includes(type)) {
+    if (!['terms', 'privacy', 'vendor_terms', 'vendor_privacy'].includes(type)) {
       return res.status(400).json({ success: false, message: 'Invalid legal document type.' });
     }
     const doc = await ensureDoc(type);
@@ -81,7 +88,7 @@ router.post('/:type/points', protect, authorizeRoles('admin'), async (req, res) 
   try {
     const { type } = req.params;
     const { title, description } = req.body;
-    if (!['terms', 'privacy'].includes(type)) {
+    if (!['terms', 'privacy', 'vendor_terms', 'vendor_privacy'].includes(type)) {
       return res.status(400).json({ success: false, message: 'Invalid legal document type.' });
     }
     if (!title || !description) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PRODUCTS, PET_CATEGORIES } from '../data/mockData';
@@ -6,13 +6,32 @@ import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 
+const API_URL = 'https://pawsnear.com/api';
+
 export default function CatalogScreen({ navigation }) {
   const { addToCart } = useCart();
   const [selectedPet, setSelectedPet] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
+  const [categories, setCategories] = useState(['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
 
-  const categories = ['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds'];
+  useEffect(() => {
+    let mounted = true;
+    fetch(`${API_URL}/platform/app-categories`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!mounted || !data?.success) return;
+        if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
+          setPetCategories(data.petCategories);
+        }
+        if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
+          setCategories(data.productCategories);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   const filtered = PRODUCTS.filter(p => {
     const matchPet = selectedPet === 'all' || p.petType === selectedPet;
@@ -58,7 +77,7 @@ export default function CatalogScreen({ navigation }) {
         <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
-          data={PET_CATEGORIES}
+          data={petCategories}
           keyExtractor={item => item.id}
           renderItem={({ item }) => (
             <TouchableOpacity

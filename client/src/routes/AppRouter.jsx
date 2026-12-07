@@ -40,6 +40,7 @@ const AdminRevenuePage = lazy(() => import('../pages/Admin/AdminRevenuePage'));
 const AdminPlatformPage = lazy(() => import('../pages/Admin/AdminPlatformPage'));
 const AdminLegalPage = lazy(() => import('../pages/Admin/AdminLegalPage'));
 const AdminPayoutsPage = lazy(() => import('../pages/Admin/AdminPayoutsPage'));
+const AdminCategoriesPage = lazy(() => import('../pages/Admin/AdminCategoriesPage'));
 
 // 4. Delivery Module Pages & Layout (Lazy Loaded)
 const DeliveryLayout = lazy(() => import('../components/delivery/DeliveryLayout'));
@@ -108,6 +109,9 @@ export default function AppRouter() {
           <Route path="/admin/terms" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="terms" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/privacy" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="privacy" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/payouts" element={<ProtectedRoute role="admin"><AdminLayout><AdminPayoutsPage /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/vendor-terms" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_terms" /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/vendor-privacy" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_privacy" /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/categories" element={<ProtectedRoute role="admin"><AdminLayout><AdminCategoriesPage /></AdminLayout></ProtectedRoute>} />
 
           {/* 5. Delivery Partner Module Routes */}
           <Route path="/delivery/login" element={<DeliveryLoginPage />} />

@@ -124,6 +124,32 @@ app.use('/api/relocation', require('./routes/relocationRoutes'));
 app.use('/api/legal', require('./routes/legalRoutes'));
 app.use('/api/payouts', require('./routes/payoutRoutes'));
 
+// Dynamic App Categories (Pet Categories & Product Categories)
+let appCategories = {
+  petCategories: [
+    { id: 'all', name: 'All Pets', icon: 'paw' },
+    { id: 'dogs', name: 'Dogs', icon: 'logo-octocat' },
+    { id: 'cats', name: 'Cats', icon: 'heart' },
+    { id: 'birds', name: 'Birds', icon: 'paper-plane' },
+    { id: 'fishes', name: 'Fishes', icon: 'water' },
+    { id: 'small-pets', name: 'Small Pets', icon: 'happy' }
+  ],
+  productCategories: ['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds'],
+  banners: []
+};
+
+app.get('/api/platform/app-categories', (req, res) => {
+  res.json({ success: true, ...appCategories });
+});
+
+app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), (req, res) => {
+  const { petCategories, productCategories, banners } = req.body;
+  if (Array.isArray(petCategories)) appCategories.petCategories = petCategories;
+  if (Array.isArray(productCategories)) appCategories.productCategories = productCategories;
+  if (Array.isArray(banners)) appCategories.banners = banners;
+  res.json({ success: true, ...appCategories });
+});
+
 // AI Pet Care Chatbot (Google Gemini)
 app.post('/api/chat', async (req, res) => {
   try {
@@ -153,7 +179,16 @@ app.post('/api/chat', async (req, res) => {
       }
     );
     const data = await response.json();
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "I'm here to help with your pet care questions! 🐾";
+    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!reply) {
+      console.error('Gemini API error:', JSON.stringify(data));
+      return res.json({
+        success: true,
+        reply: data?.error?.message
+          ? `AI Notice: ${data.error.message}`
+          : "I'm here to help with your pet care questions! 🐾"
+      });
+    }
     res.json({ success: true, reply });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

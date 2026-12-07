@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, FlatList } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, FlatList, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -25,6 +25,25 @@ export default function HomeScreen({ navigation }) {
   const { addToCart } = useCart();
   const [selectedPetCategory, setSelectedPetCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
+  const [banners, setBanners] = useState([]);
+
+  useEffect(() => {
+    let mounted = true;
+    fetch('https://pawsnear.com/api/platform/app-categories')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!mounted || !data?.success) return;
+        if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
+          setPetCategories(data.petCategories);
+        }
+        if (Array.isArray(data.banners)) {
+          setBanners(data.banners);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
   
   // Modals for new flagship services
   const [isVanModalOpen, setIsVanModalOpen] = useState(false);
@@ -149,7 +168,7 @@ export default function HomeScreen({ navigation }) {
       {/* Pet Category Pills */}
       <View style={styles.categoriesSection}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
-          {PET_CATEGORIES.map(cat => {
+          {petCategories.map(cat => {
             const isSelected = selectedPetCategory === cat.id;
             return (
               <TouchableOpacity
@@ -172,20 +191,50 @@ export default function HomeScreen({ navigation }) {
         </ScrollView>
       </View>
 
-      {/* Flash Sale Banner */}
-      <View style={styles.promoBanner}>
-        <View style={styles.bannerText}>
-          <View style={styles.saleBadge}>
-            <Text style={styles.saleBadgeText}>MEGA PET CARNIVAL</Text>
-          </View>
-          <Text style={styles.bannerTitle}>Up to 40% OFF</Text>
-          <Text style={styles.bannerSubtitle}>Top Food, Supplements & Grooming</Text>
-        </View>
-        <Image
-          source={{ uri: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=300&q=80' }}
-          style={styles.bannerImage}
-        />
-      </View>
+      {/* Dynamic Promo Banners Slider (hidden if 0 banners) */}
+      {banners.length > 0 && (
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
+          style={{ marginBottom: 18 }}
+        >
+          {banners.map((banner, idx) => (
+            <View
+              key={banner.id || idx}
+              style={[
+                styles.promoBanner,
+                {
+                  width: Dimensions.get('window').width - 32,
+                  marginHorizontal: 0,
+                  marginBottom: 0,
+                  minHeight: 165,
+                  backgroundColor: banner.bgColor || '#0F172A',
+                },
+              ]}
+            >
+              <View style={styles.bannerText}>
+                {!!banner.badge && (
+                  <View style={styles.saleBadge}>
+                    <Text style={styles.saleBadgeText}>{banner.badge}</Text>
+                  </View>
+                )}
+                <Text style={[styles.bannerTitle, { fontSize: 24 }]}>{banner.title}</Text>
+                {!!banner.subtitle && (
+                  <Text style={styles.bannerSubtitle}>{banner.subtitle}</Text>
+                )}
+              </View>
+              {!!banner.imageUrl && (
+                <Image
+                  source={{ uri: banner.imageUrl }}
+                  style={[styles.bannerImage, { width: 110, height: 110, borderRadius: 55 }]}
+                />
+              )}
+            </View>
+          ))}
+        </ScrollView>
+      )}
 
       {/* Flagship Specialty Services Quick Grid */}
       <View style={styles.specialServicesSection}>

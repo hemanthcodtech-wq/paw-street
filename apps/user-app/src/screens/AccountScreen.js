@@ -43,11 +43,14 @@ export default function AccountScreen({ navigation }) {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.7,
+        quality: 0.5,
+        base64: true,
       });
-      if (!result.canceled && result.assets && result.assets[0]?.uri) {
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        const permanentUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
         if (updateUserProfile) {
-          await updateUserProfile({ avatar: result.assets[0].uri });
+          await updateUserProfile({ avatar: permanentUri });
           setSaveSuccessNotice(true);
           setTimeout(() => setSaveSuccessNotice(false), 2500);
         }

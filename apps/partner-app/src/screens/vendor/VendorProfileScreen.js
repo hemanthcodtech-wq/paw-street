@@ -58,10 +58,12 @@ export default function VendorProfileScreen({ navigation }) {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.7
+      quality: 0.5,
+      base64: true
     });
-    if (!res.canceled && res.assets?.[0]?.uri) {
-      const uri = res.assets[0].uri;
+    if (!res.canceled && res.assets?.[0]) {
+      const asset = res.assets[0];
+      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
       setStoreImage(uri);
       await persistProfile({ avatar: uri, logo: uri });
       Alert.alert('Updated', 'Store image saved permanently!');
@@ -213,6 +215,26 @@ export default function VendorProfileScreen({ navigation }) {
               <Text style={styles.addFleetText}>Add Delivery Fleet</Text>
             </TouchableOpacity>
           </View>
+        </View>
+
+        {/* Legal & Policies */}
+        <View style={styles.infoCard}>
+          <TouchableOpacity
+            style={styles.infoRow}
+            onPress={() => navigation.navigate('VendorLegal', { type: 'vendor_terms' })}
+          >
+            <Ionicons name="document-text-outline" size={18} color={colors.textPrimary} />
+            <Text style={[styles.infoText, { flex: 1 }]}>Vendor Terms & Conditions</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.infoRow}
+            onPress={() => navigation.navigate('VendorLegal', { type: 'vendor_privacy' })}
+          >
+            <Ionicons name="shield-checkmark-outline" size={18} color={colors.textPrimary} />
+            <Text style={[styles.infoText, { flex: 1 }]}>Vendor Privacy Policy</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
         </View>
 
         {/* Sign Out */}

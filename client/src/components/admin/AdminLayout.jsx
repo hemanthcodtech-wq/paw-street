@@ -108,6 +108,30 @@ export default function AdminLayout({ children }) {
       badge: null,
       section: '3.2 Finance'
     },
+    {
+      name: 'Vendor Terms',
+      shortName: 'V-Terms',
+      path: '/admin/vendor-terms',
+      icon: FileText,
+      badge: null,
+      section: '3.4 Legal'
+    },
+    {
+      name: 'Vendor Privacy',
+      shortName: 'V-Privacy',
+      path: '/admin/vendor-privacy',
+      icon: ShieldCheck,
+      badge: null,
+      section: '3.4 Legal'
+    },
+    {
+      name: 'Categories & Banners',
+      shortName: 'Categories',
+      path: '/admin/categories',
+      icon: Layers,
+      badge: null,
+      section: '3.3 App Control'
+    },
   ];
 
   const totalAlertsCount = pendingVendorsCount + pendingProductsCount;
