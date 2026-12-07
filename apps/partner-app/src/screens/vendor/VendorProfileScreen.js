@@ -259,6 +259,7 @@ export default function VendorProfileScreen({ navigation }) {
                 value={operatingHours}
                 onChangeText={setOperatingHours}
                 placeholder="e.g. 9:00 AM - 9:00 PM"
+                placeholderTextColor="#4B5563"
               />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
                 <TouchableOpacity style={styles.cancelBtn} onPress={() => setHoursModalVisible(false)}>
@@ -291,6 +292,7 @@ export default function VendorProfileScreen({ navigation }) {
                 <TextInput
                   style={[styles.input, { flex: 1, marginTop: 0 }]}
                   placeholder="Paste Google Maps link"
+                  placeholderTextColor="#4B5563"
                   value={mapsLink}
                   onChangeText={setMapsLink}
                   autoCapitalize="none"
@@ -304,7 +306,8 @@ export default function VendorProfileScreen({ navigation }) {
                 multiline
                 value={storeAddress}
                 onChangeText={setStoreAddress}
-                placeholder="Complete store address"
+                placeholder="Fill address"
+                placeholderTextColor="#4B5563"
               />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
                 <TouchableOpacity style={styles.cancelBtn} onPress={() => setAddressModalVisible(false)}>
@@ -330,11 +333,11 @@ export default function VendorProfileScreen({ navigation }) {
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>Add Delivery Fleet</Text>
               <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}>
-                <TextInput style={styles.input} placeholder="Full Name" value={fleetName} onChangeText={setFleetName} />
-                <TextInput style={styles.input} placeholder="Mobile Number" keyboardType="phone-pad" value={fleetPhone} onChangeText={setFleetPhone} />
-                <TextInput style={styles.input} placeholder="Email Address" keyboardType="email-address" autoCapitalize="none" value={fleetEmail} onChangeText={setFleetEmail} />
-                <TextInput style={styles.input} placeholder="Create Password" secureTextEntry value={fleetPassword} onChangeText={setFleetPassword} />
-                <TextInput style={styles.input} placeholder="Confirm Password" secureTextEntry value={fleetConfirmPassword} onChangeText={setFleetConfirmPassword} />
+                <TextInput style={styles.input} placeholder="Full Name" placeholderTextColor="#4B5563" value={fleetName} onChangeText={setFleetName} />
+                <TextInput style={styles.input} placeholder="Mobile Number" placeholderTextColor="#4B5563" keyboardType="phone-pad" value={fleetPhone} onChangeText={setFleetPhone} />
+                <TextInput style={styles.input} placeholder="Email Address" placeholderTextColor="#4B5563" keyboardType="email-address" autoCapitalize="none" value={fleetEmail} onChangeText={setFleetEmail} />
+                <TextInput style={styles.input} placeholder="Create Password" placeholderTextColor="#4B5563" secureTextEntry value={fleetPassword} onChangeText={setFleetPassword} />
+                <TextInput style={styles.input} placeholder="Confirm Password" placeholderTextColor="#4B5563" secureTextEntry value={fleetConfirmPassword} onChangeText={setFleetConfirmPassword} />
               </ScrollView>
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
                 <TouchableOpacity style={styles.cancelBtn} onPress={() => setFleetModalVisible(false)}>

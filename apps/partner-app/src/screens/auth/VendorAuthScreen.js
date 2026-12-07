@@ -438,7 +438,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
                 style={styles.input}
                 placeholder="vendor@pawstreet.com"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor="#4B5563"
                 autoCapitalize="none"
                 keyboardType="email-address"
                 value={email}
@@ -454,7 +454,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
                 style={styles.input}
                 placeholder="••••••••"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor="#4B5563"
                 secureTextEntry={!showPassword}
                 value={password}
                 onChangeText={setPassword}
@@ -515,7 +515,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. Rajesh Kumar Sharma"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               value={formData.fullName}
               onChangeText={(val) => setFormData({ ...formData, fullName: val })}
             />
@@ -526,7 +526,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. rajesh@pawstreet.com"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               keyboardType="email-address"
               autoCapitalize="none"
               value={formData.email}
@@ -539,7 +539,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. +91 98765 43210"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               keyboardType="phone-pad"
               value={formData.phone}
               onChangeText={(val) => setFormData({ ...formData, phone: val })}
@@ -551,7 +551,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="••••••••"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               secureTextEntry
               value={formData.password}
               onChangeText={(val) => setFormData({ ...formData, password: val })}
@@ -568,7 +568,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. Paw Street Central Superstore"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               value={formData.storeName}
               onChangeText={(val) => setFormData({ ...formData, storeName: val })}
             />
@@ -608,7 +608,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. TL-HYD-2024-8921"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               value={formData.tradeLicenceNumber}
               onChangeText={(val) => setFormData({ ...formData, tradeLicenceNumber: val })}
             />
@@ -619,7 +619,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="e.g. 36AAECP1245K1Z9"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               autoCapitalize="characters"
               value={formData.gstin}
               onChangeText={(val) => setFormData({ ...formData, gstin: val })}
@@ -633,7 +633,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
                   style={styles.inputSimple}
                   placeholder="ABCDE1234F"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#4B5563"
                   autoCapitalize="characters"
                   value={formData.panNumber}
                   onChangeText={(val) => setFormData({ ...formData, panNumber: val })}
@@ -646,7 +646,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
                   style={styles.inputSimple}
                   placeholder="XXXX XXXX XXXX"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#4B5563"
                   keyboardType="numeric"
                   value={formData.aadhaarNumber}
                   onChangeText={(val) => setFormData({ ...formData, aadhaarNumber: val })}
@@ -665,7 +665,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="HDFC Bank - Rajesh Sharma"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               value={formData.bankName}
               onChangeText={(val) => setFormData({ ...formData, bankName: val })}
             />
@@ -678,7 +678,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
                   style={styles.inputSimple}
                   placeholder="50200034821901"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#4B5563"
                   keyboardType="numeric"
                   value={formData.accountNumber}
                   onChangeText={(val) => setFormData({ ...formData, accountNumber: val })}
@@ -691,7 +691,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
                   style={styles.inputSimple}
                   placeholder="HDFC0001244"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#4B5563"
                   autoCapitalize="characters"
                   value={formData.ifscCode}
                   onChangeText={(val) => setFormData({ ...formData, ifscCode: val })}
@@ -705,7 +705,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
               style={styles.inputSimple}
               placeholder="storename@okhdfcbank"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#4B5563"
               autoCapitalize="none"
               value={formData.upiId}
               onChangeText={(val) => setFormData({ ...formData, upiId: val })}
@@ -737,7 +737,7 @@ export default function VendorAuthScreen({ navigation }) {
               importantForAutofill="no"
                 style={styles.mapsLinkInput}
                 placeholder="e.g. https://maps.app.goo.gl/xyz or https://goo.gl/maps/abc"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor="#4B5563"
                 value={mapsLinkInput}
                 onChangeText={setMapsLinkInput}
                 autoCapitalize="none"
@@ -759,8 +759,8 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={[styles.inputSimple, styles.addressTextArea]}
-              placeholder="e.g. Plot No 89, Rd Number 1, near Vinayaka mandapamu, Chaitanya Hills, Hyderabad, Almasguda, Telangana 500097"
-              placeholderTextColor="#94A3B8"
+              placeholder="Fill address"
+              placeholderTextColor="#4B5563"
               value={formData.address}
               onChangeText={(val) => setFormData({ ...formData, address: val })}
               multiline
