@@ -175,9 +175,77 @@ app.get('/api/stores', async (req, res) => {
   }
 });
 
-// AI Pet Care Chatbot (Google Gemini) + Per-User MongoDB History
+// AI Pet Care Chatbot (Google Gemini) + Per-User MongoDB History + Zepto-style FAQs
 const PawBotChat = require('./models/PawBotChat');
+const PawBotFaq = require('./models/PawBotFaq');
 const jwt = require('jsonwebtoken');
+
+const DEFAULT_FAQ_CATEGORIES = [
+  {
+    id: 'cat-orders',
+    name: 'Orders & 15-Min Delivery',
+    questions: [
+      { id: 'q1', question: 'How fast is PAW NEAR delivery?', answer: 'We deliver pet food, treats, and essentials in 15–20 minutes from your nearest verified pet store! 🐾' },
+      { id: 'q2', question: 'How do I track my order?', answer: 'Go to Profile → Track Your Order to see live rider status and ETA.' },
+    ],
+  },
+  {
+    id: 'cat-diet',
+    name: 'Puppy Diet & Health',
+    questions: [
+      { id: 'q3', question: 'How much food should I feed my puppy?', answer: 'Puppies (2–6 months) generally need 3–4 small meals a day based on their weight. Check the feeding chart on your kibble pack or consult our Vet Van!' },
+      { id: 'q4', question: 'Is chocolate bad for cats & dogs?', answer: 'Yes! Chocolate contains theobromine which is toxic to both dogs and cats. Keep all chocolates away from pets.' },
+    ],
+  },
+  {
+    id: 'cat-payments',
+    name: 'Payments & Refunds',
+    questions: [
+      { id: 'q5', question: 'What payment methods are accepted?', answer: 'You can pay via UPI, Credit/Debit Cards, NetBanking, or Cash on Delivery (COD).' },
+      { id: 'q6', question: 'When will I get my refund?', answer: 'Approved refunds are credited to your original payment method within 3–5 business days.' },
+    ],
+  },
+  {
+    id: 'cat-services',
+    name: 'Grooming & Pet Van',
+    questions: [
+      { id: 'q7', question: 'How does Mobile Pet Van work?', answer: 'Book a slot from Home → Mobile Pet Van. Our AC grooming & vet van comes right to your doorstep!' },
+    ],
+  },
+];
+
+app.get('/api/chat/faqs', async (req, res) => {
+  try {
+    let doc = await PawBotFaq.findOne({ key: 'default' });
+    if (!doc || !Array.isArray(doc.categories) || doc.categories.length === 0) {
+      doc = await PawBotFaq.findOneAndUpdate(
+        { key: 'default' },
+        { $set: { categories: DEFAULT_FAQ_CATEGORIES } },
+        { upsert: true, new: true }
+      );
+    }
+    res.json({ success: true, categories: doc.categories });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.put('/api/chat/faqs', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const { categories } = req.body;
+    if (!Array.isArray(categories)) {
+      return res.status(400).json({ success: false, message: 'categories array is required' });
+    }
+    const doc = await PawBotFaq.findOneAndUpdate(
+      { key: 'default' },
+      { $set: { categories } },
+      { upsert: true, new: true }
+    );
+    res.json({ success: true, categories: doc.categories });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 app.get('/api/chat/history', protect, async (req, res) => {
   try {

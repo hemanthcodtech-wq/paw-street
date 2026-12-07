@@ -18,6 +18,45 @@ export default function ChatBotScreen({ navigation }) {
   const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
   const [messages, setMessages] = useState([WELCOME_MSG]);
   const [inputText, setInputText] = useState('');
+  const [faqCategories, setFaqCategories] = useState([
+    {
+      id: 'cat-orders',
+      name: 'Orders & 15-Min Delivery',
+      questions: [
+        { id: 'q1', question: 'How fast is PAW NEAR delivery?', answer: 'We deliver pet food, treats, and essentials in 15–20 minutes from your nearest verified pet store! 🐾' },
+        { id: 'q2', question: 'How do I track my order?', answer: 'Go to Profile → Track Your Order to see live rider status and ETA.' },
+      ],
+    },
+    {
+      id: 'cat-diet',
+      name: 'Puppy Diet & Health',
+      questions: [
+        { id: 'q3', question: 'How much food should I feed my puppy?', answer: 'Puppies (2–6 months) generally need 3–4 small meals a day based on their weight.' },
+        { id: 'q4', question: 'Is chocolate bad for cats & dogs?', answer: 'Yes! Chocolate is toxic to both dogs and cats. Keep all chocolates away from pets.' },
+      ],
+    },
+  ]);
+  const [selectedFaqCat, setSelectedFaqCat] = useState(null);
+
+  useEffect(() => {
+    fetch(`${baseUrl}/chat/faqs`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success && Array.isArray(data.categories) && data.categories.length > 0) {
+          setFaqCategories(data.categories);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSelectFaqQuestion = (q) => {
+    const now = Date.now();
+    setMessages((prev) => [
+      ...prev,
+      { id: `${now}-u`, sender: 'user', text: q.question },
+      { id: `${now + 1}-b`, sender: 'bot', text: q.answer },
+    ]);
+  };
 
   useEffect(() => {
     if (!token) {
@@ -136,6 +175,49 @@ export default function ChatBotScreen({ navigation }) {
           </View>
         )}
       />
+
+      {/* Zepto-Style Guided Categories & Questions */}
+      <View style={{ backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.surfaceBorder, paddingVertical: 8, paddingHorizontal: 12 }}>
+        {!selectedFaqCat ? (
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            data={faqCategories}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                onPress={() => setSelectedFaqCat(item)}
+                style={{ backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8 }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#9A3412' }}>{item.name}</Text>
+              </TouchableOpacity>
+            )}
+          />
+        ) : (
+          <View>
+            <TouchableOpacity onPress={() => setSelectedFaqCat(null)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+              <Ionicons name="arrow-back" size={14} color={colors.primaryDark} />
+              <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primaryDark, marginLeft: 4 }}>
+                All Categories • {selectedFaqCat.name}
+              </Text>
+            </TouchableOpacity>
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              data={selectedFaqCat.questions || []}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  onPress={() => handleSelectFaqQuestion(item)}
+                  style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8 }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{item.question}</Text>
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        )}
+      </View>
 
       {/* Quick Prompts */}
       <View style={styles.promptsContainer}>
