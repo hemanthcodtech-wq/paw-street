@@ -209,50 +209,12 @@ export default function VendorEarningsScreen() {
                   onChangeText={setAmount}
                 />
 
-                <Text style={styles.inputLabel}>Payment Method</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-                  {[
-                    { id: 'upi', label: 'UPI ID' },
-                    { id: 'qr', label: 'QR Code' },
-                    { id: 'bank', label: 'Bank Transfer' }
-                  ].map((m) => (
-                    <TouchableOpacity
-                      key={m.id}
-                      onPress={() => setMethod(m.id)}
-                      style={[styles.methodChip, method === m.id && styles.methodChipActive]}
-                    >
-                      <Text style={[styles.methodChipText, method === m.id && { color: '#FFF' }]}>{m.label}</Text>
-                    </TouchableOpacity>
-                  ))}
+                <View style={{ backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>Registered Payout Account</Text>
+                  <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                    Funds will be transferred to your verified bank / UPI account on file. Admin will verify and upload payment proof.
+                  </Text>
                 </View>
-
-                {method === 'upi' && (
-                  <>
-                    <Text style={styles.inputLabel}>UPI ID</Text>
-                    <TextInput style={styles.input} placeholder="e.g. storename@okicici" value={upiId} onChangeText={setUpiId} autoCapitalize="none" />
-                  </>
-                )}
-
-                {method === 'qr' && (
-                  <TouchableOpacity style={styles.qrUploadBtn} onPress={handlePickQr}>
-                    {qrImage ? (
-                      <Image source={{ uri: qrImage }} style={{ width: 120, height: 120, borderRadius: 12 }} />
-                    ) : (
-                      <>
-                        <Ionicons name="qr-code-outline" size={32} color={colors.primaryDark} />
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary, marginTop: 6 }}>Tap to Upload UPI QR Code</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                )}
-
-                {method === 'bank' && (
-                  <>
-                    <Text style={styles.inputLabel}>Account Holder Name</Text>
-                    <TextInput style={styles.input} placeholder="Full Name" value={accountHolder} onChangeText={setAccountHolder} />
-                    <Text style={styles.inputLabel}>Bank Name</Text>
-                    <TextInput style={styles.input} placeholder="e.g. HDFC Bank" value={bankName} onChangeText={setBankName} />
-                    <Text style={styles.inputLabel}>Account Number</Text>
                     <TextInput style={styles.input} placeholder="Account Number" keyboardType="numeric" value={accountNumber} onChangeText={setAccountNumber} />
                     <Text style={styles.inputLabel}>IFSC Code</Text>
                     <TextInput style={styles.input} placeholder="e.g. HDFC0001244" autoCapitalize="characters" value={ifscCode} onChangeText={setIfscCode} />

@@ -10,7 +10,7 @@ export function LocationProvider({ children }) {
     id: 'addr-default',
     type: 'Location',
     tag: 'Delivery Area',
-    addressLine1: 'Road No 12, Banjara Hills',
+    addressLine1: 'Select your delivery location',
     area: 'Banjara Hills',
     city: 'Hyderabad',
     state: 'Telangana',

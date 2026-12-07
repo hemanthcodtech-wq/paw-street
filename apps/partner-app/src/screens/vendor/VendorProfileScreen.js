@@ -219,6 +219,52 @@ export default function VendorProfileScreen({ navigation }) {
 
         {/* Legal & Policies */}
         <View style={styles.infoCard}>
+          {/* Verification Documents & Licences */}
+          <View style={{ backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: colors.surfaceBorder }}>
+            <Text style={{ fontSize: 14, fontWeight: '900', color: colors.textPrimary, marginBottom: 10 }}>
+              Verification Documents & Licences
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>Trade Licence</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.tradeLicense || partnerUser?.licenseNumber || 'Submitted'}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>PAN Card</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.panNumber || 'Verified'}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>Aadhaar</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.aadhaarNumber ? `XXXX-${String(partnerUser.aadhaarNumber).slice(-4)}` : 'UIDAI Linked'}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>GSTIN</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.gstin || 'GST Compliant'}</Text>
+            </View>
+          </View>
+
+          {/* Settlement & Payout Banking Account */}
+          <View style={{ backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: colors.surfaceBorder }}>
+            <Text style={{ fontSize: 14, fontWeight: '900', color: colors.textPrimary, marginBottom: 10 }}>
+              Settlement & Payout Banking Account
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>Account Holder</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.accountHolderName || partnerUser?.name || 'Store Owner'}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>Bank & Account</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
+                {partnerUser?.bankName || 'Registered Bank'} • {partnerUser?.accountNumber ? `••••${String(partnerUser.accountNumber).slice(-4)}` : 'Verified'}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>IFSC & UPI VPA</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
+                {partnerUser?.ifscCode || 'IFSC'} • {partnerUser?.upiId || 'Registered UPI'}
+              </Text>
+            </View>
+          </View>
+
           <TouchableOpacity
             style={styles.infoRow}
             onPress={() => navigation.navigate('VendorDeliveryFleet')}

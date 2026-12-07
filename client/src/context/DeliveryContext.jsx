@@ -28,7 +28,7 @@ const DEMO_ASSIGNMENTS = [
     store: {
       id: 'VND-101',
       name: 'Paws & Whiskers Supermart',
-      address: 'Plot 42, Road No. 12, Banjara Hills',
+      address: 'Store Pickup Address',
       landmark: 'Opposite City Center Mall',
       phone: '+91 98765 43210',
       lat: 17.4156,
