@@ -553,9 +553,9 @@ export default function VendorOnboardingPage() {
         <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-xs space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-900">
-              Step {currentStep} of 5: <span className="text-amber-600">{steps[currentStep - 1].title}</span>
+              Complete Store Application (All Sections Below)
             </span>
-            <span className="text-slate-400 font-semibold">{Math.round((currentStep / 5) * 100)}% Completed</span>
+            <span className="text-slate-400 font-semibold">Single Scrollable Form</span>
           </div>
 
           {/* Progress bar line */}
