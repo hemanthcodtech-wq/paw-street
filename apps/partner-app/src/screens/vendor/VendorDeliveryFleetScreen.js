@@ -66,13 +66,15 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
         headers: { Authorization: `Bearer ${tok}` },
       });
       const data = await res.json();
-      const list = Array.isArray(data?.deliveryTeam)
-        ? data.deliveryTeam
-        : Array.isArray(data?.team)
-          ? data.team
-          : Array.isArray(data?.fleet)
-            ? data.fleet
-            : [];
+      const list = Array.isArray(data?.deliveryBoys)
+        ? data.deliveryBoys
+        : Array.isArray(data?.deliveryTeam)
+          ? data.deliveryTeam
+          : Array.isArray(data?.team)
+            ? data.team
+            : Array.isArray(data?.fleet)
+              ? data.fleet
+              : [];
       if (data?.success) {
         setFleet(list);
       }

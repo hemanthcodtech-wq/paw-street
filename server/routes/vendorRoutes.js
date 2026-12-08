@@ -1015,7 +1015,8 @@ router.get('/delivery-team', protect, authorizeRoles('vendor', 'admin'), async (
     res.json({
       success: true,
       count: team.length,
-      deliveryBoys: team
+      deliveryBoys: team,
+      deliveryTeam: team
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -1045,12 +1046,35 @@ router.post('/delivery-team', protect, authorizeRoles('vendor', 'admin'), async 
       bankDetails
     } = req.body;
 
+    const normalizedEmail = email ? email.trim().toLowerCase() : '';
+
+    // Enforce unique email: one email can only create one delivery captain
+    if (normalizedEmail) {
+      const existsInStore = (vendor.deliveryTeam || []).some(
+        (b) => (b.email || '').trim().toLowerCase() === normalizedEmail
+      );
+      if (existsInStore) {
+        return res.status(400).json({
+          success: false,
+          message: `A delivery captain with email "${normalizedEmail}" already exists in your store.`
+        });
+      }
+
+      const DeliveryPartner = require('../models/DeliveryPartner');
+      const existsGlobally = await DeliveryPartner.findOne({ email: normalizedEmail });
+      if (existsGlobally) {
+        return res.status(400).json({
+          success: false,
+          message: `Email "${normalizedEmail}" is already registered to another delivery captain.`
+        });
+      }
+    }
+
     let linkedUserId = null;
     let deliveryPartnerId = null;
 
     // If email + password are provided, create a User account so the rider can log in
-    if (email && password) {
-      const normalizedEmail = email.trim().toLowerCase();
+    if (normalizedEmail && password) {
 
       // Create or reuse User account with role 'delivery'
       let riderUser = await User.findOne({ email: normalizedEmail }).select('+password');
