@@ -42,7 +42,9 @@ export default function CatalogScreen({ navigation }) {
             list.map((p) => ({
               ...p,
               id: p._id || p.id,
-              brand: p.brand || 'PAW NEAR',
+              name: p.name || p.title || 'Pet Product',
+              image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
+              brand: p.brand || p.vendorName || 'PAW NEAR',
               petType: (p.petType || 'all').toLowerCase(),
               category: p.category || 'Food',
             }))
