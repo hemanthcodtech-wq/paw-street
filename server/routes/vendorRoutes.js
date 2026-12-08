@@ -292,15 +292,33 @@ router.get('/nearby', async (req, res) => {
 
     let vendors = await Vendor.find({
       status: { $in: ['approved', 'pending'] }
-    }).select('-bankDetails -kycDocs').lean();
+    })
+      .populate('user', 'lat lng address city')
+      .select('-bankDetails -kycDocs')
+      .lean();
 
     const enriched = vendors.map(v => {
-      const vLat = v.location?.lat || 17.4156;
-      const vLng = v.location?.lng || 78.4350;
+      const hasCustomVendorCoords =
+        v.location?.lat &&
+        v.location?.lng &&
+        !(Math.abs(Number(v.location.lat) - 17.4156) < 0.0005 && Math.abs(Number(v.location.lng) - 78.435) < 0.0005);
+      const vLat = hasCustomVendorCoords
+        ? Number(v.location.lat)
+        : Number(v.user?.lat || v.location?.lat || 17.4156);
+      const vLng = hasCustomVendorCoords
+        ? Number(v.location.lng)
+        : Number(v.user?.lng || v.location?.lng || 78.4350);
       const dist = calculateDistanceKm(userLat, userLng, vLat, vLng);
       const eta = Math.max(15, Math.round(15 + dist * 3));
       return {
         ...v,
+        location: {
+          ...(v.location || {}),
+          lat: vLat,
+          lng: vLng,
+          address: v.location?.address || v.user?.address || '',
+          city: v.location?.city || v.user?.city || 'Hyderabad',
+        },
         distanceKm: dist,
         distanceText: `${dist} km away`,
         etaMinutes: eta,

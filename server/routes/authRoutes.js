@@ -719,12 +719,17 @@ router.put('/profile', protect, async (req, res) => {
       if (storeImage !== undefined) user.storeImage = storeImage;
       if (expoPushToken !== undefined) user.expoPushToken = expoPushToken;
       await user.save();
-      if (operatingHours !== undefined || storeName !== undefined) {
-        const vendorSync = {};
-        if (operatingHours !== undefined) vendorSync.operatingHours = operatingHours;
-        if (storeName !== undefined) vendorSync.storeName = storeName;
+      const vendorSync = {};
+      if (operatingHours !== undefined) vendorSync.operatingHours = operatingHours;
+      if (storeName !== undefined) vendorSync.storeName = storeName;
+      if (storeImage !== undefined) vendorSync.storeImage = storeImage;
+      if (address !== undefined) vendorSync['location.address'] = address;
+      if (city !== undefined) vendorSync['location.city'] = city;
+      if (lat !== undefined && !isNaN(Number(lat))) vendorSync['location.lat'] = Number(lat);
+      if (lng !== undefined && !isNaN(Number(lng))) vendorSync['location.lng'] = Number(lng);
+      if (Object.keys(vendorSync).length > 0) {
         await Vendor.findOneAndUpdate(
-          { $or: [{ owner: user._id }, { email: user.email }] },
+          { $or: [{ user: user._id }, { owner: user._id }, { email: user.email?.toLowerCase() }] },
           { $set: vendorSync }
         ).catch(() => {});
       }

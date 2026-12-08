@@ -431,7 +431,7 @@ router.get('/nearby-stores', async (req, res) => {
     const vendors = await Vendor.find({
       status: 'approved',
       isStoreOpen: { $ne: false }
-    });
+    }).populate('user', 'lat lng address city');
 
     const vanStores = vendors
       .filter((v) => {
@@ -441,8 +441,16 @@ router.get('/nearby-stores', async (req, res) => {
         return hasType || enabledServices.length > 0;
       })
       .map((v) => {
-        const sLat = v.location?.coordinates?.[1] || v.lat || 0;
-        const sLng = v.location?.coordinates?.[0] || v.lng || 0;
+        const hasCustomVendorCoords =
+          v.location?.lat &&
+          v.location?.lng &&
+          !(Math.abs(Number(v.location.lat) - 17.4156) < 0.0005 && Math.abs(Number(v.location.lng) - 78.435) < 0.0005);
+        const sLat = hasCustomVendorCoords
+          ? Number(v.location.lat)
+          : Number(v.user?.lat || v.location?.lat || 0);
+        const sLng = hasCustomVendorCoords
+          ? Number(v.location.lng)
+          : Number(v.user?.lng || v.location?.lng || 0);
         const distanceKm =
           userLat && userLng && sLat && sLng
             ? haversineKm(userLat, userLng, sLat, sLng)
