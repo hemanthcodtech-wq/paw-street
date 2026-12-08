@@ -36,6 +36,7 @@ export default function DeliveryAuthScreen({ navigation }) {
       const data = await res.json();
       if (data.success) {
         setOtpSent(true);
+        setForgotStep2(true);
         Alert.alert('OTP Sent', `Password reset OTP sent to ${forgotEmail.trim()}`);
       } else {
         Alert.alert('Error', data.message || 'Could not send OTP.');
@@ -299,7 +300,7 @@ export default function DeliveryAuthScreen({ navigation }) {
               {!forgotStep2 ? (
                 <TouchableOpacity
                   style={{ backgroundColor: '#059669', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginBottom: 10 }}
-                  onPress={handleSendForgotOtp}
+                  onPress={handleSendResetOtp}
                   disabled={forgotLoading}
                 >
                   <Text style={{ color: '#FFF', fontWeight: '800' }}>{forgotLoading ? 'Sending...' : 'Send Reset OTP'}</Text>
