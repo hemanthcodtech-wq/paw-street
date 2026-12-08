@@ -377,7 +377,7 @@ export default function VendorLoginPage() {
                     </div>
 
                     <div className="flex justify-center mt-2">
-                      <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID || '1065770462939-2q7s9q8q8q8q8q8q8q8q8q8q8q8q8q8q.apps.googleusercontent.com'}>
+                      <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID || '899383879002-podgjhf439dkmj18lo5jkkoisr83e7r3.apps.googleusercontent.com'}>
                         <GoogleLogin
                           onSuccess={handleGoogleSuccess}
                           onError={() => setErrorMessage('Google sign-in failed')}
