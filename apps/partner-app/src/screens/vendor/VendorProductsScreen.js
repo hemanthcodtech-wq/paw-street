@@ -57,11 +57,11 @@ export default function VendorProductsScreen({ navigation }) {
   });
 
   const openAddModal = () => {
-    navigation.navigate('VendorAddProduct');
+    navigation.navigate('VendorAddProduct', { mode: activeSection });
   };
 
   const openEditModal = (item) => {
-    navigation.navigate('VendorAddProduct', { product: item });
+    navigation.navigate('VendorAddProduct', { product: item, mode: activeSection });
   };
 
   const handleSaveProduct = () => {
