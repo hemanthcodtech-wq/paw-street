@@ -362,6 +362,29 @@ router.post('/payouts/:vendorId/process', async (req, res) => {
 router.get('/vendors', async (req, res) => {
   try {
     const vendors = await Vendor.find(await getRealVendorFilter()).sort({ createdAt: -1 });
+    const vendorEmails = new Set(vendors.map((v) => (v.email || '').toLowerCase()));
+    const userVendors = await User.find({ role: 'vendor' }).sort({ createdAt: -1 });
+    for (const uv of userVendors) {
+      const em = (uv.email || '').toLowerCase();
+      if (em && !vendorEmails.has(em)) {
+        vendorEmails.add(em);
+        const created = await Vendor.create({
+          userId: uv._id,
+          fullName: uv.name || 'Store Owner',
+          storeName: uv.storeName || uv.name || 'Pet Store',
+          email: em,
+          phone: uv.phone || '',
+          status: 'pending',
+          location: {
+            address: uv.address || '',
+            city: uv.city || '',
+            lat: uv.lat || 17.4156,
+            lng: uv.lng || 78.435,
+          },
+        }).catch(() => null);
+        if (created) vendors.push(created);
+      }
+    }
     
     // Normalize format to match frontend expectation
     const formattedVendors = vendors.map(v => ({
