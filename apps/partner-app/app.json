@@ -25,7 +25,14 @@
         "ACCESS_BACKGROUND_LOCATION",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION",
-        "SYSTEM_ALERT_WINDOW"
+        "SYSTEM_ALERT_WINDOW",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "web": {
@@ -44,9 +51,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "be9030a5-cf4b-4db4-9755-89680f62dacf"
+        "projectId": "b935a7d3-4fa1-43f5-8ec6-282cbc0216c1"
       }
     },
-    "owner": "sathyam12"
+    "owner": "student29"
   }
 }

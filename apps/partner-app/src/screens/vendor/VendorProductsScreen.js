@@ -384,9 +384,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 8,
     backgroundColor: colors.background,
-  },
-    height: 70,
-    borderRadius: 10,
     resizeMode: 'cover',
   },
   productInfo: {
