@@ -180,9 +180,6 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
         Alert.alert('Error', data?.message || 'Failed to update partner.');
       } else {
         setEditVisible(false);
-        if (data.deliveryBoy) {
-          setFleet((prev) => [data.deliveryBoy, ...prev]);
-        }
         await fetchFleet();
         Alert.alert('Updated', 'Delivery partner details updated!');
       }
@@ -191,6 +188,39 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
     } finally {
       setSavingEdit(false);
     }
+  };
+
+  const handleDeleteFleet = (member) => {
+    Alert.alert(
+      'Delete Delivery Partner',
+      `Are you sure you want to remove ${member.name}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const tok = await getValidToken();
+              const id = member.id || member._id;
+              const res = await fetch(`${API_URL}/vendors/delivery-team/${id}`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${tok}` },
+              });
+              const data = await res.json();
+              if (!res.ok || !data?.success) {
+                Alert.alert('Error', data?.message || 'Could not delete partner.');
+              } else {
+                setFleet((prev) => prev.filter((item) => (item.id || item._id) !== id));
+                Alert.alert('Deleted', `${member.name} removed from your store.`);
+              }
+            } catch (e) {
+              Alert.alert('Error', e.message || 'Network error');
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -233,9 +263,14 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
                   <View style={styles.avatar}>
                     <Ionicons name="person" size={18} color={colors.vendor} />
                   </View>
-                  <TouchableOpacity style={styles.editIconBtn} onPress={() => openEdit(member)}>
-                    <Ionicons name="create-outline" size={16} color={colors.vendor} />
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TouchableOpacity style={styles.editIconBtn} onPress={() => openEdit(member)}>
+                      <Ionicons name="create-outline" size={16} color={colors.vendor} />
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.deleteIconBtn} onPress={() => handleDeleteFleet(member)}>
+                      <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                    </TouchableOpacity>
+                  </View>
                 </View>
                 <Text style={styles.memberName} numberOfLines={1}>{member.name}</Text>
                 <Text style={styles.memberMeta} numberOfLines={1}>{member.phone}</Text>
@@ -305,11 +340,12 @@ const styles = StyleSheet.create({
   emptyCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: colors.surfaceBorder, marginTop: 12 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginTop: 10 },
   emptySub: { fontSize: 13, color: colors.textSecondary, textAlign: 'center', marginTop: 4 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
-  card: { width: '48.5%', backgroundColor: colors.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: colors.surfaceBorder },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  card: { width: '48%', marginBottom: 12, backgroundColor: colors.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: colors.surfaceBorder },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#FFF7ED', justifyContent: 'center', alignItems: 'center' },
   editIconBtn: { padding: 6, borderRadius: 8, backgroundColor: '#FFF7ED' },
+  deleteIconBtn: { padding: 6, borderRadius: 8, backgroundColor: '#FEF2F2' },
   memberName: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
   memberMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   memberEmail: { fontSize: 11, color: colors.textMuted, marginTop: 2 },

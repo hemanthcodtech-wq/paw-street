@@ -7,6 +7,7 @@ import {
   Bike, 
   ShieldCheck, 
   Trash2, 
+  Pencil,
   X, 
   CheckCircle2, 
   Star, 
@@ -15,12 +16,56 @@ import {
   Power
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
+import api from '../../services/api';
 
 export default function VendorDeliveryTeamPage() {
   const { deliveryBoys, addDeliveryBoy, updateDeliveryBoyStatus, deleteDeliveryBoy } = useVendor();
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingBoy, setEditingBoy] = useState(null);
+  const [editForm, setEditForm] = useState({ name: '', phone: '', vehicleNumber: '', password: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const openEditBoy = (boy) => {
+    setEditingBoy(boy);
+    setEditForm({
+      name: boy.name || '',
+      phone: boy.phone || '',
+      vehicleNumber: boy.vehicleNumber || '',
+      password: '',
+    });
+  };
+
+  const handleSaveEditBoy = async (e) => {
+    e.preventDefault();
+    if (!editingBoy) return;
+    setSavingEdit(true);
+    try {
+      const payload = {
+        name: editForm.name.trim(),
+        phone: editForm.phone.trim(),
+        vehicleNumber: editForm.vehicleNumber.trim(),
+      };
+      if (editForm.password.trim()) {
+        payload.password = editForm.password.trim();
+      }
+      const res = await api.request(`/vendors/delivery-team/${editingBoy.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      if (res?.success) {
+        setEditingBoy(null);
+        window.location.reload();
+      } else {
+        alert(res?.message || 'Failed to update partner');
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to update partner');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
   
   const [formData, setFormData] = useState({
     name: '',
@@ -280,6 +325,14 @@ export default function VendorDeliveryTeamPage() {
                   </select>
 
                   <button
+                    onClick={() => openEditBoy(boy)}
+                    className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                    title="Edit Partner"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+
+                  <button
                     onClick={() => {
                       if (confirm(`Remove ${boy.name} from store delivery team?`)) {
                         deleteDeliveryBoy(boy.id);
@@ -299,6 +352,78 @@ export default function VendorDeliveryTeamPage() {
       </div>
 
       {/* Add Delivery Partner Modal */}
+      {editingBoy && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+              <h3 className="text-lg font-extrabold text-slate-900">Edit Delivery Partner</h3>
+              <button onClick={() => setEditingBoy(null)} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditBoy} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Number *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Vehicle Number</label>
+                <input
+                  type="text"
+                  value={editForm.vehicleNumber}
+                  onChange={(e) => setEditForm({ ...editForm, vehicleNumber: e.target.value })}
+                  placeholder="e.g. TS09AB1234"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">New Password (optional)</label>
+                <input
+                  type="password"
+                  value={editForm.password}
+                  onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                  placeholder="Leave blank to keep existing"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingBoy(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold disabled:opacity-50"
+                >
+                  {savingEdit ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {showAddModal && createPortal(
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md max-h-[92vh] sm:max-h-[85vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden animate-in slide-in-from-bottom duration-300">
