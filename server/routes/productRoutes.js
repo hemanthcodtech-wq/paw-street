@@ -170,17 +170,24 @@ router.post('/', protect, authorizeRoles('vendor', 'admin'), async (req, res) =>
     }
 
     const title = req.body.title || req.body.name || 'Pet Item';
+    const isCustom = Boolean(req.body.isCustomCategory);
+    const productStatus =
+      req.user.role === 'admin' ? 'approved' : isCustom ? 'pending_approval' : 'approved';
+
     const product = await Product.create({
       ...req.body,
       title,
       vendor: vendorId,
       vendorName,
-      status: req.user.role === 'admin' ? 'approved' : 'approved'
+      status: productStatus
     });
 
     res.status(201).json({
       success: true,
-      message: 'Product submitted successfully!',
+      message:
+        productStatus === 'pending_approval'
+          ? 'Product submitted for Admin approval (Custom Category).'
+          : 'Product submitted successfully!',
       product
     });
   } catch (error) {

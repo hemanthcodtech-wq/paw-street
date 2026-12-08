@@ -64,7 +64,32 @@ export default function VendorAddProductScreen({ navigation, route }) {
   // Retail Product state
   const [name, setName] = useState(editingProduct?.name || '');
   const [brand, setBrand] = useState(editingProduct?.brand || '');
-  const [category, setCategory] = useState(editingProduct?.category || CATEGORIES[0]);
+  const [adminCategories, setAdminCategories] = useState([
+    'Food',
+    'Treats',
+    'Grooming',
+    'Toys',
+    'Beds',
+  ]);
+  const [category, setCategory] = useState(editingProduct?.category || 'Food');
+  const [customCategory, setCustomCategory] = useState('');
+
+  React.useEffect(() => {
+    const base = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+    fetch(`${base}/cms`)
+      .then((r) => r.json())
+      .then((res) => {
+        const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
+        if (Array.isArray(list) && list.length > 0) {
+          const filtered = list.filter((c) => c && c.toLowerCase() !== 'all');
+          if (filtered.length > 0) {
+            setAdminCategories(filtered);
+            if (!editingProduct?.category) setCategory(filtered[0]);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [price, setPrice] = useState(editingProduct?.price ? String(editingProduct.price) : '');
   const [mrp, setMrp] = useState(editingProduct?.mrp ? String(editingProduct.mrp) : '');
   const [stock, setStock] = useState(editingProduct?.stock ? String(editingProduct.stock) : '25');
@@ -195,10 +220,16 @@ export default function VendorAddProductScreen({ navigation, route }) {
         Alert.alert('Required', 'Please enter Product Full Title and Selling Price.');
         return;
       }
+      if (category === '__custom__' && !customCategory.trim()) {
+        Alert.alert('Required', 'Please enter your Custom Category Name.');
+        return;
+      }
+      const isCustom = category === '__custom__';
       payload = {
         name: name.trim(),
         brand: brand.trim(),
-        category,
+        category: isCustom ? customCategory.trim() : category,
+        isCustomCategory: isCustom,
         price: Number(price),
         mrp: mrp ? Number(mrp) : Number(price),
         stock: Number(stock) || 25,
@@ -423,9 +454,25 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
               <Text style={styles.label}>Category</Text>
               <TouchableOpacity style={styles.selectBox} onPress={() => setCatDropdownOpen(true)}>
-                <Text style={styles.selectText}>{category}</Text>
+                <Text style={styles.selectText}>
+                  {category === '__custom__' ? '+ Custom Category (Admin Approval)' : category}
+                </Text>
                 <Ionicons name="chevron-down" size={18} color="#6B7280" />
               </TouchableOpacity>
+              {category === '__custom__' && (
+                <View style={{ marginTop: 8 }}>
+                  <TextInput
+                    style={[styles.input, { backgroundColor: '#FFFBEB', borderColor: '#F59E0B' }]}
+                    placeholder="Enter custom category name"
+                    placeholderTextColor="#9CA3AF"
+                    value={customCategory}
+                    onChangeText={setCustomCategory}
+                  />
+                  <Text style={{ fontSize: 11, color: '#B45309', fontWeight: '600', marginTop: 4 }}>
+                    Product will stay in Pending status until Admin approves this category.
+                  </Text>
+                </View>
+              )}
 
               <View style={styles.row}>
                 <View style={[styles.col, { marginRight: 10 }]}>
@@ -544,7 +591,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
             <Text style={styles.modalTitle}>
               {mode === 'services' ? 'Select Service Category' : 'Select Category'}
             </Text>
-            {(mode === 'services' ? SERVICE_CATEGORIES : CATEGORIES).map((item) => (
+            {(mode === 'services'
+              ? SERVICE_CATEGORIES
+              : [...adminCategories, 'Pets for Sale', '__custom__']
+            ).map((item) => (
               <TouchableOpacity
                 key={item}
                 style={styles.modalOption}
@@ -554,7 +604,9 @@ export default function VendorAddProductScreen({ navigation, route }) {
                   setCatDropdownOpen(false);
                 }}
               >
-                <Text style={styles.modalOptionText}>{item}</Text>
+                <Text style={styles.modalOptionText}>
+                  {item === '__custom__' ? '+ Custom Category (Admin Approval)' : item}
+                </Text>
                 {(mode === 'services' ? serviceCategory : category) === item && (
                   <Ionicons name="checkmark" size={20} color="#F59E0B" />
                 )}

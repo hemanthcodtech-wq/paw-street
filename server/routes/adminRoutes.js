@@ -891,4 +891,60 @@ router.get('/orders', async (req, res) => {
   }
 });
 
+// ==========================================
+// 7. CUSTOM CATEGORY & PRODUCT APPROVAL REQUESTS
+// ==========================================
+router.get('/category-requests', async (req, res) => {
+  try {
+    const requests = await Product.find({ status: 'pending_approval' })
+      .populate('vendor', 'storeName email phone')
+      .sort({ createdAt: -1 });
+    res.json({ success: true, count: requests.length, requests });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.put('/category-requests/:id/approve', async (req, res) => {
+  try {
+    const product = await Product.findByIdAndUpdate(
+      req.params.id,
+      { status: 'approved' },
+      { new: true }
+    );
+    if (!product) {
+      return res.status(404).json({ success: false, message: 'Product request not found' });
+    }
+    if (product.category) {
+      let cms = await CmsContent.findOne();
+      if (cms) {
+        const existing = Array.isArray(cms.foodCategories) ? cms.foodCategories : [];
+        if (!existing.some((c) => c.toLowerCase() === product.category.toLowerCase())) {
+          cms.foodCategories = [...existing, product.category];
+          await cms.save();
+        }
+      }
+    }
+    res.json({ success: true, message: 'Product & category approved!', product });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.put('/category-requests/:id/reject', async (req, res) => {
+  try {
+    const product = await Product.findByIdAndUpdate(
+      req.params.id,
+      { status: 'rejected' },
+      { new: true }
+    );
+    if (!product) {
+      return res.status(404).json({ success: false, message: 'Product request not found' });
+    }
+    res.json({ success: true, message: 'Product request rejected.', product });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 module.exports = router;

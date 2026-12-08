@@ -189,6 +189,20 @@ export default function VendorProductsPage() {
   const [serviceModeFilter, setServiceModeFilter] = useState('all'); // 'all' | 'home_service' | 'clinic_visit' | 'Grooming' | 'Veterinary'
   const [showAddServiceModal, setShowAddServiceModal] = useState(false);
   const [editingService, setEditingService] = useState(null);
+  const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
+  const [customCategoryName, setCustomCategoryName] = useState('');
+
+  useEffect(() => {
+    fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/cms`)
+      .then((r) => r.json())
+      .then((res) => {
+        const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
+        if (Array.isArray(list) && list.length > 0) {
+          setAdminCategories(list.filter((c) => c && c.toLowerCase() !== 'all'));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (searchParams.get('action') === 'new') {
@@ -293,6 +307,14 @@ export default function VendorProductsPage() {
 
   const handleSaveProduct = (e) => {
     e.preventDefault();
+    if (productFormData.category === '__custom__' && !customCategoryName.trim()) {
+      alert('Please enter your custom category name.');
+      return;
+    }
+    const resolvedCategory =
+      productFormData.category === '__custom__' ? customCategoryName.trim() : productFormData.category;
+    const isCustom = productFormData.category === '__custom__';
+
     const payload = productFormData.category === 'pet-sale'
       ? {
           ...productFormData,
@@ -300,7 +322,11 @@ export default function VendorProductsPage() {
           mrp: productFormData.price,
           stockCount: editingProduct ? productFormData.stockCount : 1
         }
-      : productFormData;
+      : {
+          ...productFormData,
+          category: resolvedCategory,
+          isCustomCategory: isCustom
+        };
     if (editingProduct) {
       updateProduct(editingProduct.id, payload);
     } else {
@@ -308,6 +334,7 @@ export default function VendorProductsPage() {
     }
     setShowAddProductModal(false);
     setEditingProduct(null);
+    setCustomCategoryName('');
   };
 
   const handleOpenAddService = () => {
@@ -931,13 +958,27 @@ export default function VendorProductsPage() {
                       onChange={(e) => setProductFormData({ ...productFormData, category: e.target.value })}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
                     >
-                      <option value="food">Pet Food & Nutrition</option>
-                      <option value="accessories">Collars, Leashes & Beds</option>
-                      <option value="grooming">Shampoo, Wipes & Grooming</option>
-                      <option value="medicines">Pharmacy & Healthcare</option>
-                      <option value="toys">Chew Toys & Scratchers</option>
+                      {adminCategories.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
                       <option value="pet-sale">Pets for Sale</option>
+                      <option value="__custom__">+ Custom Category (Admin Approval)</option>
                     </select>
+                    {productFormData.category === '__custom__' && (
+                      <div className="mt-2">
+                        <input
+                          type="text"
+                          required
+                          value={customCategoryName}
+                          onChange={(e) => setCustomCategoryName(e.target.value)}
+                          placeholder="Enter custom category name (requires Admin approval)"
+                          className="w-full bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-amber-500"
+                        />
+                        <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                          Product will stay in Pending status until Admin approves this category.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>}
 

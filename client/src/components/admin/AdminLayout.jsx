@@ -141,6 +141,14 @@ export default function AdminLayout({ children }) {
       section: '3.3 App Control'
     },
     {
+      name: 'Notification Requests',
+      shortName: 'Requests',
+      path: '/admin/notification-requests',
+      icon: Bell,
+      badge: null,
+      section: '3.3 App Control'
+    },
+    {
       name: 'PawBot FAQs',
       shortName: 'PawBot',
       path: '/admin/pawbot-faqs',
