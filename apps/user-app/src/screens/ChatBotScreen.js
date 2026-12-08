@@ -155,7 +155,7 @@ export default function ChatBotScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Messages List */}
+      {/* Messages List with Inline Bot Option Card (PlanToPark / Zepto Style) */}
       <FlatList
         data={messages}
         keyExtractor={item => item.id}
@@ -174,50 +174,82 @@ export default function ChatBotScreen({ navigation }) {
             </View>
           </View>
         )}
-      />
-
-      {/* Zepto-Style Guided Categories & Questions (Vertical) */}
-      <View style={{ backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.surfaceBorder, paddingVertical: 10, paddingHorizontal: 14, maxHeight: 220 }}>
-        {!selectedFaqCat ? (
-          <FlatList
-            showsVerticalScrollIndicator={false}
-            data={faqCategories}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                onPress={() => setSelectedFaqCat(item)}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 8 }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: '800', color: '#9A3412' }}>{item.name}</Text>
-                <Ionicons name="chevron-forward" size={16} color="#9A3412" />
-              </TouchableOpacity>
-            )}
-          />
-        ) : (
-          <View style={{ maxHeight: 200 }}>
-            <TouchableOpacity onPress={() => setSelectedFaqCat(null)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-              <Ionicons name="arrow-back" size={15} color={colors.primaryDark} />
-              <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primaryDark, marginLeft: 4 }}>
-                All Categories • {selectedFaqCat.name}
+        ListFooterComponent={
+          <View style={[styles.bubbleWrapper, styles.botWrapper, { marginTop: 6 }]}>
+            <View style={styles.botAvatar}>
+              <Ionicons name="paw" size={14} color="#FFF" />
+            </View>
+            <View style={[styles.bubble, styles.botBubble, { flex: 1, maxWidth: '88%', padding: 14 }]}>
+              <Text style={{ fontSize: 13, fontWeight: '900', color: '#D97706', marginBottom: 4 }}>
+                PawBot Pet Assistant
               </Text>
-            </TouchableOpacity>
-            <FlatList
-              showsVerticalScrollIndicator={false}
-              data={selectedFaqCat.questions || []}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  onPress={() => handleSelectFaqQuestion(item)}
-                  style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 }}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1, paddingRight: 8 }}>{item.question}</Text>
-                  <Ionicons name="send" size={14} color={colors.primaryDark} />
-                </TouchableOpacity>
+              <Text style={{ fontSize: 13, color: '#0F172A', marginBottom: 10 }}>
+                {!selectedFaqCat
+                  ? 'Can you specify what you need help with from the options below?'
+                  : `Select a question in ${selectedFaqCat.name}:`}
+              </Text>
+              {!selectedFaqCat ? (
+                faqCategories.map((cat) => (
+                  <TouchableOpacity
+                    key={cat.id}
+                    onPress={() => setSelectedFaqCat(cat)}
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      backgroundColor: '#FFFBEB',
+                      borderWidth: 1,
+                      borderColor: '#FDE68A',
+                      borderRadius: 12,
+                      paddingHorizontal: 12,
+                      paddingVertical: 11,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1 }}>{cat.name}</Text>
+                    <Ionicons name="chevron-forward" size={16} color="#D97706" />
+                  </TouchableOpacity>
+                ))
+              ) : (
+                <View>
+                  <TouchableOpacity
+                    onPress={() => setSelectedFaqCat(null)}
+                    style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}
+                  >
+                    <Ionicons name="arrow-back" size={14} color="#D97706" />
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#D97706', marginLeft: 4 }}>
+                      All Categories
+                    </Text>
+                  </TouchableOpacity>
+                  {(selectedFaqCat.questions || []).map((q) => (
+                    <TouchableOpacity
+                      key={q.id}
+                      onPress={() => handleSelectFaqQuestion(q)}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        backgroundColor: '#FFFBEB',
+                        borderWidth: 1,
+                        borderColor: '#FDE68A',
+                        borderRadius: 12,
+                        paddingHorizontal: 12,
+                        paddingVertical: 11,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1, paddingRight: 8 }}>
+                        {q.question}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color="#D97706" />
+                    </TouchableOpacity>
+                  ))}
+                </View>
               )}
-            />
+            </View>
           </View>
-        )}
-      </View>
+        }
+      />
 
       {/* Quick Prompts */}
       <View style={styles.promptsContainer}>
