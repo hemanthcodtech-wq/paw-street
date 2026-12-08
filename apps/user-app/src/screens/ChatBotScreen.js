@@ -348,6 +348,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   promptsContainer: {
+    display: 'none',
     paddingHorizontal: 16,
     paddingVertical: 6,
   },
