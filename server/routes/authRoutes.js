@@ -716,15 +716,27 @@ router.put('/profile', protect, async (req, res) => {
       let resolvedLng = lng !== undefined && !isNaN(Number(lng)) ? Number(lng) : undefined;
       if (address && (resolvedLat === undefined || resolvedLng === undefined)) {
         try {
-          const q = `${address}${city ? ', ' + city : ''}, India`;
-          const geoRes = await fetch(
-            `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
-            { headers: { 'User-Agent': 'PawNearApp/1.0' } }
-          );
-          const geoData = await geoRes.json();
-          if (Array.isArray(geoData) && geoData[0]) {
-            resolvedLat = Number(geoData[0].lat);
-            resolvedLng = Number(geoData[0].lon);
+          const rawParts = String(address)
+            .split(',')
+            .map((s) => s.replace(/\bmandal\b/gi, '').trim())
+            .filter(Boolean);
+          const candidates = [];
+          for (let i = 0; i < rawParts.length; i++) {
+            const sub = rawParts.slice(i).join(', ');
+            candidates.push(`${sub}${city ? ', ' + city : ''}, India`);
+          }
+          if (city) candidates.push(`${city}, India`);
+          for (const q of candidates) {
+            const geoRes = await fetch(
+              `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
+              { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+            );
+            const geoData = await geoRes.json();
+            if (Array.isArray(geoData) && geoData[0]) {
+              resolvedLat = Number(geoData[0].lat);
+              resolvedLng = Number(geoData[0].lon);
+              break;
+            }
           }
         } catch (_) {}
       }
