@@ -49,6 +49,71 @@ export default function AdminVendorsPage() {
   const [commissionInput, setCommissionInput] = useState(12);
   const [rejectReasonInput, setRejectReasonInput] = useState('');
   const [showRejectForm, setShowRejectForm] = useState(false);
+  const [editingVendor, setEditingVendor] = useState(null);
+  const [editForm, setEditForm] = useState({});
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const ALL_BIZ_TYPES = [
+    'Pet Store & Retail',
+    'Veterinary Clinic & Hospital',
+    'Pet Grooming & Spa',
+    'Pet Boarding & Daycare',
+    'Mobile Pet Van Services'
+  ];
+
+  const openEditVendor = (v) => {
+    setEditingVendor(v);
+    setEditForm({
+      storeName: v.storeName || '',
+      ownerName: v.ownerName || v.fullName || '',
+      email: v.email || '',
+      phone: v.phone || '',
+      newPassword: '',
+      address: v.location?.address || v.address || '',
+      city: v.location?.city || v.city || '',
+      pincode: v.location?.pincode || v.pincode || '',
+      operatingHours: v.operatingHours || '9:00 AM - 9:00 PM',
+      commissionRate: v.commissionRate ?? 10,
+      businessTypes: Array.isArray(v.businessTypes) ? v.businessTypes : [],
+      gstNumber: v.kycDocs?.gstNumber || v.gstNumber || '',
+      panNumber: v.kycDocs?.panNumber || v.panNumber || '',
+      tradeLicenseNumber: v.kycDocs?.tradeLicenseNumber || v.tradeLicenseNumber || '',
+      accountHolderName: v.bankDetails?.accountHolderName || '',
+      accountNumber: v.bankDetails?.accountNumber || '',
+      ifscCode: v.bankDetails?.ifscCode || '',
+      upiId: v.bankDetails?.upiId || ''
+    });
+  };
+
+  const handleSaveVendorEdit = async (e) => {
+    e.preventDefault();
+    if (!editingVendor) return;
+    setSavingEdit(true);
+    try {
+      const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
+      const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
+      const res = await fetch(`${base}/admin/vendors/${editingVendor.id || editingVendor._id}/edit`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tok}`
+        },
+        body: JSON.stringify(editForm)
+      });
+      const data = await res.json();
+      if (data?.success) {
+        alert('Vendor details & credentials updated!');
+        setEditingVendor(null);
+        window.location.reload();
+      } else {
+        alert(data?.message || 'Failed to update vendor');
+      }
+    } catch (err) {
+      alert(err.message || 'Network error');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
   const [isActionProcessing, setIsActionProcessing] = useState(false);
   const [previewDocModal, setPreviewDocModal] = useState(null);
 
@@ -1199,18 +1264,61 @@ export default function AdminVendorsPage() {
                     </button>
                   )}
 
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); openEditVendor(vendor); }}
+                    className="px-3 py-1.5 font-bold rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors"
+                  >
+                    ✏️ Edit
+                  </button>
+
                   {!isPending && (
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); toggleVendorStatus(vendor.id || vendor._id); }}
-                      className={`px-3 py-1.5 font-bold rounded-xl border transition-colors ${
-                        isApproved
-                          ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
-                          : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                      }`}
-                    >
-                      {isApproved ? 'Suspend' : 'Reactivate'}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          try {
+                            const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
+                            const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
+                            const res = await fetch(`${base}/admin/vendors/${vendor.id || vendor._id}/toggle-pet-van`, {
+                              method: 'PUT',
+                              headers: { Authorization: `Bearer ${tok}` }
+                            });
+                            const data = await res.json();
+                            if (data?.success) {
+                              alert(data.message);
+                              window.location.reload();
+                            } else {
+                              alert(data?.message || 'Could not update Pet Van access');
+                            }
+                          } catch (err) {
+                            alert(err.message || 'Network error');
+                          }
+                        }}
+                        className={`px-3 py-1.5 font-bold rounded-xl border transition-colors ${
+                          (vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
+                            ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {(vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
+                          ? '🚐 Pet Van: ON'
+                          : '+ Enable Pet Van'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); toggleVendorStatus(vendor.id || vendor._id); }}
+                        className={`px-3 py-1.5 font-bold rounded-xl border transition-colors ${
+                          isApproved
+                            ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
+                            : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {isApproved ? 'Suspend' : 'Reactivate'}
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -1219,6 +1327,122 @@ export default function AdminVendorsPage() {
           );
         })}
       </div>
+
+      {/* Admin Full Edit Vendor Details & Credentials Modal */}
+      {editingVendor && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Edit Vendor Store & Credentials</h3>
+                <p className="text-xs text-slate-500">Update registration info, business types, KYC, bank, or login password.</p>
+              </div>
+              <button onClick={() => setEditingVendor(null)} className="px-2.5 py-1 rounded-lg text-slate-500 hover:bg-slate-200 font-bold">
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleSaveVendorEdit} className="p-6 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Store Name *</label>
+                  <input type="text" required value={editForm.storeName} onChange={(e) => setEditForm({ ...editForm, storeName: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Owner Name</label>
+                  <input type="text" value={editForm.ownerName} onChange={(e) => setEditForm({ ...editForm, ownerName: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Login Email *</label>
+                  <input type="email" required value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
+                  <input type="text" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Reset Login Password (optional)</label>
+                  <input type="password" placeholder="Min 6 chars (leave blank to keep)" value={editForm.newPassword} onChange={(e) => setEditForm({ ...editForm, newPassword: e.target.value })} className="w-full bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Operating Hours</label>
+                  <input type="text" value={editForm.operatingHours} onChange={(e) => setEditForm({ ...editForm, operatingHours: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Business Types & Services</label>
+                <div className="flex flex-wrap gap-2">
+                  {ALL_BIZ_TYPES.map((bt) => {
+                    const checked = (editForm.businessTypes || []).includes(bt);
+                    return (
+                      <button
+                        type="button"
+                        key={bt}
+                        onClick={() => {
+                          const cur = editForm.businessTypes || [];
+                          setEditForm({
+                            ...editForm,
+                            businessTypes: checked ? cur.filter((x) => x !== bt) : [...cur, bt]
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                          checked ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {checked ? '✓ ' : '+ '}{bt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Store Address</label>
+                  <input type="text" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
+                  <input type="text" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">GST Number</label>
+                  <input type="text" value={editForm.gstNumber} onChange={(e) => setEditForm({ ...editForm, gstNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">PAN Number</label>
+                  <input type="text" value={editForm.panNumber} onChange={(e) => setEditForm({ ...editForm, panNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Commission (%)</label>
+                  <input type="number" value={editForm.commissionRate} onChange={(e) => setEditForm({ ...editForm, commissionRate: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Bank Account No.</label>
+                  <input type="text" value={editForm.accountNumber} onChange={(e) => setEditForm({ ...editForm, accountNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">IFSC Code</label>
+                  <input type="text" value={editForm.ifscCode} onChange={(e) => setEditForm({ ...editForm, ifscCode: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">UPI ID</label>
+                  <input type="text" value={editForm.upiId} onChange={(e) => setEditForm({ ...editForm, upiId: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onClick={() => setEditingVendor(null)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-600">
+                  Cancel
+                </button>
+                <button type="submit" disabled={savingEdit} className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm">
+                  {savingEdit ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
     </div>
   );

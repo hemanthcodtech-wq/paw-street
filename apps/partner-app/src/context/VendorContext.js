@@ -21,6 +21,13 @@ export function VendorProvider({ children }) {
   useEffect(() => {
     (async () => {
       try {
+        const cached = await AsyncStorage.getItem('paw_vendor_products_cache');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) setProducts(parsed);
+        }
+      } catch (_) {}
+      try {
         const token = await getToken();
         if (!token) return;
         const res = await fetch(`${API_URL}/products`, {
@@ -29,21 +36,22 @@ export function VendorProvider({ children }) {
         const data = await res.json();
         const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
         const resolveImg = (u) => {
-          if (!u || typeof u !== 'string') return 'https://pawsnear.com/images/prod_drools.jpg';
+          if (!u || typeof u !== 'string') return '';
+          if (u.includes('/images/prod_drools.jpg') || u.includes('/images/prod_pedigree.jpg')) return '';
           return u.startsWith('/') ? `https://pawsnear.com${u}` : u;
         };
-        setProducts(
-          list.map((p) => {
-            const img = resolveImg(p.primaryImage || p.image || p.images?.[0]);
-            return {
-              ...p,
-              id: p._id || p.id,
-              name: p.title || p.name || 'Pet Item',
-              image: img,
-              primaryImage: img,
-            };
-          })
-        );
+        const mapped = list.map((p) => {
+          const img = resolveImg(p.primaryImage || p.image || p.images?.[0]);
+          return {
+            ...p,
+            id: p._id || p.id,
+            name: p.title || p.name || 'Pet Item',
+            image: img,
+            primaryImage: img,
+          };
+        });
+        setProducts(mapped);
+        AsyncStorage.setItem('paw_vendor_products_cache', JSON.stringify(mapped)).catch(() => {});
       } catch (_) {}
     })();
   }, []);

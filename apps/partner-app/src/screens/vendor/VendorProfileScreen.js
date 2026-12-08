@@ -17,6 +17,8 @@ export default function VendorProfileScreen({ navigation }) {
   const [storeImage, setStoreImage] = useState(partnerUser?.logo || partnerUser?.avatar || '');
   const [operatingHours, setOperatingHours] = useState(partnerUser?.operatingHours || '9:00 AM - 9:00 PM');
   const [storeAddress, setStoreAddress] = useState(partnerUser?.address || partnerUser?.city || '');
+  const [storeLat, setStoreLat] = useState(partnerUser?.lat || null);
+  const [storeLng, setStoreLng] = useState(partnerUser?.lng || null);
 
   useEffect(() => {
     if (partnerUser?.address || partnerUser?.city) {
@@ -86,9 +88,11 @@ export default function VendorProfileScreen({ navigation }) {
         Alert.alert('Permission Needed', 'Please allow location permission.');
         return;
       }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const lat = Number(pos.coords.latitude.toFixed(6));
       const lng = Number(pos.coords.longitude.toFixed(6));
+      setStoreLat(lat);
+      setStoreLng(lng);
       const geo = await reverseGeocodeCoords(lat, lng);
       const addr = geo.formattedAddress || geo.area || `${lat}, ${lng}`;
       setStoreAddress(addr);
@@ -116,6 +120,8 @@ export default function VendorProfileScreen({ navigation }) {
         Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link.');
         return;
       }
+      setStoreLat(Number(coords.lat));
+      setStoreLng(Number(coords.lng));
       const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
       setStoreAddress(geo.formattedAddress || geo.area || `${coords.lat}, ${coords.lng}`);
     } catch (e) {
@@ -366,8 +372,14 @@ export default function VendorProfileScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.saveBtn}
                   onPress={async () => {
-                    await persistProfile({ address: storeAddress });
+                    const payload = { address: storeAddress };
+                    if (storeLat && storeLng) {
+                      payload.lat = storeLat;
+                      payload.lng = storeLng;
+                    }
+                    await persistProfile(payload);
                     setAddressModalVisible(false);
+                    Alert.alert('Saved', 'Store address & exact GPS pin saved!');
                   }}
                 >
                   <Text style={styles.saveText}>Save Address</Text>

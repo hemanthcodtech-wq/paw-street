@@ -630,8 +630,8 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
               mrp: Number(v.mrp) || Number(v.price)
             }))
         : [],
-      primaryImage: primaryImage || image || (isService ? '/images/store_grooming.jpg' : '/images/prod_pedigree.jpg'),
-      images: [primaryImage || image || '/images/prod_pedigree.jpg'],
+      primaryImage: primaryImage || image || '',
+      images: (primaryImage || image) ? [primaryImage || image] : [],
       serviceModes: normalizedServiceModes,
       visitingFee: normalizedServiceModes.includes('At-Home Service') ? Number(visitingFee) || 0 : 0,
       durationMinutes: Number(durationMinutes) || 45,

@@ -67,7 +67,7 @@ const productSchema = new mongoose.Schema({
   }],
   primaryImage: {
     type: String,
-    default: '/images/prod_drools.jpg'
+    default: ''
   },
   status: {
     type: String,

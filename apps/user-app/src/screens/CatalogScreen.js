@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput, Modal } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { PRODUCTS, PET_CATEGORIES } from '../data/mockData';
+import { PET_CATEGORIES } from '../data/mockData';
 import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
@@ -15,8 +16,19 @@ export default function CatalogScreen({ navigation }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
-  const [liveProducts, setLiveProducts] = useState(PRODUCTS);
+  const [liveProducts, setLiveProducts] = useState([]);
   const [variantProduct, setVariantProduct] = useState(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem('paw_catalog_cache')
+      .then((c) => {
+        if (c) {
+          const parsed = JSON.parse(c);
+          if (Array.isArray(parsed) && parsed.length > 0) setLiveProducts(parsed);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleQuickAdd = (item) => {
     if (Array.isArray(item?.variants) && item.variants.length > 0) {
@@ -60,17 +72,20 @@ export default function CatalogScreen({ navigation }) {
         if (!mounted) return;
         const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
         if (list.length > 0) {
-          setLiveProducts(
-            list.map((p) => ({
-              ...p,
-              id: p._id || p.id,
-              name: p.name || p.title || 'Pet Product',
-              image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
-              brand: p.brand || p.vendorName || 'PAW NEAR',
-              petType: (p.petType || 'all').toLowerCase(),
-              category: p.category || 'Food',
-            }))
+          const onlyRetailProducts = list.filter(
+            (p) => p.type !== 'service' && !(p.category || '').toLowerCase().includes('service')
           );
+          const mapped = onlyRetailProducts.map((p) => ({
+            ...p,
+            id: p._id || p.id,
+            name: p.name || p.title || 'Pet Product',
+            image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
+            brand: p.brand || p.vendorName || 'PAW NEAR',
+            petType: (p.petType || 'all').toLowerCase(),
+            category: p.category || 'Food',
+          }));
+          setLiveProducts(mapped);
+          AsyncStorage.setItem('paw_catalog_cache', JSON.stringify(mapped)).catch(() => {});
         }
       })
       .catch(() => {});
@@ -181,7 +196,13 @@ export default function CatalogScreen({ navigation }) {
             activeOpacity={0.8}
             onPress={() => navigation.navigate('ProductDetail', { product: item })}
           >
-            <Image source={{ uri: item.image }} style={styles.cardImg} />
+            {item.image ? (
+              <Image source={{ uri: item.image }} style={styles.cardImg} />
+            ) : (
+              <View style={[styles.cardImg, { backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center' }]}>
+                <Ionicons name="paw-outline" size={30} color="#CBD5E1" />
+              </View>
+            )}
             <Text style={styles.cardBrand}>{item.brand}</Text>
             <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
             <View style={styles.ratingBox}>

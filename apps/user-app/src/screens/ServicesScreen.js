@@ -1,24 +1,43 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Modal, Alert, ScrollView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SERVICES } from '../data/mockData';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
-import PetVanModal from '../components/PetVanModal';
-import LostPetSOSModal from '../components/LostPetSOSModal';
-import PetRelocationModal from '../components/PetRelocationModal';
 
-export default function ServicesScreen() {
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+
+export default function ServicesScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const [selectedService, setSelectedService] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
-  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'van' | 'relocation' | 'lostpet'
-  
-  // Flagship modals
-  const [isVanModalOpen, setIsVanModalOpen] = useState(false);
-  const [isRelocationModalOpen, setIsRelocationModalOpen] = useState(false);
-  const [isLostPetModalOpen, setIsLostPetModalOpen] = useState(false);
+  const [liveServices, setLiveServices] = useState([]);
+
+  useEffect(() => {
+    let mounted = true;
+    fetch(`${API_URL}/products`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!mounted) return;
+        const list = Array.isArray(data?.products) ? data.products : [];
+        const onlyServices = list
+          .filter((p) => p.type === 'service' || (p.category || '').toLowerCase().includes('service'))
+          .map((p) => ({
+            id: p._id || p.id,
+            title: p.title || p.name || 'Pet Service',
+            category: p.serviceCategory || (p.category || '').replace(/^Service\s*-\s*/i, '') || 'Care Service',
+            provider: p.vendorName || 'Verified Pet Center',
+            price: p.price || 0,
+            duration: p.durationMinutes ? `${p.durationMinutes} mins` : '45 mins',
+            rating: p.rating || 4.8,
+            image: p.image || p.primaryImage || '',
+            description: p.description || '',
+          }));
+        setLiveServices(onlyServices);
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   const handleBook = (srv) => {
     setSelectedService(srv);
@@ -33,23 +52,9 @@ export default function ServicesScreen() {
   return (
     <SafeScreen backgroundColor={colors.background}>
       <View style={styles.container}>
-        {/* Modals */}
-        <PetVanModal
-          visible={isVanModalOpen}
-          onClose={() => setIsVanModalOpen(false)}
-        />
-        <LostPetSOSModal
-          visible={isLostPetModalOpen}
-          onClose={() => setIsLostPetModalOpen(false)}
-        />
-        <PetRelocationModal
-          visible={isRelocationModalOpen}
-          onClose={() => setIsRelocationModalOpen(false)}
-        />
-
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Pet Wellness & Care</Text>
-          <Text style={styles.headerSubtitle}>Doorstep Van, Global Travel, Community SOS & Clinic Care</Text>
+          <Text style={styles.headerSubtitle}>Doorstep Pet Van, Community SOS & Clinic Care</Text>
         </View>
 
         {/* Flagship Specialty Cards Row */}
@@ -94,7 +99,7 @@ export default function ServicesScreen() {
         </View>
 
         <FlatList
-          data={SERVICES}
+          data={liveServices}
           keyExtractor={item => item.id}
           contentContainerStyle={[styles.listContainer, { paddingBottom: 110 }]}
           renderItem={({ item }) => (

@@ -27,7 +27,7 @@ export default function HomeScreen({ navigation }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [banners, setBanners] = useState([]);
-  const [liveStores, setLiveStores] = useState(STORES);
+  const [liveStores, setLiveStores] = useState([]);
 
   useEffect(() => {
     let mounted = true;

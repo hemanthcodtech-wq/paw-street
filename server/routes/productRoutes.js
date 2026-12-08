@@ -115,7 +115,10 @@ router.get('/', async (req, res) => {
     }
 
     const normalizeImg = (url) => {
-      if (!url || typeof url !== 'string') return 'https://pawsnear.com/images/prod_drools.jpg';
+      if (!url || typeof url !== 'string') return '';
+      if (url.includes('/images/prod_drools.jpg') || url.includes('/images/prod_pedigree.jpg') || url.includes('/images/store_grooming.jpg')) {
+        return '';
+      }
       if (url.startsWith('/')) return `https://pawsnear.com${url}`;
       return url;
     };
@@ -192,7 +195,7 @@ router.post('/', protect, authorizeRoles('vendor', 'admin'), async (req, res) =>
       req.body.primaryImage ||
       req.body.image ||
       (Array.isArray(req.body.images) && req.body.images[0]) ||
-      '/images/prod_drools.jpg';
+      '';
     const isCustom = Boolean(req.body.isCustomCategory);
     const productStatus =
       req.user.role === 'admin' ? 'approved' : isCustom ? 'pending_approval' : 'approved';

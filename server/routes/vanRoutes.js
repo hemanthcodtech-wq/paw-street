@@ -521,7 +521,7 @@ router.post('/book-vendor-van', protect, async (req, res) => {
           name: `🚐 Mobile Pet Van: ${label}`,
           price: amount,
           quantity: 1,
-          image: vendor.storeImage || 'https://pawsnear.com/images/store_grooming.jpg'
+          image: vendor.storeImage || ''
         }
       ],
       totalAmount: amount,

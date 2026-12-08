@@ -10,6 +10,8 @@ import {
   Alert,
   ActivityIndicator,
   Linking,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -205,7 +207,12 @@ export default function LostPetScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'android' ? 80 : 0}
+      >
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {mode === 'browse' ? (
           loading ? (
             <ActivityIndicator size="large" color="#DC2626" style={{ marginTop: 40 }} />
@@ -360,6 +367,7 @@ export default function LostPetScreen({ navigation }) {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeScreen>
   );
 }
@@ -375,7 +383,7 @@ const styles = StyleSheet.create({
   tabBtnActive: { backgroundColor: '#0F172A' },
   tabBtnAlert: { backgroundColor: '#DC2626' },
   tabText: { fontSize: 13, fontWeight: '800', color: '#475569' },
-  body: { padding: 16, paddingBottom: 48 },
+  body: { padding: 16, paddingBottom: 140 },
   emptyBox: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 20 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 10 },
   emptySub: { fontSize: 13, color: '#64748B', textAlign: 'center', marginTop: 4 },

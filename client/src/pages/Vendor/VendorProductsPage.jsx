@@ -224,7 +224,7 @@ export default function VendorProductsPage() {
     price: '',
     mrp: '',
     stockCount: 20,
-    image: '/images/prod_pedigree.jpg',
+    image: '',
     description: '',
     breed: '',
     ageYears: ''

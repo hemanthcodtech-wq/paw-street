@@ -145,12 +145,30 @@ export default function VendorAddProductScreen({ navigation, route }) {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.6,
+      quality: 0.45,
       base64: true,
     });
-    if (!result.canceled && result.assets?.[0]?.base64) {
-      setImage(`data:image/jpeg;base64,${result.assets[0].base64}`);
-    }
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    const fallbackDataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+    setImage(fallbackDataUri);
+
+    // Upload to Cloudinary for instant fast-loading URL
+    try {
+      const formData = new FormData();
+      formData.append('image', {
+        uri: asset.uri,
+        type: asset.mimeType || 'image/jpeg',
+        name: `upload_${Date.now()}.jpg`,
+      });
+      const res = await fetch('https://pawsnear.com/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      const cloudUrl = data?.url || data?.imageUrl || data?.secure_url;
+      if (cloudUrl) setImage(cloudUrl);
+    } catch (_) {}
   };
 
   const handleDelete = () => {
@@ -201,9 +219,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         breed: breed.trim(),
         age: ageYears.trim(),
         ageYears: Number(ageYears) || 0,
-        image:
-          image ||
-          'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=600&q=80',
+        image: image || '',
       };
     } else if (mode === 'services') {
       if (!name.trim() || !price.trim()) {
@@ -227,9 +243,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         stock: 99,
         features: featuresList,
         description: featuresList.join(' • '),
-        image:
-          image ||
-          'https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?auto=format&fit=crop&w=600&q=80',
+        image: image || '',
       };
     } else {
       if (!name.trim() || !price.trim()) {
@@ -260,9 +274,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         weight: weight.trim(),
         description: description.trim(),
         variants: cleanedVariants,
-        image:
-          image ||
-          'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
+        image: image || '',
       };
     }
 
@@ -322,9 +334,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'android' ? 80 : 0}
       >
-        <ScrollView contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {mode === 'pets' && (
             <>
               <Text style={styles.label}>Amount (₹) *</Text>
@@ -787,7 +800,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: '#111827', marginHorizontal: 8 },
-  scrollBody: { padding: 18, paddingBottom: 44 },
+  scrollBody: { padding: 18, paddingBottom: 140 },
   label: { fontSize: 13, fontWeight: '700', color: '#374151', marginBottom: 6, marginTop: 12 },
   input: {
     backgroundColor: '#FFFFFF',

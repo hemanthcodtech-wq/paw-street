@@ -564,6 +564,125 @@ router.put('/vendors/:id/toggle-status', async (req, res) => {
   }
 });
 
+// Toggle Mobile Pet Van Services access for any existing vendor store
+router.put('/vendors/:id/toggle-pet-van', async (req, res) => {
+  try {
+    const vendor = await Vendor.findById(req.params.id);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor not found' });
+    }
+    const current = Array.isArray(vendor.businessTypes) ? vendor.businessTypes : [];
+    const hasVan = current.some((t) => String(t).toLowerCase().includes('van'));
+    if (hasVan) {
+      vendor.businessTypes = current.filter((t) => !String(t).toLowerCase().includes('van'));
+    } else {
+      vendor.businessTypes = [...current, 'Mobile Pet Van Services'];
+    }
+    await vendor.save();
+    res.json({
+      success: true,
+      hasPetVan: !hasVan,
+      message: !hasVan
+        ? `Mobile Pet Van Services enabled for ${vendor.storeName}!`
+        : `Mobile Pet Van Services disabled for ${vendor.storeName}.`,
+      vendor
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin full edit of Vendor registration details & login credentials
+router.put('/vendors/:id/edit', async (req, res) => {
+  try {
+    const vendor = await Vendor.findById(req.params.id);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor not found' });
+    }
+    const {
+      storeName,
+      ownerName,
+      email,
+      phone,
+      newPassword,
+      address,
+      city,
+      pincode,
+      operatingHours,
+      commissionRate,
+      businessTypes,
+      gstNumber,
+      panNumber,
+      tradeLicenseNumber,
+      accountHolderName,
+      accountNumber,
+      ifscCode,
+      upiId
+    } = req.body;
+
+    const oldEmail = vendor.email?.toLowerCase();
+    if (storeName !== undefined) vendor.storeName = storeName.trim();
+    if (ownerName !== undefined) vendor.ownerName = ownerName.trim();
+    if (email !== undefined && email.trim()) vendor.email = email.trim().toLowerCase();
+    if (phone !== undefined) vendor.phone = phone.trim();
+    if (operatingHours !== undefined) vendor.operatingHours = operatingHours.trim();
+    if (commissionRate !== undefined && !isNaN(Number(commissionRate))) {
+      vendor.commissionRate = Number(commissionRate);
+    }
+    if (Array.isArray(businessTypes)) vendor.businessTypes = businessTypes;
+
+    vendor.location = {
+      ...(vendor.location || {}),
+      ...(address !== undefined ? { address: address.trim() } : {}),
+      ...(city !== undefined ? { city: city.trim() } : {}),
+      ...(pincode !== undefined ? { pincode: pincode.trim() } : {})
+    };
+    vendor.kycDocs = {
+      ...(vendor.kycDocs || {}),
+      ...(gstNumber !== undefined ? { gstNumber: gstNumber.trim() } : {}),
+      ...(panNumber !== undefined ? { panNumber: panNumber.trim() } : {}),
+      ...(tradeLicenseNumber !== undefined ? { tradeLicenseNumber: tradeLicenseNumber.trim() } : {})
+    };
+    vendor.bankDetails = {
+      ...(vendor.bankDetails || {}),
+      ...(accountHolderName !== undefined ? { accountHolderName: accountHolderName.trim() } : {}),
+      ...(accountNumber !== undefined ? { accountNumber: accountNumber.trim() } : {}),
+      ...(ifscCode !== undefined ? { ifscCode: ifscCode.trim() } : {}),
+      ...(upiId !== undefined ? { upiId: upiId.trim() } : {})
+    };
+    await vendor.save();
+
+    // Sync linked User account credentials
+    const linkedUser = await User.findOne({
+      $or: [
+        ...(vendor.user ? [{ _id: vendor.user }] : []),
+        ...(oldEmail ? [{ email: oldEmail }] : [])
+      ]
+    }).select('+password');
+    if (linkedUser) {
+      if (ownerName) linkedUser.name = ownerName.trim();
+      if (storeName) linkedUser.storeName = storeName.trim();
+      if (email && email.trim()) linkedUser.email = email.trim().toLowerCase();
+      if (phone) linkedUser.phone = phone.trim();
+      if (operatingHours) linkedUser.operatingHours = operatingHours.trim();
+      if (address) linkedUser.address = address.trim();
+      if (city) linkedUser.city = city.trim();
+      if (newPassword && newPassword.trim().length >= 6) {
+        linkedUser.password = newPassword.trim();
+      }
+      await linkedUser.save();
+    }
+
+    res.json({
+      success: true,
+      message: 'Vendor details & credentials updated successfully!',
+      vendor
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 router.put('/vendors/:id/commission', async (req, res) => {
   try {
     const { commissionRate } = req.body;
