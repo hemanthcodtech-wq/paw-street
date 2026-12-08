@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { GoogleLogin } from '@react-oauth/google';
+import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { 
   Store, 
   ShieldCheck, 
@@ -377,14 +377,16 @@ export default function VendorLoginPage() {
                     </div>
 
                     <div className="flex justify-center mt-2">
-                      <GoogleLogin
-                        onSuccess={handleGoogleSuccess}
-                        onError={() => setErrorMessage('Google sign-in failed')}
-                        theme="outline"
-                        size="large"
-                        text="continue_with"
-                        shape="pill"
-                      />
+                      <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID || '1065770462939-2q7s9q8q8q8q8q8q8q8q8q8q8q8q8q8q.apps.googleusercontent.com'}>
+                        <GoogleLogin
+                          onSuccess={handleGoogleSuccess}
+                          onError={() => setErrorMessage('Google sign-in failed')}
+                          theme="outline"
+                          size="large"
+                          text="continue_with"
+                          shape="pill"
+                        />
+                      </GoogleOAuthProvider>
                     </div>
                   </div>
                 </>
