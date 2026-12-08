@@ -66,8 +66,15 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
         headers: { Authorization: `Bearer ${tok}` },
       });
       const data = await res.json();
-      if (data?.success && Array.isArray(data.deliveryTeam)) {
-        setFleet(data.deliveryTeam);
+      const list = Array.isArray(data?.deliveryTeam)
+        ? data.deliveryTeam
+        : Array.isArray(data?.team)
+          ? data.team
+          : Array.isArray(data?.fleet)
+            ? data.fleet
+            : [];
+      if (data?.success) {
+        setFleet(list);
       }
     } catch (_) {
     } finally {
@@ -116,6 +123,9 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
         setFleetEmail('');
         setFleetPassword('');
         setFleetConfirmPassword('');
+        if (data.deliveryBoy) {
+          setFleet((prev) => [data.deliveryBoy, ...prev]);
+        }
         await fetchFleet();
         Alert.alert('Added', 'Delivery partner added to your fleet!');
       }
@@ -168,6 +178,9 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
         Alert.alert('Error', data?.message || 'Failed to update partner.');
       } else {
         setEditVisible(false);
+        if (data.deliveryBoy) {
+          setFleet((prev) => [data.deliveryBoy, ...prev]);
+        }
         await fetchFleet();
         Alert.alert('Updated', 'Delivery partner details updated!');
       }
