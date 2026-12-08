@@ -712,8 +712,24 @@ router.put('/profile', protect, async (req, res) => {
       if (avatar !== undefined) user.avatar = avatar;
       if (address !== undefined) user.address = address;
       if (city !== undefined) user.city = city;
-      if (lat !== undefined) user.lat = lat;
-      if (lng !== undefined) user.lng = lng;
+      let resolvedLat = lat !== undefined && !isNaN(Number(lat)) ? Number(lat) : undefined;
+      let resolvedLng = lng !== undefined && !isNaN(Number(lng)) ? Number(lng) : undefined;
+      if (address && (resolvedLat === undefined || resolvedLng === undefined)) {
+        try {
+          const q = `${address}${city ? ', ' + city : ''}, India`;
+          const geoRes = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
+            { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+          );
+          const geoData = await geoRes.json();
+          if (Array.isArray(geoData) && geoData[0]) {
+            resolvedLat = Number(geoData[0].lat);
+            resolvedLng = Number(geoData[0].lon);
+          }
+        } catch (_) {}
+      }
+      if (resolvedLat !== undefined) user.lat = resolvedLat;
+      if (resolvedLng !== undefined) user.lng = resolvedLng;
       if (operatingHours !== undefined) user.operatingHours = operatingHours;
       if (storeName !== undefined) user.storeName = storeName;
       if (storeImage !== undefined) user.storeImage = storeImage;
@@ -725,8 +741,8 @@ router.put('/profile', protect, async (req, res) => {
       if (storeImage !== undefined) vendorSync.storeImage = storeImage;
       if (address !== undefined) vendorSync['location.address'] = address;
       if (city !== undefined) vendorSync['location.city'] = city;
-      if (lat !== undefined && !isNaN(Number(lat))) vendorSync['location.lat'] = Number(lat);
-      if (lng !== undefined && !isNaN(Number(lng))) vendorSync['location.lng'] = Number(lng);
+      if (resolvedLat !== undefined) vendorSync['location.lat'] = resolvedLat;
+      if (resolvedLng !== undefined) vendorSync['location.lng'] = resolvedLng;
       if (Object.keys(vendorSync).length > 0) {
         await Vendor.findOneAndUpdate(
           { $or: [{ user: user._id }, { owner: user._id }, { email: user.email?.toLowerCase() }] },
