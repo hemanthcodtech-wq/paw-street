@@ -1,7 +1,60 @@
 const express = require('express');
 const router = express.Router();
 const PetVanBooking = require('../models/PetVanBooking');
-const { protect } = require('../middleware/authMiddleware');
+const PlatformCMS = require('../models/PlatformCMS');
+const Vendor = require('../models/Vendor');
+const Order = require('../models/Order');
+const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+
+const haversineKm = (lat1, lon1, lat2, lon2) => {
+  if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
+  const R = 6371;
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 10) / 10;
+};
+
+const DEFAULT_PET_VAN_SUB_SERVICES = [
+  // Baths
+  { name: 'Basic Bath', category: 'Baths', description: 'Aroma Therapy Bath, Blow Dry, Brush Out, Ear Cleaning, Nail Trimming & Filing', pricingType: 'breed_tiers', defaultPrices: { small: 800, medium: 1000, large: 1150, extraLarge: 1350 } },
+  { name: 'Medicated Bath', category: 'Baths', description: 'Ideal for Sensitive Skin. Medicated Formula Bath, Blow Dry, Brush Out, Ear Cleaning & Nail Trimming', pricingType: 'breed_tiers', defaultPrices: { small: 900, medium: 1100, large: 1250, extraLarge: 1450 } },
+  { name: 'Anti-Tick Bath', category: 'Baths', description: 'Bath with Anti-Tick Shampoo, Finger Picking of Visible Ticks, Ear Cleaning & Nail Trimming', pricingType: 'breed_tiers', defaultPrices: { small: 900, medium: 1100, large: 1250, extraLarge: 1450 } },
+  { name: 'Scrub Bath', category: 'Baths', description: 'Relaxing Oatmeal Bath, Blow Dry, Brush Out, Ear Cleaning & Nail Trimming', pricingType: 'breed_tiers', defaultPrices: { small: 900, medium: 1100, large: 1250, extraLarge: 1450 } },
+  { name: 'Platinum Bath', category: 'Baths', description: 'Premium Hydra Bath, Blow Dry, Brush Out, Ear Cleaning & Nail Trimming', pricingType: 'breed_tiers', defaultPrices: { small: 1000, medium: 1300, large: 1500, extraLarge: 1800 } },
+  // Trims
+  { name: 'Basic Trim', category: 'Trims', description: 'Hair Trim near Eyes, Private Parts, Inner Paws, Paw Shaping, Face Shaping & Tail Shaping', pricingType: 'breed_tiers', defaultPrices: { small: 700, medium: 800, large: 900, extraLarge: 1000 } },
+  { name: 'Full Body Trim', category: 'Trims', description: 'Full Body Trim in Desired Length / Teddy or Show Cut / Evening the Body', pricingType: 'breed_tiers', defaultPrices: { small: 1100, medium: 1350, large: 1500, extraLarge: 1800 } },
+  { name: 'Zero Trim', category: 'Trims', description: 'Full Body Zero Trim', pricingType: 'breed_tiers', defaultPrices: { small: 1200, medium: 1350, large: 1500, extraLarge: 2000 } },
+  // Add-Ons
+  { name: 'De-Shedding', category: 'Add-Ons', description: 'Ideal for Dogs with immense hair fall problems. To be used post bath', pricingType: 'breed_tiers', defaultPrices: { small: 200, medium: 300, large: 400, extraLarge: 500 } },
+  { name: 'Nail Trimming', category: 'Add-Ons', description: 'Gentle nail trimming & filing', pricingType: 'flat', defaultPrices: { flat: 300 } },
+  { name: 'Ear Cleaning', category: 'Add-Ons', description: 'Hygienic ear cleaning', pricingType: 'flat', defaultPrices: { flat: 100 } },
+  { name: 'Oral Hygiene', category: 'Add-Ons', description: 'Teeth brushing & mouth freshening', pricingType: 'flat', defaultPrices: { flat: 200 } },
+  { name: 'De-Matting', category: 'Add-Ons', description: 'Safe detangling & mat removal', pricingType: 'flat', defaultPrices: { flat: 300 } },
+  // Grooming Packages
+  { name: 'Basic Grooming Package', category: 'Grooming Packages', description: 'Basic Bath & Basic Trim Included', pricingType: 'breed_tiers', defaultPrices: { small: 1400, medium: 1650, large: 1850, extraLarge: 2200 } },
+  { name: 'Full Grooming Package', category: 'Grooming Packages', description: 'Basic Bath & Full Body Trim Included', pricingType: 'breed_tiers', defaultPrices: { small: 1800, medium: 2100, large: 2450, extraLarge: 2900 } },
+  { name: 'Zero Grooming Package', category: 'Grooming Packages', description: 'Basic Bath & Zero Body Trim Included', pricingType: 'breed_tiers', defaultPrices: { small: 1900, medium: 2200, large: 2550, extraLarge: 2900 } },
+  // Body Oiling
+  { name: 'Body Oiling – Nourishment', category: 'Body Oiling', description: 'Relaxing Body Massage with Lozalo Nourishing Oil for 20-30 Mins', pricingType: 'breed_tiers', defaultPrices: { small: 250, medium: 300, large: 350, extraLarge: 400 } },
+  { name: 'Body Oiling – Medicated', category: 'Body Oiling', description: 'Relaxing Body Massage with Flematic-Pro Skin Oil for 20-30 Mins (Suitable for Skin Issues)', pricingType: 'breed_tiers', defaultPrices: { small: 300, medium: 350, large: 400, extraLarge: 500 } },
+];
+
+const ensurePetVanSubServices = async () => {
+  let cms = await PlatformCMS.findOne();
+  if (!cms) {
+    cms = await PlatformCMS.create({ petVanSubServices: DEFAULT_PET_VAN_SUB_SERVICES });
+  } else if (!Array.isArray(cms.petVanSubServices) || cms.petVanSubServices.length === 0) {
+    cms.petVanSubServices = DEFAULT_PET_VAN_SUB_SERVICES;
+    await cms.save();
+  }
+  return cms;
+};
 
 // Preset Doorstep Mobile Van Packages
 const VAN_PACKAGES = [
@@ -234,6 +287,255 @@ router.patch('/booking/:id/status', async (req, res) => {
 
     await booking.save();
     res.json({ success: true, message: `Van status updated to ${status}`, booking });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ========================================================
+// ADMIN & VENDOR: MOBILE PET VAN SUB-SERVICES MANAGEMENT
+// ========================================================
+
+// GET all Admin-configured Mobile Pet Van sub-services
+router.get('/sub-services', async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    res.json({ success: true, subServices: cms.petVanSubServices || [] });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Add new Mobile Pet Van sub-service
+router.post('/sub-services', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const { name, category, description, pricingType, defaultPrices } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Sub-service name is required' });
+    }
+    cms.petVanSubServices.push({
+      name: name.trim(),
+      category: category || 'Baths',
+      description: description || '',
+      pricingType: pricingType === 'flat' ? 'flat' : 'breed_tiers',
+      defaultPrices: defaultPrices || {}
+    });
+    await cms.save();
+    res.status(201).json({ success: true, subServices: cms.petVanSubServices });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Edit Mobile Pet Van sub-service
+router.put('/sub-services/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const item = cms.petVanSubServices.id(req.params.id);
+    if (!item) return res.status(404).json({ success: false, message: 'Sub-service not found' });
+    const { name, category, description, pricingType, defaultPrices } = req.body;
+    if (name !== undefined) item.name = name.trim();
+    if (category !== undefined) item.category = category;
+    if (description !== undefined) item.description = description;
+    if (pricingType !== undefined) item.pricingType = pricingType;
+    if (defaultPrices !== undefined) item.defaultPrices = defaultPrices;
+    await cms.save();
+    res.json({ success: true, subServices: cms.petVanSubServices });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Delete Mobile Pet Van sub-service
+router.delete('/sub-services/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    cms.petVanSubServices = cms.petVanSubServices.filter(
+      (s) => s._id.toString() !== req.params.id
+    );
+    await cms.save();
+    res.json({ success: true, subServices: cms.petVanSubServices });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// VENDOR: Get master sub-services + vendor's own saved pricing/enabled choices
+router.get('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const vendor = await Vendor.findOne({
+      $or: [{ user: req.user._id }, { email: req.user.email?.toLowerCase() }]
+    });
+    const hasPetVan =
+      !!vendor &&
+      (vendor.businessTypes || []).some((t) =>
+        String(t).toLowerCase().includes('van')
+      );
+    res.json({
+      success: true,
+      hasPetVan,
+      masterSubServices: cms.petVanSubServices || [],
+      vendorServices: vendor?.petVanServices || []
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// VENDOR: Save only the sub-services they offer with their own prices
+router.put('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+  try {
+    const vendor = await Vendor.findOne({
+      $or: [{ user: req.user._id }, { email: req.user.email?.toLowerCase() }]
+    });
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor store not found' });
+    }
+    const items = Array.isArray(req.body.services) ? req.body.services : [];
+    vendor.petVanServices = items.map((s) => ({
+      subServiceId: s.subServiceId || s._id || '',
+      name: s.name || '',
+      category: s.category || 'Baths',
+      description: s.description || '',
+      enabled: s.enabled !== false,
+      prices: {
+        small: Number(s.prices?.small) || 0,
+        medium: Number(s.prices?.medium) || 0,
+        large: Number(s.prices?.large) || 0,
+        extraLarge: Number(s.prices?.extraLarge) || 0,
+        flat: Number(s.prices?.flat) || 0
+      }
+    }));
+    await vendor.save();
+    res.json({
+      success: true,
+      message: 'Mobile Pet Van services & pricing saved!',
+      vendorServices: vendor.petVanServices
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ========================================================
+// USER: NEARBY MOBILE PET VAN STORES & LIVE TRACKABLE BOOKING
+// ========================================================
+
+router.get('/nearby-stores', async (req, res) => {
+  try {
+    const userLat = Number(req.query.lat) || 0;
+    const userLng = Number(req.query.lng) || 0;
+
+    const vendors = await Vendor.find({
+      status: 'approved',
+      isStoreOpen: { $ne: false }
+    });
+
+    const vanStores = vendors
+      .filter((v) => {
+        const types = Array.isArray(v.businessTypes) ? v.businessTypes : [];
+        const hasType = types.some((t) => String(t).toLowerCase().includes('van'));
+        const enabledServices = (v.petVanServices || []).filter((s) => s.enabled !== false);
+        return hasType || enabledServices.length > 0;
+      })
+      .map((v) => {
+        const sLat = v.location?.coordinates?.[1] || v.lat || 0;
+        const sLng = v.location?.coordinates?.[0] || v.lng || 0;
+        const distanceKm =
+          userLat && userLng && sLat && sLng
+            ? haversineKm(userLat, userLng, sLat, sLng)
+            : null;
+        const enabledServices = (v.petVanServices || []).filter((s) => s.enabled !== false);
+        return {
+          id: v._id.toString(),
+          _id: v._id,
+          storeName: v.storeName,
+          address: v.address || v.location?.address || '',
+          city: v.city || v.location?.city || 'Hyderabad',
+          phone: v.phone || '',
+          rating: v.rating || 4.8,
+          image: v.storeImage || v.photos?.[0] || '',
+          lat: sLat,
+          lng: sLng,
+          distanceKm,
+          distanceText: distanceKm !== null ? `${distanceKm} km away` : 'Nearby',
+          petVanServices: enabledServices
+        };
+      })
+      .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+
+    res.json({ success: true, count: vanStores.length, stores: vanStores });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Book a Vendor's Mobile Pet Van service as a real trackable Order (Vendor assigns Captain -> Live Map)
+router.post('/book-vendor-van', protect, async (req, res) => {
+  try {
+    const {
+      vendorId,
+      serviceName,
+      breedTier,
+      price,
+      scheduledDate,
+      timeSlot,
+      address,
+      lat,
+      lng,
+      petName
+    } = req.body;
+
+    if (!vendorId || !serviceName || !price) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a store, sub-service, and price.'
+      });
+    }
+
+    const vendor = await Vendor.findById(vendorId);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor store not found' });
+    }
+
+    const amount = Number(price) || 0;
+    const label = breedTier ? `${serviceName} (${breedTier})` : serviceName;
+
+    const order = await Order.create({
+      user: req.user._id,
+      vendor: vendor._id,
+      vendorName: vendor.storeName,
+      items: [
+        {
+          title: `🚐 Mobile Pet Van: ${label}`,
+          name: `🚐 Mobile Pet Van: ${label}`,
+          price: amount,
+          quantity: 1,
+          image: vendor.storeImage || 'https://pawsnear.com/images/store_grooming.jpg'
+        }
+      ],
+      totalAmount: amount,
+      subtotal: amount,
+      deliveryFee: 0,
+      paymentMethod: 'COD',
+      paymentStatus: 'pending',
+      status: 'confirmed',
+      shippingAddress: {
+        address: address || req.user.address || 'Doorstep Location',
+        city: req.user.city || 'Hyderabad',
+        lat: Number(lat) || req.user.lat || 17.4156,
+        lng: Number(lng) || req.user.lng || 78.4350
+      },
+      notes: `Mobile Pet Van Booking | Date: ${scheduledDate || 'Today'} | Slot: ${timeSlot || 'ASAP'}${petName ? ` | Pet: ${petName}` : ''}`
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Mobile Pet Van booked! Track your assigned captain live on the map.',
+      order
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

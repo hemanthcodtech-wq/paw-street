@@ -31,6 +31,7 @@ const formatUser = (user) => ({
   city: user.city || '',
   storeName: user.storeName || '',
   storeImage: user.storeImage || '',
+  operatingHours: user.operatingHours || '',
   lat: user.lat,
   lng: user.lng,
   pets: user.pets || [],
@@ -700,7 +701,7 @@ router.get('/me', protect, async (req, res) => {
 // @desc    Update user addresses and pet profiles
 router.put('/profile', protect, async (req, res) => {
   try {
-    const { name, phone, pets, addresses, avatar, address, city, lat, lng, operatingHours, storeName, storeImage } = req.body;
+    const { name, phone, pets, addresses, avatar, address, city, lat, lng, operatingHours, storeName, storeImage, expoPushToken } = req.body;
     const user = await User.findById(req.user._id);
 
     if (user) {
@@ -716,7 +717,17 @@ router.put('/profile', protect, async (req, res) => {
       if (operatingHours !== undefined) user.operatingHours = operatingHours;
       if (storeName !== undefined) user.storeName = storeName;
       if (storeImage !== undefined) user.storeImage = storeImage;
+      if (expoPushToken !== undefined) user.expoPushToken = expoPushToken;
       await user.save();
+      if (operatingHours !== undefined || storeName !== undefined) {
+        const vendorSync = {};
+        if (operatingHours !== undefined) vendorSync.operatingHours = operatingHours;
+        if (storeName !== undefined) vendorSync.storeName = storeName;
+        await Vendor.findOneAndUpdate(
+          { $or: [{ owner: user._id }, { email: user.email }] },
+          { $set: vendorSync }
+        ).catch(() => {});
+      }
       return res.json({ success: true, message: 'Profile updated successfully!', user: formatUser(user) });
     }
 

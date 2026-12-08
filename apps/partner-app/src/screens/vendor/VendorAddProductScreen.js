@@ -95,6 +95,16 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [stock, setStock] = useState(editingProduct?.stock ? String(editingProduct.stock) : '25');
   const [petType, setPetType] = useState(editingProduct?.petType || PET_TYPES[0]);
   const [weight, setWeight] = useState(editingProduct?.weight || '');
+  const [description, setDescription] = useState(editingProduct?.description || '');
+  const [variants, setVariants] = useState(
+    Array.isArray(editingProduct?.variants)
+      ? editingProduct.variants.map((v) => ({
+          label: v.label || '',
+          price: v.price ? String(v.price) : '',
+          mrp: v.mrp ? String(v.mrp) : '',
+        }))
+      : []
+  );
   const [image, setImage] = useState(editingProduct?.image || '');
 
   // Pet for Sale state
@@ -225,6 +235,13 @@ export default function VendorAddProductScreen({ navigation, route }) {
         return;
       }
       const isCustom = category === '__custom__';
+      const cleanedVariants = variants
+        .filter((v) => v.label.trim() && Number(v.price) > 0)
+        .map((v) => ({
+          label: v.label.trim(),
+          price: Number(v.price),
+          mrp: Number(v.mrp) || Number(v.price),
+        }));
       payload = {
         name: name.trim(),
         brand: brand.trim(),
@@ -235,6 +252,8 @@ export default function VendorAddProductScreen({ navigation, route }) {
         stock: Number(stock) || 25,
         petType,
         weight: weight.trim(),
+        description: description.trim(),
+        variants: cleanedVariants,
         image:
           image ||
           'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
@@ -528,6 +547,90 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 <Text style={styles.selectText}>{petType}</Text>
                 <Ionicons name="chevron-down" size={18} color="#6B7280" />
               </TouchableOpacity>
+
+              <View style={styles.variantsSection}>
+                <View style={styles.variantsHeader}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={styles.variantsTitle}>Pack Sizes / Quantities (Optional)</Text>
+                    <Text style={styles.variantsSub}>
+                      e.g. 1 kg, 2 kg, 200 ml, 1 Piece. Leave empty if not needed.
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.addVariantBtn}
+                    onPress={() => setVariants((prev) => [...prev, { label: '', price: '', mrp: '' }])}
+                  >
+                    <Ionicons name="add" size={15} color="#FFFFFF" />
+                    <Text style={styles.addVariantText}>Add Size</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {variants.map((v, idx) => (
+                  <View key={idx} style={styles.variantCard}>
+                    <View style={styles.variantTopRow}>
+                      <TextInput
+                        style={[styles.input, { flex: 1, marginRight: 8 }]}
+                        placeholder="Size / Qty (e.g. 1 kg, 200 ml, 1 Piece)"
+                        placeholderTextColor="#9CA3AF"
+                        value={v.label}
+                        onChangeText={(txt) =>
+                          setVariants((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, label: txt } : item))
+                          )
+                        }
+                      />
+                      <TouchableOpacity
+                        style={styles.removeVariantBtn}
+                        onPress={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Ionicons name="trash-outline" size={18} color="#DC2626" />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={[styles.row, { marginTop: 8 }]}>
+                      <View style={[styles.col, { marginRight: 8 }]}>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="Selling Price (₹)"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={v.price}
+                          onChangeText={(txt) =>
+                            setVariants((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, price: txt } : item))
+                            )
+                          }
+                        />
+                      </View>
+                      <View style={styles.col}>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="MRP (₹)"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={v.mrp}
+                          onChangeText={(txt) =>
+                            setVariants((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, mrp: txt } : item))
+                            )
+                          }
+                        />
+                      </View>
+                    </View>
+                  </View>
+                ))}
+              </View>
+
+              <Text style={styles.label}>Product Description</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Enter product details, ingredients, feeding guide, benefits..."
+                placeholderTextColor="#9CA3AF"
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                value={description}
+                onChangeText={setDescription}
+              />
             </>
           )}
 
@@ -729,6 +832,48 @@ const styles = StyleSheet.create({
   selectText: { fontSize: 14, color: '#111827', fontWeight: '600' },
   row: { flexDirection: 'row' },
   col: { flex: 1 },
+  variantsSection: {
+    marginTop: 14,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 14,
+    padding: 12,
+  },
+  variantsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  variantsTitle: { fontSize: 13, fontWeight: '800', color: '#111827' },
+  variantsSub: { fontSize: 11, color: '#6B7280', marginTop: 2 },
+  addVariantBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  addVariantText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  variantCard: {
+    marginTop: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    padding: 10,
+  },
+  variantTopRow: { flexDirection: 'row', alignItems: 'center' },
+  removeVariantBtn: {
+    width: 40,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   uploadBox: {
     marginTop: 6,
     borderWidth: 1.5,

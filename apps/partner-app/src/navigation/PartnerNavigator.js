@@ -21,6 +21,7 @@ import VendorProfileScreen from '../screens/vendor/VendorProfileScreen';
 import VendorLegalScreen from '../screens/vendor/VendorLegalScreen';
 import VendorDeliveryFleetScreen from '../screens/vendor/VendorDeliveryFleetScreen';
 import VendorAddProductScreen from '../screens/vendor/VendorAddProductScreen';
+import VendorPetVanScreen from '../screens/vendor/VendorPetVanScreen';
 
 import DeliveryDashboardScreen from '../screens/delivery/DeliveryDashboardScreen';
 import ActiveDeliveryScreen from '../screens/delivery/ActiveDeliveryScreen';
@@ -144,6 +145,7 @@ export default function PartnerNavigator() {
         <Stack.Screen name="VendorLegal" component={VendorLegalScreen} />
         <Stack.Screen name="VendorDeliveryFleet" component={VendorDeliveryFleetScreen} />
         <Stack.Screen name="VendorAddProduct" component={VendorAddProductScreen} />
+        <Stack.Screen name="VendorPetVan" component={VendorPetVanScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -277,10 +277,10 @@ export default function ServicesPage() {
       </div>
 
       {/* Flagship Specialty Services Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Mobile Pet Van */}
         <div 
-          onClick={() => setShowVanModal(true)}
+          onClick={() => window.location.assign('/mobile-pet-van')}
           className="bg-amber-50 hover:bg-amber-100/80 border border-amber-200 rounded-2xl p-4 cursor-pointer transition-all hover:shadow-md flex flex-col justify-between group"
         >
           <div className="space-y-2">
@@ -299,30 +299,6 @@ export default function ServicesPage() {
               Slot Booking 🚐
             </span>
             <span className="text-xs font-bold text-amber-700">View Packages →</span>
-          </div>
-        </div>
-
-        {/* Global Pet Relocation */}
-        <div 
-          onClick={() => setShowRelocationModal(true)}
-          className="bg-sky-50 hover:bg-sky-100/80 border border-sky-200 rounded-2xl p-4 cursor-pointer transition-all hover:shadow-md flex flex-col justify-between group"
-        >
-          <div className="space-y-2">
-            <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-xs">
-              <Plane className="w-5 h-5" />
-            </div>
-            <h3 className="font-heading font-black text-slate-900 text-base group-hover:text-sky-700 transition-colors">
-              Pet Relocation (Domestic & Global)
-            </h3>
-            <p className="text-xs text-slate-600 line-clamp-2">
-              Air Cargo, dedicated AC pet cabs, IATA approved crates & health certificates.
-            </p>
-          </div>
-          <div className="mt-4 flex items-center justify-between">
-            <span className="text-[11px] font-black text-sky-800 bg-sky-200/80 px-2.5 py-1 rounded-lg">
-              Instant Quote ✈️
-            </span>
-            <span className="text-xs font-bold text-sky-700">Calculate →</span>
           </div>
         </div>
 

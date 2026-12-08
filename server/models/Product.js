@@ -57,6 +57,11 @@ const productSchema = new mongoose.Schema({
     type: Number,
     default: 100
   },
+  variants: [{
+    label: { type: String, trim: true },
+    price: { type: Number },
+    mrp: { type: Number }
+  }],
   images: [{
     type: String
   }],

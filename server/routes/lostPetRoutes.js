@@ -1,65 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const LostPet = require('../models/LostPet');
-
-// Seed Lost & Found alerts for initial experience
-const SEED_LOST_PETS = [
-  {
-    petName: 'Milo',
-    petType: 'dog',
-    breed: 'Beagle',
-    color: 'Tri-color (White, Black & Tan)',
-    gender: 'Male',
-    photos: ['https://images.unsplash.com/photo-1537151608828-ea2b11777ee8?auto=format&fit=crop&w=600&q=80'],
-    lastSeenAddress: 'Near KBR Park Gate 2, Jubilee Hills',
-    lastSeenCity: 'Hyderabad',
-    lat: 17.4245,
-    lng: 78.4210,
-    lastSeenDate: 'Today, 8:30 AM',
-    hasCollar: true,
-    collarDetails: 'Blue nylon collar with Paw Near tag',
-    isMicrochipped: true,
-    rewardAmount: 3000,
-    contactName: 'Rohit Varma',
-    contactPhone: '+91 98450 12345',
-    specialMarksOrNotes: 'Very friendly, responds to name Milo. Has a white patch on tail tip.',
-    status: 'lost',
-    sightings: [
-      {
-        reporterName: 'Suresh (Delivery Captain)',
-        reporterPhone: '+91 98451 22334',
-        locationNote: 'Spotted drinking water near Road 10 Cafe',
-        spottedAt: new Date(Date.now() - 3600000)
-      }
-    ]
-  },
-  {
-    petName: 'Ginger',
-    petType: 'cat',
-    breed: 'Persian Longhair',
-    color: 'Orange / Ginger Cream',
-    gender: 'Female',
-    photos: ['https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=600&q=80'],
-    lastSeenAddress: 'Banjara Hills Road No 12, Near GVK Mall',
-    lastSeenCity: 'Hyderabad',
-    lat: 17.4156,
-    lng: 78.4350,
-    lastSeenDate: 'Yesterday Evening, 6:00 PM',
-    hasCollar: true,
-    collarDetails: 'Pink collar with bell',
-    isMicrochipped: false,
-    rewardAmount: 5000,
-    contactName: 'Ananya Reddy',
-    contactPhone: '+91 99887 66554',
-    specialMarksOrNotes: 'Indoor cat, very scared of loud horns. Might be hiding under parked cars.',
-    status: 'lost',
-    sightings: []
-  }
-];
+const User = require('../models/User');
 
 // Helper: Haversine distance
 const haversineKm = (lat1, lon1, lat2, lon2) => {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return 5;
+  if (!lat1 || !lon1 || !lat2 || !lon2) return 999;
   const R = 6371;
   const dLat = (lat2 - lat1) * (Math.PI / 180);
   const dLon = (lon2 - lon1) * (Math.PI / 180);
@@ -71,31 +17,56 @@ const haversineKm = (lat1, lon1, lat2, lon2) => {
   return Math.round(R * c * 10) / 10;
 };
 
+// Send Expo Push Notifications to all users within 10 km
+const notifyNearbyUsers = async (alert) => {
+  try {
+    if (!alert.lat || !alert.lng) return;
+    const users = await User.find({ expoPushToken: { $exists: true, $ne: '' } }).select('expoPushToken lat lng');
+    const messages = [];
+    for (const u of users) {
+      if (!u.expoPushToken || !u.expoPushToken.startsWith('ExponentPushToken')) continue;
+      const dist = haversineKm(alert.lat, alert.lng, u.lat, u.lng);
+      if (dist <= 10) {
+        messages.push({
+          to: u.expoPushToken,
+          sound: 'default',
+          title: `🚨 Lost ${alert.petType || 'Pet'} Nearby (${dist} km away)`,
+          body: `${alert.petName || alert.breed || 'Pet'} last seen at ${alert.lastSeenAddress}${alert.rewardAmount ? ` • Reward ₹${alert.rewardAmount}` : ''}`,
+          data: { type: 'lost_pet_alert', alertId: alert._id.toString(), screen: 'LostPet' }
+        });
+      }
+    }
+    if (messages.length > 0 && typeof fetch === 'function') {
+      await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(messages)
+      }).catch(() => {});
+    }
+  } catch (_) {}
+};
+
 // @route   GET /api/lost-pets/nearby
-// @desc    Get nearby lost pet alerts
+// @desc    Get nearby lost pet alerts strictly within 10 km (zero hardcoded seeds)
 router.get('/nearby', async (req, res) => {
   try {
-    const userLat = Number(req.query.lat) || 17.4156;
-    const userLng = Number(req.query.lng) || 78.4350;
-    const maxRadius = Number(req.query.radius) || 25; // in km
+    const userLat = Number(req.query.lat);
+    const userLng = Number(req.query.lng);
+    const maxRadius = Number(req.query.radius) || 10; // strictly 10 km default
 
-    let pets = await LostPet.find({ status: { $ne: 'reunited' } }).sort({ createdAt: -1 });
+    const pets = await LostPet.find({ status: { $ne: 'reunited' } }).sort({ createdAt: -1 });
 
-    // Seed if empty
-    if (!pets || pets.length === 0) {
-      pets = await LostPet.insertMany(SEED_LOST_PETS);
-    }
-
-    const enriched = pets.map(p => {
-      const dist = haversineKm(userLat, userLng, p.lat, p.lng);
-      return {
-        ...p.toObject(),
-        distanceKm: dist,
-        distanceText: `${dist} km away from your pin`
-      };
-    })
-    .filter(p => p.distanceKm <= maxRadius)
-    .sort((a, b) => a.distanceKm - b.distanceKm);
+    const enriched = pets
+      .map((p) => {
+        const dist = userLat && userLng ? haversineKm(userLat, userLng, p.lat, p.lng) : 0;
+        return {
+          ...p.toObject(),
+          distanceKm: dist,
+          distanceText: userLat && userLng ? `${dist} km away` : 'Nearby'
+        };
+      })
+      .filter((p) => !userLat || !userLng || p.distanceKm <= maxRadius)
+      .sort((a, b) => a.distanceKm - b.distanceKm);
 
     res.json({
       success: true,
@@ -133,36 +104,48 @@ router.post('/report', async (req, res) => {
       specialMarksOrNotes
     } = req.body;
 
-    if (!petName || !breed || !contactPhone || !lastSeenAddress) {
+    const resolvedAddress = lastSeenAddress || req.body.location || '';
+    const resolvedNotes = specialMarksOrNotes || req.body.description || '';
+    const resolvedPhotos =
+      Array.isArray(photos) && photos.length > 0
+        ? photos
+        : req.body.image
+          ? [req.body.image]
+          : [];
+    const resolvedPetName = petName || breed || petType || 'Lost Pet';
+
+    if (!resolvedAddress) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide Pet Name, Breed, Contact Phone, and Last Seen Address.'
+        message: 'Please provide the Last Seen Location.'
       });
     }
 
     const newAlert = await LostPet.create({
       reporter: req.user?._id || null,
-      petName,
-      petType: petType || 'dog',
-      breed,
-      color: color || 'Mixed',
-      gender: gender || 'Male',
-      photos: photos && photos.length > 0 ? photos : ['https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=600&q=80'],
-      lastSeenAddress,
+      petName: resolvedPetName,
+      petType: petType || 'Dog',
+      breed: breed || '',
+      color: color || '',
+      gender: gender || '',
+      photos: resolvedPhotos,
+      lastSeenAddress: resolvedAddress,
       lastSeenCity: lastSeenCity || 'Hyderabad',
       lat: Number(lat) || 17.4156,
       lng: Number(lng) || 78.4350,
-      lastSeenDate: lastSeenDate || 'Today',
+      lastSeenDate: lastSeenDate || 'Just Now',
       hasCollar: hasCollar !== false,
       collarDetails: collarDetails || '',
       isMicrochipped: !!isMicrochipped,
-      rewardAmount: Number(rewardAmount) || 0,
+      rewardAmount: Number(rewardAmount || req.body.rewardPrice) || 0,
       contactName: contactName || 'Pet Parent',
-      contactPhone,
+      contactPhone: contactPhone || 'Not provided',
       secondaryPhone: secondaryPhone || '',
-      specialMarksOrNotes: specialMarksOrNotes || '',
+      specialMarksOrNotes: resolvedNotes,
       status: 'lost'
     });
+
+    notifyNearbyUsers(newAlert);
 
     res.status(201).json({
       success: true,

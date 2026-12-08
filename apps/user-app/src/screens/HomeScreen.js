@@ -175,32 +175,6 @@ export default function HomeScreen({ navigation }) {
         </View>
       )}
 
-      {/* Pet Category Pills */}
-      <View style={styles.categoriesSection}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
-          {petCategories.map(cat => {
-            const isSelected = selectedPetCategory === cat.id;
-            return (
-              <TouchableOpacity
-                key={cat.id}
-                style={[
-                  styles.categoryPill,
-                  isSelected && styles.categoryPillActive
-                ]}
-                onPress={() => setSelectedPetCategory(cat.id)}
-              >
-                <View style={[styles.catIconBox, { backgroundColor: cat.bg }]}>
-                  <Ionicons name={cat.icon} size={16} color={cat.color} />
-                </View>
-                <Text style={[styles.categoryText, isSelected && styles.categoryTextActive]}>
-                  {cat.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
       {/* Dynamic Promo Banners Slider (hidden if 0 banners) */}
       {banners.length > 0 && (
         <ScrollView
@@ -259,7 +233,7 @@ export default function HomeScreen({ navigation }) {
           {/* Pet Van */}
           <TouchableOpacity
             style={[styles.specialCard, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}
-            onPress={() => setIsVanModalOpen(true)}
+            onPress={() => navigation.navigate('MobilePetVanStores')}
             activeOpacity={0.85}
           >
             <View style={[styles.specialIconBox, { backgroundColor: '#F59E0B' }]}>
@@ -272,26 +246,10 @@ export default function HomeScreen({ navigation }) {
             </View>
           </TouchableOpacity>
 
-          {/* Pet Relocation */}
-          <TouchableOpacity
-            style={[styles.specialCard, { backgroundColor: '#F0F9FF', borderColor: '#BAE6FD' }]}
-            onPress={() => setIsRelocationModalOpen(true)}
-            activeOpacity={0.85}
-          >
-            <View style={[styles.specialIconBox, { backgroundColor: '#0284C7' }]}>
-              <Ionicons name="airplane" size={20} color="#FFF" />
-            </View>
-            <Text style={styles.specialCardTitle}>Pet Relocation</Text>
-            <Text style={styles.specialCardSub}>Air cargo & Intercity cab</Text>
-            <View style={[styles.specialCardPill, { backgroundColor: '#0284C7' }]}>
-              <Text style={styles.specialCardPillText}>Get Quote</Text>
-            </View>
-          </TouchableOpacity>
-
           {/* Lost Pet SOS */}
           <TouchableOpacity
             style={[styles.specialCard, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
-            onPress={() => setIsLostPetModalOpen(true)}
+            onPress={() => navigation.navigate('LostPet')}
             activeOpacity={0.85}
           >
             <View style={[styles.specialIconBox, { backgroundColor: '#EF4444' }]}>

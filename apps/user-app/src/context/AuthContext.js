@@ -1,8 +1,19 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import * as Location from 'expo-location';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { USER_SEED } from '../data/mockData';
 import { api } from '../services/api';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
 
 const AuthContext = createContext();
 
@@ -25,6 +36,64 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     loadSavedSession();
   }, []);
+
+  // Register Expo Push Token & sync latest GPS coords for 10 km Lost Pet Alerts
+  useEffect(() => {
+    (async () => {
+      try {
+        if (Platform.OS === 'android') {
+          await Notifications.setNotificationChannelAsync('lost-pet-alerts', {
+            name: 'Lost Pet Alerts',
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#DC2626',
+          });
+        }
+        const { status: existing } = await Notifications.getPermissionsAsync();
+        let finalStatus = existing;
+        if (existing !== 'granted') {
+          const { status } = await Notifications.requestPermissionsAsync();
+          finalStatus = status;
+        }
+        let expoPushToken = '';
+        if (finalStatus === 'granted') {
+          const tokenObj = await Notifications.getExpoPushTokenAsync().catch(() => null);
+          expoPushToken = tokenObj?.data || '';
+        }
+
+        let lat = selectedLocation?.lat || null;
+        let lng = selectedLocation?.lng || null;
+        if (!lat || !lng) {
+          const locPerm = await Location.getForegroundPermissionsAsync();
+          if (locPerm.granted) {
+            const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
+            if (pos?.coords) {
+              lat = pos.coords.latitude;
+              lng = pos.coords.longitude;
+            }
+          }
+        }
+
+        const authTok =
+          (await AsyncStorage.getItem('paw_token')) ||
+          (await AsyncStorage.getItem('token'));
+        if (authTok && (expoPushToken || (lat && lng))) {
+          const base = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+          await fetch(`${base}/auth/profile`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authTok}`,
+            },
+            body: JSON.stringify({
+              ...(expoPushToken ? { expoPushToken } : {}),
+              ...(lat && lng ? { lat, lng } : {}),
+            }),
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    })();
+  }, [isLoggedIn, selectedLocation?.lat, selectedLocation?.lng]);
 
   const loadSavedSession = async () => {
     try {

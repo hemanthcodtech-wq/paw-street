@@ -28,7 +28,22 @@ export function VendorProvider({ children }) {
         });
         const data = await res.json();
         const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
-        setProducts(list.map((p) => ({ ...p, id: p._id || p.id })));
+        const resolveImg = (u) => {
+          if (!u || typeof u !== 'string') return 'https://pawsnear.com/images/prod_drools.jpg';
+          return u.startsWith('/') ? `https://pawsnear.com${u}` : u;
+        };
+        setProducts(
+          list.map((p) => {
+            const img = resolveImg(p.primaryImage || p.image || p.images?.[0]);
+            return {
+              ...p,
+              id: p._id || p.id,
+              name: p.title || p.name || 'Pet Item',
+              image: img,
+              primaryImage: img,
+            };
+          })
+        );
       } catch (_) {}
     })();
   }, []);
@@ -41,20 +56,31 @@ export function VendorProvider({ children }) {
 
   const addProduct = async (newProduct) => {
     const token = await getToken();
+    const img = newProduct.primaryImage || newProduct.image || '';
+    const bodyPayload = {
+      ...newProduct,
+      title: newProduct.title || newProduct.name,
+      primaryImage: img,
+      images: img ? [img] : [],
+    };
     const res = await fetch(`${API_URL}/products`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify(newProduct),
+      body: JSON.stringify(bodyPayload),
     });
     const data = await res.json();
     const saved = data?.product || data;
+    const finalImg = saved?.primaryImage || saved?.image || img;
     const prod = {
       ...newProduct,
       ...(saved && typeof saved === 'object' ? saved : {}),
       id: saved?._id || saved?.id || `prod-${Date.now()}`,
+      name: saved?.title || saved?.name || newProduct.name,
+      image: finalImg,
+      primaryImage: finalImg,
       inStock: (saved?.stock ?? newProduct.stock ?? 20) > 0,
     };
     setProducts((prev) => [prod, ...prev]);
@@ -62,7 +88,13 @@ export function VendorProvider({ children }) {
   };
 
   const updateProduct = async (productId, updatedFields) => {
-    setProducts((prev) => prev.map((p) => (p.id === productId ? { ...p, ...updatedFields } : p)));
+    const img = updatedFields.primaryImage || updatedFields.image;
+    const bodyPayload = {
+      ...updatedFields,
+      ...(updatedFields.name ? { title: updatedFields.title || updatedFields.name } : {}),
+      ...(img ? { primaryImage: img, images: [img] } : {}),
+    };
+    setProducts((prev) => prev.map((p) => (p.id === productId ? { ...p, ...bodyPayload, image: img || p.image } : p)));
     try {
       const token = await getToken();
       await fetch(`${API_URL}/products/${productId}`, {
@@ -71,7 +103,7 @@ export function VendorProvider({ children }) {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify(updatedFields),
+        body: JSON.stringify(bodyPayload),
       });
     } catch (_) {}
   };

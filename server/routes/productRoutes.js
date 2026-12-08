@@ -114,10 +114,28 @@ router.get('/', async (req, res) => {
       products = [];
     }
 
+    const normalizeImg = (url) => {
+      if (!url || typeof url !== 'string') return 'https://pawsnear.com/images/prod_drools.jpg';
+      if (url.startsWith('/')) return `https://pawsnear.com${url}`;
+      return url;
+    };
+
+    const normalizedProducts = products.map((doc) => {
+      const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+      const img = normalizeImg(obj.primaryImage || obj.image || (Array.isArray(obj.images) ? obj.images[0] : ''));
+      return {
+        ...obj,
+        name: obj.name || obj.title,
+        title: obj.title || obj.name,
+        primaryImage: img,
+        image: img
+      };
+    });
+
     res.json({
       success: true,
-      count: products.length,
-      products
+      count: normalizedProducts.length,
+      products: normalizedProducts
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -170,6 +188,11 @@ router.post('/', protect, authorizeRoles('vendor', 'admin'), async (req, res) =>
     }
 
     const title = req.body.title || req.body.name || 'Pet Item';
+    const resolvedImage =
+      req.body.primaryImage ||
+      req.body.image ||
+      (Array.isArray(req.body.images) && req.body.images[0]) ||
+      '/images/prod_drools.jpg';
     const isCustom = Boolean(req.body.isCustomCategory);
     const productStatus =
       req.user.role === 'admin' ? 'approved' : isCustom ? 'pending_approval' : 'approved';
@@ -177,6 +200,8 @@ router.post('/', protect, authorizeRoles('vendor', 'admin'), async (req, res) =>
     const product = await Product.create({
       ...req.body,
       title,
+      primaryImage: resolvedImage,
+      images: Array.isArray(req.body.images) && req.body.images.length > 0 ? req.body.images : [resolvedImage],
       vendor: vendorId,
       vendorName,
       status: productStatus
@@ -216,6 +241,12 @@ router.put('/:id', protect, authorizeRoles('vendor', 'admin'), async (req, res) 
 
     const updates = { ...req.body };
     if (updates.name && !updates.title) updates.title = updates.name;
+    if (updates.image && !updates.primaryImage) {
+      updates.primaryImage = updates.image;
+      updates.images = [updates.image];
+    } else if (updates.primaryImage && (!updates.images || updates.images.length === 0)) {
+      updates.images = [updates.primaryImage];
+    }
 
     const updatedProduct = await Product.findByIdAndUpdate(req.params.id, updates, { new: true });
     res.json({ success: true, message: 'Product updated successfully!', product: updatedProduct });

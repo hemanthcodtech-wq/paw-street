@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PRODUCTS, PET_CATEGORIES } from '../data/mockData';
 import { useCart } from '../context/CartContext';
@@ -16,6 +16,28 @@ export default function CatalogScreen({ navigation }) {
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
   const [liveProducts, setLiveProducts] = useState(PRODUCTS);
+  const [variantProduct, setVariantProduct] = useState(null);
+
+  const handleQuickAdd = (item) => {
+    if (Array.isArray(item?.variants) && item.variants.length > 0) {
+      setVariantProduct(item);
+      return;
+    }
+    addToCart(item);
+  };
+
+  const handleSelectVariant = (v) => {
+    if (!variantProduct) return;
+    addToCart({
+      ...variantProduct,
+      id: `${variantProduct.id}__${v.label}`,
+      name: `${variantProduct.name} (${v.label})`,
+      price: Number(v.price),
+      mrp: Number(v.mrp) || Number(v.price),
+      weight: v.label,
+    });
+    setVariantProduct(null);
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -171,7 +193,7 @@ export default function CatalogScreen({ navigation }) {
               <Text style={styles.cardPrice}>₹{item.price}</Text>
               <TouchableOpacity
                 style={styles.quickAddBtn}
-                onPress={() => addToCart(item)}
+                onPress={() => handleQuickAdd(item)}
               >
                 <Text style={styles.quickAddText}>ADD</Text>
               </TouchableOpacity>
@@ -179,6 +201,56 @@ export default function CatalogScreen({ navigation }) {
           </TouchableOpacity>
         )}
       />
+
+      {/* Variant / Pack Size Picker Modal */}
+      <Modal
+        visible={!!variantProduct}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setVariantProduct(null)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setVariantProduct(null)}
+        >
+          <View style={styles.variantSheet} onStartShouldSetResponder={() => true}>
+            <View style={styles.sheetHeader}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={styles.sheetTitle} numberOfLines={1}>
+                  {variantProduct?.name}
+                </Text>
+                <Text style={styles.sheetSub}>Select pack size / quantity</Text>
+              </View>
+              <TouchableOpacity onPress={() => setVariantProduct(null)}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            {(variantProduct?.variants || []).map((v, idx) => (
+              <TouchableOpacity
+                key={`${v.label}-${idx}`}
+                style={styles.variantOptionRow}
+                onPress={() => handleSelectVariant(v)}
+                activeOpacity={0.8}
+              >
+                <View>
+                  <Text style={styles.variantLabel}>{v.label}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                    <Text style={styles.variantPrice}>₹{v.price}</Text>
+                    {v.mrp && Number(v.mrp) > Number(v.price) ? (
+                      <Text style={styles.variantMrp}>₹{v.mrp}</Text>
+                    ) : null}
+                  </View>
+                </View>
+                <View style={styles.variantAddPill}>
+                  <Text style={styles.variantAddText}>ADD</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
     </SafeScreen>
   );
@@ -349,5 +421,47 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.45)',
+    justifyContent: 'flex-end',
+  },
+  variantSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 18,
+    paddingBottom: 28,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  sheetSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  variantOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 10,
+  },
+  variantLabel: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  variantPrice: { fontSize: 14, fontWeight: '900', color: '#D97706' },
+  variantMrp: { fontSize: 12, color: '#94A3B8', textDecorationLine: 'line-through' },
+  variantAddPill: {
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  variantAddText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
 });
 

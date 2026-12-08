@@ -22,7 +22,10 @@ export default function VendorProfileScreen({ navigation }) {
     if (partnerUser?.address || partnerUser?.city) {
       setStoreAddress(partnerUser.address || partnerUser.city);
     }
-  }, [partnerUser?.address, partnerUser?.city]);
+    if (partnerUser?.operatingHours) {
+      setOperatingHours(partnerUser.operatingHours);
+    }
+  }, [partnerUser?.address, partnerUser?.city, partnerUser?.operatingHours]);
   const [hoursModalVisible, setHoursModalVisible] = useState(false);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
   const [mapsLink, setMapsLink] = useState('');

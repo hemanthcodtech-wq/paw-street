@@ -73,6 +73,7 @@ const userSchema = new mongoose.Schema({
   lat: { type: Number, default: 17.4156 },
   lng: { type: Number, default: 78.4350 },
   operatingHours: { type: String, default: '9:00 AM - 9:00 PM' },
+  expoPushToken: { type: String, default: '' },
   // Active OTP verification
   otp: {
     code: { type: String, default: null },

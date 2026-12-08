@@ -22,6 +22,9 @@ import OrderSuccessScreen from '../screens/OrderSuccessScreen';
 import OrderTrackingScreen from '../screens/OrderTrackingScreen';
 import AccountScreen from '../screens/AccountScreen';
 import ChatBotScreen from '../screens/ChatBotScreen';
+import MobilePetVanStoresScreen from '../screens/MobilePetVanStoresScreen';
+import VendorPetVanDetailScreen from '../screens/VendorPetVanDetailScreen';
+import LostPetScreen from '../screens/LostPetScreen';
 import LegalScreen from '../screens/LegalScreen';
 
 const Tab = createBottomTabNavigator();
@@ -155,6 +158,9 @@ export default function AppNavigator() {
           }}
         />
         <Stack.Screen name="ChatBot" component={ChatBotScreen} />
+        <Stack.Screen name="MobilePetVanStores" component={MobilePetVanStoresScreen} />
+        <Stack.Screen name="VendorPetVanDetail" component={VendorPetVanDetailScreen} />
+        <Stack.Screen name="LostPet" component={LostPetScreen} />
         <Stack.Screen name="Legal" component={LegalScreen} />
       </Stack.Navigator>
     </NavigationContainer>

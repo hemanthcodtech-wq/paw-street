@@ -122,6 +122,24 @@ const vendorSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  operatingHours: {
+    type: String,
+    default: '9:00 AM - 9:00 PM'
+  },
+  petVanServices: [{
+    subServiceId: { type: String },
+    name: { type: String },
+    category: { type: String, default: 'Baths' },
+    description: { type: String, default: '' },
+    enabled: { type: Boolean, default: true },
+    prices: {
+      small: { type: Number, default: 0 },
+      medium: { type: Number, default: 0 },
+      large: { type: Number, default: 0 },
+      extraLarge: { type: Number, default: 0 },
+      flat: { type: Number, default: 0 }
+    }
+  }],
   deliveryTeam: [{
     name: { type: String, required: true },
     phone: { type: String, required: true },

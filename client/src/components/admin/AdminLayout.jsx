@@ -149,6 +149,14 @@ export default function AdminLayout({ children }) {
       section: '3.3 App Control'
     },
     {
+      name: 'Mobile Pet Van',
+      shortName: 'Pet Van',
+      path: '/admin/pet-van-services',
+      icon: Layers,
+      badge: null,
+      section: '3.3 App Control'
+    },
+    {
       name: 'PawBot FAQs',
       shortName: 'PawBot',
       path: '/admin/pawbot-faqs',

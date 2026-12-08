@@ -67,6 +67,17 @@ export default function VendorLayout({ children }) {
       icon: Users,
       badge: `${metrics.activeDeliveryBoysCount}/${metrics.totalDeliveryBoysCount}`
     },
+    ...((vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
+      ? [
+          {
+            name: 'Mobile Pet Van',
+            shortName: 'Pet Van',
+            path: '/vendor/pet-van-services',
+            icon: Store,
+            badge: 'Van'
+          }
+        ]
+      : []),
     {
       name: 'Store & Profile',
       shortName: 'Store',

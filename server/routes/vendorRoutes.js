@@ -412,6 +412,12 @@ router.put('/profile', protect, authorizeRoles('vendor', 'admin'), async (req, r
       { new: true }
     );
 
+    if (allowedUpdates.operatingHours !== undefined && req.user?._id) {
+      await User.findByIdAndUpdate(req.user._id, {
+        $set: { operatingHours: allowedUpdates.operatingHours }
+      }).catch(() => {});
+    }
+
     res.json({
       success: true,
       message: 'Store profile updated successfully!',
@@ -597,6 +603,15 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
       price: Number(price) || 0,
       mrp: Number(mrp) || Number(price) || 0,
       stock: Number(stockCount) || (isService ? 999 : 10),
+      variants: Array.isArray(req.body.variants)
+        ? req.body.variants
+            .filter((v) => v && v.label && Number(v.price) > 0)
+            .map((v) => ({
+              label: String(v.label).trim(),
+              price: Number(v.price),
+              mrp: Number(v.mrp) || Number(v.price)
+            }))
+        : [],
       primaryImage: primaryImage || image || (isService ? '/images/store_grooming.jpg' : '/images/prod_pedigree.jpg'),
       images: [primaryImage || image || '/images/prod_pedigree.jpg'],
       serviceModes: normalizedServiceModes,
@@ -604,7 +619,7 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
       durationMinutes: Number(durationMinutes) || 45,
       vendor: vendor._id,
       vendorName: vendor.storeName,
-      status: 'approved'
+      status: req.body.isCustomCategory && req.user.role !== 'admin' ? 'pending_approval' : 'approved'
     });
 
     res.status(201).json({

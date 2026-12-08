@@ -11,6 +11,9 @@ export default function ProductDetailScreen({ route, navigation }) {
   const { product } = route.params;
   const { addToCart } = useCart();
   const [qty, setQty] = useState(1);
+  const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
+  const [selectedVariant, setSelectedVariant] = useState(hasVariants ? product.variants[0] : null);
+  const activePrice = selectedVariant ? Number(selectedVariant.price) : product.price;
 
   return (
     <SafeScreen backgroundColor={colors.background}>
@@ -71,10 +74,42 @@ export default function ProductDetailScreen({ route, navigation }) {
           </View>
 
           {/* Description */}
-          <Text style={styles.sectionHeading}>About this item</Text>
-          <Text style={styles.description}>
-            {product.description || 'Specially formulated with natural premium ingredients to keep your pet energetic, healthy, and happy throughout every stage of life.'}
-          </Text>
+          {hasVariants && (
+            <View style={{ marginBottom: 16 }}>
+              <Text style={styles.sectionHeading}>Select Pack Size / Quantity</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+                {product.variants.map((v, idx) => {
+                  const active = selectedVariant?.label === v.label;
+                  return (
+                    <TouchableOpacity
+                      key={`${v.label}-${idx}`}
+                      onPress={() => setSelectedVariant(v)}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        borderRadius: 12,
+                        borderWidth: 1.5,
+                        borderColor: active ? '#F59E0B' : '#E2E8F0',
+                        backgroundColor: active ? '#FFFBEB' : '#FFFFFF',
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>{v.label}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#D97706', marginTop: 2 }}>
+                        ₹{v.price}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {!!product.description && (
+            <>
+              <Text style={styles.sectionHeading}>About this item</Text>
+              <Text style={styles.description}>{product.description}</Text>
+            </>
+          )}
 
           {/* Nutrition / Highlights */}
           {product.nutrition && (
@@ -114,11 +149,25 @@ export default function ProductDetailScreen({ route, navigation }) {
         <TouchableOpacity
           style={styles.addToCartButton}
           onPress={() => {
-            addToCart(product, qty);
+            if (selectedVariant) {
+              addToCart(
+                {
+                  ...product,
+                  id: `${product.id}__${selectedVariant.label}`,
+                  name: `${product.name} (${selectedVariant.label})`,
+                  price: Number(selectedVariant.price),
+                  mrp: Number(selectedVariant.mrp) || Number(selectedVariant.price),
+                  weight: selectedVariant.label,
+                },
+                qty
+              );
+            } else {
+              addToCart(product, qty);
+            }
           }}
         >
           <Ionicons name="bag-add" size={18} color="#FFF" />
-          <Text style={styles.addToCartText}>Add to Cart • ₹{product.price * qty}</Text>
+          <Text style={styles.addToCartText}>Add to Cart • ₹{activePrice * qty}</Text>
         </TouchableOpacity>
       </View>
     </View>

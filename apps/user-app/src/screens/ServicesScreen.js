@@ -58,7 +58,7 @@ export default function ServicesScreen() {
             {/* 1. Pet Van */}
             <TouchableOpacity
               style={[styles.flagshipCard, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}
-              onPress={() => setIsVanModalOpen(true)}
+              onPress={() => navigation.navigate('MobilePetVanStores')}
               activeOpacity={0.85}
             >
               <View style={[styles.flagshipIconCircle, { backgroundColor: '#D97706' }]}>
@@ -71,26 +71,10 @@ export default function ServicesScreen() {
               </View>
             </TouchableOpacity>
 
-            {/* 2. Pet Relocation */}
-            <TouchableOpacity
-              style={[styles.flagshipCard, { backgroundColor: '#E0F2FE', borderColor: '#BAE6FD' }]}
-              onPress={() => setIsRelocationModalOpen(true)}
-              activeOpacity={0.85}
-            >
-              <View style={[styles.flagshipIconCircle, { backgroundColor: '#0284C7' }]}>
-                <Ionicons name="airplane" size={20} color="#FFF" />
-              </View>
-              <Text style={styles.flagshipCardTitle}>Pet Relocation</Text>
-              <Text style={styles.flagshipCardSub}>Domestic cab/flight & Global IATA crates</Text>
-              <View style={[styles.flagshipBadge, { backgroundColor: '#0284C7' }]}>
-                <Text style={styles.flagshipBadgeText}>Instant Quote ✈️</Text>
-              </View>
-            </TouchableOpacity>
-
-            {/* 3. Lost Pet SOS */}
+            {/* 2. Lost Pet SOS */}
             <TouchableOpacity
               style={[styles.flagshipCard, { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}
-              onPress={() => setIsLostPetModalOpen(true)}
+              onPress={() => navigation.navigate('LostPet')}
               activeOpacity={0.85}
             >
               <View style={[styles.flagshipIconCircle, { backgroundColor: '#DC2626' }]}>

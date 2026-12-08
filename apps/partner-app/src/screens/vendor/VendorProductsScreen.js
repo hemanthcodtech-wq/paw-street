@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, Switch, Modal, TextInput, Alert, Platform, ScrollView } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVendor } from '../../context/VendorContext';
@@ -22,6 +23,25 @@ export default function VendorProductsScreen({ navigation }) {
   const [stockFilter, setStockFilter] = useState('All Stock Status');
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [stockModalOpen, setStockModalOpen] = useState(false);
+  const [hasPetVan, setHasPetVan] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        let token = null;
+        for (const k of ['partnerToken', 'paw_partner_token', 'paw_vendor_token', 'token']) {
+          token = await AsyncStorage.getItem(k);
+          if (token) break;
+        }
+        if (!token) return;
+        const res = await fetch('https://pawsnear.com/api/van-services/vendor/my-services', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+        if (data?.success && data.hasPetVan) setHasPetVan(true);
+      } catch (_) {}
+    })();
+  }, []);
 
   const FILTER_CATEGORIES = [
     'All Categories',
@@ -116,11 +136,18 @@ export default function VendorProductsScreen({ navigation }) {
         {[
           { id: 'retail', label: `Retail Products (${products.filter((p) => !(p.category || '').toLowerCase().includes('pets for sale')).length})` },
           { id: 'pets', label: `Pets for Sale (${products.filter((p) => (p.category || '').toLowerCase().includes('pets for sale')).length})` },
-          { id: 'services', label: 'Services & Clinic Visits (0)' },
+          { id: 'services', label: `Services & Clinic Visits (${products.filter((p) => (p.category || '').toLowerCase().includes('service')).length})` },
+          ...(hasPetVan ? [{ id: 'pet-van', label: '🚐 Mobile Pet Van' }] : []),
         ].map((tab) => (
           <TouchableOpacity
             key={tab.id}
-            onPress={() => setActiveSection(tab.id)}
+            onPress={() => {
+              if (tab.id === 'pet-van') {
+                navigation.navigate('VendorPetVan');
+                return;
+              }
+              setActiveSection(tab.id);
+            }}
             style={{
               paddingHorizontal: 12,
               paddingVertical: 8,

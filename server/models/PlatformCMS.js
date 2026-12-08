@@ -62,6 +62,19 @@ const platformCmsSchema = new mongoose.Schema({
     maxDiscount: { type: Number, default: 150 },
     description: { type: String, default: '' },
     isActive: { type: Boolean, default: true }
+  }],
+  petVanSubServices: [{
+    name: { type: String, required: true, trim: true },
+    category: { type: String, default: 'Baths' },
+    description: { type: String, default: '' },
+    pricingType: { type: String, enum: ['breed_tiers', 'flat'], default: 'breed_tiers' },
+    defaultPrices: {
+      small: { type: Number, default: 0 },
+      medium: { type: Number, default: 0 },
+      large: { type: Number, default: 0 },
+      extraLarge: { type: Number, default: 0 },
+      flat: { type: Number, default: 0 }
+    }
   }]
 }, {
   timestamps: true

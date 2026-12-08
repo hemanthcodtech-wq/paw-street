@@ -625,12 +625,13 @@ export default function VendorOnboardingPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                   {[
                     { id: 'Pet Store & Retail', name: 'Pet Store', icon: Store, desc: 'Food & Accessories' },
                     { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic', icon: Stethoscope, desc: 'Doctor & Medical Check' },
                     { id: 'Pet Grooming & Spa', name: 'Pet Grooming', icon: Scissors, desc: 'Wash, Cut & Spa' },
-                    { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', icon: Home, desc: 'Hostel & Sitting' }
+                    { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', icon: Home, desc: 'Hostel & Sitting' },
+                    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', icon: Scissors, desc: 'Doorstep Grooming Van' }
                   ].map(bt => {
                     const Icon = bt.icon;
                     const isSelected = formData.businessTypes.includes(bt.id);

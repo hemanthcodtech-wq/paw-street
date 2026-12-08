@@ -260,7 +260,8 @@ export default function VendorProductsPage() {
       image: '',
       description: '',
       breed: '',
-      ageYears: ''
+      ageYears: '',
+      variants: []
     });
     setShowAddProductModal(true);
   };
@@ -293,6 +294,7 @@ export default function VendorProductsPage() {
       shortName: prod.shortName || prod.name,
       category: prod.category || 'food',
       petType: prod.petType || 'Dog',
+      variants: Array.isArray(prod.variants) ? prod.variants : [],
       brand: prod.brand || '',
       price: prod.price,
       mrp: prod.mrp || prod.price,
@@ -1096,6 +1098,102 @@ export default function VendorProductsPage() {
                   value={productFormData.image}
                   onChange={(url) => setProductFormData(prev => ({ ...prev, image: url }))}
                 />
+
+                {!isPetSaleForm && (
+                  <div className="bg-amber-50/60 border border-amber-200/80 rounded-2xl p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <label className="block font-bold text-slate-800 text-xs">
+                          Pack Sizes / Quantities (Optional)
+                        </label>
+                        <p className="text-[11px] text-slate-500">
+                          Add multiple weights or packs (e.g. 1 kg, 2 kg, 200 ml, 1 Piece). Leave empty if not needed.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProductFormData((prev) => ({
+                            ...prev,
+                            variants: [...(prev.variants || []), { label: '', price: '', mrp: '' }]
+                          }))
+                        }
+                        className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold transition"
+                      >
+                        + Add Size
+                      </button>
+                    </div>
+
+                    {(productFormData.variants || []).map((v, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-12 gap-2 items-center bg-white border border-slate-200 rounded-xl p-2"
+                      >
+                        <input
+                          type="text"
+                          value={v.label}
+                          onChange={(e) => {
+                            const next = [...(productFormData.variants || [])];
+                            next[idx] = { ...next[idx], label: e.target.value };
+                            setProductFormData({ ...productFormData, variants: next });
+                          }}
+                          placeholder="e.g. 1 kg / 200 ml / 1 Piece"
+                          className="col-span-5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          value={v.price}
+                          onChange={(e) => {
+                            const next = [...(productFormData.variants || [])];
+                            next[idx] = { ...next[idx], price: e.target.value };
+                            setProductFormData({ ...productFormData, variants: next });
+                          }}
+                          placeholder="Price ₹"
+                          className="col-span-3 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          value={v.mrp}
+                          onChange={(e) => {
+                            const next = [...(productFormData.variants || [])];
+                            next[idx] = { ...next[idx], mrp: e.target.value };
+                            setProductFormData({ ...productFormData, variants: next });
+                          }}
+                          placeholder="MRP ₹"
+                          className="col-span-3 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = (productFormData.variants || []).filter((_, i) => i !== idx);
+                            setProductFormData({ ...productFormData, variants: next });
+                          }}
+                          className="col-span-1 flex items-center justify-center p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                          title="Remove size"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!isPetSaleForm && (
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Product Description
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={productFormData.description || ''}
+                      onChange={(e) => setProductFormData({ ...productFormData, description: e.target.value })}
+                      placeholder="Enter product details, ingredients, feeding guide, benefits..."
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Sticky Footer */}

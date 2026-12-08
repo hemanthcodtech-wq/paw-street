@@ -8,6 +8,7 @@ const HomePage = lazy(() => import('../pages/Home/HomePage'));
 const ProductsPage = lazy(() => import('../pages/Products/ProductsPage'));
 const ProductDetailPage = lazy(() => import('../pages/ProductDetail/ProductDetailPage'));
 const ServicesPage = lazy(() => import('../pages/Services/ServicesPage'));
+const MobilePetVanPage = lazy(() => import('../pages/Services/MobilePetVanPage'));
 const StoresPage = lazy(() => import('../pages/Stores/StoresPage'));
 const CartPage = lazy(() => import('../pages/Cart/CartPage'));
 const CheckoutPage = lazy(() => import('../pages/Checkout/CheckoutPage'));
@@ -28,6 +29,7 @@ const VendorDashboardPage = lazy(() => import('../pages/Vendor/VendorDashboardPa
 const VendorProductsPage = lazy(() => import('../pages/Vendor/VendorProductsPage'));
 const VendorOrdersPage = lazy(() => import('../pages/Vendor/VendorOrdersPage'));
 const VendorDeliveryTeamPage = lazy(() => import('../pages/Vendor/VendorDeliveryTeamPage'));
+const VendorPetVanServicesPage = lazy(() => import('../pages/Vendor/VendorPetVanServicesPage'));
 const VendorStoreProfilePage = lazy(() => import('../pages/Vendor/VendorStoreProfilePage'));
 
 // 3. Admin Module Pages & Layout (Lazy Loaded)
@@ -42,6 +44,7 @@ const AdminLegalPage = lazy(() => import('../pages/Admin/AdminLegalPage'));
 const AdminPayoutsPage = lazy(() => import('../pages/Admin/AdminPayoutsPage'));
 const AdminCategoriesPage = lazy(() => import('../pages/Admin/AdminCategoriesPage'));
 const AdminNotificationRequestsPage = lazy(() => import('../pages/Admin/AdminNotificationRequestsPage'));
+const AdminPetVanServicesPage = lazy(() => import('../pages/Admin/AdminPetVanServicesPage'));
 const AdminPawBotPage = lazy(() => import('../pages/Admin/AdminPawBotPage'));
 
 // 4. Delivery Module Pages & Layout (Lazy Loaded)
@@ -64,6 +67,7 @@ export default function AppRouter() {
           <Route path="/category/:categoryId" element={<ProductsPage />} />
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/services" element={<ServicesPage />} />
+          <Route path="/mobile-pet-van" element={<MobilePetVanPage />} />
           <Route path="/stores" element={<StoresPage />} />
           <Route path="/store/:storeId" element={<StoresPage />} />
           <Route path="/cart" element={<CartPage />} />
@@ -96,6 +100,7 @@ export default function AppRouter() {
           <Route path="/vendor/products" element={<ProtectedRoute role="vendor"><VendorLayout><VendorProductsPage /></VendorLayout></ProtectedRoute>} />
           <Route path="/vendor/orders" element={<ProtectedRoute role="vendor"><VendorLayout><VendorOrdersPage /></VendorLayout></ProtectedRoute>} />
           <Route path="/vendor/delivery-team" element={<ProtectedRoute role="vendor"><VendorLayout><VendorDeliveryTeamPage /></VendorLayout></ProtectedRoute>} />
+          <Route path="/vendor/pet-van-services" element={<ProtectedRoute role="vendor"><VendorLayout><VendorPetVanServicesPage /></VendorLayout></ProtectedRoute>} />
           <Route path="/vendor/store-profile" element={<ProtectedRoute role="vendor"><VendorLayout><VendorStoreProfilePage /></VendorLayout></ProtectedRoute>} />
 
           {/* 3. Admin Module Routes */}
@@ -115,6 +120,7 @@ export default function AppRouter() {
           <Route path="/admin/vendor-privacy" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_privacy" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/categories" element={<ProtectedRoute role="admin"><AdminLayout><AdminCategoriesPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/notification-requests" element={<ProtectedRoute role="admin"><AdminLayout><AdminNotificationRequestsPage /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/pet-van-services" element={<ProtectedRoute role="admin"><AdminLayout><AdminPetVanServicesPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/pawbot-faqs" element={<ProtectedRoute role="admin"><AdminLayout><AdminPawBotPage /></AdminLayout></ProtectedRoute>} />
 
           {/* 5. Delivery Partner Module Routes */}
