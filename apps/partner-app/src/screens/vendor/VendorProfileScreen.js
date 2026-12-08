@@ -189,7 +189,7 @@ export default function VendorProfileScreen({ navigation }) {
         <View style={styles.infoCard}>
           <View style={styles.infoRow}>
             <Ionicons name="location-outline" size={18} color={colors.textSecondary} />
-            <Text style={[styles.infoText, { flex: 1 }]}>{storeAddress || 'No address pinned yet'}</Text>
+            <Text style={[styles.infoText, { flex: 1 }]}>{storeAddress || 'Tap Edit to add Store Address'}</Text>
             <TouchableOpacity onPress={() => setAddressModalVisible(true)}>
               <Text style={styles.editLink}>Edit</Text>
             </TouchableOpacity>
