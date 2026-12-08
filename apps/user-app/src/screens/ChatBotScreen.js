@@ -234,19 +234,7 @@ export default function ChatBotScreen({ navigation }) {
         />
       </View>
 
-      {/* Input Bar */}
-      <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, 10) + 8 }]}>
-        <TextInput
-          style={styles.input}
-          placeholder="Type your pet care question..."
-          placeholderTextColor={colors.textMuted}
-          value={inputText}
-          onChangeText={setInputText}
-        />
-        <TouchableOpacity style={styles.sendBtn} onPress={() => handleSend()}>
-          <Ionicons name="send" size={16} color="#FFF" />
-        </TouchableOpacity>
-      </View>
+      {/* Pure Zepto-style guided support — no text input bar */}
     </KeyboardAvoidingView>
     </SafeScreen>
   );
