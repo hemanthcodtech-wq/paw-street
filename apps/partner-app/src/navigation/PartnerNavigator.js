@@ -119,11 +119,9 @@ function DeliveryTabNavigator() {
       sceneContainerStyle={{ paddingTop: topInset, backgroundColor: '#FAF7F2' }}
       backBehavior="history"
     >
-      <Tab.Screen name="DutyTab" component={DeliveryDashboardScreen} options={{ tabBarLabel: 'Duty Hub' }} />
-      <Tab.Screen name="ActiveDeliveryTab" component={ActiveDeliveryScreen} options={{ tabBarLabel: 'Active Trip' }} />
-      <Tab.Screen name="HistoryTab" component={DeliveryHistoryScreen} options={{ tabBarLabel: 'Trips' }} />
-      <Tab.Screen name="WalletTab" component={DeliveryWalletScreen} options={{ tabBarLabel: 'Wallet' }} />
-      <Tab.Screen name="RiderProfileTab" component={DeliveryProfileScreen} options={{ tabBarLabel: 'Captain' }} />
+      <Tab.Screen name="DutyTab" component={DeliveryDashboardScreen} options={{ tabBarLabel: 'Assigned Deliveries' }} />
+      <Tab.Screen name="HistoryTab" component={DeliveryHistoryScreen} options={{ tabBarLabel: 'Delivered Orders' }} />
+      <Tab.Screen name="RiderProfileTab" component={DeliveryProfileScreen} options={{ tabBarLabel: 'Profile' }} />
     </Tab.Navigator>
   );
 }
@@ -146,6 +144,7 @@ export default function PartnerNavigator() {
         <Stack.Screen name="VendorDeliveryFleet" component={VendorDeliveryFleetScreen} />
         <Stack.Screen name="VendorAddProduct" component={VendorAddProductScreen} />
         <Stack.Screen name="VendorPetVan" component={VendorPetVanScreen} />
+        <Stack.Screen name="ActiveDelivery" component={ActiveDeliveryScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

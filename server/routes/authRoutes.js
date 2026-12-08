@@ -709,7 +709,18 @@ router.put('/profile', protect, async (req, res) => {
       user.phone = phone || user.phone;
       if (pets) user.pets = pets;
       if (addresses) user.addresses = addresses;
-      if (avatar !== undefined) user.avatar = avatar;
+      if (avatar !== undefined) {
+        user.avatar = avatar;
+        const DeliveryPartner = require('../models/DeliveryPartner');
+        await DeliveryPartner.findOneAndUpdate(
+          { $or: [{ user: user._id }, { email: user.email?.toLowerCase() }] },
+          { $set: { avatar } }
+        ).catch(() => {});
+        await Vendor.updateMany(
+          { 'deliveryTeam.email': user.email?.toLowerCase() },
+          { $set: { 'deliveryTeam.$.avatar': avatar } }
+        ).catch(() => {});
+      }
       if (address !== undefined) user.address = address;
       if (city !== undefined) user.city = city;
       let resolvedLat = lat !== undefined && !isNaN(Number(lat)) ? Number(lat) : undefined;

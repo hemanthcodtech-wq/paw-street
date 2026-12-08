@@ -165,7 +165,8 @@ export default function VendorAuthScreen({ navigation }) {
     'Veterinary Clinic & Hospital',
     'Pet Grooming Spa',
     'Pet Boarding & Daycare',
-    'Dog Walking & Training'
+    'Dog Walking & Training',
+    'Mobile Pet Van Services'
   ];
 
   const toggleBusinessType = (bType) => {

@@ -403,18 +403,27 @@ export default function VendorProductsPage() {
     updateProduct(id, { stockCount: val, inStock: val > 0 });
   };
 
+  const isPetSaleProd = (p) => {
+    const c = (p?.category || '').toLowerCase();
+    return c === 'pet-sale' || c.includes('pets for sale') || c.includes('pet-sale');
+  };
+
   // Filtered Products
   const filteredProducts = products.filter(p => {
     const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           (p.brand && p.brand.toLowerCase().includes(searchQuery.toLowerCase())) ||
                           (p.breed && p.breed.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesCategory = categoryFilter === 'all' || p.category === categoryFilter;
+    const matchesMode = activeCatalogMode === 'pet-sale' ? isPetSaleProd(p) : !isPetSaleProd(p);
+    const matchesCategory =
+      activeCatalogMode === 'pet-sale'
+        ? true
+        : categoryFilter === 'all' || p.category === categoryFilter;
     const matchesStock = stockFilter === 'all' 
       ? true 
       : stockFilter === 'in_stock' 
       ? (p.inStock && p.stockCount > 0) 
       : (!p.inStock || p.stockCount === 0);
-    return matchesSearch && matchesCategory && matchesStock;
+    return matchesSearch && matchesMode && matchesCategory && matchesStock;
   });
 
   // Filtered Services
@@ -458,7 +467,7 @@ export default function VendorProductsPage() {
             }`}
           >
             <Package className="w-3.5 h-3.5 text-amber-500" />
-            <span>📦 Retail Products ({products.length})</span>
+            <span>📦 Retail Products ({products.filter(p => !isPetSaleProd(p)).length})</span>
           </button>
           <button
             onClick={() => { setActiveCatalogMode('pet-sale'); setCategoryFilter('pet-sale'); }}
@@ -469,7 +478,7 @@ export default function VendorProductsPage() {
             }`}
           >
             <span className="text-lime-600">🐾</span>
-            <span>Pets for Sale ({products.filter(p => p.category === 'pet-sale').length})</span>
+            <span>Pets for Sale ({products.filter(isPetSaleProd).length})</span>
           </button>
           <button
             onClick={() => setActiveCatalogMode('services')}

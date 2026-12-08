@@ -53,10 +53,13 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const { addProduct, updateProduct, deleteProduct } = useVendor();
 
   const inferMode = () => {
+    if (editingProduct) {
+      const cat = (editingProduct?.category || '').toLowerCase();
+      if (cat === 'pet-sale' || cat.includes('pets for sale') || cat.includes('pet-sale')) return 'pets';
+      if (editingProduct?.type === 'service' || cat.includes('service')) return 'services';
+      return 'retail';
+    }
     if (paramMode === 'pets' || paramMode === 'services' || paramMode === 'retail') return paramMode;
-    const cat = (editingProduct?.category || '').toLowerCase();
-    if (cat.includes('pets for sale')) return 'pets';
-    if (cat.includes('service')) return 'services';
     return 'retail';
   };
   const mode = inferMode();
@@ -189,13 +192,15 @@ export default function VendorAddProductScreen({ navigation, route }) {
       }
       payload = {
         name: `${breed.trim()} (${petType})`,
-        category: 'Pets for Sale',
+        type: 'product',
+        category: 'pet-sale',
         price: Number(price),
         mrp: Number(price),
         stock: 1,
         petType,
         breed: breed.trim(),
         age: ageYears.trim(),
+        ageYears: Number(ageYears) || 0,
         image:
           image ||
           'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=600&q=80',
@@ -211,6 +216,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         .filter(Boolean);
       payload = {
         name: name.trim(),
+        type: 'service',
         category: `Service - ${serviceCategory}`,
         serviceCategory,
         deliveryChannel,

@@ -24,8 +24,27 @@ export default function VendorProductsScreen({ navigation }) {
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [stockModalOpen, setStockModalOpen] = useState(false);
   const [hasPetVan, setHasPetVan] = useState(false);
+  const [filterCategories, setFilterCategories] = useState([
+    'All Categories',
+    'Food',
+    'Treats',
+    'Grooming',
+    'Toys',
+    'Beds',
+  ]);
 
   useEffect(() => {
+    fetch('https://pawsnear.com/api/cms')
+      .then((r) => r.json())
+      .then((res) => {
+        const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
+        if (Array.isArray(list) && list.length > 0) {
+          const clean = list.filter((c) => c && c.toLowerCase() !== 'all');
+          if (clean.length > 0) setFilterCategories(['All Categories', ...clean]);
+        }
+      })
+      .catch(() => {});
+
     (async () => {
       try {
         let token = null;
@@ -43,16 +62,18 @@ export default function VendorProductsScreen({ navigation }) {
     })();
   }, []);
 
-  const FILTER_CATEGORIES = [
-    'All Categories',
-    'Pet Food',
-    'Accessories & Collars',
-    'Grooming & Shampoos',
-    'Pharmacy & Healthcare',
-    'Toys & Beds',
-    'Pets for Sale',
-  ];
+  const FILTER_CATEGORIES = filterCategories;
   const STOCK_FILTERS = ['All Stock Status', 'In Stock Only', 'Out of Stock Only'];
+
+  const isPetSaleItem = (p) => {
+    const c = (p?.category || '').toLowerCase();
+    return c === 'pet-sale' || c.includes('pets for sale') || c.includes('pet-sale');
+  };
+  const isServiceItem = (p) => {
+    const c = (p?.category || '').toLowerCase();
+    return p?.type === 'service' || c.includes('service');
+  };
+  const isRetailItem = (p) => !isPetSaleItem(p) && !isServiceItem(p);
 
   const filteredProducts = products.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
@@ -63,10 +84,10 @@ export default function VendorProductsScreen({ navigation }) {
       (p.petType || '').toLowerCase().includes(q);
     const matchSection =
       activeSection === 'pets'
-        ? (p.category || '').toLowerCase().includes('pets for sale')
+        ? isPetSaleItem(p)
         : activeSection === 'services'
-          ? (p.category || '').toLowerCase().includes('service')
-          : !(p.category || '').toLowerCase().includes('pets for sale');
+          ? isServiceItem(p)
+          : isRetailItem(p);
     const matchCat =
       selectedCategory === 'All Categories' ||
       (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
@@ -81,8 +102,16 @@ export default function VendorProductsScreen({ navigation }) {
   };
 
   const openEditModal = (item) => {
-    navigation.navigate('VendorAddProduct', { product: item, mode: activeSection });
+    const itemMode = isPetSaleItem(item) ? 'pets' : isServiceItem(item) ? 'services' : 'retail';
+    navigation.navigate('VendorAddProduct', { product: item, mode: itemMode });
   };
+
+  const addBtnLabel =
+    activeSection === 'pets'
+      ? 'Add Pet for Sale'
+      : activeSection === 'services'
+        ? 'Add Service'
+        : 'Add Product';
 
   const handleSaveProduct = () => {
     if (!name || !price) {
@@ -127,16 +156,16 @@ export default function VendorProductsScreen({ navigation }) {
           onPress={openAddModal}
         >
           <Ionicons name="add" size={18} color={colors.white} />
-          <Text style={styles.addBtnText}>Add Product</Text>
+          <Text style={styles.addBtnText}>{addBtnLabel}</Text>
         </TouchableOpacity>
       </View>
 
       {/* Section Tabs */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
         {[
-          { id: 'retail', label: `Retail Products (${products.filter((p) => !(p.category || '').toLowerCase().includes('pets for sale')).length})` },
-          { id: 'pets', label: `Pets for Sale (${products.filter((p) => (p.category || '').toLowerCase().includes('pets for sale')).length})` },
-          { id: 'services', label: `Services & Clinic Visits (${products.filter((p) => (p.category || '').toLowerCase().includes('service')).length})` },
+          { id: 'retail', label: `Retail Products (${products.filter(isRetailItem).length})` },
+          { id: 'pets', label: `Pets for Sale (${products.filter(isPetSaleItem).length})` },
+          { id: 'services', label: `Services & Clinic Visits (${products.filter(isServiceItem).length})` },
           ...(hasPetVan ? [{ id: 'pet-van', label: '🚐 Mobile Pet Van' }] : []),
         ].map((tab) => (
           <TouchableOpacity

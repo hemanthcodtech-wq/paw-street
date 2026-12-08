@@ -1,181 +1,175 @@
-import React from 'react';
-import { View, Text, StyleSheet, FlatList } from 'react-native';
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  ActivityIndicator,
+  RefreshControl,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
+import SafeScreen from '../../components/SafeScreen';
+
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
 export default function DeliveryHistoryScreen() {
-  const completedTrips = [
-    {
-      id: 'TRIP-702',
-      store: 'Paw Street Central Store',
-      customer: 'Aarav Sharma',
-      time: 'Today, 2:35 PM',
-      fee: '₹85',
-      tip: '₹20',
-      distance: '1.4 km',
-      rating: 5
-    },
-    {
-      id: 'TRIP-701',
-      store: 'City Vet Pharmacy',
-      customer: 'Pooja Reddy',
-      time: 'Today, 1:15 PM',
-      fee: '₹95',
-      tip: '₹0',
-      distance: '2.8 km',
-      rating: 5
-    },
-    {
-      id: 'TRIP-700',
-      store: 'Paws & Whiskers Spa',
-      customer: 'Vikram Joshi',
-      time: 'Today, 11:45 AM',
-      fee: '₹60',
-      tip: '₹30',
-      distance: '1.1 km',
-      rating: 5
-    },
-    {
-      id: 'TRIP-699',
-      store: 'Paw Street Central Store',
-      customer: 'Sneha Patel',
-      time: 'Yesterday, 8:20 PM',
-      fee: '₹110',
-      tip: '₹40',
-      distance: '3.6 km',
-      rating: 4.8
+  const { partnerToken } = usePartnerAuth();
+  const [deliveredOrders, setDeliveredOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchDelivered = useCallback(async () => {
+    try {
+      let tok = partnerToken;
+      if (!tok) {
+        for (const k of ['partnerToken', 'paw_partner_token', 'token']) {
+          tok = await AsyncStorage.getItem(k);
+          if (tok) break;
+        }
+      }
+      if (!tok) {
+        setDeliveredOrders([]);
+        return;
+      }
+      const res = await fetch(`${API_URL}/delivery/orders`, {
+        headers: { Authorization: `Bearer ${tok}` },
+      });
+      const data = await res.json();
+      const all = Array.isArray(data?.orders) ? data.orders : [];
+      const completed = all.filter((o) => (o.status || '').toLowerCase() === 'delivered');
+      setDeliveredOrders(completed);
+    } catch (_) {
+      setDeliveredOrders([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-  ];
+  }, [partnerToken]);
+
+  useEffect(() => {
+    fetchDelivered();
+  }, [fetchDelivered]);
 
   return (
-    <View style={styles.container}>
+    <SafeScreen style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Trip History</Text>
-        <Text style={styles.headerSubtitle}>Past completed deliveries & customer tips</Text>
+        <Text style={styles.headerTitle}>Delivered Orders</Text>
+        <Text style={styles.headerSubtitle}>Your completed store deliveries</Text>
       </View>
 
-      <FlatList
-        data={completedTrips}
-        keyExtractor={item => item.id}
-        contentContainerStyle={styles.listContent}
-        renderItem={({ item }) => (
-          <View style={styles.tripCard}>
-            <View style={styles.cardHeader}>
-              <View>
-                <Text style={styles.tripId}>{item.id}</Text>
-                <Text style={styles.tripTime}>{item.time} • {item.distance}</Text>
+      {loading ? (
+        <ActivityIndicator size="large" color={colors.delivery} style={{ marginTop: 48 }} />
+      ) : (
+        <FlatList
+          data={deliveredOrders}
+          keyExtractor={(item) => item._id || item.id}
+          contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                fetchDelivered();
+              }}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Ionicons name="checkmark-done-circle-outline" size={46} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Delivered Orders Yet</Text>
+              <Text style={styles.emptySub}>
+                Orders you deliver for your store will appear here once completed.
+              </Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.orderCard}>
+              <View style={styles.cardHeader}>
+                <View>
+                  <Text style={styles.orderId}>
+                    Order #{String(item._id || item.id).slice(-6).toUpperCase()}
+                  </Text>
+                  <Text style={styles.orderTime}>
+                    {item.updatedAt ? new Date(item.updatedAt).toLocaleString() : 'Delivered'}
+                  </Text>
+                </View>
+                <View style={styles.deliveredBadge}>
+                  <Text style={styles.deliveredText}>Delivered</Text>
+                </View>
               </View>
-              <View style={styles.earningsTag}>
-                <Text style={styles.earningsVal}>{item.fee}</Text>
-                {item.tip !== '₹0' && (
-                  <Text style={styles.tipText}>+{item.tip} tip</Text>
-                )}
+
+              {!!item.vendorName && (
+                <View style={styles.detailRow}>
+                  <Ionicons name="storefront-outline" size={15} color={colors.vendor} />
+                  <Text style={styles.detailText}>{item.vendorName}</Text>
+                </View>
+              )}
+
+              <View style={styles.detailRow}>
+                <Ionicons name="location-outline" size={15} color={colors.delivery} />
+                <Text style={styles.detailText} numberOfLines={2}>
+                  {item.shippingAddress?.address || item.customerAddress || 'Customer Address'}
+                </Text>
+              </View>
+
+              <View style={styles.footerRow}>
+                <Text style={styles.amountText}>₹{item.totalAmount || 0}</Text>
+                <Text style={styles.paymentText}>{item.paymentMethod || 'Paid'}</Text>
               </View>
             </View>
-
-            <View style={styles.detailRow}>
-              <Ionicons name="storefront" size={14} color={colors.vendor} />
-              <Text style={styles.detailText}>{item.store}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="location" size={14} color={colors.delivery} />
-              <Text style={styles.detailText}>{item.customer}</Text>
-            </View>
-
-            <View style={styles.ratingRow}>
-              <Ionicons name="star" size={12} color="#F59E0B" />
-              <Text style={styles.ratingText}>{item.rating} Star Customer Rating</Text>
-            </View>
-          </View>
-        )}
-      />
-    </View>
+          )}
+        />
+      )}
+    </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: colors.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  listContent: {
-    padding: 16,
-    gap: 12,
-  },
-  tripCard: {
-    backgroundColor: colors.surface,
+  container: { flex: 1, backgroundColor: '#FAF7F2' },
+  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: '#0F172A' },
+  headerSubtitle: { fontSize: 13, color: '#64748B', marginTop: 2 },
+  listContent: { padding: 16, paddingBottom: 110 },
+  emptyBox: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 24 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 10 },
+  emptySub: { fontSize: 13, color: '#64748B', textAlign: 'center', marginTop: 4 },
+  orderCard: {
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 16,
+    padding: 14,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: colors.surfaceBorder,
+    borderColor: '#E5E7EB',
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  tripId: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: colors.textPrimary,
-  },
-  tripTime: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  earningsTag: {
-    alignItems: 'flex-end',
-  },
-  earningsVal: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#22C55E',
-  },
-  tipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.accent,
-  },
-  detailRow: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginVertical: 2,
+    marginBottom: 10,
   },
-  detailText: {
-    fontSize: 12,
-    color: colors.textPrimary,
+  orderId: { fontSize: 14.5, fontWeight: '800', color: '#0F172A' },
+  orderTime: { fontSize: 11.5, color: '#64748B', marginTop: 2 },
+  deliveredBadge: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
-  ratingRow: {
+  deliveredText: { fontSize: 11.5, fontWeight: '800', color: '#059669' },
+  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  detailText: { fontSize: 13, color: '#334155', flex: 1, fontWeight: '600' },
+  footerRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 8,
-    paddingTop: 8,
+    marginTop: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: colors.surfaceBorder,
+    borderTopColor: '#F1F5F9',
   },
-  ratingText: {
-    fontSize: 11,
-    color: '#F59E0B',
-    fontWeight: '700',
-  },
+  amountText: { fontSize: 15, fontWeight: '900', color: '#0F172A' },
+  paymentText: { fontSize: 12, fontWeight: '700', color: '#64748B' },
 });
-
