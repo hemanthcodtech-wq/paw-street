@@ -176,42 +176,42 @@ export default function ChatBotScreen({ navigation }) {
         )}
       />
 
-      {/* Zepto-Style Guided Categories & Questions */}
-      <View style={{ backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.surfaceBorder, paddingVertical: 8, paddingHorizontal: 12 }}>
+      {/* Zepto-Style Guided Categories & Questions (Vertical) */}
+      <View style={{ backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.surfaceBorder, paddingVertical: 10, paddingHorizontal: 14, maxHeight: 220 }}>
         {!selectedFaqCat ? (
           <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
+            showsVerticalScrollIndicator={false}
             data={faqCategories}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => (
               <TouchableOpacity
                 onPress={() => setSelectedFaqCat(item)}
-                style={{ backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8 }}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 8 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: '800', color: '#9A3412' }}>{item.name}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#9A3412' }}>{item.name}</Text>
+                <Ionicons name="chevron-forward" size={16} color="#9A3412" />
               </TouchableOpacity>
             )}
           />
         ) : (
-          <View>
-            <TouchableOpacity onPress={() => setSelectedFaqCat(null)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-              <Ionicons name="arrow-back" size={14} color={colors.primaryDark} />
+          <View style={{ maxHeight: 200 }}>
+            <TouchableOpacity onPress={() => setSelectedFaqCat(null)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+              <Ionicons name="arrow-back" size={15} color={colors.primaryDark} />
               <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primaryDark, marginLeft: 4 }}>
                 All Categories • {selectedFaqCat.name}
               </Text>
             </TouchableOpacity>
             <FlatList
-              horizontal
-              showsHorizontalScrollIndicator={false}
+              showsVerticalScrollIndicator={false}
               data={selectedFaqCat.questions || []}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 <TouchableOpacity
                   onPress={() => handleSelectFaqQuestion(item)}
-                  style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8 }}
+                  style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{item.question}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1, paddingRight: 8 }}>{item.question}</Text>
+                  <Ionicons name="send" size={14} color={colors.primaryDark} />
                 </TouchableOpacity>
               )}
             />
