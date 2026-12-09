@@ -149,35 +149,43 @@ export default function DeliveryDashboardScreen({ navigation }) {
 
   return (
     <SafeScreen backgroundColor={colors.background}>
-      {/* Clean Top Header */}
+      {/* Clean Top Header (No Hamburger / No Sidebar) */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => setSidebarOpen(true)}>
-          <Ionicons name="menu" size={24} color={colors.textPrimary} />
-        </TouchableOpacity>
-
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.headerTitle}>
-            {activeView === 'profile' ? 'Captain Profile' : 'Delivery Hub'}
+        <View style={{ flex: 1, paddingRight: 10 }}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            Assigned Deliveries
           </Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
-            {partnerUser?.storeName || 'PAW NEAR Partner'}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+            <Ionicons name="storefront-outline" size={13} color={colors.delivery} />
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {partnerUser?.storeName || 'Assigned Vendor Store'}
+            </Text>
+          </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.iconBtn}
-          onPress={() => {
-            setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
-            setNotifOpen(true);
-          }}
-        >
-          <Ionicons name="notifications-outline" size={22} color={colors.textPrimary} />
-          {unreadCount > 0 && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{unreadCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <TouchableOpacity
+            style={[styles.iconBtn, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
+            onPress={handleLogout}
+          >
+            <Ionicons name="log-out-outline" size={20} color="#DC2626" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => {
+              setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+              setNotifOpen(true);
+            }}
+          >
+            <Ionicons name="notifications-outline" size={21} color={colors.textPrimary} />
+            {unreadCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{unreadCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       {activeView === 'profile' ? (
@@ -267,62 +275,7 @@ export default function DeliveryDashboardScreen({ navigation }) {
         </ScrollView>
       )}
 
-      {/* Hamburger Sidebar Modal */}
-      <Modal visible={sidebarOpen} transparent animationType="fade" onRequestClose={() => setSidebarOpen(false)}>
-        <View style={styles.sidebarOverlay}>
-          <View style={[styles.sidebar, { paddingTop: Math.max(insets.top + 16, 28), paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-            <View style={styles.sidebarHeader}>
-              <Text style={styles.sidebarBrand}>PAW NEAR Captain</Text>
-              <TouchableOpacity onPress={() => setSidebarOpen(false)}>
-                <Ionicons name="close" size={24} color={colors.textPrimary} />
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              style={styles.sidebarItem}
-              onPress={() => {
-                setActiveView('profile');
-                setSidebarOpen(false);
-              }}
-            >
-              <Ionicons name="person-circle-outline" size={22} color={colors.delivery} />
-              <Text style={styles.sidebarItemText}>Profile</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.sidebarItem}
-              onPress={() => {
-                setActiveView('orders');
-                setOrderFilter('assigned');
-                setSidebarOpen(false);
-              }}
-            >
-              <Ionicons name="bicycle-outline" size={22} color={colors.delivery} />
-              <Text style={styles.sidebarItemText}>Assigned Orders</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.sidebarItem}
-              onPress={() => {
-                setActiveView('orders');
-                setOrderFilter('delivered');
-                setSidebarOpen(false);
-              }}
-            >
-              <Ionicons name="checkmark-done-circle-outline" size={22} color={colors.delivery} />
-              <Text style={styles.sidebarItemText}>Delivered Orders</Text>
-            </TouchableOpacity>
-
-            <View style={{ flex: 1 }} />
-
-            <TouchableOpacity style={[styles.sidebarItem, styles.logoutItem]} onPress={handleLogout}>
-              <Ionicons name="log-out-outline" size={22} color="#DC2626" />
-              <Text style={[styles.sidebarItemText, { color: '#DC2626' }]}>Logout</Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setSidebarOpen(false)} />
-        </View>
-      </Modal>
+      {/* Sidebar removed — bottom navigation handles Assigned Deliveries, Delivered Orders & Profile */}
 
       {/* Notifications Modal */}
       <Modal visible={notifOpen} transparent animationType="slide" onRequestClose={() => setNotifOpen(false)}>

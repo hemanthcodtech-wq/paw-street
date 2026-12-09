@@ -133,6 +133,16 @@ export default function DeliveryProfileScreen({ navigation }) {
         <View style={styles.detailsCard}>
           <Text style={styles.sectionTitle}>Account Details</Text>
 
+          {!!partnerUser?.storeName && (
+            <View style={styles.detailRow}>
+              <Ionicons name="storefront-outline" size={18} color="#059669" />
+              <View style={styles.detailTextBox}>
+                <Text style={styles.detailLabel}>Assigned Vendor Store</Text>
+                <Text style={[styles.detailValue, { color: '#047857' }]}>{partnerUser.storeName}</Text>
+              </View>
+            </View>
+          )}
+
           <View style={styles.detailRow}>
             <Ionicons name="person-outline" size={18} color="#475569" />
             <View style={styles.detailTextBox}>

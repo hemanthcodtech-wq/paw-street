@@ -1117,14 +1117,15 @@ router.post('/delivery-team', protect, authorizeRoles('vendor', 'admin'), async 
           email: normalizedEmail,
           password,
           phone: phone || '',
+          storeName: vendor.storeName || '',
           role: 'delivery'
         });
       } else {
-        // Update role to delivery if needed
-        if (riderUser.role !== 'delivery') {
-          riderUser.role = 'delivery';
-          await riderUser.save();
-        }
+        // Update role to delivery & storeName if needed
+        let changed = false;
+        if (riderUser.role !== 'delivery') { riderUser.role = 'delivery'; changed = true; }
+        if (vendor.storeName && riderUser.storeName !== vendor.storeName) { riderUser.storeName = vendor.storeName; changed = true; }
+        if (changed) await riderUser.save();
       }
       linkedUserId = riderUser._id;
 

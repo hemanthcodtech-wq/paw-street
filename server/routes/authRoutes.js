@@ -155,6 +155,17 @@ router.post('/register', async (req, res) => {
       );
     }
 
+    // For delivery captains, ensure their assigned vendor storeName is always attached
+    if (user.role === 'delivery' && !user.storeName) {
+      const parentVendor = await Vendor.findOne({
+        'deliveryTeam.email': user.email?.toLowerCase()
+      }).select('storeName');
+      if (parentVendor?.storeName) {
+        user.storeName = parentVendor.storeName;
+        await user.save().catch(() => {});
+      }
+    }
+
     const token = generateToken(user._id, user.role, user.email);
 
     res.status(201).json({
@@ -232,6 +243,17 @@ router.post('/login', async (req, res) => {
           success: false,
           message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
         });
+      }
+    }
+
+    // For delivery captains, ensure their assigned vendor storeName is always attached
+    if (user.role === 'delivery' && !user.storeName) {
+      const parentVendor = await Vendor.findOne({
+        'deliveryTeam.email': user.email?.toLowerCase()
+      }).select('storeName');
+      if (parentVendor?.storeName) {
+        user.storeName = parentVendor.storeName;
+        await user.save().catch(() => {});
       }
     }
 
@@ -318,6 +340,17 @@ router.post('/verify-otp', async (req, res) => {
         role: 'customer',
         isVerified: true
       });
+    }
+
+    // For delivery captains, ensure their assigned vendor storeName is always attached
+    if (user.role === 'delivery' && !user.storeName) {
+      const parentVendor = await Vendor.findOne({
+        'deliveryTeam.email': user.email?.toLowerCase()
+      }).select('storeName');
+      if (parentVendor?.storeName) {
+        user.storeName = parentVendor.storeName;
+        await user.save().catch(() => {});
+      }
     }
 
     const token = generateToken(user._id, user.role, user.email);
@@ -494,6 +527,17 @@ router.get('/google/callback', async (req, res) => {
     }
 
     // User is registered: Generate JWT token and log in!
+    // For delivery captains, ensure their assigned vendor storeName is always attached
+    if (user.role === 'delivery' && !user.storeName) {
+      const parentVendor = await Vendor.findOne({
+        'deliveryTeam.email': user.email?.toLowerCase()
+      }).select('storeName');
+      if (parentVendor?.storeName) {
+        user.storeName = parentVendor.storeName;
+        await user.save().catch(() => {});
+      }
+    }
+
     const token = generateToken(user._id, user.role, user.email);
 
     return redirectWithBridge(res, app, {
@@ -586,6 +630,17 @@ router.post('/google', async (req, res) => {
       }
     }
 
+    // For delivery captains, ensure their assigned vendor storeName is always attached
+    if (user.role === 'delivery' && !user.storeName) {
+      const parentVendor = await Vendor.findOne({
+        'deliveryTeam.email': user.email?.toLowerCase()
+      }).select('storeName');
+      if (parentVendor?.storeName) {
+        user.storeName = parentVendor.storeName;
+        await user.save().catch(() => {});
+      }
+    }
+
     const token = generateToken(user._id, user.role, user.email);
 
     res.json({
@@ -661,6 +716,17 @@ router.post('/google/verify', async (req, res) => {
     if (!user.googleId) {
       user.googleId = googleId;
       await user.save();
+    }
+
+    // For delivery captains, ensure their assigned vendor storeName is always attached
+    if (user.role === 'delivery' && !user.storeName) {
+      const parentVendor = await Vendor.findOne({
+        'deliveryTeam.email': user.email?.toLowerCase()
+      }).select('storeName');
+      if (parentVendor?.storeName) {
+        user.storeName = parentVendor.storeName;
+        await user.save().catch(() => {});
+      }
     }
 
     const token = generateToken(user._id, user.role, user.email);
@@ -877,6 +943,17 @@ router.post('/reset-password', async (req, res) => {
     await user.save();
 
     // Generate fresh JWT token for seamless sign in
+    // For delivery captains, ensure their assigned vendor storeName is always attached
+    if (user.role === 'delivery' && !user.storeName) {
+      const parentVendor = await Vendor.findOne({
+        'deliveryTeam.email': user.email?.toLowerCase()
+      }).select('storeName');
+      if (parentVendor?.storeName) {
+        user.storeName = parentVendor.storeName;
+        await user.save().catch(() => {});
+      }
+    }
+
     const token = generateToken(user._id, user.role, user.email);
 
     res.json({
