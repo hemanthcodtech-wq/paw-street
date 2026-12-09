@@ -1074,19 +1074,6 @@ export default function VendorProductsPage() {
                       <option value="All">All Pets</option>
                     </select>
                   </div>
-
-                  {!isPetSaleForm && <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Package Size / Weight
-                    </label>
-                    <input
-                      type="text"
-                      value={productFormData.size || ''}
-                      onChange={(e) => setProductFormData({ ...productFormData, size: e.target.value })}
-                      placeholder="e.g. 3 kg or Medium"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                    />
-                  </div>}
                 </div>
 
                 {productFormData.category === 'pet-sale' && (

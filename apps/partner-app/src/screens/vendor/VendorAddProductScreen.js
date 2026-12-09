@@ -588,29 +588,15 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 </View>
               </View>
 
-              <View style={styles.row}>
-                <View style={[styles.col, { marginRight: 10 }]}>
-                  <Text style={styles.label}>Stock Quantity</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="25"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    value={stock}
-                    onChangeText={setStock}
-                  />
-                </View>
-                <View style={styles.col}>
-                  <Text style={styles.label}>Weight / Pack Size</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="e.g. 3 kg"
-                    placeholderTextColor="#9CA3AF"
-                    value={weight}
-                    onChangeText={setWeight}
-                  />
-                </View>
-              </View>
+              <Text style={styles.label}>Stock Quantity</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="25"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="numeric"
+                value={stock}
+                onChangeText={setStock}
+              />
 
               <Text style={styles.label}>Pet Type</Text>
               <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>

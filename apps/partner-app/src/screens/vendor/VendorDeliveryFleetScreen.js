@@ -241,7 +241,18 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
               <Text style={styles.subtitle}>{fleet.length} partner{fleet.length === 1 ? '' : 's'} in your store</Text>
             </View>
           </View>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setAddVisible(true)} activeOpacity={0.85}>
+          <TouchableOpacity
+            style={styles.addBtn}
+            onPress={() => {
+              setFleetName('');
+              setFleetPhone('');
+              setFleetEmail('');
+              setFleetPassword('');
+              setFleetConfirmPassword('');
+              setAddVisible(true);
+            }}
+            activeOpacity={0.85}
+          >
             <Ionicons name="add" size={18} color="#FFF" />
             <Text style={styles.addBtnText}>Add Fleet</Text>
           </TouchableOpacity>
@@ -295,7 +306,18 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
             <TextInput style={styles.input} placeholder="Create Password" placeholderTextColor="#4B5563" secureTextEntry value={fleetPassword} onChangeText={setFleetPassword} />
             <TextInput style={styles.input} placeholder="Confirm Password" placeholderTextColor="#4B5563" secureTextEntry value={fleetConfirmPassword} onChangeText={setFleetConfirmPassword} />
             <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.cancelBtn} onPress={() => setAddVisible(false)} disabled={adding}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => {
+                  setFleetName('');
+                  setFleetPhone('');
+                  setFleetEmail('');
+                  setFleetPassword('');
+                  setFleetConfirmPassword('');
+                  setAddVisible(false);
+                }}
+                disabled={adding}
+              >
                 <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.saveBtn, adding && { opacity: 0.7 }]} onPress={handleAddFleet} disabled={adding}>
