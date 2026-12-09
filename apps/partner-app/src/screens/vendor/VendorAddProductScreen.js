@@ -118,7 +118,13 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
   // Pet for Sale state
   const [breed, setBreed] = useState(editingProduct?.breed || '');
-  const [ageYears, setAgeYears] = useState(editingProduct?.age ? String(editingProduct.age) : '');
+  const [ageYears, setAgeYears] = useState(
+    editingProduct?.ageYears !== undefined && editingProduct?.ageYears !== null && editingProduct?.ageYears !== ''
+      ? String(editingProduct.ageYears)
+      : editingProduct?.age
+        ? String(editingProduct.age)
+        : ''
+  );
 
   // Service state
   const [deliveryChannel, setDeliveryChannel] = useState(editingProduct?.deliveryChannel || 'home');

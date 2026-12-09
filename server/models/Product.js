@@ -6,6 +6,16 @@ const productSchema = new mongoose.Schema({
     required: [true, 'Please provide product/service title'],
     trim: true
   },
+  brand: {
+    type: String,
+    default: '',
+    trim: true
+  },
+  weight: {
+    type: String,
+    default: '',
+    trim: true
+  },
   description: {
     type: String,
     default: ''
@@ -19,6 +29,17 @@ const productSchema = new mongoose.Schema({
     type: String,
     required: [true, 'Please select a category']
   },
+  serviceCategory: {
+    type: String,
+    default: ''
+  },
+  deliveryChannel: {
+    type: String,
+    default: 'home'
+  },
+  features: [{
+    type: String
+  }],
   subCategory: {
     type: String,
     default: ''
@@ -28,6 +49,10 @@ const productSchema = new mongoose.Schema({
     default: 'Dog'
   },
   breed: {
+    type: String,
+    default: ''
+  },
+  age: {
     type: String,
     default: ''
   },
