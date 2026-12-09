@@ -106,7 +106,6 @@ router.get('/', async (req, res) => {
         .populate('vendor', 'storeName email phone location photos serviceDeliveryModes status isStoreOpen rating')
         .sort({ createdAt: -1 });
       products = products.filter(product => {
-        if (product.category === 'pet-sale' && (product.stock || 0) <= 0) return false;
         if (!product.vendor) return true;
         return product.vendor.status === 'approved' && product.vendor.isStoreOpen !== false;
       });

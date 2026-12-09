@@ -92,9 +92,27 @@ export default function CatalogScreen({ navigation }) {
     return () => { mounted = false; };
   }, []);
 
+  const normalizePet = (val) => {
+    const s = String(val || 'all').toLowerCase().trim();
+    if (s === 'all' || s === 'all pets') return 'all';
+    if (s.startsWith('dog') || s.startsWith('pupp')) return 'dog';
+    if (s.startsWith('cat') || s.startsWith('kitt')) return 'cat';
+    if (s.startsWith('bird')) return 'bird';
+    if (s.startsWith('fish')) return 'fish';
+    if (s.startsWith('rabbit') || s.startsWith('small')) return 'small';
+    return s;
+  };
+
   const filtered = liveProducts.filter(p => {
-    const matchPet = selectedPet === 'all' || p.petType === selectedPet;
-    const matchCat = selectedCategory === 'All' || p.category.toLowerCase() === selectedCategory.toLowerCase();
+    const selPet = normalizePet(selectedPet);
+    const prodPet = normalizePet(p.petType);
+    const matchPet = selPet === 'all' || prodPet === selPet || prodPet === 'all';
+    const prodCat = String(p.category || '').toLowerCase();
+    const selCat = String(selectedCategory || 'All').toLowerCase();
+    const matchCat =
+      selCat === 'all' ||
+      prodCat === selCat ||
+      (selCat !== 'all' && prodCat.includes(selCat));
     const matchQuery = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                        p.brand.toLowerCase().includes(searchQuery.toLowerCase());
     return matchPet && matchCat && matchQuery;
@@ -212,12 +230,18 @@ export default function CatalogScreen({ navigation }) {
             </View>
             <View style={styles.bottomRow}>
               <Text style={styles.cardPrice}>₹{item.price}</Text>
-              <TouchableOpacity
-                style={styles.quickAddBtn}
-                onPress={() => handleQuickAdd(item)}
-              >
-                <Text style={styles.quickAddText}>ADD</Text>
-              </TouchableOpacity>
+              {(item.stock !== undefined && Number(item.stock) <= 0) ? (
+                <View style={[styles.quickAddBtn, { backgroundColor: '#FEE2E2' }]}>
+                  <Text style={[styles.quickAddText, { color: '#DC2626' }]}>OUT OF STOCK</Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={styles.quickAddBtn}
+                  onPress={() => handleQuickAdd(item)}
+                >
+                  <Text style={styles.quickAddText}>ADD</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </TouchableOpacity>
         )}

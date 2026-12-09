@@ -147,15 +147,15 @@ export default function VendorProductsScreen({ navigation }) {
       <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Inventory & Catalog</Text>
+        <View style={{ flex: 1, marginRight: 8 }}>
+          <Text style={styles.headerTitle} numberOfLines={1}>Inventory & Catalog</Text>
           <Text style={styles.headerSubtitle}>{products.length} SKUs in your store</Text>
         </View>
         <TouchableOpacity
           style={styles.addBtn}
           onPress={openAddModal}
         >
-          <Ionicons name="add" size={18} color={colors.white} />
+          <Ionicons name="add" size={15} color={colors.white} />
           <Text style={styles.addBtnText}>{addBtnLabel}</Text>
         </TouchableOpacity>
       </View>
@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   headerTitle: {
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: '900',
     color: colors.textPrimary,
   },
@@ -411,14 +411,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.vendor,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
     borderRadius: 10,
-    gap: 4,
+    gap: 3,
   },
   addBtnText: {
     color: colors.white,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
   },
   listContent: {

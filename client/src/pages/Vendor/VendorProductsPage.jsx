@@ -993,7 +993,7 @@ export default function VendorProductsPage() {
                   </div>
                 </div>}
 
-                <div className={isPetSaleForm ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-3 gap-3'}>
+                <div className={isPetSaleForm ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-3 gap-3'}>
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">
                       {isPetSaleForm ? 'Amount (₹) *' : 'Selling Price (₹) *'}
@@ -1008,6 +1008,23 @@ export default function VendorProductsPage() {
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
                     />
                   </div>
+
+                  {isPetSaleForm && (
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Stock Quantity *
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        min="0"
+                        value={productFormData.stockCount ?? 1}
+                        onChange={(e) => setProductFormData({ ...productFormData, stockCount: Number(e.target.value) })}
+                        placeholder="1"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
+                      />
+                    </div>
+                  )}
 
                   {!isPetSaleForm && <>
                   <div>

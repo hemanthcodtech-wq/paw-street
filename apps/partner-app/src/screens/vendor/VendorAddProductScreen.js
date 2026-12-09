@@ -95,7 +95,13 @@ export default function VendorAddProductScreen({ navigation, route }) {
   }, []);
   const [price, setPrice] = useState(editingProduct?.price ? String(editingProduct.price) : '');
   const [mrp, setMrp] = useState(editingProduct?.mrp ? String(editingProduct.mrp) : '');
-  const [stock, setStock] = useState(editingProduct?.stock ? String(editingProduct.stock) : '25');
+  const [stock, setStock] = useState(
+    editingProduct?.stock !== undefined && editingProduct?.stock !== null
+      ? String(editingProduct.stock)
+      : mode === 'pets'
+        ? '1'
+        : '25'
+  );
   const [petType, setPetType] = useState(editingProduct?.petType || PET_TYPES[0]);
   const [weight, setWeight] = useState(editingProduct?.weight || '');
   const [description, setDescription] = useState(editingProduct?.description || '');
@@ -215,7 +221,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         category: 'pet-sale',
         price: Number(price),
         mrp: Number(price),
-        stock: 1,
+        stock: stock === '' ? 0 : Math.max(0, Number(stock)),
         petType,
         breed: breed.trim(),
         age: ageYears.trim(),
@@ -277,7 +283,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         isCustomCategory: isCustom,
         price: Number(price),
         mrp: mrp ? Number(mrp) : Number(price),
-        stock: Number(stock) || 25,
+        stock: stock === '' ? 0 : Math.max(0, Number(stock)),
         petType,
         weight: weight.trim(),
         description: description.trim(),
@@ -348,15 +354,30 @@ export default function VendorAddProductScreen({ navigation, route }) {
         <ScrollView contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {mode === 'pets' && (
             <>
-              <Text style={styles.label}>Amount (₹) *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="849"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="numeric"
-                value={price}
-                onChangeText={setPrice}
-              />
+              <View style={styles.row}>
+                <View style={[styles.col, { marginRight: 10 }]}>
+                  <Text style={styles.label}>Amount (₹) *</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="849"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    value={price}
+                    onChangeText={setPrice}
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Text style={styles.label}>Stock Quantity *</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="1"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    value={stock}
+                    onChangeText={setStock}
+                  />
+                </View>
+              </View>
 
               <Text style={styles.label}>Pet Type *</Text>
               <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>

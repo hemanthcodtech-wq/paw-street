@@ -14,6 +14,8 @@ export default function ProductDetailScreen({ route, navigation }) {
   const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
   const [selectedVariant, setSelectedVariant] = useState(hasVariants ? product.variants[0] : null);
   const activePrice = selectedVariant ? Number(selectedVariant.price) : product.price;
+  const isOutOfStock = product?.stock !== undefined && Number(product.stock) <= 0;
+  const isPetSale = (product?.category || '').toLowerCase().includes('pet-sale') || (product?.category || '').toLowerCase().includes('pets for sale');
 
   return (
     <SafeScreen backgroundColor={colors.background}>
@@ -42,8 +44,10 @@ export default function ProductDetailScreen({ route, navigation }) {
               <Text style={styles.ratingVal}>{product.rating || 4.8}</Text>
             </View>
             <Text style={styles.reviewsText}>({product.reviewsCount || 150} reviews)</Text>
-            <View style={styles.stockBadge}>
-              <Text style={styles.stockText}>IN STOCK</Text>
+            <View style={[styles.stockBadge, isOutOfStock && { backgroundColor: '#FEE2E2' }]}>
+              <Text style={[styles.stockText, isOutOfStock && { color: '#DC2626' }]}>
+                {isOutOfStock ? 'OUT OF STOCK' : 'IN STOCK'}
+              </Text>
             </View>
           </View>
 
@@ -61,16 +65,36 @@ export default function ProductDetailScreen({ route, navigation }) {
 
           <View style={styles.divider} />
 
-          {/* Delivery & Store Info */}
+          {/* Store Info */}
           <View style={styles.infoBox}>
             <View style={styles.infoRow}>
-              <Ionicons name="bicycle" size={18} color={colors.accent} />
-              <Text style={styles.infoText}>Instant Delivery: {product.deliveryTime || 'In 15-20 Mins'}</Text>
-            </View>
-            <View style={styles.infoRow}>
               <Ionicons name="storefront" size={18} color={colors.primaryDark} />
-              <Text style={styles.infoText}>Sold by: {product.storeName || 'Paw Street Verified Store'}</Text>
+              <Text style={styles.infoText}>
+                Sold by: {product.vendorName || product.storeName || 'Paw Street Verified Store'}
+              </Text>
             </View>
+            {isPetSale && (
+              <>
+                {!!product.petType && (
+                  <View style={styles.infoRow}>
+                    <Ionicons name="paw" size={18} color={colors.primaryDark} />
+                    <Text style={styles.infoText}>Pet Type: {product.petType}</Text>
+                  </View>
+                )}
+                {!!product.breed && (
+                  <View style={styles.infoRow}>
+                    <Ionicons name="ribbon" size={18} color={colors.primaryDark} />
+                    <Text style={styles.infoText}>Breed: {product.breed}</Text>
+                  </View>
+                )}
+                {(product.age || product.ageYears) ? (
+                  <View style={styles.infoRow}>
+                    <Ionicons name="calendar" size={18} color={colors.primaryDark} />
+                    <Text style={styles.infoText}>Age: {product.age || product.ageYears} years</Text>
+                  </View>
+                ) : null}
+              </>
+            )}
           </View>
 
           {/* Description */}
@@ -147,8 +171,10 @@ export default function ProductDetailScreen({ route, navigation }) {
         </View>
 
         <TouchableOpacity
-          style={styles.addToCartButton}
+          style={[styles.addToCartButton, isOutOfStock && { backgroundColor: '#94A3B8' }]}
+          disabled={isOutOfStock}
           onPress={() => {
+            if (isOutOfStock) return;
             if (selectedVariant) {
               addToCart(
                 {
@@ -167,7 +193,9 @@ export default function ProductDetailScreen({ route, navigation }) {
           }}
         >
           <Ionicons name="bag-add" size={18} color="#FFF" />
-          <Text style={styles.addToCartText}>Add to Cart • ₹{activePrice * qty}</Text>
+          <Text style={styles.addToCartText}>
+            {isOutOfStock ? 'Out of Stock' : `Add to Cart • ₹${activePrice * qty}`}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
