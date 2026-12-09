@@ -977,7 +977,7 @@ router.post('/logout', (req, res) => {
 });
 
 // @route   POST /api/auth/resolve-maps-link
-// @desc    Resolve shortened Google Maps links (maps.app.goo.gl) and extract lat/lng
+// @desc    Resolve shortened/long Google Maps links (maps.app.goo.gl, goo.gl, share text) and extract exact lat/lng + address
 router.post('/resolve-maps-link', async (req, res) => {
   try {
     const { url } = req.body;
@@ -985,44 +985,95 @@ router.post('/resolve-maps-link', async (req, res) => {
       return res.status(400).json({ success: false, message: 'URL is required' });
     }
 
-    const extractCoords = (text) => {
+    // Extract actual URL even if user pasted Google Maps Share text + link
+    const urlMatch = url.match(/https?:\/\/[^\s]+/i);
+    const targetUrl = (urlMatch ? urlMatch[0] : url).trim();
+
+    const extractStrictCoords = (text) => {
       if (!text) return null;
       const patterns = [
         /@(-?\d+\.\d+),(-?\d+\.\d+)/,
         /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
-        /[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)/,
-        /(-?\d{1,2}\.\d{4,}),\s*(-?\d{1,3}\.\d{4,})/
+        /[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i
       ];
       for (const p of patterns) {
         const m = text.match(p);
         if (m) {
-          return { lat: Number(parseFloat(m[1]).toFixed(6)), lng: Number(parseFloat(m[2]).toFixed(6)) };
+          const lat = Number(parseFloat(m[1]).toFixed(6));
+          const lng = Number(parseFloat(m[2]).toFixed(6));
+          if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+            return { lat, lng };
+          }
         }
       }
       return null;
     };
 
-    let coords = extractCoords(url);
-    if (coords) {
-      return res.json({ success: true, ...coords, resolvedUrl: url });
-    }
-
-    const response = await fetch(url.trim(), {
-      method: 'GET',
-      redirect: 'follow',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
+    const extractPlaceAddress = (resolved) => {
+      if (!resolved) return '';
+      const m = resolved.match(/\/maps\/place\/([^/@?]+)/i);
+      if (!m || !m[1]) return '';
+      try {
+        return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim();
+      } catch (_) {
+        return m[1].replace(/\+/g, ' ').trim();
       }
-    });
+    };
 
-    coords = extractCoords(response.url);
+    let coords = extractStrictCoords(targetUrl);
+    let resolvedUrl = targetUrl;
+    let placeAddress = extractPlaceAddress(targetUrl);
+
     if (!coords) {
-      const html = await response.text();
-      coords = extractCoords(html);
+      const response = await fetch(targetUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
+        }
+      });
+      resolvedUrl = response.url || targetUrl;
+      placeAddress = extractPlaceAddress(resolvedUrl) || placeAddress;
+      coords = extractStrictCoords(resolvedUrl);
+
+      if (!coords) {
+        const html = await response.text();
+        coords = extractStrictCoords(html);
+      }
+    }
+
+    // Progressive Nominatim geocoding fallback using decoded /maps/place/<Address>
+    if (!coords && placeAddress) {
+      const parts = placeAddress
+        .split(',')
+        .map((s) => s.replace(/\bmandal\b/gi, '').trim())
+        .filter(Boolean);
+      for (let i = 0; i < parts.length; i++) {
+        const q = parts.slice(i).join(', ');
+        try {
+          const geoRes = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
+            { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+          );
+          const geoData = await geoRes.json();
+          if (Array.isArray(geoData) && geoData[0]) {
+            coords = {
+              lat: Number(parseFloat(geoData[0].lat).toFixed(6)),
+              lng: Number(parseFloat(geoData[0].lon).toFixed(6))
+            };
+            break;
+          }
+        } catch (_) {}
+      }
     }
 
     if (coords) {
-      return res.json({ success: true, ...coords, resolvedUrl: response.url });
+      return res.json({
+        success: true,
+        ...coords,
+        formattedAddress: placeAddress || '',
+        resolvedUrl
+      });
     }
 
     return res.status(400).json({ success: false, message: 'Could not extract coordinates from this Google Maps link.' });

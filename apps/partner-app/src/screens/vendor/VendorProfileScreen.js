@@ -107,6 +107,7 @@ export default function VendorProfileScreen({ navigation }) {
     if (!trimmed) return;
     try {
       let coords = extractCoordsFromMapsLink(trimmed);
+      let resolvedAddress = '';
       if (!coords) {
         const res = await fetch(`${API_BASE_URL}/auth/resolve-maps-link`, {
           method: 'POST',
@@ -114,7 +115,10 @@ export default function VendorProfileScreen({ navigation }) {
           body: JSON.stringify({ url: trimmed })
         });
         const data = await res.json();
-        if (data?.success && data.lat && data.lng) coords = { lat: data.lat, lng: data.lng };
+        if (data?.success && data.lat && data.lng) {
+          coords = { lat: data.lat, lng: data.lng };
+          resolvedAddress = data.formattedAddress || '';
+        }
       }
       if (!coords) {
         Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link.');
@@ -122,8 +126,17 @@ export default function VendorProfileScreen({ navigation }) {
       }
       setStoreLat(Number(coords.lat));
       setStoreLng(Number(coords.lng));
-      const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
-      setStoreAddress(geo.formattedAddress || geo.area || `${coords.lat}, ${coords.lng}`);
+      if (resolvedAddress) {
+        setStoreAddress(resolvedAddress);
+      } else {
+        try {
+          const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+          setStoreAddress(geo?.formattedAddress || geo?.area || `${coords.lat}, ${coords.lng}`);
+        } catch (_) {
+          setStoreAddress(`${coords.lat}, ${coords.lng}`);
+        }
+      }
+      Alert.alert('Pinned!', 'Location extracted from Google Maps link. Tap "Save Address" to save.');
     } catch (e) {
       Alert.alert('Error', 'Could not resolve link.');
     }
