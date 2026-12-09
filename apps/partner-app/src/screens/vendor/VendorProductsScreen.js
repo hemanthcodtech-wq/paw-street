@@ -248,7 +248,9 @@ export default function VendorProductsScreen({ navigation }) {
             <Text style={styles.productCategory}>{item.category}</Text>
             <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
             <Text style={styles.productPrice}>₹{item.price}</Text>
-            <Text style={styles.stockCount}>Stock: {item.stock}</Text>
+            {!isServiceItem(item) && (
+              <Text style={styles.stockCount}>Stock: {item.stock}</Text>
+            )}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
               <TouchableOpacity
                 onPress={() => openEditModal(item)}

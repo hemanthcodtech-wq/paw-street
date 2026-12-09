@@ -28,7 +28,11 @@ export default function ServicesScreen({ navigation }) {
             category: p.serviceCategory || (p.category || '').replace(/^Service\s*-\s*/i, '') || 'Care Service',
             provider: p.vendorName || 'Verified Pet Center',
             price: p.price || 0,
-            duration: p.durationMinutes ? `${p.durationMinutes} mins` : '45 mins',
+            mrp: p.mrp || 0,
+            visitingFee: p.visitingFee || 0,
+            deliveryChannel: p.deliveryChannel || 'home',
+            petType: p.petType || 'Dogs & Cats',
+            features: Array.isArray(p.features) ? p.features : [],
             rating: p.rating || 4.8,
             image: p.image || p.primaryImage || '',
             description: p.description || '',
@@ -103,8 +107,18 @@ export default function ServicesScreen({ navigation }) {
           keyExtractor={item => item.id}
           contentContainerStyle={[styles.listContainer, { paddingBottom: 110 }]}
           renderItem={({ item }) => (
-            <View style={styles.serviceCard}>
-              <Image source={{ uri: item.image }} style={styles.serviceImage} />
+            <TouchableOpacity
+              style={styles.serviceCard}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('ServiceDetail', { service: item })}
+            >
+              {item.image ? (
+                <Image source={{ uri: item.image }} style={styles.serviceImage} />
+              ) : (
+                <View style={[styles.serviceImage, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
+                  <Ionicons name="paw-outline" size={34} color="#CBD5E1" />
+                </View>
+              )}
               <View style={styles.cardContent}>
                 <View style={styles.titleRow}>
                   <Text style={styles.title}>{item.title}</Text>
@@ -113,53 +127,20 @@ export default function ServicesScreen({ navigation }) {
                     <Text style={styles.ratingText}>{item.rating}</Text>
                   </View>
                 </View>
-                <Text style={styles.desc}>{item.description}</Text>
+                <Text style={styles.desc} numberOfLines={2}>{item.description || item.category}</Text>
                 <View style={styles.bottomRow}>
-                  <View>
-                    <Text style={styles.duration}>⏱ {item.duration}</Text>
-                    <Text style={styles.price}>₹{item.price}</Text>
-                  </View>
+                  <Text style={styles.price}>₹{item.price}</Text>
                   <TouchableOpacity
                     style={styles.bookButton}
-                    onPress={() => handleBook(item)}
+                    onPress={() => navigation.navigate('ServiceDetail', { service: item })}
                   >
-                    <Text style={styles.bookButtonText}>Book Appointment</Text>
+                    <Text style={styles.bookButtonText}>View & Book</Text>
                   </TouchableOpacity>
                 </View>
               </View>
-            </View>
+            </TouchableOpacity>
           )}
         />
-
-      {/* Booking Confirmation Modal */}
-      <Modal visible={modalVisible} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
-            <Text style={styles.modalTitle}>Confirm Pet Service</Text>
-            {selectedService && (
-              <>
-                <Text style={styles.modalSubtitle}>{selectedService.title}</Text>
-                <Text style={styles.modalPrice}>Total: ₹{selectedService.price} ({selectedService.duration})</Text>
-                <Text style={styles.modalHint}>Our certified professional will arrive with sanitized equipment.</Text>
-                <View style={styles.modalBtnRow}>
-                  <TouchableOpacity
-                    style={styles.cancelBtn}
-                    onPress={() => setModalVisible(false)}
-                  >
-                    <Text style={styles.cancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.confirmBtn}
-                    onPress={confirmBooking}
-                  >
-                    <Text style={styles.confirmText}>Confirm & Book</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
     </View>
     </SafeScreen>
   );

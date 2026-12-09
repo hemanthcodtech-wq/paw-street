@@ -119,6 +119,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [serviceCategory, setServiceCategory] = useState(
     editingProduct?.serviceCategory || SERVICE_CATEGORIES[0]
   );
+  const [customServiceCategory, setCustomServiceCategory] = useState('');
   const [supportedPetType, setSupportedPetType] = useState(
     editingProduct?.petType || SERVICE_PET_TYPES[0]
   );
@@ -226,6 +227,12 @@ export default function VendorAddProductScreen({ navigation, route }) {
         Alert.alert('Required', 'Please enter Service Package Title and Base Price.');
         return;
       }
+      if (serviceCategory === '__custom__' && !customServiceCategory.trim()) {
+        Alert.alert('Required', 'Please enter your Custom Service Category.');
+        return;
+      }
+      const isCustomSvc = serviceCategory === '__custom__';
+      const resolvedSvcCat = isCustomSvc ? customServiceCategory.trim() : serviceCategory;
       const featuresList = featuresText
         .split('\n')
         .map((s) => s.trim())
@@ -233,8 +240,9 @@ export default function VendorAddProductScreen({ navigation, route }) {
       payload = {
         name: name.trim(),
         type: 'service',
-        category: `Service - ${serviceCategory}`,
-        serviceCategory,
+        category: `Service - ${resolvedSvcCat}`,
+        serviceCategory: resolvedSvcCat,
+        isCustomCategory: isCustomSvc,
         deliveryChannel,
         petType: supportedPetType,
         price: Number(price),
@@ -422,9 +430,25 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
               <Text style={styles.label}>Service Category *</Text>
               <TouchableOpacity style={styles.selectBox} onPress={() => setCatDropdownOpen(true)}>
-                <Text style={styles.selectText}>{serviceCategory}</Text>
+                <Text style={styles.selectText}>
+                  {serviceCategory === '__custom__' ? '+ Custom Category (Admin Approval)' : serviceCategory}
+                </Text>
                 <Ionicons name="chevron-down" size={18} color="#6B7280" />
               </TouchableOpacity>
+              {serviceCategory === '__custom__' && (
+                <View style={{ marginTop: 8 }}>
+                  <TextInput
+                    style={[styles.input, { backgroundColor: '#FFFBEB', borderColor: '#F59E0B' }]}
+                    placeholder="Enter custom service category"
+                    placeholderTextColor="#9CA3AF"
+                    value={customServiceCategory}
+                    onChangeText={setCustomServiceCategory}
+                  />
+                  <Text style={{ fontSize: 11, color: '#B45309', fontWeight: '600', marginTop: 4 }}>
+                    Service will stay in Pending status until Admin approves this custom category.
+                  </Text>
+                </View>
+              )}
 
               <Text style={styles.label}>Supported Pet Type *</Text>
               <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
@@ -714,7 +738,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
               {mode === 'services' ? 'Select Service Category' : 'Select Category'}
             </Text>
             {(mode === 'services'
-              ? SERVICE_CATEGORIES
+              ? [...SERVICE_CATEGORIES, '__custom__']
               : [...adminCategories, 'Pets for Sale', '__custom__']
             ).map((item) => (
               <TouchableOpacity
