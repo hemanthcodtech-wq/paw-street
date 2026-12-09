@@ -1020,9 +1020,24 @@ router.post('/resolve-maps-link', async (req, res) => {
       }
     };
 
+    const extractOgStaticMapCoords = (html) => {
+      if (!html) return null;
+      // Google Maps meta og:image staticmap URL contains the exact pinned place center (not the server IP viewport)
+      const m = html.match(/staticmap\?[^"'<>]*center=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i);
+      if (m) {
+        const lat = Number(parseFloat(m[1]).toFixed(6));
+        const lng = Number(parseFloat(m[2]).toFixed(6));
+        if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          return { lat, lng };
+        }
+      }
+      return null;
+    };
+
     let coords = extractStrictCoords(targetUrl);
     let resolvedUrl = targetUrl;
     let placeAddress = extractPlaceAddress(targetUrl);
+    let html = '';
 
     if (!coords) {
       const response = await fetch(targetUrl, {
@@ -1036,13 +1051,13 @@ router.post('/resolve-maps-link', async (req, res) => {
       placeAddress = extractPlaceAddress(resolvedUrl) || placeAddress;
       coords = extractStrictCoords(resolvedUrl);
 
-      if (!coords) {
-        const html = await response.text();
-        coords = extractStrictCoords(html);
+      if (!coords && !placeAddress) {
+        html = await response.text();
       }
     }
 
-    // Progressive Nominatim geocoding fallback using decoded /maps/place/<Address>
+    // Prioritize progressive Nominatim geocoding using decoded /maps/place/<Address>
+    // (Google Maps HTML fetched from EU AWS servers often embeds EU consent/Stockholm viewport coords)
     if (!coords && placeAddress) {
       const parts = placeAddress
         .split(',')
@@ -1065,6 +1080,11 @@ router.post('/resolve-maps-link', async (req, res) => {
           }
         } catch (_) {}
       }
+    }
+
+    // Last-resort HTML fallback ONLY if no placeAddress matched
+    if (!coords && html) {
+      coords = extractOgStaticMapCoords(html) || extractStrictCoords(html);
     }
 
     if (coords) {
