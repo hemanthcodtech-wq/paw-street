@@ -232,6 +232,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         breed: breed.trim(),
         age: ageYears.trim(),
         ageYears: Number(ageYears) || 0,
+        description: description.trim(),
         image: image || '',
       };
     } else if (mode === 'services') {
@@ -416,6 +417,18 @@ export default function VendorAddProductScreen({ navigation, route }) {
                   </View>
                 </View>
               </View>
+
+              <Text style={styles.label}>Pet Description</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Vaccination status, temperament, diet, health notes..."
+                placeholderTextColor="#9CA3AF"
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
+                value={description}
+                onChangeText={setDescription}
+              />
             </>
           )}
 

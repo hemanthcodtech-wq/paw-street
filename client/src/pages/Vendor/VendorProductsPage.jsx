@@ -1193,20 +1193,22 @@ export default function VendorProductsPage() {
                   </div>
                 )}
 
-                {!isPetSaleForm && (
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Product Description
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={productFormData.description || ''}
-                      onChange={(e) => setProductFormData({ ...productFormData, description: e.target.value })}
-                      placeholder="Enter product details, ingredients, feeding guide, benefits..."
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                    />
-                  </div>
-                )}
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    {isPetSaleForm ? 'Pet Description' : 'Product Description'}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={productFormData.description || ''}
+                    onChange={(e) => setProductFormData({ ...productFormData, description: e.target.value })}
+                    placeholder={
+                      isPetSaleForm
+                        ? 'Vaccination status, temperament, diet, health notes...'
+                        : 'Enter product details, ingredients, feeding guide, benefits...'
+                    }
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
               </div>
 
               {/* Sticky Footer */}
