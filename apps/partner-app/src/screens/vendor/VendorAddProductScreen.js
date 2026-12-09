@@ -262,7 +262,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         visitingFee: visitingFee ? Number(visitingFee) : 0,
         stock: 99,
         features: featuresList,
-        description: featuresList.join(' • '),
+        description: description.trim() || featuresList.join(' • '),
         image: image || '',
       };
     } else {
@@ -723,6 +723,18 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
           {mode === 'services' && (
             <>
+              <Text style={styles.label}>Service Description</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Describe this service package, process, products used..."
+                placeholderTextColor="#9CA3AF"
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
+                value={description}
+                onChangeText={setDescription}
+              />
+
               <Text style={styles.label}>Features & Inclusions (One per line)</Text>
               <TextInput
                 style={[styles.input, styles.textArea]}

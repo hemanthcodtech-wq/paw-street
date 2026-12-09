@@ -124,6 +124,16 @@ export default function ServiceDetailScreen({ navigation, route }) {
               )}
             </View>
 
+            {/* Description */}
+            {!!service.description && (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Service Description</Text>
+                <View style={styles.featuresCard}>
+                  <Text style={styles.featureText}>{service.description}</Text>
+                </View>
+              </View>
+            )}
+
             {/* Features & Inclusions */}
             {featuresList.length > 0 && (
               <View style={styles.section}>
