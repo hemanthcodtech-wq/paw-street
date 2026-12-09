@@ -16,6 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
 import SafeScreen from '../components/SafeScreen';
 
@@ -38,11 +39,92 @@ export default function LostPetScreen({ navigation }) {
   const [breed, setBreed] = useState('');
   const [rewardPrice, setRewardPrice] = useState('');
   const [lastSeenAddress, setLastSeenAddress] = useState('');
+  const [mapsLink, setMapsLink] = useState('');
+  const [pinningLink, setPinningLink] = useState(false);
   const [lostCoords, setLostCoords] = useState({ lat: null, lng: null });
   const [contactPhone, setContactPhone] = useState(user?.phone || '');
   const [description, setDescription] = useState('');
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [myAlertIds, setMyAlertIds] = useState([]);
+
+  useEffect(() => {
+    AsyncStorage.getItem('paw_my_lost_pet_ids')
+      .then((v) => {
+        if (v) setMyAlertIds(JSON.parse(v));
+      })
+      .catch(() => {});
+  }, []);
+
+  const handlePinMapsLink = async () => {
+    const trimmed = mapsLink.trim();
+    if (!trimmed) return;
+    setPinningLink(true);
+    try {
+      const res = await fetch(`${API_URL}/auth/resolve-maps-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: trimmed }),
+      });
+      const data = await res.json();
+      if (!data?.success || !data.lat || !data.lng) {
+        Alert.alert('Invalid Link', data?.message || 'Could not extract location from this Google Maps link.');
+        return;
+      }
+      setLostCoords({ lat: Number(data.lat), lng: Number(data.lng) });
+      setUserCoords({ lat: Number(data.lat), lng: Number(data.lng) });
+      if (data.formattedAddress) {
+        setLastSeenAddress(data.formattedAddress);
+      } else {
+        try {
+          const geo = await Location.reverseGeocodeAsync({ latitude: Number(data.lat), longitude: Number(data.lng) });
+          if (geo?.[0]) {
+            const g = geo[0];
+            const parts = [g.name, g.street, g.district || g.subregion, g.city, g.region, g.postalCode].filter(Boolean);
+            setLastSeenAddress(parts.length > 0 ? parts.join(', ') : `${data.lat}, ${data.lng}`);
+          }
+        } catch (_) {
+          setLastSeenAddress(`${data.lat}, ${data.lng}`);
+        }
+      }
+      Alert.alert('Pinned!', 'Location extracted from Google Maps link.');
+    } catch (_) {
+      Alert.alert('Error', 'Could not resolve Google Maps link.');
+    } finally {
+      setPinningLink(false);
+    }
+  };
+
+  const handleMarkFound = (pet) => {
+    Alert.alert(
+      'Mark Pet as Found?',
+      'This will close the alert and remove it for all nearby users.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Yes, Pet Found!',
+          onPress: async () => {
+            try {
+              const id = pet._id || pet.id;
+              const res = await fetch(`${API_URL}/lost-pets/${id}/reunite`, {
+                method: 'PATCH',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+              });
+              const data = await res.json();
+              if (data?.success) {
+                setAlerts((prev) => prev.filter((a) => (a._id || a.id) !== id));
+                Alert.alert('🎉 Pet Found!', 'Alert closed and removed for all users.');
+              } else {
+                Alert.alert('Error', data?.message || 'Could not close alert.');
+              }
+            } catch (_) {
+              Alert.alert('Error', 'Network error while closing alert.');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const showBreedField = petType === 'Dog' || petType === 'Cat';
 
@@ -161,10 +243,17 @@ export default function LostPetScreen({ navigation }) {
         Alert.alert('Error', data?.message || 'Could not submit alert.');
         return;
       }
+      const createdId = data?.alert?._id || data?.pet?._id;
+      if (createdId) {
+        const nextIds = [...new Set([...myAlertIds, String(createdId)])];
+        setMyAlertIds(nextIds);
+        AsyncStorage.setItem('paw_my_lost_pet_ids', JSON.stringify(nextIds)).catch(() => {});
+      }
       setPetImage('');
       setBreed('');
       setRewardPrice('');
       setLastSeenAddress('');
+      setMapsLink('');
       setDescription('');
       setMode('browse');
       await fetchNearbyAlerts(lat, lng);
@@ -257,6 +346,17 @@ export default function LostPetScreen({ navigation }) {
                       <Text style={styles.callText}>Call Parent ({pet.contactPhone})</Text>
                     </TouchableOpacity>
                   )}
+                  {(myAlertIds.includes(String(pet._id || pet.id)) ||
+                    (user?.id && pet.reporter && String(pet.reporter) === String(user.id)) ||
+                    (user?.phone && pet.contactPhone && pet.contactPhone.replace(/\D/g, '') === user.phone.replace(/\D/g, ''))) && (
+                    <TouchableOpacity
+                      style={[styles.callBtn, { backgroundColor: '#0F172A', marginTop: 8 }]}
+                      onPress={() => handleMarkFound(pet)}
+                    >
+                      <Ionicons name="checkmark-circle" size={16} color="#10B981" />
+                      <Text style={styles.callText}>✅ Mark as Found (Close Alert)</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             ))
@@ -327,9 +427,30 @@ export default function LostPetScreen({ navigation }) {
                 )}
               </TouchableOpacity>
             </View>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                placeholder="Paste Google Maps link (short or long)"
+                placeholderTextColor="#94A3B8"
+                autoCapitalize="none"
+                value={mapsLink}
+                onChangeText={setMapsLink}
+              />
+              <TouchableOpacity
+                style={[styles.locateBtn, { paddingHorizontal: 14, justifyContent: 'center' }]}
+                onPress={handlePinMapsLink}
+                disabled={pinningLink}
+              >
+                {pinningLink ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.locateText}>Pin</Text>
+                )}
+              </TouchableOpacity>
+            </View>
             <TextInput
               style={[styles.input, { minHeight: 56 }]}
-              placeholder="Tap 'Locate Me' to paste current location"
+              placeholder="Tap 'Locate Me' or paste Maps link above"
               placeholderTextColor="#94A3B8"
               multiline
               value={lastSeenAddress}
