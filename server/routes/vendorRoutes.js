@@ -1264,10 +1264,26 @@ router.delete('/delivery-team/:id', protect, authorizeRoles('vendor', 'admin'), 
       return res.status(404).json({ success: false, message: 'Delivery partner not found in your team.' });
     }
 
+    const boyEmail = (boy.email || '').trim().toLowerCase();
+    const boyUserId = boy.userId;
+
     vendor.deliveryTeam.pull(req.params.id);
     await vendor.save();
 
-    res.json({ success: true, message: 'Delivery partner removed from your fleet.' });
+    // Cascade delete from DeliveryPartner & delivery User collections so email can be reused cleanly
+    const DeliveryPartner = require('../models/DeliveryPartner');
+    const dpFilter = [{ vendorTeamMemberId: req.params.id }];
+    if (boyEmail) dpFilter.push({ email: boyEmail });
+    if (boyUserId) dpFilter.push({ user: boyUserId });
+    await DeliveryPartner.deleteMany({ $or: dpFilter }).catch(() => {});
+
+    if (boyEmail) {
+      await User.deleteMany({ email: boyEmail, role: 'delivery' }).catch(() => {});
+    } else if (boyUserId) {
+      await User.deleteOne({ _id: boyUserId, role: 'delivery' }).catch(() => {});
+    }
+
+    res.json({ success: true, message: 'Delivery partner permanently removed from store & database.' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

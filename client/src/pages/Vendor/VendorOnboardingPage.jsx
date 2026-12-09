@@ -73,8 +73,8 @@ export default function VendorOnboardingPage() {
     serviceDeliveryModes: {
       homeServiceEnabled: false,
       clinicVisitEnabled: false,
-      homeServiceFee: 0,
-      homeServiceRadiusKm: 0
+      homeServiceFee: '',
+      homeServiceRadiusKm: ''
     },
     // 3. Store Licence, PAN & Aadhaar (Section 4.1)
     storeLicenceNumber: '',
@@ -731,8 +731,9 @@ export default function VendorOnboardingPage() {
                         </label>
                         <input
                           type="number"
+                          placeholder="e.g. 99"
                           value={formData.serviceDeliveryModes.homeServiceFee}
-                          onChange={(e) => handleDeliveryModeSetting('homeServiceFee', Number(e.target.value))}
+                          onChange={(e) => handleDeliveryModeSetting('homeServiceFee', e.target.value)}
                           className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-400"
                         />
                       </div>
@@ -742,8 +743,9 @@ export default function VendorOnboardingPage() {
                         </label>
                         <input
                           type="number"
+                          placeholder="e.g. 5"
                           value={formData.serviceDeliveryModes.homeServiceRadiusKm}
-                          onChange={(e) => handleDeliveryModeSetting('homeServiceRadiusKm', Number(e.target.value))}
+                          onChange={(e) => handleDeliveryModeSetting('homeServiceRadiusKm', e.target.value)}
                           className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-400"
                         />
                       </div>
@@ -1258,37 +1260,6 @@ export default function VendorOnboardingPage() {
                 >
                   Pin Link
                 </button>
-              </div>
-
-              {/* Interactive Visual Map Simulation -> Now Real Leaflet Map */}
-              <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 h-56 sm:h-64 flex items-center justify-center shadow-inner z-0">
-                <MapContainer
-                  center={[formData.location.lat || 17.4156, formData.location.lng || 78.435]}
-                  zoom={13}
-                  style={{ width: '100%', height: '100%' }}
-                  className="z-0"
-                >
-                  <TileLayer
-                    url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-                  />
-                  <LocationMarker
-                    position={formData.location.lat ? { lat: formData.location.lat, lng: formData.location.lng } : null}
-                    setPosition={(pos) => {
-                      handleLocationChange('lat', pos.lat);
-                      handleLocationChange('lng', pos.lng);
-                    }}
-                  />
-                </MapContainer>
-
-                <div className="absolute bottom-3 left-3 bg-slate-950/85 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-700 text-[11px] font-mono text-slate-300 z-[1000] pointer-events-none">
-                  📍 {formData.location.lat}, {formData.location.lng}
-                </div>
-
-                <div className="absolute top-3 right-3 bg-emerald-500 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-xs z-[1000] pointer-events-none">
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>Interactive Map</span>
-                </div>
               </div>
 
               {/* Address Fields */}

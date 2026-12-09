@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform, KeyboardAvoidingView, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
@@ -28,8 +29,13 @@ export default function VendorAuthScreen({ navigation }) {
     businessTypes: [], // Changed to array for multiple selection
     atHomeService: false,
     inClinicService: true,
-    homeVisitCharge: '0',
-    maxServiceRadiusKm: '5',
+    homeVisitCharge: '',
+    maxServiceRadiusKm: '',
+    ownerPhoto: '',
+    exteriorPhoto: '',
+    interiorPhoto: '',
+    logoPhoto: '',
+    declarationAccepted: false,
     tradeLicenceNumber: '',
     gstin: '',
     panNumber: '',
@@ -49,6 +55,39 @@ export default function VendorAuthScreen({ navigation }) {
   });
   const [detectingGps, setDetectingGps] = useState(false);
   const [mapsLinkInput, setMapsLinkInput] = useState('');
+  const [reviewOpen, setReviewOpen] = useState(false);
+
+  const pickOnboardingPhoto = async (field) => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Needed', 'Please allow photo library access.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.45,
+        base64: true,
+      });
+      if (res.canceled || !res.assets?.[0]) return;
+      const asset = res.assets[0];
+      const fallback = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      setFormData((prev) => ({ ...prev, [field]: fallback }));
+      try {
+        const fd = new FormData();
+        fd.append('image', {
+          uri: asset.uri,
+          type: asset.mimeType || 'image/jpeg',
+          name: `vendor_${field}_${Date.now()}.jpg`,
+        });
+        const up = await fetch('https://pawsnear.com/api/upload', { method: 'POST', body: fd });
+        const data = await up.json();
+        const url = data?.url || data?.imageUrl || data?.secure_url;
+        if (url) setFormData((prev) => ({ ...prev, [field]: url }));
+      } catch (_) {}
+    } catch (_) {}
+  };
 
   const handleAuthUrl = useCallback((url) => {
     if (!url) return;
@@ -514,6 +553,38 @@ export default function VendorAuthScreen({ navigation }) {
               <Text style={styles.sectionBadgeText}>SECTION 1: OWNER & ACCOUNT</Text>
             </View>
 
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+              <TouchableOpacity
+                onPress={() => pickOnboardingPhoto('ownerPhoto')}
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 32,
+                  backgroundColor: '#FFFBEB',
+                  borderWidth: 1.5,
+                  borderStyle: 'dashed',
+                  borderColor: '#F59E0B',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                {formData.ownerPhoto ? (
+                  <Image source={{ uri: formData.ownerPhoto }} style={{ width: '100%', height: '100%' }} />
+                ) : (
+                  <Ionicons name="camera-outline" size={24} color="#D97706" />
+                )}
+              </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+                  Vendor Profile / Store Image
+                </Text>
+                <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                  Tap to upload a clear photo of store owner or storefront
+                </Text>
+              </View>
+            </View>
+
             <Text style={styles.label}>Owner Full Legal Name *</Text>
             <TextInput
               autoComplete="off"
@@ -602,12 +673,12 @@ export default function VendorAuthScreen({ navigation }) {
               })}
             </View>
 
-            {(formData.businessTypes || []).length > 0 && (
+            {(formData.businessTypes || []).some((t) => t.includes('Veterinary') || t.includes('Grooming')) && (
               <View style={{ backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: '#FDE68A' }}>
                 <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', marginBottom: 8 }}>
-                  Service Delivery Channels (Home vs Clinic)
+                  Service Delivery Channels (Home Service vs In-Clinic)
                 </Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: formData.atHomeService ? 10 : 0 }}>
                   <TouchableOpacity
                     onPress={() => setFormData({ ...formData, atHomeService: !formData.atHomeService })}
                     style={{
@@ -643,30 +714,32 @@ export default function VendorAuthScreen({ navigation }) {
                     </Text>
                   </TouchableOpacity>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F', marginBottom: 4 }}>Home Visit Charge (₹)</Text>
-                    <TextInput
-                      style={[styles.input, { marginBottom: 0 }]}
-                      placeholder="0"
-                      placeholderTextColor="#4B5563"
-                      keyboardType="numeric"
-                      value={String(formData.homeVisitCharge || '')}
-                      onChangeText={(v) => setFormData({ ...formData, homeVisitCharge: v })}
-                    />
+                {formData.atHomeService && (
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F', marginBottom: 4 }}>Home Visit Charge (₹)</Text>
+                      <TextInput
+                        style={[styles.input, { marginBottom: 0 }]}
+                        placeholder="e.g. 99"
+                        placeholderTextColor="#4B5563"
+                        keyboardType="numeric"
+                        value={String(formData.homeVisitCharge || '')}
+                        onChangeText={(v) => setFormData({ ...formData, homeVisitCharge: v })}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F', marginBottom: 4 }}>Max Radius (km)</Text>
+                      <TextInput
+                        style={[styles.input, { marginBottom: 0 }]}
+                        placeholder="e.g. 5"
+                        placeholderTextColor="#4B5563"
+                        keyboardType="numeric"
+                        value={String(formData.maxServiceRadiusKm || '')}
+                        onChangeText={(v) => setFormData({ ...formData, maxServiceRadiusKm: v })}
+                      />
+                    </View>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F', marginBottom: 4 }}>Max Radius (km)</Text>
-                    <TextInput
-                      style={[styles.input, { marginBottom: 0 }]}
-                      placeholder="5"
-                      placeholderTextColor="#4B5563"
-                      keyboardType="numeric"
-                      value={String(formData.maxServiceRadiusKm || '')}
-                      onChangeText={(v) => setFormData({ ...formData, maxServiceRadiusKm: v })}
-                    />
-                  </View>
-                </View>
+                )}
               </View>
             )}
 
@@ -878,13 +951,152 @@ export default function VendorAuthScreen({ navigation }) {
               <Text style={styles.geocodeBtnText}>🔍 Pin GPS from Address (Google Geocoding)</Text>
             </TouchableOpacity>
 
+            {/* Section 6: Store Photographs & Branding */}
+            <View style={[styles.sectionBadge, { marginTop: 18 }]}>
+              <Text style={styles.sectionBadgeText}>SECTION 6: STORE PHOTOGRAPHS & BRANDING</Text>
+            </View>
+            <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>
+              Upload storefront exterior, interior shelves & store logo to build customer trust.
+            </Text>
+            <View style={{ gap: 10, marginBottom: 16 }}>
+              {[
+                { key: 'exteriorPhoto', label: 'Storefront Exterior (Signboard) *' },
+                { key: 'interiorPhoto', label: 'Store Interior & Shelves *' },
+                { key: 'logoPhoto', label: 'Store Brand Logo Icon' },
+              ].map((slot) => (
+                <TouchableOpacity
+                  key={slot.key}
+                  onPress={() => pickOnboardingPhoto(slot.key)}
+                  style={{
+                    borderWidth: 1.5,
+                    borderStyle: 'dashed',
+                    borderColor: formData[slot.key] ? '#10B981' : '#CBD5E1',
+                    backgroundColor: '#F8FAFC',
+                    borderRadius: 14,
+                    padding: 12,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                  }}
+                >
+                  {formData[slot.key] ? (
+                    <Image
+                      source={{ uri: formData[slot.key] }}
+                      style={{ width: 52, height: 52, borderRadius: 10 }}
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: 52,
+                        height: 52,
+                        borderRadius: 10,
+                        backgroundColor: '#FFFBEB',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Ionicons name="cloud-upload-outline" size={22} color="#D97706" />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>{slot.label}</Text>
+                    <Text style={{ fontSize: 11, color: formData[slot.key] ? '#059669' : '#64748B', marginTop: 2 }}>
+                      {formData[slot.key] ? 'Uploaded ✓ (Tap to change)' : 'Tap to upload image'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Section 7: Final Review & Submission */}
+            <View style={styles.sectionBadge}>
+              <Text style={styles.sectionBadgeText}>SECTION 7: FINAL REVIEW & SUBMISSION</Text>
+            </View>
+
             <TouchableOpacity
-              style={styles.submitBtnVendor}
-              onPress={handleOnboardingSubmit}
+              onPress={() => setReviewOpen((prev) => !prev)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                backgroundColor: '#FFFBEB',
+                borderWidth: 1,
+                borderColor: '#FDE68A',
+                borderRadius: 14,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                marginBottom: 12,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#92400E' }}>
+                {reviewOpen ? 'Hide Application Summary' : 'Review Application Summary →'}
+              </Text>
+              <Ionicons name={reviewOpen ? 'chevron-up' : 'chevron-down'} size={18} color="#B45309" />
+            </TouchableOpacity>
+
+            {reviewOpen && (
+              <View
+                style={{
+                  backgroundColor: '#F8FAFC',
+                  borderWidth: 1,
+                  borderColor: '#E2E8F0',
+                  borderRadius: 16,
+                  padding: 14,
+                  marginBottom: 14,
+                  gap: 8,
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '900', color: '#0F172A' }}>
+                  {formData.storeName || 'Unnamed Store'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  Owner: {formData.fullName || 'N/A'} • {formData.phone || 'N/A'} • {formData.email || 'N/A'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  Services: {(formData.businessTypes || []).join(', ') || 'None selected'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  Address: {formData.address || 'N/A'}, {formData.city || ''} {formData.pincode || ''}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  KYC: Licence {formData.tradeLicenceNumber || 'N/A'} • PAN {formData.panNumber || 'N/A'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  Bank: {formData.bankName || 'N/A'} • A/C {formData.accountNumber ? `••••${formData.accountNumber.slice(-4)}` : 'N/A'} • UPI {formData.upiId || 'N/A'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#059669', fontWeight: '700' }}>
+                  Photos Uploaded: {[formData.ownerPhoto, formData.exteriorPhoto, formData.interiorPhoto, formData.logoPhoto].filter(Boolean).length} / 4
+                </Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              onPress={() => setFormData((p) => ({ ...p, declarationAccepted: !p.declarationAccepted }))}
+              style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 14 }}
+            >
+              <Ionicons
+                name={formData.declarationAccepted ? 'checkbox' : 'square-outline'}
+                size={20}
+                color={formData.declarationAccepted ? '#F59E0B' : '#94A3B8'}
+              />
+              <Text style={{ flex: 1, fontSize: 11.5, color: '#475569', lineHeight: 17 }}>
+                I declare that the store details, licences, bank account, KYC and location provided above are genuine and ready for PAW NEAR Admin Approval.
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.submitBtnVendor, !formData.declarationAccepted && { opacity: 0.55 }]}
+              onPress={() => {
+                if (!formData.declarationAccepted) {
+                  Alert.alert('Declaration Required', 'Please accept the declaration before submitting.');
+                  return;
+                }
+                handleOnboardingSubmit();
+              }}
               disabled={loading}
             >
               <Text style={styles.submitBtnText}>
-                {loading ? 'Submitting Application...' : 'Submit Vendor Onboarding Application'}
+                {loading ? 'Submitting for Admin Approval...' : 'Submit for Admin Approval'}
               </Text>
             </TouchableOpacity>
 
