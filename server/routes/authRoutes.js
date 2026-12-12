@@ -132,12 +132,30 @@ router.post('/register', async (req, res) => {
           email: user.email,
           phone: phone || '',
           category: req.body.category || 'Pet Store & Services',
-          businessTypes: req.body.businessTypes || ['Pet Store & Retail'],
-          status: req.body.status || 'pending',
+          businessTypes: Array.isArray(req.body.businessTypes) && req.body.businessTypes.length
+            ? req.body.businessTypes
+            : ['Pet Store & Retail'],
+          ...(req.body.location ? { location: req.body.location } : {}),
+          ...(req.body.photos ? { photos: req.body.photos } : {}),
+          ...(req.body.kycDocs ? { kycDocs: req.body.kycDocs } : {}),
+          ...(req.body.bankDetails ? { bankDetails: req.body.bankDetails } : {}),
+          ...(req.body.serviceDeliveryModes ? { serviceDeliveryModes: req.body.serviceDeliveryModes } : {}),
+          ...(req.body.storeLicenceNumber ? { storeLicenceNumber: req.body.storeLicenceNumber } : {}),
+          ...(req.body.panNumber ? { panNumber: req.body.panNumber } : {}),
+          ...(req.body.aadhaarNumber ? { aadhaarNumber: req.body.aadhaarNumber } : {}),
+          status: 'pending',
+          isApproved: false,
           isStoreOpen: true
         },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
+
+      return res.status(201).json({
+        success: true,
+        pendingApproval: true,
+        message: 'Application submitted! Your store is pending admin verification & approval. Please wait until an admin approves your account before signing in.',
+        user: formatUser(user)
+      });
     }
 
     if (requestedRole === 'delivery') {
@@ -236,12 +254,27 @@ router.post('/login', async (req, res) => {
     }
 
     if (user.role === 'vendor') {
-      const Vendor = require('../models/Vendor');
-      const vendorDoc = await Vendor.findOne({ $or: [{ userId: user._id }, { email: user.email }] });
+      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
       if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
         return res.status(403).json({
           success: false,
+          pendingApproval: true,
           message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
+        });
+      }
+    }
+
+    if (user.role === 'vendor') {
+      const Vendor = require('../models/Vendor');
+      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
+      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
+        const msg = vendorDoc.status === 'rejected'
+          ? 'Your store application was rejected by admin. Please contact support.'
+          : 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.';
+        return res.status(403).json({
+          success: false,
+          pendingApproval: vendorDoc.status !== 'rejected',
+          message: msg
         });
       }
     }
@@ -620,12 +653,27 @@ router.post('/google', async (req, res) => {
     }
 
     if (user.role === 'vendor') {
-      const Vendor = require('../models/Vendor');
-      const vendorDoc = await Vendor.findOne({ $or: [{ userId: user._id }, { email: user.email }] });
+      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
       if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
         return res.status(403).json({
           success: false,
+          pendingApproval: true,
           message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
+        });
+      }
+    }
+
+    if (user.role === 'vendor') {
+      const Vendor = require('../models/Vendor');
+      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
+      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
+        const msg = vendorDoc.status === 'rejected'
+          ? 'Your store application was rejected by admin. Please contact support.'
+          : 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.';
+        return res.status(403).json({
+          success: false,
+          pendingApproval: vendorDoc.status !== 'rejected',
+          message: msg
         });
       }
     }
@@ -710,6 +758,17 @@ router.post('/google/verify', async (req, res) => {
         status: 'error',
         message: `This account is registered as ${user.role}. Please use the correct portal.`
       });
+    }
+
+    // Block unapproved/pending vendors from logging in via Google Sign-In
+    if (user.role === 'vendor') {
+      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
+      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
+        return res.status(403).json({
+          status: 'pending_approval',
+          message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
+        });
+      }
     }
 
     // Update Google ID if not set

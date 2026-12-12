@@ -72,6 +72,17 @@ export function PartnerAuthProvider({ children }) {
 
   const registerPartner = async (formData, role) => {
     const res = await partnerApi.partnerRegister(formData, role);
+    if (res.pendingApproval || (role === 'vendor' && !res.token)) {
+      await AsyncStorage.removeItem('paw_partner_token');
+      await AsyncStorage.removeItem('paw_partner_user');
+      setIsLoggedIn(false);
+      return {
+        success: true,
+        pendingApproval: true,
+        message: res.message || 'Your store application is pending admin verification & approval.'
+      };
+    }
+
     let newUser;
     if (role === 'vendor') {
       newUser = {

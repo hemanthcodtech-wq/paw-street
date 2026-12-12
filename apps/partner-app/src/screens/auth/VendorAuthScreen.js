@@ -404,16 +404,38 @@ export default function VendorAuthScreen({ navigation }) {
     }
     setLoading(true);
     try {
-      await switchRole('vendor');
-      await registerPartner(
+      const regRes = await registerPartner(
         {
           name: formData.fullName,
-          email: formData.email,
+          fullName: formData.fullName,
+          email: formData.email.trim(),
           password: formData.password,
           phone: formData.phone,
           storeName: formData.storeName,
-          businessTypes: formData.businessTypes, // Send as array
+          businessTypes: formData.businessTypes,
           city: formData.city,
+          storeLicenceNumber: formData.licenceNo || formData.storeLicenceNumber || '',
+          panNumber: formData.panNo || formData.panNumber || '',
+          aadhaarNumber: formData.aadhaarNo || formData.aadhaarNumber || '',
+          photos: {
+            ownerPhoto: formData.ownerPhoto || '',
+            storefrontPhoto: formData.storefrontPhoto || '',
+            interiorPhoto: formData.interiorPhoto || '',
+            logo: formData.storeLogo || formData.ownerPhoto || ''
+          },
+          serviceDeliveryModes: {
+            inClinic: formData.inClinic ?? true,
+            atHome: formData.atHome ?? false,
+            homeVisitFee: Number(formData.homeVisitFee) || 0,
+            homeServiceRadiusKm: Number(formData.homeServiceRadiusKm) || 0
+          },
+          bankDetails: {
+            accountHolderName: formData.accountHolderName || formData.fullName || '',
+            bankName: formData.bankName || '',
+            accountNumber: formData.accountNumber || '',
+            ifscCode: formData.ifscCode || '',
+            upiId: formData.upiId || ''
+          },
           location: {
             address: formData.address,
             city: formData.city,
@@ -424,8 +446,14 @@ export default function VendorAuthScreen({ navigation }) {
         },
         'vendor'
       );
-      Alert.alert('Application Submitted! 🎉', `KYC & Store GPS recorded for ${formData.storeName}. Welcome to the Vendor Network!`);
-      navigation.replace('MainTabs');
+
+      setEmail(formData.email.trim());
+      setPassword('');
+      setMode('signin');
+      Alert.alert(
+        'Pending Admin Approval ⏳',
+        regRes?.message || `Your store application for "${formData.storeName}" has been submitted! Please wait for Admin verification & approval before signing in.`
+      );
     } catch (e) {
       Alert.alert('Submission Error', e.message);
     } finally {

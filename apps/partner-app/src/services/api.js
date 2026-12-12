@@ -50,6 +50,7 @@ class PartnerApiService {
     const res = await this.request('/auth/register', {
       method: 'POST',
       body: JSON.stringify({
+        ...formData,
         name: formData.fullName || formData.name || formData.storeName || 'Partner',
         email: formData.email,
         password: formData.password,
@@ -57,6 +58,14 @@ class PartnerApiService {
         role
       })
     });
+    if (res && res.success && res.pendingApproval) {
+      return {
+        success: true,
+        pendingApproval: true,
+        message: res.message || 'Application submitted! Waiting for admin approval.',
+        user: res.user
+      };
+    }
     if (res && res.success && res.token) {
       await AsyncStorage.setItem('paw_partner_token', res.token);
       return { success: true, token: res.token, user: res.user };
@@ -70,15 +79,12 @@ class PartnerApiService {
       body: JSON.stringify({ email, password, role })
     });
 
-    if (res && res.token) {
+    if (res && res.success && res.token) {
       await AsyncStorage.setItem('paw_partner_token', res.token);
       return { success: true, user: res.user };
     }
 
-    // Offline / Demo fallback
-    const fallbackUser = role === 'vendor' ? { ...SEED_VENDOR, email } : { ...SEED_DELIVERY_RIDER, email };
-    await AsyncStorage.setItem('paw_partner_token', 'mock_partner_token');
-    return { success: true, user: fallbackUser };
+    throw new Error(res?.message || 'Invalid credentials or account pending admin approval.');
   }
 
   async getVendorOrders() {
