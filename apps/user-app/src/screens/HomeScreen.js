@@ -155,26 +155,6 @@ export default function HomeScreen({ navigation }) {
         )}
       </View>
 
-      {/* Pet Profiles Quick Selector */}
-      {pets && pets.length > 0 && (
-        <View style={styles.myPetsSection}>
-          <Text style={styles.sectionTitle}>Shop For Your Furry Kids</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.petScroll}>
-            {pets.map(pet => (
-              <View key={pet.id} style={styles.petChip}>
-                <View style={styles.petAvatarPlaceholder}>
-                  <Ionicons name="paw" size={16} color="#FB8500" />
-                </View>
-                <View>
-                  <Text style={styles.petName}>{pet.name}</Text>
-                  <Text style={styles.petBreed}>{pet.breed} • {pet.age}</Text>
-                </View>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
-      )}
-
       {/* Dynamic Promo Banners Slider (hidden if 0 banners) */}
       {banners.length > 0 && (
         <ScrollView

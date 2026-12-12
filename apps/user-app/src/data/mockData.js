@@ -17,30 +17,11 @@ export const COUPONS = [
 ];
 
 export const USER_SEED = {
-  id: 'usr-customer-01',
-  name: 'Aarav Sharma',
-  email: 'customer@thepawstreet.com',
-  phone: '+91 98450 11223',
+  id: 'guest',
+  name: 'Guest User',
+  email: '',
+  phone: '',
   role: 'customer',
-  pets: [
-    {
-      id: 'pet-1',
-      name: 'Bruno',
-      species: 'Dog',
-      breed: 'Golden Retriever',
-      age: '2.5 Years',
-      gender: 'Male',
-      weight: '31 kg',
-    },
-    {
-      id: 'pet-2',
-      name: 'Mochi',
-      species: 'Cat',
-      breed: 'Persian White',
-      age: '1 Year',
-      gender: 'Female',
-      weight: '4.2 kg',
-    }
-  ]
+  pets: []
 };
 

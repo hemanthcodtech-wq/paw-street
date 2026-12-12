@@ -20,7 +20,7 @@ const AuthContext = createContext();
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(USER_SEED);
   const [isLoggedIn, setIsLoggedIn] = useState(true);
-  const [pets, setPets] = useState(USER_SEED.pets);
+  const [pets, setPets] = useState([]);
   const [hasPinnedLocation, setHasPinnedLocation] = useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState({
@@ -102,11 +102,11 @@ export function AuthProvider({ children }) {
         const parsed = JSON.parse(savedUser);
         setUser(parsed);
         setIsLoggedIn(true);
-        if (parsed.pets) setPets(parsed.pets);
+        setPets(Array.isArray(parsed.pets) ? parsed.pets : []);
       } else {
         setUser(USER_SEED);
         setIsLoggedIn(true);
-        setPets(USER_SEED.pets);
+        setPets([]);
       }
     } catch (e) {
       console.warn('Error reading user session:', e);
@@ -120,7 +120,7 @@ export function AuthProvider({ children }) {
     if (res.success && res.user) {
       setUser(res.user);
       setIsLoggedIn(true);
-      if (res.user.pets) setPets(res.user.pets);
+      setPets(Array.isArray(res.user.pets) ? res.user.pets : []);
       await AsyncStorage.setItem('paw_user_profile', JSON.stringify(res.user));
     }
     return res;
@@ -129,7 +129,7 @@ export function AuthProvider({ children }) {
   const loginWithTokenAndUser = async (token, userData) => {
     setUser(userData);
     setIsLoggedIn(true);
-    if (userData.pets) setPets(userData.pets);
+    setPets(Array.isArray(userData.pets) ? userData.pets : []);
     await AsyncStorage.setItem('paw_user_token', token);
     await AsyncStorage.setItem('paw_user_profile', JSON.stringify(userData));
   };
@@ -146,7 +146,7 @@ export function AuthProvider({ children }) {
         age: userData.age || '1 Year',
         gender: userData.gender || 'Male',
         weight: '10 kg'
-      }] : (res.user?.pets?.length ? res.user.pets : USER_SEED.pets)
+      }] : (Array.isArray(res.user?.pets) ? res.user.pets : [])
     };
     setUser(savedUser);
     setIsLoggedIn(true);
@@ -163,6 +163,7 @@ export function AuthProvider({ children }) {
     await AsyncStorage.removeItem('paw_user_profile');
     setIsLoggedIn(false);
     setUser(null);
+    setPets([]);
   };
 
   const addPet = async (petData) => {
