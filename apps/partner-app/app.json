@@ -53,13 +53,13 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/b935a7d3-4fa1-43f5-8ec6-282cbc0216c1"
+      "url": "https://u.expo.dev/0a2c5441-8cae-4e94-8b04-4eb12f1a33a2"
     },
+    "owner": "neelaakhil143",
     "extra": {
       "eas": {
-        "projectId": "b935a7d3-4fa1-43f5-8ec6-282cbc0216c1"
+        "projectId": "0a2c5441-8cae-4e94-8b04-4eb12f1a33a2"
       }
-    },
-    "owner": "student29"
+    }
   }
 }
