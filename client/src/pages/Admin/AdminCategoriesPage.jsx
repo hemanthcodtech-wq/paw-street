@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Layers, Plus, Trash2, Save, Image as ImageIcon } from 'lucide-react';
+import { Layers, Plus, Trash2, Upload, X, CheckCircle2 } from 'lucide-react';
+import api from '../../services/api';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -13,6 +14,7 @@ export default function AdminCategoriesPage() {
   const [bannerSubtitle, setBannerSubtitle] = useState('');
   const [bannerBadge, setBannerBadge] = useState('');
   const [bannerImage, setBannerImage] = useState('');
+  const [uploadingBannerImg, setUploadingBannerImg] = useState(false);
   const [platformServices, setPlatformServices] = useState([]);
   const [newPlatformService, setNewPlatformService] = useState('');
 
@@ -156,17 +158,26 @@ export default function AdminCategoriesPage() {
         <div className="space-y-2">
           {banners.map((b) => (
             <div key={b.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-black text-amber-600">{b.badge}</p>
-                <p className="text-sm font-bold text-slate-900">{b.title}</p>
-                <p className="text-xs text-slate-500">{b.subtitle}</p>
+              <div className="flex items-center gap-3 min-w-0">
+                {!!b.imageUrl && (
+                  <img
+                    src={b.imageUrl}
+                    alt={b.title || 'Banner'}
+                    className="w-16 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
+                  />
+                )}
+                <div className="min-w-0">
+                  {!!b.badge && <p className="text-xs font-black text-amber-600 truncate">{b.badge}</p>}
+                  <p className="text-sm font-bold text-slate-900 truncate">{b.title || 'Image Banner'}</p>
+                  {!!b.subtitle && <p className="text-xs text-slate-500 truncate">{b.subtitle}</p>}
+                </div>
               </div>
               <button
                 onClick={() => {
                   const next = banners.filter(x => x.id !== b.id);
                   saveAll(null, null, next);
                 }}
-                className="p-2 rounded-lg bg-red-50 text-red-600"
+                className="p-2 rounded-lg bg-red-50 text-red-600 shrink-0"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -177,16 +188,67 @@ export default function AdminCategoriesPage() {
           <input type="text" placeholder="Badge (e.g. MEGA PET CARNIVAL)" value={bannerBadge} onChange={(e) => setBannerBadge(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
           <input type="text" placeholder="Title (e.g. Up to 40% OFF)" value={bannerTitle} onChange={(e) => setBannerTitle(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
           <input type="text" placeholder="Subtitle" value={bannerSubtitle} onChange={(e) => setBannerSubtitle(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-          <input type="text" placeholder="Image URL" value={bannerImage} onChange={(e) => setBannerImage(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+          <div className="flex items-center gap-2">
+            <label className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+              uploadingBannerImg
+                ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-wait'
+                : 'bg-slate-900 hover:bg-slate-800 border-slate-900 text-white'
+            }`}>
+              <Upload className="w-3.5 h-3.5" />
+              <span>{uploadingBannerImg ? 'Uploading...' : bannerImage ? 'Change Banner Image' : 'Upload Banner Image'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploadingBannerImg}
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  setUploadingBannerImg(true);
+                  try {
+                    const res = await api.uploadImage(file, 'pawnear/banners');
+                    if (res?.success && res?.imageUrl) {
+                      setBannerImage(res.imageUrl);
+                    } else {
+                      alert(res?.message || 'Could not upload banner image.');
+                    }
+                  } catch (err) {
+                    alert(err.message || 'Image upload failed.');
+                  } finally {
+                    setUploadingBannerImg(false);
+                  }
+                }}
+              />
+            </label>
+            {bannerImage && (
+              <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1">
+                <img src={bannerImage} alt="Preview" className="w-8 h-6 rounded object-cover" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => setBannerImage('')}
+                  className="text-slate-400 hover:text-red-600"
+                  title="Remove uploaded image"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <button
+          disabled={uploadingBannerImg}
           onClick={() => {
-            if (!bannerTitle.trim()) return;
-            const next = [...banners, { id: `bnr-${Date.now()}`, badge: bannerBadge.trim(), title: bannerTitle.trim(), subtitle: bannerSubtitle.trim(), imageUrl: bannerImage.trim() }];
+            if (!bannerTitle.trim() && !bannerImage) {
+              alert('Please upload a banner image or enter a title.');
+              return;
+            }
+            const next = [...banners, { id: `bnr-${Date.now()}`, badge: bannerBadge.trim(), title: bannerTitle.trim(), subtitle: bannerSubtitle.trim(), imageUrl: bannerImage }];
             setBannerBadge(''); setBannerTitle(''); setBannerSubtitle(''); setBannerImage('');
             saveAll(null, null, next);
           }}
-          className="px-4 py-2 bg-[#FFB703] text-slate-950 text-xs font-black rounded-xl flex items-center gap-1.5"
+          className="px-4 py-2 bg-[#FFB703] text-slate-950 text-xs font-black rounded-xl flex items-center gap-1.5 disabled:opacity-50"
         >
           <Plus className="w-4 h-4" /> Add Banner Slide
         </button>
