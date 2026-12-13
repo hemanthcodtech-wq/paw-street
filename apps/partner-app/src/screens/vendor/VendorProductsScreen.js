@@ -8,6 +8,36 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
+const DEFAULT_ONBOARDING_SERVICES = [
+  { id: 'Pet Store & Retail', name: 'Pet Store', description: 'Food & Accessories' },
+  { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic', description: 'Doctor & Medical Check' },
+  { id: 'Pet Grooming & Spa', name: 'Pet Grooming', description: 'Wash, Cut & Spa' },
+  { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', description: 'Hostel & Sitting' },
+  { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', description: 'Doorstep Grooming Van' },
+];
+
+const getCanonicalServiceGroup = (val) => {
+  const s = String(val || '').toLowerCase();
+  if (!s) return null;
+  if (s.includes('store') || s.includes('retail') || s.includes('food')) return 'store';
+  if (s.includes('vet') || s.includes('clinic')) return 'vet';
+  if (s.includes('groom') || s.includes('spa')) return 'grooming';
+  if (s.includes('board') || s.includes('hostel') || s.includes('daycare')) return 'boarding';
+  if (s.includes('van')) return 'van';
+  return null;
+};
+
+const matchesServiceItem = (value, srv) => {
+  const v = String(value || '').trim().toLowerCase();
+  if (!v) return false;
+  const name = typeof srv === 'object' ? String(srv?.name || srv?.id || '').trim().toLowerCase() : String(srv || '').trim().toLowerCase();
+  const id = typeof srv === 'object' ? String(srv?.id || srv?.name || '').trim().toLowerCase() : name;
+  if (v === name || v === id) return true;
+  const vGroup = getCanonicalServiceGroup(v);
+  const sGroup = getCanonicalServiceGroup(name) || getCanonicalServiceGroup(id);
+  return Boolean(vGroup && sGroup && vGroup === sGroup);
+};
+
 export default function VendorProductsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { partnerUser } = usePartnerAuth();
@@ -50,12 +80,32 @@ export default function VendorProductsScreen({ navigation }) {
       });
       const data = await res.json();
       if (data?.success) {
-        if (Array.isArray(data.availableServices)) setPlatformServices(data.availableServices);
-        if (Array.isArray(data.myBusinessTypes)) setBusinessTypes(data.myBusinessTypes);
+        if (Array.isArray(data.availableServiceItems) && data.availableServiceItems.length > 0) {
+          setPlatformServices(data.availableServiceItems);
+        } else if (Array.isArray(data.availableServices) && data.availableServices.length > 0) {
+          setPlatformServices(
+            data.availableServices.map((s) =>
+              typeof s === 'object' ? s : { id: s, name: s, description: '' }
+            )
+          );
+        }
+        if (Array.isArray(data.myBusinessTypes)) {
+          setBusinessTypes(data.myBusinessTypes);
+          if (data.myBusinessTypes.some((t) => String(t).toLowerCase().includes('van'))) {
+            setHasPetVan(true);
+          }
+        }
         if (Array.isArray(data.requests)) setServiceRequests(data.requests);
       }
     } catch (_) {}
   };
+
+  useEffect(() => {
+    const unsub = navigation?.addListener?.('focus', () => {
+      loadVendorRequests();
+    });
+    return unsub;
+  }, [navigation]);
   const [filterCategories, setFilterCategories] = useState([
     'All Categories',
     'Food',
@@ -578,23 +628,19 @@ export default function VendorProductsScreen({ navigation }) {
 
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', marginBottom: 8 }}>
-                Select Service
+                Select Onboarding Platform Service
               </Text>
-              {(platformServices.length > 0 ? platformServices : [
-                'Pet Store & Retail',
-                'Veterinary Clinic & Hospital',
-                'Pet Grooming & Spa',
-                'Pet Boarding & Daycare',
-                'Mobile Pet Van Services',
-              ]).map((srv) => {
-                const owned = (businessTypes || []).some((b) => String(b).toLowerCase() === srv.toLowerCase());
-                const pending = serviceRequests.find((r) => r.serviceName?.toLowerCase() === srv.toLowerCase() && r.status === 'pending');
-                const selected = selectedReqService === srv;
+              {(platformServices.length > 0 ? platformServices : DEFAULT_ONBOARDING_SERVICES).map((rawSrv) => {
+                const srv = typeof rawSrv === 'object' ? rawSrv : { id: rawSrv, name: rawSrv, description: '' };
+                const srvLabel = srv.name || srv.id;
+                const owned = (businessTypes || []).some((b) => matchesServiceItem(b, srv));
+                const pending = serviceRequests.find((r) => r.status === 'pending' && matchesServiceItem(r.serviceName, srv));
+                const selected = selectedReqService === srvLabel;
                 return (
                   <TouchableOpacity
-                    key={srv}
+                    key={srv.id || srvLabel}
                     disabled={owned || !!pending}
-                    onPress={() => setSelectedReqService(srv)}
+                    onPress={() => setSelectedReqService(srvLabel)}
                     style={{
                       flexDirection: 'row',
                       justifyContent: 'space-between',
@@ -607,7 +653,12 @@ export default function VendorProductsScreen({ navigation }) {
                       backgroundColor: owned ? '#ECFDF5' : pending ? '#FFFBEB' : selected ? '#FEF3C7' : '#F8FAFC',
                     }}
                   >
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1 }}>{srv}</Text>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>{srvLabel}</Text>
+                      {!!srv.description && (
+                        <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{srv.description}</Text>
+                      )}
+                    </View>
                     {owned ? (
                       <Text style={{ fontSize: 11, fontWeight: '800', color: '#059669' }}>Enabled</Text>
                     ) : pending ? (

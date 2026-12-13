@@ -1243,6 +1243,10 @@ router.put('/category-requests/:id/reject', async (req, res) => {
 // 8. VENDOR NEW SERVICE REQUESTS (APPROVE / REJECT)
 // ==========================================
 const ServiceRequest = require('../models/ServiceRequest');
+const {
+  buildNormalizedOnboardingConfig,
+  doesBusinessTypeMatchService
+} = require('../utils/onboardingConfigDefaults');
 
 router.get('/service-requests', async (req, res) => {
   try {
@@ -1264,23 +1268,40 @@ router.put('/service-requests/:id/approve', async (req, res) => {
     requestDoc.status = 'approved';
     await requestDoc.save();
 
+    const cms = await PlatformCMS.findOne();
+    const config = buildNormalizedOnboardingConfig(cms);
+    const matchedConfig = (config.services || []).find(
+      (s) =>
+        s.name.toLowerCase() === requestDoc.serviceName.toLowerCase() ||
+        s.id.toLowerCase() === requestDoc.serviceName.toLowerCase()
+    );
+
     const vendor = await Vendor.findById(requestDoc.vendor);
     if (vendor) {
       const current = Array.isArray(vendor.businessTypes) ? vendor.businessTypes : [];
-      if (!current.some((b) => String(b).toLowerCase() === requestDoc.serviceName.toLowerCase())) {
+      if (!current.some((b) => doesBusinessTypeMatchService(b, matchedConfig || requestDoc.serviceName))) {
         vendor.businessTypes = [...current, requestDoc.serviceName];
         await vendor.save();
       }
     }
 
-    // Ensure custom service name is also in PlatformCMS.businessServices
-    const cms = await PlatformCMS.findOne();
+    // Keep Onboarding Form config + businessServices in sync when a custom service is approved
     if (cms && requestDoc.serviceName) {
-      const existing = Array.isArray(cms.businessServices) ? cms.businessServices : [];
-      if (!existing.some((s) => String(s).toLowerCase() === requestDoc.serviceName.toLowerCase())) {
-        cms.businessServices = [...existing, requestDoc.serviceName];
-        await cms.save();
+      if (!matchedConfig) {
+        config.services.push({
+          id: requestDoc.serviceName,
+          name: requestDoc.serviceName,
+          description: 'Platform Care Service',
+          icon: 'sparkles',
+          enabled: true,
+          supportsDeliveryChannels: /vet|groom/i.test(requestDoc.serviceName)
+        });
+        cms.onboardingConfig = config;
+        cms.markModified('onboardingConfig');
       }
+      cms.businessServices = config.services.filter((s) => s.enabled !== false).map((s) => s.id);
+      cms.markModified('businessServices');
+      await cms.save();
     }
 
     res.json({

@@ -7,7 +7,10 @@ const Product = require('../models/Product');
 const User = require('../models/User');
 const PlatformCMS = require('../models/PlatformCMS');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
-const { buildNormalizedOnboardingConfig } = require('../utils/onboardingConfigDefaults');
+const {
+  buildNormalizedOnboardingConfig,
+  doesBusinessTypeMatchService
+} = require('../utils/onboardingConfigDefaults');
 
 const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isMongoObjectId = (id) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id);
@@ -1380,16 +1383,8 @@ router.delete('/delivery-team/:id', protect, authorizeRoles('vendor', 'admin'), 
 // =========================================================
 const ServiceRequest = require('../models/ServiceRequest');
 
-const DEFAULT_PLATFORM_SERVICES = [
-  'Pet Store & Retail',
-  'Veterinary Clinic & Hospital',
-  'Pet Grooming & Spa',
-  'Pet Boarding & Daycare',
-  'Mobile Pet Van Services'
-];
-
 // @route   GET /api/vendors/service-requests
-// @desc    Get platform services + vendor's current businessTypes + request history
+// @desc    Get live onboarding-configured platform services + vendor's current businessTypes + request history
 router.get('/service-requests', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
   try {
     const vendor = await getAuthenticatedVendor(req);
@@ -1397,13 +1392,20 @@ router.get('/service-requests', protect, authorizeRoles('vendor', 'admin'), asyn
       return res.status(404).json({ success: false, message: 'Vendor profile not found.' });
     }
     const cms = await PlatformCMS.findOne();
-    const availableServices = (Array.isArray(cms?.businessServices) && cms.businessServices.length)
-      ? cms.businessServices
-      : DEFAULT_PLATFORM_SERVICES;
+    const config = buildNormalizedOnboardingConfig(cms);
+    const enabledServices = (config.services || []).filter((s) => s.enabled !== false);
+    const availableServiceItems = enabledServices.map((s) => ({
+      id: s.id,
+      name: s.name || s.id,
+      description: s.description || '',
+      supportsDeliveryChannels: Boolean(s.supportsDeliveryChannels)
+    }));
+    const availableServices = availableServiceItems.map((s) => s.name);
     const requests = await ServiceRequest.find({ vendor: vendor._id }).sort({ createdAt: -1 });
     res.json({
       success: true,
       availableServices,
+      availableServiceItems,
       myBusinessTypes: vendor.businessTypes || [],
       requests
     });
@@ -1420,24 +1422,35 @@ router.post('/service-requests', protect, authorizeRoles('vendor', 'admin'), asy
     if (!vendor) {
       return res.status(404).json({ success: false, message: 'Vendor profile not found.' });
     }
-    const serviceName = (req.body?.serviceName || '').trim();
+    const rawServiceName = (req.body?.serviceName || '').trim();
     const note = (req.body?.note || '').trim();
-    if (!serviceName) {
+    if (!rawServiceName) {
       return res.status(400).json({ success: false, message: 'Please select or enter a service name.' });
     }
 
-    const alreadyEnabled = (vendor.businessTypes || []).some(
-      (b) => String(b).toLowerCase() === serviceName.toLowerCase()
+    const cms = await PlatformCMS.findOne();
+    const config = buildNormalizedOnboardingConfig(cms);
+    const matchedConfigService = (config.services || []).find(
+      (s) =>
+        s.name.toLowerCase() === rawServiceName.toLowerCase() ||
+        s.id.toLowerCase() === rawServiceName.toLowerCase()
+    );
+    const serviceName = matchedConfigService ? matchedConfigService.name : rawServiceName;
+
+    const alreadyEnabled = (vendor.businessTypes || []).some((b) =>
+      doesBusinessTypeMatchService(b, matchedConfigService || serviceName)
     );
     if (alreadyEnabled) {
       return res.status(400).json({ success: false, message: `${serviceName} is already enabled in your store.` });
     }
 
-    const existingPending = await ServiceRequest.findOne({
+    const pendingRequests = await ServiceRequest.find({
       vendor: vendor._id,
-      serviceName: { $regex: new RegExp(`^${escapeRegex(serviceName)}$`, 'i') },
       status: 'pending'
     });
+    const existingPending = pendingRequests.find((r) =>
+      doesBusinessTypeMatchService(r.serviceName, matchedConfigService || serviceName)
+    );
     if (existingPending) {
       return res.status(400).json({ success: false, message: `A request for ${serviceName} is already pending admin approval.` });
     }

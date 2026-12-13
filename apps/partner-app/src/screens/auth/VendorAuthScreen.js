@@ -213,11 +213,11 @@ export default function VendorAuthScreen({ navigation }) {
   };
 
   const [businessTypes, setBusinessTypes] = useState([
-    { id: 'Pet Store & Retail', name: 'Pet Store & Retail', description: 'Food & Accessories', supportsDeliveryChannels: false },
-    { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic & Hospital', description: 'Doctor & Medical Check', supportsDeliveryChannels: true },
-    { id: 'Pet Grooming & Spa', name: 'Pet Grooming & Spa', description: 'Wash, Cut & Spa', supportsDeliveryChannels: true },
-    { id: 'Pet Boarding & Daycare', name: 'Pet Boarding & Daycare', description: 'Hostel & Sitting', supportsDeliveryChannels: false },
-    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van Services', description: 'Doorstep Grooming Van', supportsDeliveryChannels: false }
+    { id: 'Pet Store & Retail', name: 'Pet Store', description: 'Food & Accessories', supportsDeliveryChannels: false },
+    { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic', description: 'Doctor & Medical Check', supportsDeliveryChannels: true },
+    { id: 'Pet Grooming & Spa', name: 'Pet Grooming', description: 'Wash, Cut & Spa', supportsDeliveryChannels: true },
+    { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', description: 'Hostel & Sitting', supportsDeliveryChannels: false },
+    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', description: 'Doorstep Grooming Van', supportsDeliveryChannels: false }
   ]);
 
   useEffect(() => {

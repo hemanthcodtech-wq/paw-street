@@ -199,9 +199,38 @@ function buildNormalizedOnboardingConfig(cms) {
   };
 }
 
+function getCanonicalServiceGroup(value) {
+  const s = String(value || '').toLowerCase();
+  if (!s) return null;
+  if (s.includes('store') || s.includes('retail') || s.includes('food')) return 'store';
+  if (s.includes('vet') || s.includes('clinic')) return 'vet';
+  if (s.includes('groom') || s.includes('spa')) return 'grooming';
+  if (s.includes('board') || s.includes('hostel') || s.includes('daycare')) return 'boarding';
+  if (s.includes('van')) return 'van';
+  return null;
+}
+
+function doesBusinessTypeMatchService(ownedValue, targetService) {
+  const owned = String(ownedValue || '').trim().toLowerCase();
+  if (!owned) return false;
+  const targetName = typeof targetService === 'object'
+    ? String(targetService?.name || targetService?.id || '').trim().toLowerCase()
+    : String(targetService || '').trim().toLowerCase();
+  const targetId = typeof targetService === 'object'
+    ? String(targetService?.id || targetService?.name || '').trim().toLowerCase()
+    : targetName;
+
+  if (owned === targetName || owned === targetId) return true;
+  const ownedGroup = getCanonicalServiceGroup(owned);
+  const targetGroup = getCanonicalServiceGroup(targetName) || getCanonicalServiceGroup(targetId);
+  return Boolean(ownedGroup && targetGroup && ownedGroup === targetGroup);
+}
+
 module.exports = {
   DEFAULT_SERVICES,
   DEFAULT_SECTIONS,
   DEFAULT_FIELDS,
-  buildNormalizedOnboardingConfig
+  buildNormalizedOnboardingConfig,
+  getCanonicalServiceGroup,
+  doesBusinessTypeMatchService
 };
