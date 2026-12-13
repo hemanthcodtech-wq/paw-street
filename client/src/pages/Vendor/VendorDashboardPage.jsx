@@ -61,18 +61,6 @@ export default function VendorDashboardPage() {
               </strong>
               . You have <span className="text-amber-400 font-bold">{metrics.activeOrdersCount} live orders</span> awaiting dispatch.
             </p>
-            {businessTypesList.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {businessTypesList.map((bt) => (
-                  <span
-                    key={bt}
-                    className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-amber-200"
-                  >
-                    {bt}
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Quick Primary Actions */}
