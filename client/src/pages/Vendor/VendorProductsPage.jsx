@@ -1569,7 +1569,10 @@ export default function VendorProductsPage() {
                           )}
                         </div>
                         {alreadyOwned ? (
-                          <span className="text-[10px] font-black text-emerald-700 shrink-0">Enabled</span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-[10px] font-black text-emerald-700 shrink-0">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Selected</span>
+                          </span>
                         ) : pendingReq ? (
                           <span className="text-[10px] font-black text-amber-700 shrink-0">Pending</span>
                         ) : selected ? (

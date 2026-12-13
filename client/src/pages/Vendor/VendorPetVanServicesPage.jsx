@@ -28,11 +28,11 @@ export default function VendorPetVanServicesPage() {
               pricingType: m.pricingType || 'breed_tiers',
               enabled: existing ? existing.enabled !== false : false,
               prices: {
-                small: existing?.prices?.small ?? m.defaultPrices?.small ?? 0,
-                medium: existing?.prices?.medium ?? m.defaultPrices?.medium ?? 0,
-                large: existing?.prices?.large ?? m.defaultPrices?.large ?? 0,
-                extraLarge: existing?.prices?.extraLarge ?? m.defaultPrices?.extraLarge ?? 0,
-                flat: existing?.prices?.flat ?? m.defaultPrices?.flat ?? 0,
+                small: existing && Number(existing?.prices?.small) > 0 ? String(existing.prices.small) : '',
+                medium: existing && Number(existing?.prices?.medium) > 0 ? String(existing.prices.medium) : '',
+                large: existing && Number(existing?.prices?.large) > 0 ? String(existing.prices.large) : '',
+                extraLarge: existing && Number(existing?.prices?.extraLarge) > 0 ? String(existing.prices.extraLarge) : '',
+                flat: existing && Number(existing?.prices?.flat) > 0 ? String(existing.prices.flat) : '',
               },
             };
           });
@@ -59,10 +59,37 @@ export default function VendorPetVanServicesPage() {
   };
 
   const handleSave = async () => {
+    const activeRows = rows.filter((r) => r.enabled);
+    for (const r of activeRows) {
+      if (r.pricingType === 'flat') {
+        if (!(Number(r.prices.flat) > 0)) {
+          alert(`Please manually enter your price for "${r.name}".`);
+          return;
+        }
+      } else {
+        const hasAnyTier = ['small', 'medium', 'large', 'extraLarge'].some(
+          (k) => Number(r.prices[k]) > 0
+        );
+        if (!hasAnyTier) {
+          alert(`Please manually enter prices for "${r.name}".`);
+          return;
+        }
+      }
+    }
+
     setSaving(true);
     setNotice('');
     try {
-      const enabledOnly = rows.filter((r) => r.enabled);
+      const enabledOnly = activeRows.map((r) => ({
+        ...r,
+        prices: {
+          small: Number(r.prices.small) || 0,
+          medium: Number(r.prices.medium) || 0,
+          large: Number(r.prices.large) || 0,
+          extraLarge: Number(r.prices.extraLarge) || 0,
+          flat: Number(r.prices.flat) || 0,
+        },
+      }));
       const res = await api.request('/van-services/vendor/my-services', {
         method: 'PUT',
         body: JSON.stringify({ services: enabledOnly }),
@@ -159,6 +186,8 @@ export default function VendorPetVanServicesPage() {
                             </label>
                             <input
                               type="number"
+                              min="0"
+                              placeholder="Enter ₹"
                               value={item.prices.flat}
                               onChange={(e) => updatePrice(item._index, 'flat', e.target.value)}
                               className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
@@ -178,6 +207,8 @@ export default function VendorPetVanServicesPage() {
                                 </label>
                                 <input
                                   type="number"
+                                  min="0"
+                                  placeholder="Enter ₹"
                                   value={item.prices[tier.k]}
                                   onChange={(e) => updatePrice(item._index, tier.k, e.target.value)}
                                   className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold"

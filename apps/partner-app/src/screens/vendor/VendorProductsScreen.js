@@ -101,6 +101,12 @@ export default function VendorProductsScreen({ navigation }) {
   };
 
   useEffect(() => {
+    if (Array.isArray(partnerUser?.businessTypes) && partnerUser.businessTypes.length > 0 && businessTypes.length === 0) {
+      setBusinessTypes(partnerUser.businessTypes);
+    }
+  }, [partnerUser?.businessTypes]);
+
+  useEffect(() => {
     const unsub = navigation?.addListener?.('focus', () => {
       loadVendorRequests();
     });
@@ -385,6 +391,7 @@ export default function VendorProductsScreen({ navigation }) {
                 return;
               }
               if (tab.id === 'request-new') {
+                setSelectedReqService('');
                 loadVendorRequests();
                 setReqModalOpen(true);
                 return;
@@ -660,9 +667,15 @@ export default function VendorProductsScreen({ navigation }) {
                       )}
                     </View>
                     {owned ? (
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#059669' }}>Enabled</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#D1FAE5', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                        <Ionicons name="checkmark-circle" size={14} color="#059669" />
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#059669' }}>Selected</Text>
+                      </View>
                     ) : pending ? (
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#D97706' }}>Pending</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                        <Ionicons name="time-outline" size={13} color="#D97706" />
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#D97706' }}>Pending</Text>
+                      </View>
                     ) : selected ? (
                       <Ionicons name="checkmark-circle" size={18} color="#D97706" />
                     ) : null}

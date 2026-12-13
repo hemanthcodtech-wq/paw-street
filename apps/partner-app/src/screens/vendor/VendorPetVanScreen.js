@@ -52,11 +52,11 @@ export default function VendorPetVanScreen({ navigation }) {
               pricingType: m.pricingType || 'breed_tiers',
               enabled: existing ? existing.enabled !== false : false,
               prices: {
-                small: String(existing?.prices?.small ?? m.defaultPrices?.small ?? ''),
-                medium: String(existing?.prices?.medium ?? m.defaultPrices?.medium ?? ''),
-                large: String(existing?.prices?.large ?? m.defaultPrices?.large ?? ''),
-                extraLarge: String(existing?.prices?.extraLarge ?? m.defaultPrices?.extraLarge ?? ''),
-                flat: String(existing?.prices?.flat ?? m.defaultPrices?.flat ?? ''),
+                small: existing && Number(existing?.prices?.small) > 0 ? String(existing.prices.small) : '',
+                medium: existing && Number(existing?.prices?.medium) > 0 ? String(existing.prices.medium) : '',
+                large: existing && Number(existing?.prices?.large) > 0 ? String(existing.prices.large) : '',
+                extraLarge: existing && Number(existing?.prices?.extraLarge) > 0 ? String(existing.prices.extraLarge) : '',
+                flat: existing && Number(existing?.prices?.flat) > 0 ? String(existing.prices.flat) : '',
               },
             };
           });
@@ -78,11 +78,28 @@ export default function VendorPetVanScreen({ navigation }) {
   };
 
   const handleSave = async () => {
+    const activeRows = rows.filter((r) => r.enabled);
+    for (const r of activeRows) {
+      if (r.pricingType === 'flat') {
+        if (!(Number(r.prices.flat) > 0)) {
+          Alert.alert('Enter Price', `Please manually enter your price for "${r.name}".`);
+          return;
+        }
+      } else {
+        const hasAnyTier = ['small', 'medium', 'large', 'extraLarge'].some(
+          (k) => Number(r.prices[k]) > 0
+        );
+        if (!hasAnyTier) {
+          Alert.alert('Enter Prices', `Please manually enter prices for "${r.name}".`);
+          return;
+        }
+      }
+    }
+
     setSaving(true);
     try {
       const token = await getToken();
-      const enabledOnly = rows
-        .filter((r) => r.enabled)
+      const enabledOnly = activeRows
         .map((r) => ({
           ...r,
           prices: {
@@ -174,6 +191,8 @@ export default function VendorPetVanScreen({ navigation }) {
                             <TextInput
                               style={styles.input}
                               keyboardType="numeric"
+                              placeholder="Enter ₹"
+                              placeholderTextColor="#9CA3AF"
                               value={item.prices.flat}
                               onChangeText={(v) => updatePrice(item._index, 'flat', v)}
                             />
@@ -191,6 +210,8 @@ export default function VendorPetVanScreen({ navigation }) {
                                 <TextInput
                                   style={styles.input}
                                   keyboardType="numeric"
+                                  placeholder="Enter ₹"
+                                  placeholderTextColor="#9CA3AF"
                                   value={item.prices[t.k]}
                                   onChangeText={(v) => updatePrice(item._index, t.k, v)}
                                 />
