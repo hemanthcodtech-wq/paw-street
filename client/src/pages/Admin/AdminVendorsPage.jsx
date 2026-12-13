@@ -190,12 +190,17 @@ export default function AdminVendorsPage() {
     }
   };
 
+  const [deletingVendorId, setDeletingVendorId] = useState(null);
+
   const handleDeleteVendor = async (vendor) => {
-    if (!window.confirm(`Permanently delete vendor "${vendor.storeName}" and their listings? This cannot be undone.`)) return;
+    const targetId = vendor?.id || vendor?._id;
+    if (!targetId) return;
+    if (!window.confirm(`Permanently delete vendor "${vendor.storeName}" and all their products, services, and delivery riders? This cannot be undone.`)) return;
+    setDeletingVendorId(targetId);
     try {
       const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
       const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
-      const res = await fetch(`${base}/admin/vendors/${vendor.id || vendor._id}`, {
+      const res = await fetch(`${base}/admin/vendors/${targetId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${tok}` }
       });
@@ -210,6 +215,8 @@ export default function AdminVendorsPage() {
       }
     } catch (err) {
       alert(err.message || 'Network error');
+    } finally {
+      setDeletingVendorId(null);
     }
   };
 
@@ -426,6 +433,16 @@ export default function AdminVendorsPage() {
                 {isApproved ? 'Suspend Vendor' : 'Reactivate Vendor'}
               </button>
             )}
+
+            <button
+              type="button"
+              disabled={deletingVendorId === (v.id || v._id)}
+              onClick={() => handleDeleteVendor(v)}
+              className="px-4 py-2.5 font-bold rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50 text-xs transition-colors flex items-center gap-1.5"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>{deletingVendorId === (v.id || v._id) ? 'Deleting...' : 'Delete Vendor'}</span>
+            </button>
           </div>
         </div>
 
@@ -1442,58 +1459,81 @@ export default function AdminVendorsPage() {
                 </div>
 
                 {isPending ? (
-                  <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); openEditVendor(vendor); }}
-                    className="w-full px-3 py-2 font-bold rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
-                  >
-                    <span>✏️ Edit Details</span>
-                  </button>
-                ) : (
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        try {
-                          const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
-                          const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
-                          const res = await fetch(`${base}/admin/vendors/${vendor.id || vendor._id}/toggle-pet-van`, {
-                            method: 'PUT',
-                            headers: { Authorization: `Bearer ${tok}` }
-                          });
-                          const data = await res.json();
-                          if (data?.success) {
-                            alert(data.message);
-                            window.location.reload();
-                          } else {
-                            alert(data?.message || 'Could not update Pet Van access');
-                          }
-                        } catch (err) {
-                          alert(err.message || 'Network error');
-                        }
-                      }}
-                      className={`w-full px-2.5 py-2 font-bold rounded-xl border transition-colors flex items-center justify-center whitespace-nowrap ${
-                        (vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
-                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                          : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
+                      onClick={(e) => { e.stopPropagation(); openEditVendor(vendor); }}
+                      className="w-full px-3 py-2 font-bold rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
                     >
-                      {(vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
-                        ? '🚐 Pet Van: ON'
-                        : '+ Pet Van'}
+                      <span>✏️ Edit</span>
                     </button>
+                    <button
+                      type="button"
+                      disabled={deletingVendorId === (vendor.id || vendor._id)}
+                      onClick={(e) => { e.stopPropagation(); handleDeleteVendor(vendor); }}
+                      className="w-full px-3 py-2 font-bold rounded-xl border border-red-200 bg-red-50/70 text-red-700 hover:bg-red-100 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{deletingVendorId === (vendor.id || vendor._id) ? 'Deleting...' : 'Delete'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          try {
+                            const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
+                            const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
+                            const res = await fetch(`${base}/admin/vendors/${vendor.id || vendor._id}/toggle-pet-van`, {
+                              method: 'PUT',
+                              headers: { Authorization: `Bearer ${tok}` }
+                            });
+                            const data = await res.json();
+                            if (data?.success) {
+                              alert(data.message);
+                              window.location.reload();
+                            } else {
+                              alert(data?.message || 'Could not update Pet Van access');
+                            }
+                          } catch (err) {
+                            alert(err.message || 'Network error');
+                          }
+                        }}
+                        className={`w-full px-2.5 py-2 font-bold rounded-xl border transition-colors flex items-center justify-center whitespace-nowrap ${
+                          (vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
+                            ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {(vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
+                          ? '🚐 Pet Van: ON'
+                          : '+ Pet Van'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); toggleVendorStatus(vendor.id || vendor._id); }}
+                        className={`w-full px-2.5 py-2 font-bold rounded-xl border transition-colors flex items-center justify-center whitespace-nowrap ${
+                          isApproved
+                            ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
+                            : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {isApproved ? 'Suspend' : 'Reactivate'}
+                      </button>
+                    </div>
 
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); toggleVendorStatus(vendor.id || vendor._id); }}
-                      className={`w-full px-2.5 py-2 font-bold rounded-xl border transition-colors flex items-center justify-center whitespace-nowrap ${
-                        isApproved
-                          ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
-                          : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                      }`}
+                      disabled={deletingVendorId === (vendor.id || vendor._id)}
+                      onClick={(e) => { e.stopPropagation(); handleDeleteVendor(vendor); }}
+                      className="w-full px-3 py-2 font-bold rounded-xl border border-red-200 bg-red-50/70 text-red-700 hover:bg-red-100 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
-                      {isApproved ? 'Suspend' : 'Reactivate'}
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{deletingVendorId === (vendor.id || vendor._id) ? 'Deleting...' : 'Delete Vendor'}</span>
                     </button>
                   </div>
                 )}

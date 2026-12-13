@@ -6,6 +6,8 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const DeliveryPartner = require('../models/DeliveryPartner');
 const PlatformCMS = require('../models/PlatformCMS');
+const ServiceRequest = require('../models/ServiceRequest');
+const VendorSubscription = require('../models/VendorSubscription');
 const bcrypt = require('bcryptjs');
 const { uploadToCloudinary } = require('../config/cloudinary');
 const { generateVendorApprovalPDFWithCredentials } = require('../utils/pdfService');
@@ -779,21 +781,40 @@ router.put('/vendors/:id/edit', async (req, res) => {
   }
 });
 
-// Admin delete a vendor application / store cleanly
+// Admin delete a vendor application / store cleanly (cascade cleanup across DB)
 router.delete('/vendors/:id', async (req, res) => {
   try {
     const vendor = await Vendor.findById(req.params.id);
     if (!vendor) {
       return res.status(404).json({ success: false, message: 'Vendor not found' });
     }
+
     await Product.deleteMany({ vendor: vendor._id });
+
+    // Clean up store-scoped delivery riders & their login accounts
+    const linkedRiders = await DeliveryPartner.find({ vendorId: vendor._id });
+    for (const rider of linkedRiders) {
+      if (rider.user) {
+        await User.findOneAndDelete({ _id: rider.user, role: 'delivery' }).catch(() => {});
+      }
+      if (rider.email) {
+        await User.findOneAndDelete({ email: rider.email.toLowerCase(), role: 'delivery' }).catch(() => {});
+      }
+    }
+    await DeliveryPartner.deleteMany({ vendorId: vendor._id });
+
+    await ServiceRequest.deleteMany({ vendor: vendor._id }).catch(() => {});
+    await VendorSubscription.deleteMany({ vendor: vendor._id }).catch(() => {});
+
     if (vendor.user) {
-      await User.findByIdAndDelete(vendor.user).catch(() => {});
-    } else if (vendor.email) {
+      await User.findOneAndDelete({ _id: vendor.user, role: { $ne: 'admin' } }).catch(() => {});
+    }
+    if (vendor.email) {
       await User.findOneAndDelete({ email: vendor.email.toLowerCase(), role: 'vendor' }).catch(() => {});
     }
+
     await Vendor.findByIdAndDelete(vendor._id);
-    res.json({ success: true, message: `Vendor "${vendor.storeName}" deleted permanently.` });
+    res.json({ success: true, message: `Vendor "${vendor.storeName}" and associated listings/fleet deleted permanently.` });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -1255,7 +1276,6 @@ router.put('/category-requests/:id/reject', async (req, res) => {
 // ==========================================
 // 8. VENDOR NEW SERVICE REQUESTS (APPROVE / REJECT)
 // ==========================================
-const ServiceRequest = require('../models/ServiceRequest');
 const {
   buildNormalizedOnboardingConfig,
   doesBusinessTypeMatchService,
