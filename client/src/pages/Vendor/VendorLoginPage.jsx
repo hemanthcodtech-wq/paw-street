@@ -75,6 +75,11 @@ export default function VendorLoginPage() {
     try {
       const res = await api.login({ email, password, role: 'vendor' });
       if (res && res.success) {
+        localStorage.removeItem('paw_vendor_profile');
+        localStorage.removeItem('paw_vendor_products');
+        localStorage.removeItem('paw_vendor_services');
+        localStorage.removeItem('paw_vendor_orders');
+        localStorage.removeItem('paw_vendor_delivery_boys');
         if (res.token) {
           localStorage.setItem('paw_vendor_token', res.token);
           localStorage.setItem('paw_token', res.token);
@@ -84,6 +89,7 @@ export default function VendorLoginPage() {
         }
         setApprovalStatus('approved');
         navigate('/vendor/dashboard');
+        setTimeout(() => window.dispatchEvent(new Event('paw_vendor_auth_change')), 50);
       } else {
         setErrorMessage(res?.message || 'Invalid vendor credentials');
       }
@@ -100,6 +106,11 @@ export default function VendorLoginPage() {
     try {
       const res = await api.googleAuth(credentialResponse?.credential, { role: 'vendor' });
       if (res && res.success) {
+        localStorage.removeItem('paw_vendor_profile');
+        localStorage.removeItem('paw_vendor_products');
+        localStorage.removeItem('paw_vendor_services');
+        localStorage.removeItem('paw_vendor_orders');
+        localStorage.removeItem('paw_vendor_delivery_boys');
         if (res.token) {
           localStorage.setItem('paw_vendor_token', res.token);
           localStorage.setItem('paw_token', res.token);
@@ -109,6 +120,7 @@ export default function VendorLoginPage() {
         }
         setApprovalStatus('approved');
         navigate('/vendor/dashboard');
+        setTimeout(() => window.dispatchEvent(new Event('paw_vendor_auth_change')), 50);
         return;
       }
       setErrorMessage(res?.message || 'Google sign-in failed');

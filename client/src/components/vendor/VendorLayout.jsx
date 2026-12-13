@@ -28,6 +28,18 @@ export default function VendorLayout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showDemoApprovalBanner, setShowDemoApprovalBanner] = useState(true);
 
+  const handleVendorSignOut = () => {
+    localStorage.removeItem('paw_vendor_token');
+    localStorage.removeItem('paw_token');
+    localStorage.removeItem('paw_user');
+    localStorage.removeItem('paw_vendor_profile');
+    localStorage.removeItem('paw_vendor_products');
+    localStorage.removeItem('paw_vendor_services');
+    localStorage.removeItem('paw_vendor_orders');
+    localStorage.removeItem('paw_vendor_delivery_boys');
+    window.dispatchEvent(new Event('paw_vendor_auth_change'));
+  };
+
   React.useEffect(() => {
     // If not loading, and vendor ID is empty, they need to onboard
     if (!isLoading && (!vendor.id && vendor.storeName === '')) {
@@ -294,6 +306,7 @@ export default function VendorLayout({ children }) {
               </Link>
               <Link
                 to="/vendor/login"
+                onClick={handleVendorSignOut}
                 className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
               >
                 <LogOut className="w-4 h-4" />
@@ -369,7 +382,10 @@ export default function VendorLayout({ children }) {
                 </Link>
                 <Link
                   to="/vendor/login"
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleVendorSignOut();
+                  }}
                   className="flex items-center justify-center gap-2 w-full py-2.5 bg-rose-50 text-rose-600 rounded-xl font-bold text-xs"
                 >
                   <LogOut className="w-4 h-4" />

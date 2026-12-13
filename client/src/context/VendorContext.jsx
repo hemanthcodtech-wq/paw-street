@@ -542,6 +542,19 @@ export function VendorProvider({ children }) {
 
   const [isLoading, setIsLoading] = useState(false);
 
+  const clearVendorSessionState = React.useCallback(() => {
+    setVendor(INITIAL_VENDOR);
+    setProducts([]);
+    setServices([]);
+    setOrders([]);
+    setDeliveryBoys([]);
+    localStorage.removeItem('paw_vendor_profile');
+    localStorage.removeItem('paw_vendor_products');
+    localStorage.removeItem('paw_vendor_services');
+    localStorage.removeItem('paw_vendor_orders');
+    localStorage.removeItem('paw_vendor_delivery_boys');
+  }, []);
+
   // Data Fetching from Backend (Strictly Scoped to Authenticated Vendor via JWT)
   const fetchVendorData = React.useCallback(async () => {
     if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/vendor')) return;
@@ -554,7 +567,10 @@ export function VendorProvider({ children }) {
 
     // Only attempt vendor sync if vendor token exists or user is logged in as vendor/admin
     const token = vendorToken || (['vendor', 'admin'].includes(userRole) ? localStorage.getItem('paw_token') : null);
-    if (!token) return;
+    if (!token) {
+      clearVendorSessionState();
+      return;
+    }
 
     setIsLoading(true);
     try {
@@ -562,17 +578,7 @@ export function VendorProvider({ children }) {
       const profileRes = await api.getVendorProfile();
       if (!profileRes?.success) {
         if (profileRes?.message?.includes('not found')) {
-           // Vendor was truncated or not found, clear stale cache!
-           setVendor(INITIAL_VENDOR);
-           setProducts([]);
-           setServices([]);
-           setOrders([]);
-           setDeliveryBoys([]);
-           localStorage.removeItem('paw_vendor_profile');
-           localStorage.removeItem('paw_vendor_products');
-           localStorage.removeItem('paw_vendor_services');
-           localStorage.removeItem('paw_vendor_orders');
-           localStorage.removeItem('paw_vendor_delivery_boys');
+          clearVendorSessionState();
         }
         return; // Non-vendor account or missing, exit early
       }
@@ -626,6 +632,11 @@ export function VendorProvider({ children }) {
 
   useEffect(() => {
     fetchVendorData();
+    const onAuthChange = () => {
+      fetchVendorData();
+    };
+    window.addEventListener('paw_vendor_auth_change', onAuthChange);
+    return () => window.removeEventListener('paw_vendor_auth_change', onAuthChange);
   }, [fetchVendorData]);
 
   // Operational toggle

@@ -112,8 +112,15 @@ export function PartnerAuthProvider({ children }) {
     try {
       await GoogleSignin.signOut();
     } catch (e) {}
-    await AsyncStorage.removeItem('paw_partner_token');
-    await AsyncStorage.removeItem('paw_partner_user');
+    await AsyncStorage.multiRemove([
+      'paw_partner_token',
+      'paw_partner_user',
+      'partnerToken',
+      'paw_vendor_token',
+      'token',
+      'paw_vendor_products_cache'
+    ]);
+    setPartnerUser(null);
     setIsLoggedIn(false);
   };
 

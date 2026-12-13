@@ -1,77 +1,151 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { usePartnerAuth } from './PartnerAuthContext';
 
 const API_URL = 'https://pawsnear.com/api';
 
 const VendorContext = createContext();
 
 export function VendorProvider({ children }) {
+  const { partnerUser, partnerRole, isLoggedIn } = usePartnerAuth();
   const [vendorOrders, setVendorOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [isStoreOpen, setIsStoreOpen] = useState(true);
 
+  const vendorScopeKey =
+    (partnerUser?._id || partnerUser?.id || partnerUser?.email || '')
+      .toString()
+      .trim()
+      .toLowerCase();
+
   const getToken = async () => {
-    for (const key of ['partnerToken', 'paw_partner_token', 'paw_vendor_token', 'token']) {
+    for (const key of ['paw_partner_token', 'partnerToken', 'paw_vendor_token', 'token']) {
       const t = await AsyncStorage.getItem(key);
       if (t) return t;
     }
     return null;
   };
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const cached = await AsyncStorage.getItem('paw_vendor_products_cache');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) setProducts(parsed);
-        }
-      } catch (_) {}
-      try {
-        const token = await getToken();
-        if (!token) return;
-        const res = await fetch(`${API_URL}/products`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = await res.json();
-        const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
-        const resolveImg = (u) => {
-          if (!u || typeof u !== 'string') return '';
-          if (u.includes('/images/prod_drools.jpg') || u.includes('/images/prod_pedigree.jpg')) return '';
-          return u.startsWith('/') ? `https://pawsnear.com${u}` : u;
-        };
-        const mapped = list.map((p) => {
-          const img = resolveImg(p.primaryImage || p.image || p.images?.[0]);
-          return {
-            ...p,
-            id: p._id || p.id,
-            name: p.title || p.name || 'Pet Item',
-            image: img,
-            primaryImage: img,
-          };
-        });
-        setProducts(mapped);
-        AsyncStorage.setItem('paw_vendor_products_cache', JSON.stringify(mapped)).catch(() => {});
-      } catch (_) {}
-    })();
-  }, []);
+  const resolveImg = (u) => {
+    if (!u || typeof u !== 'string') return '';
+    if (u.includes('/images/prod_drools.jpg') || u.includes('/images/prod_pedigree.jpg')) return '';
+    return u.startsWith('/') ? `https://pawsnear.com${u}` : u;
+  };
 
-  const toggleStock = (productId) => {
-    setProducts(prev =>
-      prev.map(p => (p.id === productId ? { ...p, inStock: !p.inStock } : p))
+  const mapBackendProduct = (p) => {
+    const img = resolveImg(p.primaryImage || p.image || p.images?.[0]);
+    const stockNum = typeof p.stock === 'number' ? p.stock : (typeof p.stockCount === 'number' ? p.stockCount : 0);
+    return {
+      ...p,
+      id: p._id || p.id,
+      name: p.title || p.name || 'Pet Item',
+      stockCount: stockNum,
+      inStock: p.inStock !== undefined ? Boolean(p.inStock) : stockNum > 0,
+      image: img,
+      primaryImage: img,
+    };
+  };
+
+  const refreshVendorData = useCallback(async () => {
+    // Always remove legacy unscoped cache so old vendor products never leak
+    AsyncStorage.removeItem('paw_vendor_products_cache').catch(() => {});
+
+    if (!isLoggedIn || partnerRole !== 'vendor' || !vendorScopeKey) {
+      setProducts([]);
+      setVendorOrders([]);
+      return;
+    }
+
+    const token = await getToken();
+    if (!token) {
+      setProducts([]);
+      setVendorOrders([]);
+      return;
+    }
+
+    const scopedCacheKey = `paw_vendor_products_cache_${vendorScopeKey}`;
+    setProducts([]);
+    setVendorOrders([]);
+
+    try {
+      const cached = await AsyncStorage.getItem(scopedCacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) setProducts(parsed);
+      }
+    } catch (_) {}
+
+    try {
+      const [prodRes, ordRes] = await Promise.all([
+        fetch(`${API_URL}/vendors/products`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`${API_URL}/vendors/orders`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+
+      const prodData = await prodRes.json().catch(() => null);
+      if (prodRes.ok && prodData?.success) {
+        const list = Array.isArray(prodData.products) ? prodData.products : [];
+        const mapped = list.map(mapBackendProduct);
+        setProducts(mapped);
+        AsyncStorage.setItem(scopedCacheKey, JSON.stringify(mapped)).catch(() => {});
+      } else if (prodRes.status === 401 || prodRes.status === 403 || prodRes.status === 404) {
+        setProducts([]);
+      }
+
+      const ordData = await ordRes.json().catch(() => null);
+      if (ordRes.ok && ordData?.success && Array.isArray(ordData.orders)) {
+        setVendorOrders(ordData.orders);
+      } else {
+        setVendorOrders([]);
+      }
+    } catch (_) {}
+  }, [isLoggedIn, partnerRole, vendorScopeKey]);
+
+  useEffect(() => {
+    refreshVendorData();
+  }, [refreshVendorData]);
+
+  const toggleStock = async (productId) => {
+    const existing = products.find((p) => p.id === productId);
+    const nextInStock = existing ? !existing.inStock : false;
+    const nextStockCount = nextInStock ? Math.max(1, Number(existing?.stockCount || existing?.stock || 25)) : 0;
+
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === productId ? { ...p, inStock: nextInStock, stock: nextStockCount, stockCount: nextStockCount } : p
+      )
     );
+
+    try {
+      const token = await getToken();
+      if (token) {
+        await fetch(`${API_URL}/vendors/products/${productId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ stock: nextStockCount, stockCount: nextStockCount }),
+        });
+      }
+    } catch (_) {}
   };
 
   const addProduct = async (newProduct) => {
     const token = await getToken();
     const img = newProduct.primaryImage || newProduct.image || '';
+    const stockVal = newProduct.stockCount ?? newProduct.stock ?? (newProduct.type === 'service' ? 999 : 20);
     const bodyPayload = {
       ...newProduct,
       title: newProduct.title || newProduct.name,
+      stockCount: stockVal,
       primaryImage: img,
       images: img ? [img] : [],
     };
-    const res = await fetch(`${API_URL}/products`, {
+    const res = await fetch(`${API_URL}/vendors/products`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -80,32 +154,49 @@ export function VendorProvider({ children }) {
       body: JSON.stringify(bodyPayload),
     });
     const data = await res.json();
+    if (!res.ok || data?.success === false) {
+      throw new Error(data?.message || 'Failed to add product.');
+    }
     const saved = data?.product || data;
-    const finalImg = saved?.primaryImage || saved?.image || img;
-    const prod = {
+    const mapped = mapBackendProduct({
       ...newProduct,
       ...(saved && typeof saved === 'object' ? saved : {}),
-      id: saved?._id || saved?.id || `prod-${Date.now()}`,
-      name: saved?.title || saved?.name || newProduct.name,
-      image: finalImg,
-      primaryImage: finalImg,
-      inStock: (saved?.stock ?? newProduct.stock ?? 20) > 0,
-    };
-    setProducts((prev) => [prod, ...prev]);
-    return prod;
+      primaryImage: saved?.primaryImage || saved?.image || img,
+    });
+    setProducts((prev) => {
+      const next = [mapped, ...prev];
+      if (vendorScopeKey) {
+        AsyncStorage.setItem(`paw_vendor_products_cache_${vendorScopeKey}`, JSON.stringify(next)).catch(() => {});
+      }
+      return next;
+    });
+    return mapped;
   };
 
   const updateProduct = async (productId, updatedFields) => {
     const img = updatedFields.primaryImage || updatedFields.image;
+    const stockVal = updatedFields.stockCount ?? updatedFields.stock;
     const bodyPayload = {
       ...updatedFields,
       ...(updatedFields.name ? { title: updatedFields.title || updatedFields.name } : {}),
+      ...(stockVal !== undefined ? { stockCount: Number(stockVal), stock: Number(stockVal) } : {}),
       ...(img ? { primaryImage: img, images: [img] } : {}),
     };
-    setProducts((prev) => prev.map((p) => (p.id === productId ? { ...p, ...bodyPayload, image: img || p.image } : p)));
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === productId
+          ? {
+              ...p,
+              ...bodyPayload,
+              image: img || p.image,
+              ...(stockVal !== undefined ? { inStock: Number(stockVal) > 0, stockCount: Number(stockVal) } : {}),
+            }
+          : p
+      )
+    );
     try {
       const token = await getToken();
-      await fetch(`${API_URL}/products/${productId}`, {
+      await fetch(`${API_URL}/vendors/products/${productId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -117,10 +208,16 @@ export function VendorProvider({ children }) {
   };
 
   const deleteProduct = async (productId) => {
-    setProducts((prev) => prev.filter((p) => p.id !== productId));
+    setProducts((prev) => {
+      const next = prev.filter((p) => p.id !== productId);
+      if (vendorScopeKey) {
+        AsyncStorage.setItem(`paw_vendor_products_cache_${vendorScopeKey}`, JSON.stringify(next)).catch(() => {});
+      }
+      return next;
+    });
     try {
       const token = await getToken();
-      await fetch(`${API_URL}/products/${productId}`, {
+      await fetch(`${API_URL}/vendors/products/${productId}`, {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -128,13 +225,13 @@ export function VendorProvider({ children }) {
   };
 
   const updateOrderStatus = (orderId, newStatus) => {
-    setVendorOrders(prev =>
-      prev.map(ord => (ord.id === orderId ? { ...ord, status: newStatus } : ord))
+    setVendorOrders((prev) =>
+      prev.map((ord) => (ord.id === orderId ? { ...ord, status: newStatus } : ord))
     );
   };
 
   const toggleStoreStatus = () => {
-    setIsStoreOpen(prev => !prev);
+    setIsStoreOpen((prev) => !prev);
   };
 
   return (
@@ -143,6 +240,7 @@ export function VendorProvider({ children }) {
         vendorOrders,
         products,
         isStoreOpen,
+        refreshVendorData,
         toggleStock,
         addProduct,
         updateProduct,
@@ -161,4 +259,3 @@ export function useVendor() {
   if (!context) throw new Error('useVendor must be within VendorProvider');
   return context;
 }
-
