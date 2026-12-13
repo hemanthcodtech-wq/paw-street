@@ -1625,10 +1625,12 @@ export default function VendorProductsPage() {
                 </div>
                 <div className="min-w-0">
                   <h3 className="font-heading font-black text-sm sm:text-base text-slate-900 truncate">
-                    {editingService ? 'Edit Care Service' : 'Add New Service (Home / Clinic)'}
+                    {editingService ? `Edit ${serviceFormData.category || 'Care'} Service` : `Add ${serviceFormData.category || 'Care'} Service`}
                   </h3>
                   <p className="text-[10px] sm:text-[11px] text-slate-500 truncate">
-                    Configure at-home doorstep grooming/vet visits or in-clinic appointment slots.
+                    {/vet|clinic|groom|spa|vaccin/i.test(String(serviceFormData.category || ''))
+                      ? 'Configure at-home doorstep or in-clinic appointment package.'
+                      : `Add a ${serviceFormData.category || 'store'} package with pricing & details.`}
                   </p>
                 </div>
               </div>
@@ -1644,7 +1646,16 @@ export default function VendorProductsPage() {
             {/* Scrollable Form Body */}
             <form onSubmit={handleSaveService} className="flex flex-col min-h-0 flex-1">
               <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1 space-y-4 text-xs">
-                {/* Delivery Channel Radio */}
+                {/* Locked Service Tab Pill (auto-set from active tab) */}
+                <div className="bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 flex items-center justify-between">
+                  <span className="font-black text-amber-900 text-xs flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                    Service Type: {serviceFormData.category}
+                  </span>
+                </div>
+
+                {/* Delivery Channel Radio — ONLY for Veterinary Clinic & Pet Grooming */}
+                {/vet|clinic|groom|spa|vaccin/i.test(String(serviceFormData.category || '')) && (
                 <div>
                   <label className="block font-bold text-slate-700 mb-1.5">
                     Service Delivery Channel *
@@ -1711,6 +1722,7 @@ export default function VendorProductsPage() {
                     </label>
                   </div>
                 </div>
+                )}
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
@@ -1724,26 +1736,6 @@ export default function VendorProductsPage() {
                     placeholder="e.g. Full Bath, Haircut & Nail Styling or Complete Health Checkup"
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
                   />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Service Category *
-                    </label>
-                    <select
-                      value={serviceFormData.category}
-                      onChange={(e) => setServiceFormData({ ...serviceFormData, category: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
-                    >
-                      <option value="Grooming">✂️ Pet Grooming & Spa</option>
-                      <option value="Veterinary">🩺 Veterinary & Medical Checkup</option>
-                      <option value="Boarding">🏨 Pet Boarding & Daycare</option>
-                      {customBusinessServices.map((cName) => (
-                        <option key={cName} value={cName}>✨ {cName}</option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
 
                 <div>
@@ -1762,7 +1754,7 @@ export default function VendorProductsPage() {
                   </select>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
+                <div className={`grid gap-3 ${/vet|clinic|groom|spa|vaccin/i.test(String(serviceFormData.category || '')) ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">
                       Base Price (₹) *
@@ -1792,7 +1784,7 @@ export default function VendorProductsPage() {
                     />
                   </div>
 
-                  {serviceFormData.deliveryMode !== 'clinic_visit' ? (
+                  {/vet|clinic|groom|spa|vaccin/i.test(String(serviceFormData.category || '')) && serviceFormData.deliveryMode !== 'clinic_visit' ? (
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">
                         Visiting Fee (₹)
@@ -1806,7 +1798,7 @@ export default function VendorProductsPage() {
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold text-amber-800"
                       />
                     </div>
-                  ) : (
+                  ) : /vet|clinic|groom|spa|vaccin/i.test(String(serviceFormData.category || '')) ? (
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">
                         Facility
@@ -1818,7 +1810,7 @@ export default function VendorProductsPage() {
                         className="w-full bg-slate-100 border border-slate-200 rounded-xl p-3 text-xs text-slate-500"
                       />
                     </div>
-                  )}
+                  ) : null}
                 </div>
 
                 <ImageUploadField

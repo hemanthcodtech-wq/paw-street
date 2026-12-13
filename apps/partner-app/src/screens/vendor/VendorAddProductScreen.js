@@ -147,12 +147,18 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
   // Service state
   const defaultServiceCat = route?.params?.defaultServiceCategory;
+  const inferredEditingSvcCat =
+    editingProduct?.serviceCategory ||
+    (editingProduct?.category && /^service\s*-\s*/i.test(editingProduct.category)
+      ? editingProduct.category.replace(/^service\s*-\s*/i, '').trim()
+      : '');
+  const initialServiceCat = inferredEditingSvcCat || defaultServiceCat || SERVICE_CATEGORIES[0];
+  const isCategoryLockedFromTab = Boolean(defaultServiceCat || editingProduct);
+
   const [deliveryChannel, setDeliveryChannel] = useState(
-    editingProduct?.deliveryChannel || (defaultServiceCat?.includes('Boarding') ? 'clinic' : 'home')
+    editingProduct?.deliveryChannel || (/board/i.test(initialServiceCat) ? 'clinic' : 'home')
   );
-  const [serviceCategory, setServiceCategory] = useState(
-    editingProduct?.serviceCategory || defaultServiceCat || SERVICE_CATEGORIES[0]
-  );
+  const [serviceCategory, setServiceCategory] = useState(initialServiceCat);
   const [customServiceCategory, setCustomServiceCategory] = useState('');
   const [supportedPetType, setSupportedPetType] = useState(
     editingProduct?.petType || SERVICE_PET_TYPES[0]
@@ -160,6 +166,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [visitingFee, setVisitingFee] = useState(
     editingProduct?.visitingFee ? String(editingProduct.visitingFee) : '99'
   );
+  const isChannelEligibleService = /vet|clinic|groom|spa|vaccin/i.test(String(serviceCategory || ''));
   const [featuresText, setFeaturesText] = useState(
     Array.isArray(editingProduct?.features)
       ? editingProduct.features.join('\n')
@@ -278,11 +285,11 @@ export default function VendorAddProductScreen({ navigation, route }) {
         category: `Service - ${resolvedSvcCat}`,
         serviceCategory: resolvedSvcCat,
         isCustomCategory: isCustomSvc,
-        deliveryChannel,
+        deliveryChannel: isChannelEligibleService ? deliveryChannel : 'clinic',
         petType: supportedPetType,
         price: Number(price),
         mrp: mrp ? Number(mrp) : Number(price),
-        visitingFee: visitingFee ? Number(visitingFee) : 0,
+        visitingFee: isChannelEligibleService && visitingFee ? Number(visitingFee) : 0,
         stock: 99,
         features: featuresList,
         description: description.trim() || featuresList.join(' • '),
@@ -338,6 +345,14 @@ export default function VendorAddProductScreen({ navigation, route }) {
     }
   };
 
+  const shortServiceTitle = /vet|clinic/i.test(serviceCategory)
+    ? 'Veterinary'
+    : /groom|spa/i.test(serviceCategory)
+      ? 'Grooming'
+      : /board/i.test(serviceCategory)
+        ? 'Pet Boarding'
+        : serviceCategory;
+
   const headerTitle =
     mode === 'pets'
       ? editingProduct
@@ -345,8 +360,8 @@ export default function VendorAddProductScreen({ navigation, route }) {
         : 'Add Pet for Sale'
       : mode === 'services'
         ? editingProduct
-          ? 'Edit Service (Home / Clinic)'
-          : 'Add New Service (Home / Clinic)'
+          ? `Edit ${shortServiceTitle}`
+          : `Add ${shortServiceTitle}`
         : editingProduct
           ? 'Edit Product'
           : 'Add New Product';
@@ -456,47 +471,70 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
           {mode === 'services' && (
             <>
-              <Text style={styles.label}>Service Delivery Channel *</Text>
-              <View style={styles.channelRow}>
-                {DELIVERY_CHANNELS.map((ch) => {
-                  const active = deliveryChannel === ch.id;
-                  return (
-                    <TouchableOpacity
-                      key={ch.id}
-                      style={[styles.channelCard, active && styles.channelCardActive]}
-                      onPress={() => setDeliveryChannel(ch.id)}
-                    >
-                      <Ionicons
-                        name={ch.icon}
-                        size={18}
-                        color={active ? '#D97706' : '#6B7280'}
-                        style={{ marginBottom: 4 }}
-                      />
-                      <Text style={[styles.channelTitle, active && { color: '#111827' }]}>
-                        {ch.label}
-                      </Text>
-                      <Text style={styles.channelSub}>{ch.sub}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
+              <View style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                <Ionicons name="sparkles" size={15} color="#D97706" style={{ marginRight: 6 }} />
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#92400E', flex: 1 }}>
+                  {serviceCategory === '__custom__' ? 'Custom Service' : serviceCategory}
+                </Text>
               </View>
+
+              {isChannelEligibleService && (
+                <>
+                  <Text style={styles.label}>Service Delivery Channel *</Text>
+                  <View style={styles.channelRow}>
+                    {DELIVERY_CHANNELS.map((ch) => {
+                      const active = deliveryChannel === ch.id;
+                      return (
+                        <TouchableOpacity
+                          key={ch.id}
+                          style={[styles.channelCard, active && styles.channelCardActive]}
+                          onPress={() => setDeliveryChannel(ch.id)}
+                        >
+                          <Ionicons
+                            name={ch.icon}
+                            size={18}
+                            color={active ? '#D97706' : '#6B7280'}
+                            style={{ marginBottom: 4 }}
+                          />
+                          <Text style={[styles.channelTitle, active && { color: '#111827' }]}>
+                            {ch.label}
+                          </Text>
+                          <Text style={styles.channelSub}>{ch.sub}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
 
               <Text style={styles.label}>Service Package Title *</Text>
               <TextInput
                 style={styles.input}
-                placeholder="e.g. Full Bath, Haircut & Nail Styling"
+                placeholder={
+                  /vet|clinic/i.test(serviceCategory)
+                    ? 'e.g. Complete Health Checkup & Consultation'
+                    : /board/i.test(serviceCategory)
+                      ? 'e.g. Full Day AC Hostel & Care'
+                      : /groom|spa/i.test(serviceCategory)
+                        ? 'e.g. Full Bath, Haircut & Nail Styling'
+                        : `e.g. ${serviceCategory} Package`
+                }
                 placeholderTextColor="#9CA3AF"
                 value={name}
                 onChangeText={setName}
               />
 
-              <Text style={styles.label}>Service Category *</Text>
-              <TouchableOpacity style={styles.selectBox} onPress={() => setCatDropdownOpen(true)}>
-                <Text style={styles.selectText}>
-                  {serviceCategory === '__custom__' ? '+ Custom Category (Admin Approval)' : serviceCategory}
-                </Text>
-                <Ionicons name="chevron-down" size={18} color="#6B7280" />
-              </TouchableOpacity>
+              {!isCategoryLockedFromTab && (
+                <>
+                  <Text style={styles.label}>Service Category *</Text>
+                  <TouchableOpacity style={styles.selectBox} onPress={() => setCatDropdownOpen(true)}>
+                    <Text style={styles.selectText}>
+                      {serviceCategory === '__custom__' ? '+ Custom Category (Admin Approval)' : serviceCategory}
+                    </Text>
+                    <Ionicons name="chevron-down" size={18} color="#6B7280" />
+                  </TouchableOpacity>
+                </>
+              )}
               {serviceCategory === '__custom__' && (
                 <View style={{ marginTop: 8 }}>
                   <TextInput
@@ -530,7 +568,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     onChangeText={setPrice}
                   />
                 </View>
-                <View style={[styles.col, { marginRight: 8 }]}>
+                <View style={[styles.col, isChannelEligibleService ? { marginRight: 8 } : null]}>
                   <Text style={styles.label}>Strike MRP (₹)</Text>
                   <TextInput
                     style={styles.input}
@@ -541,17 +579,19 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     onChangeText={setMrp}
                   />
                 </View>
-                <View style={styles.col}>
-                  <Text style={styles.label}>Visiting Fee (₹)</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="99"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    value={visitingFee}
-                    onChangeText={setVisitingFee}
-                  />
-                </View>
+                {isChannelEligibleService && (
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Visiting Fee (₹)</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="99"
+                      placeholderTextColor="#9CA3AF"
+                      keyboardType="numeric"
+                      value={visitingFee}
+                      onChangeText={setVisitingFee}
+                    />
+                  </View>
+                )}
               </View>
             </>
           )}
