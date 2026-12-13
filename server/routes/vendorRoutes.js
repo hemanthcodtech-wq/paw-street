@@ -9,7 +9,8 @@ const PlatformCMS = require('../models/PlatformCMS');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const {
   buildNormalizedOnboardingConfig,
-  doesBusinessTypeMatchService
+  doesBusinessTypeMatchService,
+  normalizeBusinessTypesList
 } = require('../utils/onboardingConfigDefaults');
 
 const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -482,6 +483,13 @@ router.get('/profile', protect, authorizeRoles('vendor', 'admin'), async (req, r
     const vendor = await getAuthenticatedVendor(req);
     if (!vendor) {
       return res.status(404).json({ success: false, message: 'Vendor store profile not found.' });
+    }
+    if (Array.isArray(vendor.businessTypes) && vendor.businessTypes.length > 0) {
+      const cleanTypes = normalizeBusinessTypesList(vendor.businessTypes);
+      if (JSON.stringify(cleanTypes) !== JSON.stringify(vendor.businessTypes)) {
+        vendor.businessTypes = cleanTypes;
+        await vendor.save().catch(() => {});
+      }
     }
     res.json({ success: true, vendor });
   } catch (error) {
@@ -1406,7 +1414,7 @@ router.get('/service-requests', protect, authorizeRoles('vendor', 'admin'), asyn
       success: true,
       availableServices,
       availableServiceItems,
-      myBusinessTypes: vendor.businessTypes || [],
+      myBusinessTypes: normalizeBusinessTypesList(vendor.businessTypes || []),
       requests
     });
   } catch (error) {

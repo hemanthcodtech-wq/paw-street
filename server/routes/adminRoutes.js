@@ -386,6 +386,19 @@ router.get('/vendors', async (req, res) => {
       }
     }
     
+    // Normalize legacy vendor businessTypes in MongoDB and output cleanly
+    for (const v of vendors) {
+      if (Array.isArray(v.businessTypes) && v.businessTypes.length > 0) {
+        const cleanTypes = normalizeBusinessTypesList(v.businessTypes);
+        if (JSON.stringify(cleanTypes) !== JSON.stringify(v.businessTypes)) {
+          v.businessTypes = cleanTypes;
+          if (typeof v.save === 'function') {
+            await v.save().catch(() => {});
+          }
+        }
+      }
+    }
+
     // Normalize format to match frontend expectation
     const formattedVendors = vendors.map(v => ({
       id: v._id.toString(),
@@ -395,7 +408,7 @@ router.get('/vendors', async (req, res) => {
       email: v.email,
       phone: v.phone,
       category: v.category || 'Pet Food, Accessories, Grooming & Healthcare',
-      businessTypes: v.businessTypes?.length ? v.businessTypes : ['Pet Store'],
+      businessTypes: v.businessTypes?.length ? normalizeBusinessTypesList(v.businessTypes) : ['Pet Store'],
       status: v.status || 'pending',
       commissionRate: v.commissionRate || 12,
       onboardingFeePaid: v.onboardingFeePaid !== undefined ? v.onboardingFeePaid : true,
@@ -669,7 +682,7 @@ router.put('/vendors/:id/edit', async (req, res) => {
     if (onboardingFeePaid !== undefined) {
       vendor.onboardingFeePaid = Boolean(onboardingFeePaid);
     }
-    if (Array.isArray(businessTypes)) vendor.businessTypes = businessTypes;
+    if (Array.isArray(businessTypes)) vendor.businessTypes = normalizeBusinessTypesList(businessTypes);
 
     const resolvedLicence = storeLicenceNumber !== undefined ? storeLicenceNumber : tradeLicenseNumber;
     const resolvedGstin = gstin !== undefined ? gstin : gstNumber;
@@ -1245,7 +1258,8 @@ router.put('/category-requests/:id/reject', async (req, res) => {
 const ServiceRequest = require('../models/ServiceRequest');
 const {
   buildNormalizedOnboardingConfig,
-  doesBusinessTypeMatchService
+  doesBusinessTypeMatchService,
+  normalizeBusinessTypesList
 } = require('../utils/onboardingConfigDefaults');
 
 router.get('/service-requests', async (req, res) => {

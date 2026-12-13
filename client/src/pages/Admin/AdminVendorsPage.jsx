@@ -84,6 +84,37 @@ export default function AdminVendorsPage() {
       .catch(() => {});
   }, []);
 
+  const LEGACY_BIZ_MAP = {
+    'pet store & retail': 'Pet Store',
+    'pet store': 'Pet Store',
+    'pet food & retail store': 'Pet Store',
+    'veterinary clinic & hospital': 'Veterinary Clinic',
+    'veterinary clinic': 'Veterinary Clinic',
+    'pet grooming & spa': 'Pet Grooming',
+    'pet grooming spa': 'Pet Grooming',
+    'pet grooming': 'Pet Grooming',
+    'pet boarding & daycare': 'Pet Boarding',
+    'pet boarding': 'Pet Boarding',
+    'mobile pet van': 'Mobile Pet Van Services',
+    'mobile pet van services': 'Mobile Pet Van Services'
+  };
+
+  const normalizeBizTypes = (arr) => {
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of arr) {
+      const t = String(item || '').trim();
+      if (!t) continue;
+      const mapped = LEGACY_BIZ_MAP[t.toLowerCase()] || t;
+      if (!seen.has(mapped.toLowerCase())) {
+        seen.add(mapped.toLowerCase());
+        out.push(mapped);
+      }
+    }
+    return out;
+  };
+
   const openEditVendor = (v) => {
     setEditingVendor(v);
     setEditForm({
@@ -104,7 +135,7 @@ export default function AdminVendorsPage() {
       commissionRate: v.commissionRate ?? 12,
       onboardingFeeAmount: v.onboardingFeeAmount ?? 2499,
       onboardingFeePaid: v.onboardingFeePaid !== false,
-      businessTypes: Array.isArray(v.businessTypes) ? v.businessTypes : [],
+      businessTypes: normalizeBizTypes(Array.isArray(v.businessTypes) ? v.businessTypes : []),
       storeLicenceNumber: v.storeLicenceNumber || v.kycDocs?.tradeLicenseNumber || '',
       gstin: v.gstin || v.kycDocs?.gstNumber || '',
       panNumber: v.panNumber || v.kycDocs?.panNumber || '',
@@ -445,7 +476,7 @@ export default function AdminVendorsPage() {
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Business Category</p>
               <p className="font-bold text-slate-900 text-sm">{v.category || 'Pet Store'}</p>
               <div className="flex gap-1 mt-1 flex-wrap">
-                {(v.businessTypes || ['Pet Store']).map((bt, i) => (
+                {normalizeBizTypes(v.businessTypes || ['Pet Store']).map((bt, i) => (
                   <span key={i} className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold">
                     {bt}
                   </span>

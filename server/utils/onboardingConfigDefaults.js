@@ -253,11 +253,29 @@ function doesBusinessTypeMatchService(ownedValue, targetService) {
   return Boolean(ownedGroup && targetGroup && ownedGroup === targetGroup);
 }
 
+function normalizeBusinessTypesList(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of list) {
+    const trimmed = String(item || '').trim();
+    if (!trimmed) continue;
+    const canonical = LEGACY_CANONICAL_SERVICE_MAP[trimmed.toLowerCase()] || trimmed;
+    const key = canonical.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(canonical);
+    }
+  }
+  return out;
+}
+
 module.exports = {
   DEFAULT_SERVICES,
   DEFAULT_SECTIONS,
   DEFAULT_FIELDS,
   buildNormalizedOnboardingConfig,
   getCanonicalServiceGroup,
-  doesBusinessTypeMatchService
+  doesBusinessTypeMatchService,
+  normalizeBusinessTypesList
 };

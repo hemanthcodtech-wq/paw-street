@@ -7,6 +7,7 @@ const Vendor = require('../models/Vendor');
 const DeliveryPartner = require('../models/DeliveryPartner');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { sendOtpEmail } = require('../config/email');
+const { normalizeBusinessTypesList } = require('../utils/onboardingConfigDefaults');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const allowedRoles = ['customer', 'vendor', 'admin', 'delivery'];
@@ -41,7 +42,7 @@ const formatUser = (user, vendor = null) => {
     storeImage: resolvedVendorPhoto,
     photos: vendor?.photos || undefined,
     operatingHours: vendor?.operatingHours || user.operatingHours || '',
-    businessTypes: Array.isArray(vendor?.businessTypes) ? vendor.businessTypes : [],
+    businessTypes: normalizeBusinessTypesList(Array.isArray(vendor?.businessTypes) ? vendor.businessTypes : []),
     lat: vendor?.location?.lat ?? user.lat,
     lng: vendor?.location?.lng ?? user.lng,
     pets: user.pets || [],

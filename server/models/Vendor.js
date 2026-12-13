@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { normalizeBusinessTypesList } = require('../utils/onboardingConfigDefaults');
 
 const vendorSchema = new mongoose.Schema({
   user: {
@@ -174,6 +175,13 @@ const vendorSchema = new mongoose.Schema({
   }]
 }, {
   timestamps: true
+});
+
+vendorSchema.pre('save', function (next) {
+  if (Array.isArray(this.businessTypes) && this.businessTypes.length > 0) {
+    this.businessTypes = normalizeBusinessTypesList(this.businessTypes);
+  }
+  if (typeof next === 'function') next();
 });
 
 module.exports = mongoose.model('Vendor', vendorSchema);
