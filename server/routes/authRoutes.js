@@ -20,24 +20,34 @@ const generateToken = (id, role, email) => {
   );
 };
 
-const formatUser = (user, vendor = null) => ({
-  id: user._id,
-  name: user.name,
-  email: user.email,
-  phone: user.phone,
-  role: user.role,
-  avatar: user.avatar,
-  address: user.address || '',
-  city: user.city || '',
-  storeName: vendor?.storeName || user.storeName || '',
-  storeImage: vendor?.photos?.logo || user.storeImage || '',
-  operatingHours: vendor?.operatingHours || user.operatingHours || '',
-  businessTypes: Array.isArray(vendor?.businessTypes) ? vendor.businessTypes : [],
-  lat: vendor?.location?.lat ?? user.lat,
-  lng: vendor?.location?.lng ?? user.lng,
-  pets: user.pets || [],
-  addresses: user.addresses || []
-});
+const formatUser = (user, vendor = null) => {
+  const resolvedVendorPhoto =
+    vendor?.photos?.profilePic ||
+    vendor?.photos?.logo ||
+    vendor?.photos?.storeFront ||
+    user.storeImage ||
+    user.avatar ||
+    '';
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    avatar: vendor?.photos?.profilePic || vendor?.photos?.logo || user.avatar || resolvedVendorPhoto,
+    address: user.address || '',
+    city: user.city || '',
+    storeName: vendor?.storeName || user.storeName || '',
+    storeImage: resolvedVendorPhoto,
+    photos: vendor?.photos || undefined,
+    operatingHours: vendor?.operatingHours || user.operatingHours || '',
+    businessTypes: Array.isArray(vendor?.businessTypes) ? vendor.businessTypes : [],
+    lat: vendor?.location?.lat ?? user.lat,
+    lng: vendor?.location?.lng ?? user.lng,
+    pets: user.pets || [],
+    addresses: user.addresses || []
+  };
+};
 
 const ensurePlatformAccount = async (email, password, role) => {
   const normalizedEmail = email.trim().toLowerCase();
@@ -124,6 +134,17 @@ router.post('/register', async (req, res) => {
     });
 
     if (requestedRole === 'vendor') {
+      const onboardingAvatar =
+        req.body.photos?.profilePic ||
+        req.body.photos?.logo ||
+        req.body.photos?.storeFront ||
+        req.body.avatar ||
+        '';
+      if (onboardingAvatar) {
+        user.avatar = onboardingAvatar;
+        user.storeImage = onboardingAvatar;
+        await user.save().catch(() => {});
+      }
       const rawLoc = req.body.location || {};
       let vLat = (rawLoc.lat !== undefined && rawLoc.lat !== null && rawLoc.lat !== '' && !isNaN(Number(rawLoc.lat))) ? Number(rawLoc.lat) : null;
       let vLng = (rawLoc.lng !== undefined && rawLoc.lng !== null && rawLoc.lng !== '' && !isNaN(Number(rawLoc.lng))) ? Number(rawLoc.lng) : null;
@@ -1207,20 +1228,33 @@ router.put('/profile', protect, async (req, res) => {
     const updates = {};
     if (name !== undefined) updates.name = name;
     if (phone !== undefined) updates.phone = phone;
-    if (avatar !== undefined) updates.avatar = avatar;
+    if (avatar !== undefined) {
+      updates.avatar = avatar;
+      updates.storeImage = avatar;
+    }
 
     const user = await User.findByIdAndUpdate(req.user._id, { $set: updates }, { new: true });
+    let vendorDoc = null;
     if (req.user.role === 'vendor') {
       const vendorUpdates = {};
       if (storeName !== undefined) vendorUpdates.storeName = storeName;
-      if (address !== undefined) vendorUpdates.address = address;
+      if (address !== undefined) vendorUpdates['location.address'] = address;
       if (operatingHours !== undefined) vendorUpdates.operatingHours = operatingHours;
-      if (avatar !== undefined) vendorUpdates.logo = avatar;
+      if (avatar !== undefined) {
+        vendorUpdates['photos.profilePic'] = avatar;
+        vendorUpdates['photos.logo'] = avatar;
+      }
       if (Object.keys(vendorUpdates).length > 0) {
-        await Vendor.findOneAndUpdate({ email: req.user.email }, { $set: vendorUpdates });
+        vendorDoc = await Vendor.findOneAndUpdate(
+          { $or: [{ user: req.user._id }, { email: req.user.email }] },
+          { $set: vendorUpdates },
+          { new: true }
+        );
+      } else {
+        vendorDoc = await Vendor.findOne({ $or: [{ user: req.user._id }, { email: req.user.email }] });
       }
     }
-    res.json({ success: true, user: formatUser(user) });
+    res.json({ success: true, user: formatUser(user, vendorDoc) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

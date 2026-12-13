@@ -11,23 +11,74 @@ import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
+const resolveProfilePhoto = (val) => {
+  if (!val || typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.startsWith('/images/')) return '';
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  return `https://pawsnear.com${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+};
+
+const pickUserImage = (u, v = null) =>
+  resolveProfilePhoto(
+    v?.photos?.profilePic ||
+      v?.photos?.logo ||
+      v?.photos?.storeFront ||
+      u?.photos?.profilePic ||
+      u?.photos?.logo ||
+      u?.storeImage ||
+      u?.avatar ||
+      u?.logo ||
+      u?.photos?.storeFront ||
+      ''
+  );
+
 export default function VendorProfileScreen({ navigation }) {
   const { partnerUser, logoutPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
 
-  const [storeImage, setStoreImage] = useState(partnerUser?.logo || partnerUser?.avatar || '');
+  const [vendorDoc, setVendorDoc] = useState(null);
+  const [storeImage, setStoreImage] = useState(() => pickUserImage(partnerUser));
   const [operatingHours, setOperatingHours] = useState(partnerUser?.operatingHours || '9:00 AM - 9:00 PM');
   const [storeAddress, setStoreAddress] = useState(partnerUser?.address || partnerUser?.city || '');
   const [storeLat, setStoreLat] = useState(partnerUser?.lat || null);
   const [storeLng, setStoreLng] = useState(partnerUser?.lng || null);
 
   useEffect(() => {
+    const imgFromUser = pickUserImage(partnerUser, vendorDoc);
+    if (imgFromUser) setStoreImage(imgFromUser);
     if (partnerUser?.address || partnerUser?.city) {
       setStoreAddress(partnerUser.address || partnerUser.city);
     }
     if (partnerUser?.operatingHours) {
       setOperatingHours(partnerUser.operatingHours);
     }
-  }, [partnerUser?.address, partnerUser?.city, partnerUser?.operatingHours]);
+  }, [partnerUser, vendorDoc]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const token = await AsyncStorage.getItem('paw_partner_token');
+        if (!token) return;
+        const res = await fetch(`${API_BASE_URL}/vendors/profile`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => null);
+        if (data?.success && data.vendor) {
+          const v = data.vendor;
+          setVendorDoc(v);
+          const resolved = pickUserImage(partnerUser, v);
+          if (resolved) setStoreImage(resolved);
+          const addr = v.location?.address || v.location?.city;
+          if (addr) setStoreAddress(addr);
+          if (v.operatingHours) setOperatingHours(v.operatingHours);
+          if (v.location?.lat) setStoreLat(v.location.lat);
+          if (v.location?.lng) setStoreLng(v.location.lng);
+        }
+      } catch (_) {}
+    })();
+  }, [partnerUser?.email]);
   const [hoursModalVisible, setHoursModalVisible] = useState(false);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
   const [mapsLink, setMapsLink] = useState('');
@@ -74,10 +125,25 @@ export default function VendorProfileScreen({ navigation }) {
     });
     if (!res.canceled && res.assets?.[0]) {
       const asset = res.assets[0];
-      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-      setStoreImage(uri);
-      await persistProfile({ avatar: uri, logo: uri });
-      Alert.alert('Updated', 'Store image saved permanently!');
+      let finalUrl = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      setStoreImage(finalUrl);
+      try {
+        const fd = new FormData();
+        fd.append('image', {
+          uri: asset.uri,
+          type: asset.mimeType || 'image/jpeg',
+          name: `vendor_profile_${Date.now()}.jpg`,
+        });
+        const up = await fetch(`${API_BASE_URL}/upload`, { method: 'POST', body: fd });
+        const upData = await up.json().catch(() => null);
+        const uploadedUrl = upData?.url || upData?.imageUrl || upData?.secure_url;
+        if (uploadedUrl) {
+          finalUrl = resolveProfilePhoto(uploadedUrl) || uploadedUrl;
+          setStoreImage(finalUrl);
+        }
+      } catch (_) {}
+      await persistProfile({ avatar: finalUrl, logo: finalUrl, storeImage: finalUrl });
+      Alert.alert('Updated', 'Profile & Store image saved permanently!');
     }
   };
 
@@ -240,19 +306,19 @@ export default function VendorProfileScreen({ navigation }) {
             </Text>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
               <Text style={{ fontSize: 12, color: colors.textSecondary }}>Trade Licence</Text>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.tradeLicense || partnerUser?.licenseNumber || 'Submitted'}</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{vendorDoc?.storeLicenceNumber || partnerUser?.tradeLicense || partnerUser?.licenseNumber || 'Submitted'}</Text>
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
               <Text style={{ fontSize: 12, color: colors.textSecondary }}>PAN Card</Text>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.panNumber || 'Verified'}</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{vendorDoc?.panNumber || partnerUser?.panNumber || 'Verified'}</Text>
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
               <Text style={{ fontSize: 12, color: colors.textSecondary }}>Aadhaar</Text>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.aadhaarNumber ? `XXXX-${String(partnerUser.aadhaarNumber).slice(-4)}` : 'UIDAI Linked'}</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{(vendorDoc?.aadhaarNumber || partnerUser?.aadhaarNumber) ? `XXXX-${String(vendorDoc?.aadhaarNumber || partnerUser?.aadhaarNumber).slice(-4)}` : 'UIDAI Linked'}</Text>
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
               <Text style={{ fontSize: 12, color: colors.textSecondary }}>GSTIN</Text>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{partnerUser?.gstin || 'GST Compliant'}</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{vendorDoc?.gstin || partnerUser?.gstin || 'GST Compliant'}</Text>
             </View>
           </View>
 

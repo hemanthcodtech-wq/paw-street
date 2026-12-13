@@ -28,8 +28,14 @@ export default function VendorStoreProfilePage() {
       <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs relative overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-slate-100 border-2 border-amber-400 p-1 shrink-0">
-              <img src={vendor.photos?.logo || '/images/store_vet.jpg'} alt={vendor.storeName} className="w-full h-full object-cover rounded-xl" />
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-amber-50 border-2 border-amber-400 p-1 shrink-0 flex items-center justify-center">
+              {(vendor.photos?.profilePic || vendor.photos?.logo || vendor.photos?.storeFront) ? (
+                <img src={vendor.photos?.profilePic || vendor.photos?.logo || vendor.photos?.storeFront} alt={vendor.storeName} className="w-full h-full object-cover rounded-xl" />
+              ) : (
+                <span className="font-heading font-black text-2xl text-amber-700">
+                  {vendor.storeName?.charAt(0)?.toUpperCase() || 'P'}
+                </span>
+              )}
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -300,24 +306,36 @@ export default function VendorStoreProfilePage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1.5">
-            <div className="aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs">
-              <img src={vendor.photos?.storeFront || '/images/promo_banner_main.jpg'} alt="Storefront" className="w-full h-full object-cover" />
+            <div className="aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs flex items-center justify-center">
+              {vendor.photos?.storeFront && !vendor.photos.storeFront.startsWith('/images/') ? (
+                <img src={vendor.photos.storeFront} alt="Storefront" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-xs font-bold text-slate-400">Not uploaded</span>
+              )}
             </div>
             <span className="text-[11px] font-bold text-slate-700 block text-center">Store Exterior & Signboard</span>
           </div>
 
           <div className="space-y-1.5">
-            <div className="aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs">
-              <img src={vendor.photos?.interior || '/images/promo_puppy.jpg'} alt="Interior" className="w-full h-full object-cover" />
+            <div className="aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs flex items-center justify-center">
+              {vendor.photos?.interior && !vendor.photos.interior.startsWith('/images/') ? (
+                <img src={vendor.photos.interior} alt="Interior" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-xs font-bold text-slate-400">Not uploaded</span>
+              )}
             </div>
             <span className="text-[11px] font-bold text-slate-700 block text-center">Store Interior & Shelves</span>
           </div>
 
           <div className="space-y-1.5">
             <div className="aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs flex items-center justify-center p-4">
-              <img src={vendor.photos?.logo || '/images/store_vet.jpg'} alt="Logo" className="w-20 h-20 rounded-full object-cover border border-slate-300" />
+              {(vendor.photos?.profilePic || vendor.photos?.logo) ? (
+                <img src={vendor.photos?.profilePic || vendor.photos?.logo} alt="Logo" className="w-20 h-20 rounded-full object-cover border border-slate-300" />
+              ) : (
+                <span className="text-xs font-bold text-slate-400">Not uploaded</span>
+              )}
             </div>
-            <span className="text-[11px] font-bold text-slate-700 block text-center">Store Brand Logo</span>
+            <span className="text-[11px] font-bold text-slate-700 block text-center">Store Profile / Brand Logo</span>
           </div>
         </div>
       </div>

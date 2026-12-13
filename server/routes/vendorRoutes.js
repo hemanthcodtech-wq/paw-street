@@ -237,6 +237,8 @@ router.post('/onboarding', async (req, res) => {
     let user = await User.findOne({ email: normalizedEmail }).select('+password +tempPassword');
     const initialPassword = req.body.password || 'Paw123!2026';
 
+    const onboardingAvatar =
+      photos?.profilePic || photos?.logo || photos?.storeFront || '';
     if (!user) {
       user = await User.create({
         name: fullName,
@@ -244,12 +246,17 @@ router.post('/onboarding', async (req, res) => {
         password: initialPassword,
         tempPassword: initialPassword,
         phone,
-        role: 'vendor'
+        role: 'vendor',
+        ...(onboardingAvatar ? { avatar: onboardingAvatar, storeImage: onboardingAvatar } : {})
       });
     } else {
       user.name = user.name || fullName;
       user.phone = user.phone || phone;
       user.role = 'vendor';
+      if (onboardingAvatar) {
+        user.avatar = onboardingAvatar;
+        user.storeImage = onboardingAvatar;
+      }
       if (!user.password) {
         user.password = initialPassword;
         user.tempPassword = initialPassword;
