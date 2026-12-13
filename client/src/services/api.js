@@ -59,6 +59,9 @@ async function request(endpoint, options = {}) {
 }
 
 export const api = {
+  // Generic HTTP Request helper
+  request,
+
   // Base configuration
   getBaseUrl: () => API_BASE_URL,
 

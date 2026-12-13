@@ -23,14 +23,21 @@ export default function AdminPetVanServicesPage() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const loadServices = async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await api.request('/van-services/sub-services');
-      if (res?.success) setSubServices(res.subServices || []);
+      if (res?.success) {
+        setSubServices(res.subServices || []);
+      } else {
+        setErrorMsg(res?.message || 'Could not load Mobile Pet Van sub-services.');
+      }
     } catch (err) {
       console.error(err);
+      setErrorMsg(err.message || 'Could not load Mobile Pet Van sub-services.');
     } finally {
       setLoading(false);
     }
@@ -139,6 +146,12 @@ export default function AdminPetVanServicesPage() {
           Add Sub-Service
         </button>
       </div>
+
+      {!!errorMsg && (
+        <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-bold rounded-2xl p-4">
+          {errorMsg}
+        </div>
+      )}
 
       {loading ? (
         <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center text-slate-500">
