@@ -35,7 +35,7 @@ export default function HomeScreen({ navigation }) {
     const loop = Animated.loop(
       Animated.timing(borderSpinAnim, {
         toValue: 1,
-        duration: 2800,
+        duration: 8500,
         easing: Easing.linear,
         useNativeDriver: true,
       })
