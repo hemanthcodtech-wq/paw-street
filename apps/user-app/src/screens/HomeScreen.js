@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, FlatList, Dimensions, AppState } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, FlatList, Dimensions, AppState, Animated, Easing } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -29,6 +29,25 @@ export default function HomeScreen({ navigation }) {
   const [banners, setBanners] = useState([]);
   const [liveStores, setLiveStores] = useState([]);
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
+  const borderSpinAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(borderSpinAnim, {
+        toValue: 1,
+        duration: 2800,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [borderSpinAnim]);
+
+  const borderSpin = borderSpinAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
   const bannerWidth = Dimensions.get('window').width - 32;
 
@@ -291,14 +310,11 @@ export default function HomeScreen({ navigation }) {
 
         <View
           style={{
-            backgroundColor: '#0F172A',
-            borderRadius: 20,
-            padding: 10,
-            marginTop: 8,
+            marginTop: 10,
             flexDirection: 'row',
             flexWrap: 'wrap',
             justifyContent: 'space-between',
-            rowGap: 8,
+            rowGap: 10,
           }}
         >
           {[
@@ -351,47 +367,84 @@ export default function HomeScreen({ navigation }) {
               onPress: () => navigation.navigate('LostPet'),
             },
           ].map((tile) => (
-            <TouchableOpacity
+            <View
               key={tile.key}
-              activeOpacity={0.86}
-              onPress={tile.onPress}
               style={{
-                width: '31.8%',
-                backgroundColor: '#FFFFFF',
-                borderRadius: 14,
-                paddingVertical: 10,
-                paddingHorizontal: 6,
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                minHeight: 104,
+                width: '31.6%',
+                minHeight: 112,
+                borderRadius: 16,
+                padding: 2,
+                overflow: 'hidden',
+                position: 'relative',
+                backgroundColor: '#FFF4D6',
+                shadowColor: '#023047',
+                shadowOffset: { width: 0, height: 3 },
+                shadowOpacity: 0.08,
+                shadowRadius: 6,
+                elevation: 3,
               }}
             >
-              <Text
-                numberOfLines={2}
+              {/* Animated moving border beam in PAW NEAR logo colors */}
+              <Animated.View
+                pointerEvents="none"
                 style={{
-                  fontSize: 11,
-                  fontWeight: '800',
-                  color: '#0F172A',
-                  textAlign: 'center',
-                  lineHeight: 14,
-                }}
-              >
-                {tile.title}
-              </Text>
-              <View
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 16,
-                  backgroundColor: tile.iconBg,
+                  position: 'absolute',
+                  width: 220,
+                  height: 220,
+                  top: -54,
+                  left: -54,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  marginTop: 6,
+                  transform: [{ rotate: borderSpin }],
                 }}
               >
-                <Ionicons name={tile.icon} size={26} color={tile.iconColor} />
-              </View>
-            </TouchableOpacity>
+                <View style={{ position: 'absolute', top: 0, left: 0, width: 110, height: 110, backgroundColor: '#FFB703' }} />
+                <View style={{ position: 'absolute', top: 0, right: 0, width: 110, height: 110, backgroundColor: '#FB8500' }} />
+                <View style={{ position: 'absolute', bottom: 0, right: 0, width: 110, height: 110, backgroundColor: '#023047' }} />
+                <View style={{ position: 'absolute', bottom: 0, left: 0, width: 110, height: 110, backgroundColor: '#FFF4D6' }} />
+              </Animated.View>
+
+              <TouchableOpacity
+                activeOpacity={0.86}
+                onPress={tile.onPress}
+                style={{
+                  flex: 1,
+                  width: '100%',
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 14,
+                  paddingVertical: 11,
+                  paddingHorizontal: 6,
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '800',
+                    color: '#0F172A',
+                    textAlign: 'center',
+                    lineHeight: 14,
+                  }}
+                >
+                  {tile.title}
+                </Text>
+                <View
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 16,
+                    backgroundColor: tile.iconBg,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginTop: 6,
+                  }}
+                >
+                  <Ionicons name={tile.icon} size={26} color={tile.iconColor} />
+                </View>
+              </TouchableOpacity>
+            </View>
           ))}
         </View>
       </View>
