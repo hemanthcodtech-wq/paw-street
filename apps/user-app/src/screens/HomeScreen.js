@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, FlatList, Dimensions } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, FlatList, Dimensions, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -28,32 +28,78 @@ export default function HomeScreen({ navigation }) {
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [banners, setBanners] = useState([]);
   const [liveStores, setLiveStores] = useState([]);
+  const [activeBannerIndex, setActiveBannerIndex] = useState(0);
+  const bannerScrollRef = useRef(null);
+  const bannerIndexRef = useRef(0);
+  const isDraggingBannerRef = useRef(false);
 
-  useEffect(() => {
-    let mounted = true;
-    fetch('https://pawsnear.com/api/platform/app-categories')
+  const bannerWidth = Dimensions.get('window').width - 32;
+  const bannerStride = bannerWidth + 12;
+
+  const refreshHomeData = useCallback(() => {
+    const bust = Date.now();
+    fetch(`https://pawsnear.com/api/platform/app-categories?t=${bust}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (!mounted || !data?.success) return;
+        if (!data?.success) return;
         if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
           setPetCategories(data.petCategories);
         }
         if (Array.isArray(data.banners)) {
           setBanners(data.banners);
+          data.banners.forEach((b) => {
+            if (b?.imageUrl) Image.prefetch(b.imageUrl).catch(() => {});
+          });
         }
       })
       .catch(() => {});
-    fetch('https://pawsnear.com/api/stores')
+    fetch(`https://pawsnear.com/api/stores?t=${bust}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (!mounted || !data?.success) return;
+        if (!data?.success) return;
         if (Array.isArray(data.stores) && data.stores.length > 0) {
           setLiveStores(data.stores);
         }
       })
       .catch(() => {});
-    return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    refreshHomeData();
+    const unsubFocus = navigation?.addListener?.('focus', refreshHomeData);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshHomeData();
+    });
+    const pollTimer = setInterval(refreshHomeData, 10000);
+    return () => {
+      if (typeof unsubFocus === 'function') unsubFocus();
+      if (appSub && typeof appSub.remove === 'function') appSub.remove();
+      clearInterval(pollTimer);
+    };
+  }, [navigation, refreshHomeData]);
+
+  useEffect(() => {
+    if (banners.length <= 1) {
+      bannerIndexRef.current = 0;
+      setActiveBannerIndex(0);
+      return;
+    }
+    if (bannerIndexRef.current >= banners.length) {
+      bannerIndexRef.current = 0;
+      setActiveBannerIndex(0);
+    }
+    const streamTimer = setInterval(() => {
+      if (isDraggingBannerRef.current) return;
+      const nextIdx = (bannerIndexRef.current + 1) % banners.length;
+      bannerIndexRef.current = nextIdx;
+      setActiveBannerIndex(nextIdx);
+      bannerScrollRef.current?.scrollTo({
+        x: nextIdx * bannerStride,
+        animated: true,
+      });
+    }, 1500);
+    return () => clearInterval(streamTimer);
+  }, [banners.length, bannerStride]);
   
   // Modals for new flagship services
   const [isVanModalOpen, setIsVanModalOpen] = useState(false);
@@ -155,64 +201,123 @@ export default function HomeScreen({ navigation }) {
         )}
       </View>
 
-      {/* Dynamic Promo Banners Slider (hidden if 0 banners) */}
+      {/* Dynamic Auto-Streaming Promo Banners Slider (hidden if 0 banners) */}
       {banners.length > 0 && (
-        <ScrollView
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-          style={{ marginBottom: 18 }}
-        >
-          {banners.map((banner, idx) => (
-            <View
-              key={banner.id || idx}
-              style={[
-                styles.promoBanner,
-                {
-                  width: Dimensions.get('window').width - 32,
-                  marginHorizontal: 0,
-                  marginBottom: 0,
-                  marginTop: 0,
-                  height: 175,
-                  position: 'relative',
-                  backgroundColor: banner.bgColor || '#0F172A',
-                },
-              ]}
-            >
-              {!!banner.imageUrl && (
-                <>
-                  <Image
-                    source={{ uri: banner.imageUrl }}
-                    style={StyleSheet.absoluteFillObject}
-                    resizeMode="cover"
-                  />
-                  <View
-                    style={[
-                      StyleSheet.absoluteFillObject,
-                      { backgroundColor: 'rgba(15, 23, 42, 0.45)' }
-                    ]}
-                  />
-                </>
-              )}
-              <View style={[styles.bannerText, { zIndex: 2, justifyContent: 'center' }]}>
-                {!!banner.badge && (
-                  <View style={styles.saleBadge}>
-                    <Text style={styles.saleBadgeText}>{banner.badge}</Text>
+        <View style={{ marginBottom: 18 }}>
+          <ScrollView
+            ref={bannerScrollRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={bannerStride}
+            decelerationRate="fast"
+            onScrollBeginDrag={() => {
+              isDraggingBannerRef.current = true;
+            }}
+            onMomentumScrollEnd={(e) => {
+              isDraggingBannerRef.current = false;
+              const offsetX = e.nativeEvent?.contentOffset?.x || 0;
+              const idx = Math.max(0, Math.min(banners.length - 1, Math.round(offsetX / bannerStride)));
+              bannerIndexRef.current = idx;
+              setActiveBannerIndex(idx);
+            }}
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
+          >
+            {banners.map((banner, idx) => (
+              <TouchableOpacity
+                key={banner.id || idx}
+                activeOpacity={0.92}
+                onPress={() => navigation.navigate('CatalogTab')}
+                style={[
+                  styles.promoBanner,
+                  {
+                    width: bannerWidth,
+                    marginHorizontal: 0,
+                    marginBottom: 0,
+                    marginTop: 0,
+                    height: 190,
+                    padding: 0,
+                    position: 'relative',
+                    backgroundColor: banner.bgColor || '#0F172A',
+                  },
+                ]}
+              >
+                {!!banner.imageUrl && (
+                  <>
+                    <Image
+                      source={{ uri: banner.imageUrl }}
+                      style={StyleSheet.absoluteFillObject}
+                      resizeMode="cover"
+                    />
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: '58%',
+                        backgroundColor: 'rgba(15, 23, 42, 0.56)',
+                      }}
+                    />
+                  </>
+                )}
+
+                <View
+                  style={{
+                    flex: 1,
+                    height: '100%',
+                    padding: 16,
+                    justifyContent: 'space-between',
+                    zIndex: 2,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {!!banner.badge && (
+                      <View style={[styles.saleBadge, { marginBottom: 0, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }]}>
+                        <Text style={[styles.saleBadgeText, { fontSize: 10, letterSpacing: 0.4 }]}>
+                          {banner.badge}
+                        </Text>
+                      </View>
+                    )}
                   </View>
-                )}
-                {!!banner.title && (
-                  <Text style={[styles.bannerTitle, { fontSize: 24 }]}>{banner.title}</Text>
-                )}
-                {!!banner.subtitle && (
-                  <Text style={[styles.bannerSubtitle, { color: banner.imageUrl ? '#F1F5F9' : '#94A3B8' }]}>
-                    {banner.subtitle}
-                  </Text>
-                )}
-              </View>
+
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      {!!banner.title && (
+                        <Text style={[styles.bannerTitle, { fontSize: 22, lineHeight: 26 }]} numberOfLines={2}>
+                          {banner.title}
+                        </Text>
+                      )}
+                      {!!banner.subtitle && (
+                        <Text
+                          style={[styles.bannerSubtitle, { color: banner.imageUrl ? '#F1F5F9' : '#CBD5E1', marginTop: 2 }]}
+                          numberOfLines={2}
+                        >
+                          {banner.subtitle}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {banners.length > 1 && (
+            <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 8 }}>
+              {banners.map((b, i) => (
+                <View
+                  key={b.id || i}
+                  style={{
+                    width: activeBannerIndex === i ? 18 : 6,
+                    height: 6,
+                    borderRadius: 3,
+                    backgroundColor: activeBannerIndex === i ? colors.primaryDark : '#CBD5E1',
+                  }}
+                />
+              ))}
             </View>
-          ))}
-        </ScrollView>
+          )}
+        </View>
       )}
 
       {/* Flagship Specialty Services Quick Grid */}
