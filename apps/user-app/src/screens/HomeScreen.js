@@ -143,7 +143,7 @@ export default function HomeScreen({ navigation }) {
   const [isLostPetModalOpen, setIsLostPetModalOpen] = useState(false);
   const [isRelocationModalOpen, setIsRelocationModalOpen] = useState(false);
 
-  const ESSENTIAL_CATEGORIES = ['Food', 'Treats', 'Toys', 'Beds', 'Medicine', 'Accessories'];
+  const ESSENTIAL_CATEGORIES = ['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories'];
   const filteredProducts = liveProducts.filter((p) => {
     const matchPet =
       selectedPetCategory === 'all' ||
@@ -484,7 +484,7 @@ export default function HomeScreen({ navigation }) {
         </View>
       </View>
 
-      {/* Popular Pet Essentials (Category horizontal rows: up to 5 items + View More -> Shop) */}
+      {/* Popular Pet Essentials (Category horizontal rows: up to 10 items + View More -> Shop) */}
       {essentialCategoryRows.length > 0 && (
         <View style={[styles.productsSection, { marginTop: 18 }]}>
           <View style={styles.sectionHeaderRow}>
@@ -494,7 +494,7 @@ export default function HomeScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          {essentialCategoryRows.slice(0, 6).map(({ catName, items }) => (
+          {essentialCategoryRows.map(({ catName, items }) => (
             <View key={catName} style={{ marginTop: 14 }}>
               <View style={[styles.sectionHeaderRow, { marginBottom: 8 }]}>
                 <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{catName}</Text>
@@ -508,7 +508,7 @@ export default function HomeScreen({ navigation }) {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ gap: 10, paddingRight: 16 }}
               >
-                {items.slice(0, 5).map((prod) => (
+                {items.slice(0, 10).map((prod) => (
                   <TouchableOpacity
                     key={prod.id}
                     style={[styles.productCard, { width: 152, marginBottom: 0 }]}
