@@ -134,7 +134,7 @@ export default function AdminPetVanServicesPage() {
           <div>
             <h1 className="text-xl font-extrabold tracking-tight">Mobile Pet Van Sub-Services</h1>
             <p className="text-sm text-slate-300">
-              Manage sub-services that Mobile Pet Van vendors can select and price in their store.
+              Manage sub-services that Mobile Pet Van vendors can enable and set their own prices for.
             </p>
           </div>
         </div>
@@ -194,26 +194,11 @@ export default function AdminPetVanServicesPage() {
                     ) : null}
                   </div>
 
-                  {item.pricingType === 'flat' ? (
-                    <div className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                      Default Price: ₹{item.defaultPrices?.flat || 0}
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-1.5 text-[11px] font-bold text-slate-700">
-                      <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
-                        Small: ₹{item.defaultPrices?.small || 0}
-                      </div>
-                      <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
-                        Medium: ₹{item.defaultPrices?.medium || 0}
-                      </div>
-                      <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
-                        Large: ₹{item.defaultPrices?.large || 0}
-                      </div>
-                      <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
-                        Extra Large: ₹{item.defaultPrices?.extraLarge || 0}
-                      </div>
-                    </div>
-                  )}
+                  <div className="text-[11px] font-bold text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-1.5 w-fit">
+                    {item.pricingType === 'flat'
+                      ? 'Pricing Mode: Single Flat Rate (Set by Vendor)'
+                      : 'Pricing Mode: Breed Size Tiers — S / M / L / XL (Set by Vendor)'}
+                  </div>
                 </div>
               ))}
             </div>
@@ -282,56 +267,9 @@ export default function AdminPetVanServicesPage() {
                 </select>
               </div>
 
-              {form.pricingType === 'flat' ? (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Default Price (₹)</label>
-                  <input
-                    type="number"
-                    value={form.flat}
-                    onChange={(e) => setForm({ ...form, flat: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm"
-                  />
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Small Breed (₹)</label>
-                    <input
-                      type="number"
-                      value={form.small}
-                      onChange={(e) => setForm({ ...form, small: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Medium Breed (₹)</label>
-                    <input
-                      type="number"
-                      value={form.medium}
-                      onChange={(e) => setForm({ ...form, medium: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Large Breed (₹)</label>
-                    <input
-                      type="number"
-                      value={form.large}
-                      onChange={(e) => setForm({ ...form, large: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Extra Large (₹)</label>
-                    <input
-                      type="number"
-                      value={form.extraLarge}
-                      onChange={(e) => setForm({ ...form, extraLarge: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
-              )}
+              <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium">
+                Admin manages only sub-service name, category &amp; pricing structure. Vendors enter their own prices when enabling this service.
+              </p>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
