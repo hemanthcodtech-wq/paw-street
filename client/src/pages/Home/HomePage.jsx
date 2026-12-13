@@ -169,7 +169,6 @@ export default function HomePage() {
                   />
                 ) : null
               )}
-              <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-slate-950/75 via-slate-950/35 to-transparent pointer-events-none" />
               <div className="relative z-10 h-full p-5 sm:p-7 flex flex-col justify-between text-white">
                 <div>
                   {!!currentBanner?.badge && (
@@ -220,10 +219,7 @@ export default function HomePage() {
               className={`relative overflow-hidden rounded-3xl min-h-[180px] p-5 text-white shadow-lg bg-gradient-to-br ${banner.bgColor || 'from-slate-900 to-slate-700'} flex flex-col justify-between`}
             >
               {!!banner.image && (
-                <>
-                  <img src={banner.image} alt={banner.title || 'Banner'} className="absolute inset-0 w-full h-full object-cover" />
-                  <div className="absolute inset-0 bg-slate-950/45" />
-                </>
+                <img src={banner.image} alt={banner.title || 'Banner'} className="absolute inset-0 w-full h-full object-cover" />
               )}
               <div className="relative z-10 space-y-2 max-w-[72%]">
                 <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">

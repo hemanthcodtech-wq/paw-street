@@ -221,20 +221,6 @@ export default function HomeScreen({ navigation }) {
                 ) : null
               )}
 
-              {!!currentBanner?.imageUrl && (
-                <View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 112,
-                    backgroundColor: 'rgba(15, 23, 42, 0.56)',
-                  }}
-                />
-              )}
-
               <View
                 style={{
                   position: 'absolute',
