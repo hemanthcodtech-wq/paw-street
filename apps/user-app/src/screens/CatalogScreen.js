@@ -15,7 +15,7 @@ export default function CatalogScreen({ navigation, route }) {
   const [selectedCategory, setSelectedCategory] = useState(route?.params?.categoryFilter || 'All');
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
-  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds', 'Accessories']);
+  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds', 'Accessories', 'Pets for Sale']);
   const [liveProducts, setLiveProducts] = useState([]);
   const [variantProduct, setVariantProduct] = useState(null);
 
@@ -69,8 +69,11 @@ export default function CatalogScreen({ navigation, route }) {
             setPetCategories(data.petCategories);
           }
           if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
-            const clean = data.productCategories.filter((c) => c && String(c).toLowerCase() !== 'all');
-            const nextCats = ['All', ...clean];
+            const clean = data.productCategories.filter((c) => {
+              const lc = String(c || '').trim().toLowerCase();
+              return c && lc !== 'all' && !lc.includes('pets for sale');
+            });
+            const nextCats = ['All', ...clean, 'Pets for Sale'];
             setCategories(nextCats);
             setSelectedCategory((prev) =>
               nextCats.some((c) => c.toLowerCase() === String(prev || '').toLowerCase()) ? prev : 'All'
@@ -130,6 +133,7 @@ export default function CatalogScreen({ navigation, route }) {
     const matchCat =
       selCat === 'all' ||
       prodCat === selCat ||
+      (selCat === 'pets for sale' && (prodCat.includes('pets for sale') || prodCat.includes('pet-sale'))) ||
       (selCat !== 'all' && prodCat.includes(selCat));
     const matchQuery = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                        p.brand.toLowerCase().includes(searchQuery.toLowerCase());

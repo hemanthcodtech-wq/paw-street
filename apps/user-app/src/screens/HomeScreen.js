@@ -167,10 +167,19 @@ export default function HomeScreen({ navigation }) {
     return matchPet && matchSearch;
   });
 
+  const petsForSaleList = filteredProducts.filter((p) => {
+    const c = String(p.category || '').toLowerCase();
+    return c.includes('pets for sale') || c.includes('pet-sale');
+  });
+  const petSaleRows = [
+    petsForSaleList.slice(0, 5),
+    petsForSaleList.slice(5, 10),
+  ].filter((row) => row.length > 0);
+
   const essentialCategoryRows = ESSENTIAL_CATEGORIES.map((catName) => {
     const items = filteredProducts.filter((p) => {
       const c = String(p.category || '').toLowerCase();
-      if (c.includes('pets for sale')) return false;
+      if (c.includes('pets for sale') || c.includes('pet-sale')) return false;
       return c.includes(catName.toLowerCase()) || (catName === 'Accessories' && c.includes('accessor'));
     });
     return { catName, items };
@@ -588,6 +597,104 @@ export default function HomeScreen({ navigation }) {
                 </TouchableOpacity>
               </ScrollView>
             </View>
+          ))}
+        </View>
+      )}
+
+      {/* Pets for Sale (2 horizontal scrollable rows of up to 5 pets each + View More -> Shop) */}
+      {petSaleRows.length > 0 && (
+        <View style={[styles.productsSection, { marginTop: 18 }]}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>🐾 Pets for Sale</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: 'Pets for Sale' })}>
+              <Text style={styles.seeAllText}>View More →</Text>
+            </TouchableOpacity>
+          </View>
+
+          {petSaleRows.map((rowItems, rowIdx) => (
+            <ScrollView
+              key={`pet-sale-row-${rowIdx}`}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 10, paddingRight: 16, marginTop: rowIdx === 0 ? 10 : 12 }}
+            >
+              {rowItems.map((petItem) => (
+                <TouchableOpacity
+                  key={petItem.id}
+                  style={[styles.productCard, { width: 158, marginBottom: 0 }]}
+                  activeOpacity={0.85}
+                  onPress={() => navigation.navigate('ProductDetail', { product: petItem })}
+                >
+                  {petItem.image ? (
+                    <Image source={{ uri: petItem.image }} style={styles.productImg} />
+                  ) : (
+                    <View style={[styles.productImg, { backgroundColor: '#FFFBEB', alignItems: 'center', justifyContent: 'center' }]}>
+                      <Ionicons name="paw" size={28} color="#F59E0B" />
+                    </View>
+                  )}
+                  <Text style={styles.productBrand} numberOfLines={1}>
+                    {petItem.breed || petItem.brand || 'Verified Pet'}
+                  </Text>
+                  <Text style={styles.productName} numberOfLines={2}>{petItem.name}</Text>
+                  {!!(petItem.age || petItem.petType) && (
+                    <Text style={[styles.weightText, { marginTop: 2 }]} numberOfLines={1}>
+                      {[petItem.petType && petItem.petType !== 'all' ? petItem.petType.toUpperCase() : '', petItem.age ? `Age: ${petItem.age}` : '']
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </Text>
+                  )}
+                  <View style={[styles.priceRow, { marginTop: 6 }]}>
+                    <View>
+                      <Text style={styles.price}>₹{petItem.price}</Text>
+                      {!!petItem.originalPrice && (
+                        <Text style={styles.oldPrice}>₹{petItem.originalPrice}</Text>
+                      )}
+                    </View>
+                    <TouchableOpacity
+                      style={styles.addCartBtn}
+                      onPress={() => navigation.navigate('ProductDetail', { product: petItem })}
+                    >
+                      <Text style={styles.addCartText}>VIEW</Text>
+                    </TouchableOpacity>
+                  </View>
+                </TouchableOpacity>
+              ))}
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('CatalogTab', { categoryFilter: 'Pets for Sale' })}
+                style={{
+                  width: 118,
+                  backgroundColor: '#FFFBEB',
+                  borderRadius: 16,
+                  borderWidth: 1.5,
+                  borderColor: '#FDE68A',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 12,
+                  gap: 8,
+                }}
+              >
+                <View
+                  style={{
+                    width: 42,
+                    height: 42,
+                    borderRadius: 21,
+                    backgroundColor: '#FFB703',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name="arrow-forward" size={20} color="#0F172A" />
+                </View>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', textAlign: 'center' }}>
+                  View More
+                </Text>
+                <Text style={{ fontSize: 10, fontWeight: '700', color: '#B45309', textAlign: 'center' }}>
+                  All Pets
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
           ))}
         </View>
       )}
