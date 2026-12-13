@@ -85,6 +85,10 @@ const platformCmsSchema = new mongoose.Schema({
       'Pet Boarding & Daycare',
       'Mobile Pet Van Services'
     ]
+  },
+  onboardingConfig: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null
   }
 }, {
   timestamps: true

@@ -182,8 +182,11 @@ router.post('/register', async (req, res) => {
           ...(req.body.bankDetails ? { bankDetails: req.body.bankDetails } : {}),
           ...(req.body.serviceDeliveryModes ? { serviceDeliveryModes: req.body.serviceDeliveryModes } : {}),
           ...(req.body.storeLicenceNumber ? { storeLicenceNumber: req.body.storeLicenceNumber } : {}),
+          ...(req.body.gstin ? { gstin: req.body.gstin } : {}),
           ...(req.body.panNumber ? { panNumber: req.body.panNumber } : {}),
           ...(req.body.aadhaarNumber ? { aadhaarNumber: req.body.aadhaarNumber } : {}),
+          ...(req.body.customOnboardingFields ? { customOnboardingFields: req.body.customOnboardingFields } : {}),
+          ...(req.body.onboardingFeeAmount !== undefined ? { onboardingFeeAmount: Number(req.body.onboardingFeeAmount) } : {}),
           status: 'pending',
           isApproved: false,
           isStoreOpen: true

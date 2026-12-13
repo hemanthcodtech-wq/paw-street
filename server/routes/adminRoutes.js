@@ -405,8 +405,10 @@ router.get('/vendors', async (req, res) => {
       totalRevenue: v.totalRevenue || 0,
       joinedDate: v.createdAt ? new Date(v.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Pending',
       storeLicenceNumber: v.storeLicenceNumber || '',
+      gstin: v.gstin || '',
       panNumber: v.panNumber || '',
       aadhaarNumber: v.aadhaarNumber || '',
+      customOnboardingFields: v.customOnboardingFields || {},
       location: (() => {
         const loc = v.location || {};
         const isDefaultBanjara =
@@ -437,7 +439,8 @@ router.get('/vendors', async (req, res) => {
       serviceDeliveryModes: v.serviceDeliveryModes || {
         homeServiceEnabled: true,
         clinicVisitEnabled: true,
-        homeServiceFee: 99
+        homeServiceFee: 99,
+        homeServiceRadiusKm: 5
       },
       submittedDate: v.createdAt ? new Date(v.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recently',
       reviewNotes: v.reviewNotes || '',
@@ -600,7 +603,7 @@ router.put('/vendors/:id/toggle-pet-van', async (req, res) => {
   }
 });
 
-// Admin full edit of Vendor registration details & login credentials
+// Admin full edit of Vendor registration details, KYC, docs, photos, delivery modes & login credentials
 router.put('/vendors/:id/edit', async (req, res) => {
   try {
     const vendor = await Vendor.findById(req.params.id);
@@ -610,52 +613,124 @@ router.put('/vendors/:id/edit', async (req, res) => {
     const {
       storeName,
       ownerName,
+      fullName,
       email,
       phone,
       newPassword,
+      status,
+      category,
       address,
       city,
+      state,
       pincode,
+      lat,
+      lng,
       operatingHours,
       commissionRate,
+      onboardingFeeAmount,
+      onboardingFeePaid,
       businessTypes,
       gstNumber,
+      gstin,
       panNumber,
       tradeLicenseNumber,
+      storeLicenceNumber,
+      aadhaarNumber,
+      kycDocs,
+      photos,
+      serviceDeliveryModes,
+      customOnboardingFields,
       accountHolderName,
+      bankName,
       accountNumber,
       ifscCode,
-      upiId
+      upiId,
+      reviewNotes,
+      rejectionReason
     } = req.body;
 
     const oldEmail = vendor.email?.toLowerCase();
+    const resolvedOwner = fullName !== undefined ? fullName : ownerName;
     if (storeName !== undefined) vendor.storeName = storeName.trim();
-    if (ownerName !== undefined) vendor.ownerName = ownerName.trim();
+    if (resolvedOwner !== undefined) vendor.fullName = resolvedOwner.trim();
     if (email !== undefined && email.trim()) vendor.email = email.trim().toLowerCase();
     if (phone !== undefined) vendor.phone = phone.trim();
+    if (category !== undefined) vendor.category = category.trim();
     if (operatingHours !== undefined) vendor.operatingHours = operatingHours.trim();
+    if (status && ['pending', 'approved', 'rejected', 'suspended'].includes(status)) {
+      vendor.status = status;
+    }
     if (commissionRate !== undefined && !isNaN(Number(commissionRate))) {
       vendor.commissionRate = Number(commissionRate);
     }
+    if (onboardingFeeAmount !== undefined && !isNaN(Number(onboardingFeeAmount))) {
+      vendor.onboardingFeeAmount = Number(onboardingFeeAmount);
+    }
+    if (onboardingFeePaid !== undefined) {
+      vendor.onboardingFeePaid = Boolean(onboardingFeePaid);
+    }
     if (Array.isArray(businessTypes)) vendor.businessTypes = businessTypes;
 
+    const resolvedLicence = storeLicenceNumber !== undefined ? storeLicenceNumber : tradeLicenseNumber;
+    const resolvedGstin = gstin !== undefined ? gstin : gstNumber;
+    if (resolvedLicence !== undefined) vendor.storeLicenceNumber = String(resolvedLicence).trim();
+    if (resolvedGstin !== undefined) vendor.gstin = String(resolvedGstin).trim().toUpperCase();
+    if (panNumber !== undefined) vendor.panNumber = String(panNumber).trim().toUpperCase();
+    if (aadhaarNumber !== undefined) vendor.aadhaarNumber = String(aadhaarNumber).trim();
+    if (reviewNotes !== undefined) vendor.reviewNotes = String(reviewNotes);
+    if (rejectionReason !== undefined) vendor.rejectionReason = String(rejectionReason);
+
+    const parsedLat = lat !== undefined && lat !== '' && lat !== null && !isNaN(Number(lat)) ? Number(lat) : undefined;
+    const parsedLng = lng !== undefined && lng !== '' && lng !== null && !isNaN(Number(lng)) ? Number(lng) : undefined;
     vendor.location = {
-      ...(vendor.location || {}),
+      ...(vendor.location?.toObject ? vendor.location.toObject() : (vendor.location || {})),
       ...(address !== undefined ? { address: address.trim() } : {}),
       ...(city !== undefined ? { city: city.trim() } : {}),
-      ...(pincode !== undefined ? { pincode: pincode.trim() } : {})
+      ...(state !== undefined ? { state: state.trim() } : {}),
+      ...(pincode !== undefined ? { pincode: pincode.trim() } : {}),
+      ...(parsedLat !== undefined ? { lat: parsedLat } : {}),
+      ...(parsedLng !== undefined ? { lng: parsedLng } : {})
     };
+
     vendor.kycDocs = {
-      ...(vendor.kycDocs || {}),
-      ...(gstNumber !== undefined ? { gstNumber: gstNumber.trim() } : {}),
-      ...(panNumber !== undefined ? { panNumber: panNumber.trim() } : {}),
-      ...(tradeLicenseNumber !== undefined ? { tradeLicenseNumber: tradeLicenseNumber.trim() } : {})
+      ...(vendor.kycDocs?.toObject ? vendor.kycDocs.toObject() : (vendor.kycDocs || {})),
+      ...(kycDocs && typeof kycDocs === 'object' ? kycDocs : {}),
+      ...(resolvedGstin !== undefined ? { gstNumber: String(resolvedGstin).trim() } : {}),
+      ...(panNumber !== undefined ? { panNumber: String(panNumber).trim() } : {}),
+      ...(resolvedLicence !== undefined ? { tradeLicenseNumber: String(resolvedLicence).trim() } : {})
     };
+
+    if (photos && typeof photos === 'object') {
+      vendor.photos = {
+        ...(vendor.photos?.toObject ? vendor.photos.toObject() : (vendor.photos || {})),
+        ...photos
+      };
+    }
+
+    if (serviceDeliveryModes && typeof serviceDeliveryModes === 'object') {
+      vendor.serviceDeliveryModes = {
+        ...(vendor.serviceDeliveryModes?.toObject ? vendor.serviceDeliveryModes.toObject() : (vendor.serviceDeliveryModes || {})),
+        homeServiceEnabled: Boolean(serviceDeliveryModes.homeServiceEnabled),
+        clinicVisitEnabled: Boolean(serviceDeliveryModes.clinicVisitEnabled),
+        homeServiceFee: Number(serviceDeliveryModes.homeServiceFee) || 0,
+        homeServiceRadiusKm: Number(serviceDeliveryModes.homeServiceRadiusKm) || 0
+      };
+    }
+
+    if (customOnboardingFields && typeof customOnboardingFields === 'object') {
+      vendor.customOnboardingFields = {
+        ...(vendor.customOnboardingFields || {}),
+        ...customOnboardingFields
+      };
+      vendor.markModified('customOnboardingFields');
+    }
+
     vendor.bankDetails = {
-      ...(vendor.bankDetails || {}),
+      ...(vendor.bankDetails?.toObject ? vendor.bankDetails.toObject() : (vendor.bankDetails || {})),
       ...(accountHolderName !== undefined ? { accountHolderName: accountHolderName.trim() } : {}),
+      ...(bankName !== undefined ? { bankName: bankName.trim() } : {}),
       ...(accountNumber !== undefined ? { accountNumber: accountNumber.trim() } : {}),
-      ...(ifscCode !== undefined ? { ifscCode: ifscCode.trim() } : {}),
+      ...(ifscCode !== undefined ? { ifscCode: ifscCode.trim().toUpperCase() } : {}),
       ...(upiId !== undefined ? { upiId: upiId.trim() } : {})
     };
     await vendor.save();
@@ -668,7 +743,7 @@ router.put('/vendors/:id/edit', async (req, res) => {
       ]
     }).select('+password');
     if (linkedUser) {
-      if (ownerName) linkedUser.name = ownerName.trim();
+      if (resolvedOwner) linkedUser.name = resolvedOwner.trim();
       if (storeName) linkedUser.storeName = storeName.trim();
       if (email && email.trim()) linkedUser.email = email.trim().toLowerCase();
       if (phone) linkedUser.phone = phone.trim();
@@ -683,9 +758,29 @@ router.put('/vendors/:id/edit', async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Vendor details & credentials updated successfully!',
+      message: 'Vendor details, onboarding data & credentials updated successfully!',
       vendor
     });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin delete a vendor application / store cleanly
+router.delete('/vendors/:id', async (req, res) => {
+  try {
+    const vendor = await Vendor.findById(req.params.id);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor not found' });
+    }
+    await Product.deleteMany({ vendor: vendor._id });
+    if (vendor.user) {
+      await User.findByIdAndDelete(vendor.user).catch(() => {});
+    } else if (vendor.email) {
+      await User.findOneAndDelete({ email: vendor.email.toLowerCase(), role: 'vendor' }).catch(() => {});
+    }
+    await Vendor.findByIdAndDelete(vendor._id);
+    res.json({ success: true, message: `Vendor "${vendor.storeName}" deleted permanently.` });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -743,6 +838,76 @@ router.get('/products', async (req, res) => {
     res.json({ success: true, count: formattedProducts.length, products: formattedProducts });
   } catch (error) {
     console.error('Error fetching admin products:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Directly create a Product or Service listing for a vendor store
+router.post('/products', async (req, res) => {
+  try {
+    const {
+      vendorId,
+      title,
+      type = 'service',
+      category = 'Grooming',
+      serviceCategory = '',
+      deliveryChannel = 'both',
+      price,
+      mrp,
+      stock = 25,
+      petType = 'Dogs & Cats',
+      brand = '',
+      durationMinutes = 45,
+      visitingFee = 0,
+      image = '',
+      description = ''
+    } = req.body;
+
+    if (!vendorId || !title || price === undefined || price === '') {
+      return res.status(400).json({ success: false, message: 'Vendor, title, and price are required.' });
+    }
+    const vendor = await Vendor.findById(vendorId);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor store not found.' });
+    }
+
+    const isService = type === 'service';
+    const serviceModes = isService
+      ? deliveryChannel === 'both'
+        ? ['At-Home Service', 'In-Clinic / Salon Visit']
+        : deliveryChannel === 'home'
+          ? ['At-Home Service']
+          : ['In-Clinic / Salon Visit']
+      : [];
+
+    const created = await Product.create({
+      vendor: vendor._id,
+      vendorName: vendor.storeName,
+      title: title.trim(),
+      type: isService ? 'service' : 'product',
+      category: category || (isService ? 'Grooming' : 'food'),
+      serviceCategory: serviceCategory || (isService ? category : ''),
+      deliveryChannel: isService ? deliveryChannel : 'home',
+      price: Number(price),
+      mrp: Number(mrp) || Number(price),
+      stock: isService ? 999 : Number(stock) || 0,
+      petType,
+      brand,
+      durationMinutes: Number(durationMinutes) || 45,
+      visitingFee: Number(visitingFee) || 0,
+      serviceModes,
+      primaryImage: image,
+      images: image ? [image] : [],
+      description: description || `${title.trim()} offered by ${vendor.storeName}`,
+      status: 'approved'
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `${isService ? 'Service' : 'Product'} "${created.title}" created & published!`,
+      product: created
+    });
+  } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 });

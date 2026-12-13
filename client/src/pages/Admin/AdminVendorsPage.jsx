@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api } from '../../services/api';
 import { 
   Store, 
   Search, 
@@ -29,7 +31,10 @@ import {
   Check,
   Download,
   AlertCircle,
-  Maximize2
+  Maximize2,
+  Trash2,
+  Upload,
+  FileEdit
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 
@@ -52,37 +57,129 @@ export default function AdminVendorsPage() {
   const [editingVendor, setEditingVendor] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [savingEdit, setSavingEdit] = useState(false);
-
-  const ALL_BIZ_TYPES = [
+  const [uploadingEditAsset, setUploadingEditAsset] = useState(null);
+  const [platformBizTypes, setPlatformBizTypes] = useState([
     'Pet Store & Retail',
     'Veterinary Clinic & Hospital',
     'Pet Grooming & Spa',
     'Pet Boarding & Daycare',
     'Mobile Pet Van Services'
-  ];
+  ]);
+  const [customOnboardingFieldsConfig, setCustomOnboardingFieldsConfig] = useState([]);
+
+  useEffect(() => {
+    const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
+    fetch(`${base}/platform/onboarding-config`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success) {
+          if (Array.isArray(d.services) && d.services.length > 0) {
+            setPlatformBizTypes(d.services);
+          }
+          if (Array.isArray(d.config?.customFields)) {
+            setCustomOnboardingFieldsConfig(d.config.customFields);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const openEditVendor = (v) => {
     setEditingVendor(v);
     setEditForm({
       storeName: v.storeName || '',
-      ownerName: v.ownerName || v.fullName || '',
+      fullName: v.fullName || v.ownerName || '',
       email: v.email || '',
       phone: v.phone || '',
       newPassword: '',
+      status: v.status || 'pending',
+      category: v.category || 'Pet Store & Services',
       address: v.location?.address || v.address || '',
       city: v.location?.city || v.city || '',
+      state: v.location?.state || 'Telangana',
       pincode: v.location?.pincode || v.pincode || '',
+      lat: v.location?.lat ?? '',
+      lng: v.location?.lng ?? '',
       operatingHours: v.operatingHours || '9:00 AM - 9:00 PM',
-      commissionRate: v.commissionRate ?? 10,
+      commissionRate: v.commissionRate ?? 12,
+      onboardingFeeAmount: v.onboardingFeeAmount ?? 2499,
+      onboardingFeePaid: v.onboardingFeePaid !== false,
       businessTypes: Array.isArray(v.businessTypes) ? v.businessTypes : [],
-      gstNumber: v.kycDocs?.gstNumber || v.gstNumber || '',
-      panNumber: v.kycDocs?.panNumber || v.panNumber || '',
-      tradeLicenseNumber: v.kycDocs?.tradeLicenseNumber || v.tradeLicenseNumber || '',
-      accountHolderName: v.bankDetails?.accountHolderName || '',
+      storeLicenceNumber: v.storeLicenceNumber || v.kycDocs?.tradeLicenseNumber || '',
+      gstin: v.gstin || v.kycDocs?.gstNumber || '',
+      panNumber: v.panNumber || v.kycDocs?.panNumber || '',
+      aadhaarNumber: v.aadhaarNumber || '',
+      kycDocs: {
+        tradeLicenceUrl: v.kycDocs?.tradeLicenceUrl || '',
+        panCardUrl: v.kycDocs?.panCardUrl || '',
+        aadhaarUrl: v.kycDocs?.aadhaarUrl || ''
+      },
+      photos: {
+        profilePic: v.photos?.profilePic || '',
+        storeFront: v.photos?.storeFront || '',
+        interior: v.photos?.interior || '',
+        logo: v.photos?.logo || ''
+      },
+      serviceDeliveryModes: {
+        homeServiceEnabled: Boolean(v.serviceDeliveryModes?.homeServiceEnabled),
+        clinicVisitEnabled: v.serviceDeliveryModes?.clinicVisitEnabled !== false,
+        homeServiceFee: v.serviceDeliveryModes?.homeServiceFee ?? 99,
+        homeServiceRadiusKm: v.serviceDeliveryModes?.homeServiceRadiusKm ?? 5
+      },
+      accountHolderName: v.bankDetails?.accountHolderName || v.fullName || '',
+      bankName: v.bankDetails?.bankName || '',
       accountNumber: v.bankDetails?.accountNumber || '',
       ifscCode: v.bankDetails?.ifscCode || '',
-      upiId: v.bankDetails?.upiId || ''
+      upiId: v.bankDetails?.upiId || '',
+      customOnboardingFields: v.customOnboardingFields && typeof v.customOnboardingFields === 'object' ? { ...v.customOnboardingFields } : {},
+      reviewNotes: v.reviewNotes || ''
     });
+  };
+
+  const handleEditAssetUpload = async (file, group, key) => {
+    if (!file) return;
+    setUploadingEditAsset(`${group}.${key}`);
+    try {
+      const res = await api.uploadImage(file, 'pawnear/vendors/admin-edits');
+      if (res?.success && res.url) {
+        setEditForm((prev) => ({
+          ...prev,
+          [group]: {
+            ...(prev[group] || {}),
+            [key]: res.url
+          }
+        }));
+      } else {
+        alert(res?.message || 'Upload failed');
+      }
+    } catch (err) {
+      alert(err.message || 'Upload error');
+    } finally {
+      setUploadingEditAsset(null);
+    }
+  };
+
+  const handleDeleteVendor = async (vendor) => {
+    if (!window.confirm(`Permanently delete vendor "${vendor.storeName}" and their listings? This cannot be undone.`)) return;
+    try {
+      const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
+      const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
+      const res = await fetch(`${base}/admin/vendors/${vendor.id || vendor._id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${tok}` }
+      });
+      const data = await res.json();
+      if (data?.success) {
+        alert(data.message || 'Vendor deleted.');
+        setEditingVendor(null);
+        setSelectedVendorForAudit(null);
+        window.location.reload();
+      } else {
+        alert(data?.message || 'Could not delete vendor');
+      }
+    } catch (err) {
+      alert(err.message || 'Network error');
+    }
   };
 
   const handleSaveVendorEdit = async (e) => {
@@ -184,6 +281,7 @@ export default function AdminVendorsPage() {
   // =========================================================================
   // VIEW 1: FULL-PAGE VENDOR APPLICATION REVIEW (NO POPUP CARDS)
   // =========================================================================
+  let auditViewContent = null;
   if (selectedVendorForAudit) {
     const v = selectedVendorForAudit;
     const isPending = v.status === 'pending';
@@ -210,7 +308,7 @@ export default function AdminVendorsPage() {
       ? `https://www.google.com/maps?q=${v.location.lat},${v.location.lng}`
       : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${v.storeName} ${v.location?.address || ''} ${v.location?.city || ''}`)}`;
 
-    return (
+    auditViewContent = (
       <div className="space-y-6 pb-20 animate-in fade-in duration-200">
         
         {/* Navigation & Header */}
@@ -252,7 +350,15 @@ export default function AdminVendorsPage() {
           </div>
 
           {/* Quick Header Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openEditVendor(v)}
+              className="px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5"
+            >
+              <FileEdit className="w-4 h-4" />
+              <span>Edit All Details</span>
+            </button>
             {isPending && !showRejectForm && (
               <button
                 type="button"
@@ -1058,6 +1164,8 @@ export default function AdminVendorsPage() {
   // VIEW 2: VENDOR DIRECTORY & LIST VIEW (ENHANCED CARD DESIGN)
   // =========================================================================
   return (
+    <>
+    {auditViewContent || (
     <div className="space-y-6">
       
       {/* Header */}
@@ -1072,9 +1180,16 @@ export default function AdminVendorsPage() {
             Vendor Directory & KYC Governance
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Verify licences, PAN/Aadhaar compliance, store photographs, and commission rates.
+            Verify licences, PAN/Aadhaar compliance, store photographs, and edit complete onboarding records.
           </p>
         </div>
+        <Link
+          to="/admin/onboarding-config"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-sm shrink-0 self-start sm:self-auto"
+        >
+          <FileEdit className="w-4 h-4 text-[#FFB703]" />
+          <span>Edit Onboarding Form & Services</span>
+        </Link>
       </div>
 
       {/* Filter Tabs & Search Bar */}
@@ -1357,52 +1472,78 @@ export default function AdminVendorsPage() {
           );
         })}
       </div>
+    </div>
+    )}
 
-      {/* Admin Full Edit Vendor Details & Credentials Modal */}
-      {editingVendor && (
+      {/* Admin Full Edit Vendor Onboarding Details, KYC, Photos & Credentials Modal */}
+      {editingVendor && createPortal(
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
               <div>
-                <h3 className="text-base font-extrabold text-slate-900">Edit Vendor Store & Credentials</h3>
-                <p className="text-xs text-slate-500">Update registration info, business types, KYC, bank, or login password.</p>
+                <h3 className="text-base font-extrabold text-slate-900">Complete Onboarding & Store Editor</h3>
+                <p className="text-xs text-slate-500">Full admin control: edit registration info, services, KYC docs, photos, bank, GPS, or credentials.</p>
               </div>
               <button onClick={() => setEditingVendor(null)} className="px-2.5 py-1 rounded-lg text-slate-500 hover:bg-slate-200 font-bold">
                 ✕
               </button>
             </div>
-            <form onSubmit={handleSaveVendorEdit} className="p-6 space-y-4 overflow-y-auto">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Store Name *</label>
-                  <input type="text" required value={editForm.storeName} onChange={(e) => setEditForm({ ...editForm, storeName: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Owner Name</label>
-                  <input type="text" value={editForm.ownerName} onChange={(e) => setEditForm({ ...editForm, ownerName: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Login Email *</label>
-                  <input type="email" required value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
-                  <input type="text" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Reset Login Password (optional)</label>
-                  <input type="password" placeholder="Min 6 chars (leave blank to keep)" value={editForm.newPassword} onChange={(e) => setEditForm({ ...editForm, newPassword: e.target.value })} className="w-full bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Operating Hours</label>
-                  <input type="text" value={editForm.operatingHours} onChange={(e) => setEditForm({ ...editForm, operatingHours: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+            <form onSubmit={handleSaveVendorEdit} className="p-6 space-y-5 overflow-y-auto">
+              {/* 1. Store, Owner & Status */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">1. Store, Owner & Account Access</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Store Name *</label>
+                    <input type="text" required value={editForm.storeName} onChange={(e) => setEditForm({ ...editForm, storeName: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Owner Full Name</label>
+                    <input type="text" value={editForm.fullName} onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Login Email *</label>
+                    <input type="email" required value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
+                    <input type="text" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Reset Login Password (optional)</label>
+                    <input type="password" placeholder="Min 6 chars (leave blank to keep)" value={editForm.newPassword} onChange={(e) => setEditForm({ ...editForm, newPassword: e.target.value })} className="w-full bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Account Status</label>
+                    <select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold">
+                      <option value="pending">Pending Approval</option>
+                      <option value="approved">Approved & Live</option>
+                      <option value="rejected">Rejected</option>
+                      <option value="suspended">Suspended</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Operating Hours</label>
+                    <input type="text" value={editForm.operatingHours} onChange={(e) => setEditForm({ ...editForm, operatingHours: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Commission (%)</label>
+                      <input type="number" value={editForm.commissionRate} onChange={(e) => setEditForm({ ...editForm, commissionRate: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Onboarding Fee (₹)</label>
+                      <input type="number" value={editForm.onboardingFeeAmount} onChange={(e) => setEditForm({ ...editForm, onboardingFeeAmount: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold" />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Business Types & Services</label>
+              {/* 2. Offered Services & Delivery Channels */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">2. Offered Business Services & Channels</h4>
                 <div className="flex flex-wrap gap-2">
-                  {ALL_BIZ_TYPES.map((bt) => {
+                  {[...new Set([...platformBizTypes, ...(editForm.businessTypes || [])])].map((bt) => {
                     const checked = (editForm.businessTypes || []).includes(bt);
                     return (
                       <button
@@ -1416,7 +1557,7 @@ export default function AdminVendorsPage() {
                           });
                         }}
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                          checked ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-700 border-slate-200'
+                          checked ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-slate-50 text-slate-700 border-slate-200'
                         }`}
                       >
                         {checked ? '✓ ' : '+ '}{bt}
@@ -1424,56 +1565,209 @@ export default function AdminVendorsPage() {
                     );
                   })}
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Store Address</label>
-                  <input type="text" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
-                  <input type="text" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">GST Number</label>
-                  <input type="text" value={editForm.gstNumber} onChange={(e) => setEditForm({ ...editForm, gstNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">PAN Number</label>
-                  <input type="text" value={editForm.panNumber} onChange={(e) => setEditForm({ ...editForm, panNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Commission (%)</label>
-                  <input type="number" value={editForm.commissionRate} onChange={(e) => setEditForm({ ...editForm, commissionRate: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Bank Account No.</label>
-                  <input type="text" value={editForm.accountNumber} onChange={(e) => setEditForm({ ...editForm, accountNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">IFSC Code</label>
-                  <input type="text" value={editForm.ifscCode} onChange={(e) => setEditForm({ ...editForm, ifscCode: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">UPI ID</label>
-                  <input type="text" value={editForm.upiId} onChange={(e) => setEditForm({ ...editForm, upiId: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-amber-50/60 p-3 rounded-2xl border border-amber-200/60">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editForm.serviceDeliveryModes?.homeServiceEnabled)}
+                      onChange={(e) => setEditForm({ ...editForm, serviceDeliveryModes: { ...editForm.serviceDeliveryModes, homeServiceEnabled: e.target.checked } })}
+                      className="accent-amber-500"
+                    />
+                    At-Home Service
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editForm.serviceDeliveryModes?.clinicVisitEnabled)}
+                      onChange={(e) => setEditForm({ ...editForm, serviceDeliveryModes: { ...editForm.serviceDeliveryModes, clinicVisitEnabled: e.target.checked } })}
+                      className="accent-amber-500"
+                    />
+                    In-Clinic Visit
+                  </label>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Home Fee (₹)</label>
+                    <input type="number" value={editForm.serviceDeliveryModes?.homeServiceFee ?? 0} onChange={(e) => setEditForm({ ...editForm, serviceDeliveryModes: { ...editForm.serviceDeliveryModes, homeServiceFee: e.target.value } })} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Home Radius (km)</label>
+                    <input type="number" value={editForm.serviceDeliveryModes?.homeServiceRadiusKm ?? 0} onChange={(e) => setEditForm({ ...editForm, serviceDeliveryModes: { ...editForm.serviceDeliveryModes, homeServiceRadiusKm: e.target.value } })} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold" />
+                  </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button type="button" onClick={() => setEditingVendor(null)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-600">
-                  Cancel
+              {/* 3. KYC Numbers & Uploaded Proofs */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">3. KYC Licences & Verification Documents</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Trade Licence Number</label>
+                    <input type="text" value={editForm.storeLicenceNumber} onChange={(e) => setEditForm({ ...editForm, storeLicenceNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">GSTIN Number</label>
+                    <input type="text" value={editForm.gstin} onChange={(e) => setEditForm({ ...editForm, gstin: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono uppercase" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">PAN Number</label>
+                    <input type="text" value={editForm.panNumber} onChange={(e) => setEditForm({ ...editForm, panNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono uppercase" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Aadhaar Number</label>
+                    <input type="text" value={editForm.aadhaarNumber} onChange={(e) => setEditForm({ ...editForm, aadhaarNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {[
+                    { key: 'tradeLicenceUrl', label: 'Trade Licence File' },
+                    { key: 'panCardUrl', label: 'PAN Card File' },
+                    { key: 'aadhaarUrl', label: 'Aadhaar File' }
+                  ].map((doc) => (
+                    <div key={doc.key} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                      <span className="block text-[11px] font-bold text-slate-700">{doc.label}</span>
+                      {editForm.kycDocs?.[doc.key] ? (
+                        <a href={editForm.kycDocs[doc.key]} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-emerald-700 underline block truncate">
+                          View Current File ↗
+                        </a>
+                      ) : (
+                        <span className="text-[10px] text-slate-400 block">Not uploaded</span>
+                      )}
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer hover:bg-slate-100">
+                        <Upload className="w-3 h-3" />
+                        {uploadingEditAsset === `kycDocs.${doc.key}` ? 'Uploading...' : 'Replace / Upload'}
+                        <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => handleEditAssetUpload(e.target.files?.[0], 'kycDocs', doc.key)} />
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 4. Location, Bank & Photos */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">4. Address, GPS Coordinates & Banking</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Full Store Address</label>
+                    <input type="text" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
+                    <input type="text" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">State</label>
+                    <input type="text" value={editForm.state} onChange={(e) => setEditForm({ ...editForm, state: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Pincode</label>
+                    <input type="text" value={editForm.pincode} onChange={(e) => setEditForm({ ...editForm, pincode: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">GPS Latitude</label>
+                    <input type="text" value={editForm.lat} onChange={(e) => setEditForm({ ...editForm, lat: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">GPS Longitude</label>
+                    <input type="text" value={editForm.lng} onChange={(e) => setEditForm({ ...editForm, lng: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Account Holder Name</label>
+                    <input type="text" value={editForm.accountHolderName} onChange={(e) => setEditForm({ ...editForm, accountHolderName: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Bank Name</label>
+                    <input type="text" value={editForm.bankName} onChange={(e) => setEditForm({ ...editForm, bankName: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Bank Account No.</label>
+                    <input type="text" value={editForm.accountNumber} onChange={(e) => setEditForm({ ...editForm, accountNumber: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">IFSC Code</label>
+                    <input type="text" value={editForm.ifscCode} onChange={(e) => setEditForm({ ...editForm, ifscCode: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono uppercase" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">UPI ID</label>
+                    <input type="text" value={editForm.upiId} onChange={(e) => setEditForm({ ...editForm, upiId: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. Store Photographs & Branding */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">5. Store Photographs & Branding</h4>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {[
+                    { key: 'profilePic', label: 'Owner Photo' },
+                    { key: 'storeFront', label: 'Storefront' },
+                    { key: 'interior', label: 'Interior' },
+                    { key: 'logo', label: 'Brand Logo' }
+                  ].map((ph) => (
+                    <div key={ph.key} className="p-2 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-center">
+                      <span className="block text-[11px] font-bold text-slate-700">{ph.label}</span>
+                      {editForm.photos?.[ph.key] ? (
+                        <img src={editForm.photos[ph.key]} alt={ph.label} className="w-full h-16 object-cover rounded-lg border border-slate-200" />
+                      ) : (
+                        <div className="w-full h-16 rounded-lg bg-slate-100 flex items-center justify-center text-[10px] text-slate-400">No Image</div>
+                      )}
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-bold text-slate-700 cursor-pointer hover:bg-slate-100">
+                        <Upload className="w-3 h-3" />
+                        {uploadingEditAsset === `photos.${ph.key}` ? '...' : 'Upload'}
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleEditAssetUpload(e.target.files?.[0], 'photos', ph.key)} />
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 6. Custom Onboarding Field Responses (if any) */}
+              {(customOnboardingFieldsConfig.length > 0 || Object.keys(editForm.customOnboardingFields || {}).length > 0) && (
+                <div className="space-y-3">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">6. Custom Onboarding Responses</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {customOnboardingFieldsConfig.map((cf) => (
+                      <div key={cf.id}>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">{cf.label}</label>
+                        <input
+                          type="text"
+                          value={editForm.customOnboardingFields?.[cf.id] || ''}
+                          onChange={(e) => setEditForm({
+                            ...editForm,
+                            customOnboardingFields: {
+                              ...(editForm.customOnboardingFields || {}),
+                              [cf.id]: e.target.value
+                            }
+                          })}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => handleDeleteVendor(editingVendor)}
+                  className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete Vendor
                 </button>
-                <button type="submit" disabled={savingEdit} className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm">
-                  {savingEdit ? 'Saving...' : 'Save Changes'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setEditingVendor(null)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-600">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={savingEdit} className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm">
+                    {savingEdit ? 'Saving...' : 'Save All Changes'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
-
-    </div>
+    </>
   );
 }

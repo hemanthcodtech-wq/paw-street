@@ -5,7 +5,9 @@ const Vendor = require('../models/Vendor');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const User = require('../models/User');
+const PlatformCMS = require('../models/PlatformCMS');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const { buildNormalizedOnboardingConfig } = require('../utils/onboardingConfigDefaults');
 
 const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isMongoObjectId = (id) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id);
@@ -156,34 +158,65 @@ router.post('/onboarding', async (req, res) => {
       location,
       photos,
       storeLicenceNumber,
+      gstin,
       panNumber,
       aadhaarNumber,
       kycDocs,
       serviceDeliveryModes,
-      bankDetails
+      bankDetails,
+      customOnboardingFields
     } = req.body;
 
+    // Respect Admin-configured onboarding form visibility & required rules
+    let obCfg = null;
+    try {
+      const cmsDoc = await PlatformCMS.findOne();
+      obCfg = buildNormalizedOnboardingConfig(cmsDoc);
+    } catch (_) {
+      obCfg = buildNormalizedOnboardingConfig(null);
+    }
+    const isFieldReq = (key, fallbackReq) => {
+      const f = (obCfg?.fields || []).find((x) => x.key === key);
+      if (!f) return fallbackReq;
+      if (f.enabled === false) return false;
+      const sec = obCfg?.sections?.[f.section];
+      if (sec && sec.enabled === false) return false;
+      return Boolean(f.required);
+    };
+
     const missingFields = [];
-    if (!fullName) missingFields.push('fullName');
-    if (!email) missingFields.push('email');
-    if (!phone) missingFields.push('phone');
-    if (!storeName) missingFields.push('storeName');
-    if (!Array.isArray(businessTypes) || businessTypes.length === 0) missingFields.push('businessTypes');
-    if (!storeLicenceNumber) missingFields.push('storeLicenceNumber');
-    if (!panNumber) missingFields.push('panNumber');
-    if (!aadhaarNumber) missingFields.push('aadhaarNumber');
-    if (!kycDocs?.tradeLicenceUrl) missingFields.push('kycDocs.tradeLicenceUrl');
-    if (!kycDocs?.panCardUrl) missingFields.push('kycDocs.panCardUrl');
-    if (!kycDocs?.aadhaarUrl) missingFields.push('kycDocs.aadhaarUrl');
-    if (!bankDetails?.accountHolderName) missingFields.push('bankDetails.accountHolderName');
-    if (!bankDetails?.bankName) missingFields.push('bankDetails.bankName');
-    if (!bankDetails?.accountNumber) missingFields.push('bankDetails.accountNumber');
-    if (!bankDetails?.ifscCode) missingFields.push('bankDetails.ifscCode');
-    if (!location?.address) missingFields.push('location.address');
-    if (!location?.city) missingFields.push('location.city');
-    if (!location?.pincode) missingFields.push('location.pincode');
-    if (!photos?.storeFront) missingFields.push('photos.storeFront');
-    if (!photos?.interior) missingFields.push('photos.interior');
+    if (isFieldReq('fullName', true) && !fullName) missingFields.push('fullName');
+    if (isFieldReq('email', true) && !email) missingFields.push('email');
+    if (isFieldReq('phone', true) && !phone) missingFields.push('phone');
+    if (isFieldReq('storeName', true) && !storeName) missingFields.push('storeName');
+    if (isFieldReq('businessTypes', true) && (!Array.isArray(businessTypes) || businessTypes.length === 0)) missingFields.push('businessTypes');
+    if (isFieldReq('storeLicenceNumber', true) && !storeLicenceNumber) missingFields.push('storeLicenceNumber');
+    if (isFieldReq('gstin', false) && !gstin) missingFields.push('gstin');
+    if (isFieldReq('panNumber', true) && !panNumber) missingFields.push('panNumber');
+    if (isFieldReq('aadhaarNumber', true) && !aadhaarNumber) missingFields.push('aadhaarNumber');
+    if (isFieldReq('kycDocs.tradeLicenceUrl', true) && !kycDocs?.tradeLicenceUrl) missingFields.push('kycDocs.tradeLicenceUrl');
+    if (isFieldReq('kycDocs.panCardUrl', true) && !kycDocs?.panCardUrl) missingFields.push('kycDocs.panCardUrl');
+    if (isFieldReq('kycDocs.aadhaarUrl', true) && !kycDocs?.aadhaarUrl) missingFields.push('kycDocs.aadhaarUrl');
+    if (isFieldReq('bankDetails.accountHolderName', true) && !bankDetails?.accountHolderName) missingFields.push('bankDetails.accountHolderName');
+    if (isFieldReq('bankDetails.bankName', true) && !bankDetails?.bankName) missingFields.push('bankDetails.bankName');
+    if (isFieldReq('bankDetails.accountNumber', true) && !bankDetails?.accountNumber) missingFields.push('bankDetails.accountNumber');
+    if (isFieldReq('bankDetails.ifscCode', true) && !bankDetails?.ifscCode) missingFields.push('bankDetails.ifscCode');
+    if (isFieldReq('bankDetails.upiId', false) && !bankDetails?.upiId) missingFields.push('bankDetails.upiId');
+    if (isFieldReq('location.address', true) && !location?.address) missingFields.push('location.address');
+    if (isFieldReq('location.city', true) && !location?.city) missingFields.push('location.city');
+    if (isFieldReq('location.pincode', true) && !location?.pincode) missingFields.push('location.pincode');
+    if (isFieldReq('photos.storeFront', true) && !photos?.storeFront) missingFields.push('photos.storeFront');
+    if (isFieldReq('photos.interior', true) && !photos?.interior) missingFields.push('photos.interior');
+    if (isFieldReq('photos.logo', false) && !photos?.logo) missingFields.push('photos.logo');
+
+    for (const cf of (obCfg?.customFields || [])) {
+      if (cf.enabled !== false && cf.required) {
+        const val = customOnboardingFields?.[cf.id];
+        if (!val || (typeof val === 'string' && !val.trim())) {
+          missingFields.push(cf.label || cf.id);
+        }
+      }
+    }
 
     if (missingFields.length > 0) {
       return res.status(400).json({
@@ -266,20 +299,23 @@ router.post('/onboarding', async (req, res) => {
 
     const vendor = await Vendor.create({
       user: user._id,
-      storeName,
-      fullName,
+      storeName: storeName || `${fullName || 'Vendor'} Pet Store`,
+      fullName: fullName || 'Store Owner',
       email: normalizedEmail,
-      phone,
+      phone: phone || '',
       category: category || 'Pet Store & Services',
-      businessTypes,
+      businessTypes: Array.isArray(businessTypes) && businessTypes.length ? businessTypes : ['Pet Store & Retail'],
       location: vendorLocation,
-      photos,
-      storeLicenceNumber,
-      panNumber,
-      aadhaarNumber,
-      kycDocs,
+      photos: photos || {},
+      storeLicenceNumber: storeLicenceNumber || '',
+      gstin: gstin || '',
+      panNumber: panNumber || '',
+      aadhaarNumber: aadhaarNumber || '',
+      kycDocs: kycDocs || {},
       serviceDeliveryModes: serviceDeliveryModes || {},
-      bankDetails,
+      bankDetails: bankDetails || {},
+      customOnboardingFields: customOnboardingFields || {},
+      onboardingFeeAmount: obCfg?.onboardingFeeAmount !== undefined ? Number(obCfg.onboardingFeeAmount) : 2499,
       status: 'pending',
       isStoreOpen: false,
       deliveryTeam: []
@@ -1336,7 +1372,6 @@ router.delete('/delivery-team/:id', protect, authorizeRoles('vendor', 'admin'), 
 // 6. VENDOR NEW SERVICE / EXPANSION APPROVAL REQUESTS
 // =========================================================
 const ServiceRequest = require('../models/ServiceRequest');
-const PlatformCMS = require('../models/PlatformCMS');
 
 const DEFAULT_PLATFORM_SERVICES = [
   'Pet Store & Retail',

@@ -67,6 +67,10 @@ const vendorSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  gstin: {
+    type: String,
+    default: ''
+  },
   panNumber: {
     type: String,
     default: ''
@@ -74,6 +78,10 @@ const vendorSchema = new mongoose.Schema({
   aadhaarNumber: {
     type: String,
     default: ''
+  },
+  customOnboardingFields: {
+    type: mongoose.Schema.Types.Mixed,
+    default: {}
   },
   kycDocs: {
     tradeLicenceUrl: { type: String, default: '' },
@@ -100,7 +108,8 @@ const vendorSchema = new mongoose.Schema({
   serviceDeliveryModes: {
     homeServiceEnabled: { type: Boolean, default: true },
     clinicVisitEnabled: { type: Boolean, default: true },
-    homeServiceFee: { type: Number, default: 99 }
+    homeServiceFee: { type: Number, default: 99 },
+    homeServiceRadiusKm: { type: Number, default: 5 }
   },
   bankDetails: {
     accountHolderName: { type: String, default: '' },

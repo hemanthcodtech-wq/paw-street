@@ -20,7 +20,8 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
-  FileText
+  FileText,
+  FileEdit
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import Logo from '../common/Logo';
@@ -56,6 +57,14 @@ export default function AdminLayout({ children }) {
       icon: Store,
       badge: pendingVendorsCount > 0 ? `${pendingVendorsCount} New` : null,
       badgeColor: 'bg-[#FFB703] text-slate-950 font-black',
+      section: '3.1 Governance'
+    },
+    {
+      name: 'Onboarding & Services',
+      shortName: 'Onboarding',
+      path: '/admin/onboarding-config',
+      icon: FileEdit,
+      badge: null,
       section: '3.1 Governance'
     },
     {
@@ -153,14 +162,6 @@ export default function AdminLayout({ children }) {
       shortName: 'Pet Van',
       path: '/admin/pet-van-services',
       icon: Layers,
-      badge: null,
-      section: '3.3 App Control'
-    },
-    {
-      name: 'PawBot FAQs',
-      shortName: 'PawBot',
-      path: '/admin/pawbot-faqs',
-      icon: FileText,
       badge: null,
       section: '3.3 App Control'
     },

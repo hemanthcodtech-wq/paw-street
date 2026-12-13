@@ -11,6 +11,7 @@ import {
   Stethoscope,
   Scissors,
   Home,
+  Truck,
   User,
   Phone,
   Mail,
@@ -111,30 +112,170 @@ export default function VendorOnboardingPage() {
       interior: '',
       logo: '',
       profilePic: ''
-    }
+    },
+    customOnboardingFields: {}
   });
-  const [extraPlatformServices, setExtraPlatformServices] = useState([]);
+  const [onboardingConfig, setOnboardingConfig] = useState(null);
 
   React.useEffect(() => {
     const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
-    fetch(`${base}/platform/services`)
+    fetch(`${base}/platform/onboarding-config`)
       .then((r) => r.json())
       .then((d) => {
-        if (d?.success && Array.isArray(d.services)) {
-          const core = [
-            'Pet Store & Retail',
-            'Veterinary Clinic & Hospital',
-            'Pet Grooming & Spa',
-            'Pet Boarding & Daycare',
-            'Mobile Pet Van Services'
-          ];
-          setExtraPlatformServices(
-            d.services.filter((s) => !core.some((c) => c.toLowerCase() === String(s).toLowerCase()))
-          );
+        if (d?.success && d.config) {
+          setOnboardingConfig(d.config);
         }
       })
       .catch(() => {});
   }, []);
+
+  const SERVICE_ICONS = {
+    store: Store,
+    stethoscope: Stethoscope,
+    scissors: Scissors,
+    home: Home,
+    truck: Truck,
+    sparkles: Sparkles
+  };
+
+  const activeOnboardingServices = React.useMemo(() => {
+    const fallback = [
+      { id: 'Pet Store & Retail', name: 'Pet Store', description: 'Food & Accessories', icon: 'store', enabled: true, supportsDeliveryChannels: false },
+      { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic', description: 'Doctor & Medical Check', icon: 'stethoscope', enabled: true, supportsDeliveryChannels: true },
+      { id: 'Pet Grooming & Spa', name: 'Pet Grooming', description: 'Wash, Cut & Spa', icon: 'scissors', enabled: true, supportsDeliveryChannels: true },
+      { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', description: 'Hostel & Sitting', icon: 'home', enabled: true, supportsDeliveryChannels: false },
+      { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', description: 'Doorstep Grooming Van', icon: 'truck', enabled: true, supportsDeliveryChannels: false }
+    ];
+    const list = Array.isArray(onboardingConfig?.services) && onboardingConfig.services.length > 0
+      ? onboardingConfig.services
+      : fallback;
+    return list.filter((s) => s.enabled !== false);
+  }, [onboardingConfig]);
+
+  const showDeliveryChannelsPanel = React.useMemo(() => {
+    return (formData.businessTypes || []).some((selectedId) => {
+      const matched = activeOnboardingServices.find((s) => s.id === selectedId);
+      if (matched) return Boolean(matched.supportsDeliveryChannels);
+      return selectedId.includes('Veterinary') || selectedId.includes('Grooming');
+    });
+  }, [formData.businessTypes, activeOnboardingServices]);
+
+  const fieldMeta = (key, fallbackLabel, fallbackPlaceholder = '', fallbackRequired = false) => {
+    const f = (onboardingConfig?.fields || []).find((x) => x.key === key);
+    if (!f) {
+      return {
+        enabled: true,
+        required: fallbackRequired,
+        label: fallbackLabel,
+        placeholder: fallbackPlaceholder
+      };
+    }
+    return {
+      enabled: f.enabled !== false,
+      required: Boolean(f.required),
+      label: f.label || fallbackLabel,
+      placeholder: f.placeholder !== undefined ? f.placeholder : fallbackPlaceholder
+    };
+  };
+
+  const sectionMeta = (secKey, fallbackTitle, fallbackSubtitle) => {
+    const s = onboardingConfig?.sections?.[secKey];
+    if (!s) return { enabled: true, title: fallbackTitle, subtitle: fallbackSubtitle };
+    return {
+      enabled: s.enabled !== false,
+      title: s.title || fallbackTitle,
+      subtitle: s.subtitle || fallbackSubtitle
+    };
+  };
+
+  const handleCustomFieldChange = (cfId, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      customOnboardingFields: {
+        ...(prev.customOnboardingFields || {}),
+        [cfId]: value
+      }
+    }));
+  };
+
+  const handleCustomFileUpload = async (e, cfId) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingDoc(`cf_${cfId}`);
+    try {
+      const { api } = await import('../../services/api');
+      const res = await api.uploadImage(file, 'pawnear/vendors/custom');
+      if (res?.success && res.url) {
+        handleCustomFieldChange(cfId, res.url);
+      } else {
+        alert(res?.message || 'Upload failed');
+      }
+    } catch (err) {
+      alert('Upload error: ' + err.message);
+    } finally {
+      setUploadingDoc(null);
+    }
+  };
+
+  const renderCustomFields = (secKey) => {
+    const list = (onboardingConfig?.customFields || []).filter(
+      (cf) => cf.section === secKey && cf.enabled !== false
+    );
+    if (list.length === 0) return null;
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+        {list.map((cf) => {
+          const val = formData.customOnboardingFields?.[cf.id] || '';
+          return (
+            <div key={cf.id} className={cf.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {cf.label}{cf.required ? ' *' : ''}
+              </label>
+              {cf.fieldType === 'textarea' ? (
+                <textarea
+                  rows={2}
+                  required={cf.required}
+                  value={val}
+                  onChange={(e) => handleCustomFieldChange(cf.id, e.target.value)}
+                  placeholder={cf.placeholder || ''}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
+                />
+              ) : cf.fieldType === 'select' ? (
+                <select
+                  required={cf.required}
+                  value={val}
+                  onChange={(e) => handleCustomFieldChange(cf.id, e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
+                >
+                  <option value="">{cf.placeholder || '-- Select Option --'}</option>
+                  {(cf.options || []).map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              ) : cf.fieldType === 'image' ? (
+                <div className="flex items-center gap-3">
+                  <label className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-amber-50 border border-dashed border-slate-300 text-xs font-bold text-slate-700 cursor-pointer">
+                    {uploadingDoc === `cf_${cf.id}` ? 'Uploading...' : val ? 'Change Uploaded Proof' : 'Upload File / Image'}
+                    <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => handleCustomFileUpload(e, cf.id)} />
+                  </label>
+                  {val && <span className="text-[11px] font-bold text-emerald-700">Uploaded ✓</span>}
+                </div>
+              ) : (
+                <input
+                  type={cf.fieldType === 'number' ? 'number' : 'text'}
+                  required={cf.required}
+                  value={val}
+                  onChange={(e) => handleCustomFieldChange(cf.id, e.target.value)}
+                  placeholder={cf.placeholder || ''}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   const toggleBusinessType = (typeId) => {
     setFormData(prev => {
@@ -378,23 +519,67 @@ export default function VendorOnboardingPage() {
   };
 
   const validateStep = (step) => {
+    const isReq = (key, fallbackReq) => {
+      const m = fieldMeta(key, '', '', fallbackReq);
+      const secKey = onboardingConfig?.fields?.find((x) => x.key === key)?.section;
+      if (secKey && !sectionMeta(secKey, '', '').enabled) return false;
+      return m.enabled && m.required;
+    };
+
     switch (step) {
-      case 1:
-        if (!formData.fullName || !formData.email || !formData.phone || !formData.storeName || formData.businessTypes.length === 0) {
-          // Step 1 restriction removed for single scrollable form
+      case 1: {
+        if (!sectionMeta('basic', '', '').enabled) return true;
+        if (
+          (isReq('fullName', true) && !formData.fullName) ||
+          (isReq('email', true) && !formData.email) ||
+          (isReq('phone', true) && !formData.phone) ||
+          (isReq('storeName', true) && !formData.storeName) ||
+          (isReq('businessTypes', true) && formData.businessTypes.length === 0)
+        ) {
+          alert('Please fill all required store & owner information fields in Step 1.');
           return false;
         }
-        return true;
-      case 2:
-        if (!formData.storeLicenceNumber || !formData.panNumber || !formData.aadhaarNumber || !formData.kycDocs.tradeLicenceUrl || !formData.kycDocs.panCardUrl || !formData.kycDocs.aadhaarUrl) {
-          // Step 2 restriction removed for single scrollable form
-          return false;
+        for (const cf of (onboardingConfig?.customFields || [])) {
+          if (cf.section === 'basic' && cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
+            alert(`Please complete "${cf.label}" in Step 1.`);
+            return false;
+          }
         }
         return true;
+      }
+      case 2: {
+        if (!sectionMeta('kyc', '', '').enabled) return true;
+        if (
+          (isReq('storeLicenceNumber', true) && !formData.storeLicenceNumber) ||
+          (isReq('gstin', false) && !formData.gstin) ||
+          (isReq('panNumber', true) && !formData.panNumber) ||
+          (isReq('aadhaarNumber', true) && !formData.aadhaarNumber) ||
+          (isReq('kycDocs.tradeLicenceUrl', true) && !formData.kycDocs.tradeLicenceUrl) ||
+          (isReq('kycDocs.panCardUrl', true) && !formData.kycDocs.panCardUrl) ||
+          (isReq('kycDocs.aadhaarUrl', true) && !formData.kycDocs.aadhaarUrl)
+        ) {
+          alert('Please complete all required KYC details and document proofs in Step 2.');
+          return false;
+        }
+        for (const cf of (onboardingConfig?.customFields || [])) {
+          if (cf.section === 'kyc' && cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
+            alert(`Please complete "${cf.label}" in Step 2.`);
+            return false;
+          }
+        }
+        return true;
+      }
       case 3: {
+        if (!sectionMeta('bank', '', '').enabled) return true;
         const effectiveHolder = (formData.bankDetails?.accountHolderName || formData.fullName || '').trim();
-        if (!effectiveHolder || !formData.bankDetails?.bankName?.trim() || !formData.bankDetails?.accountNumber?.trim() || !formData.bankDetails?.ifscCode?.trim()) {
-          alert('Please fill all required Bank details (Account Holder Name, Bank Name, Account Number, and IFSC Code) in Step 3.');
+        if (
+          (isReq('bankDetails.accountHolderName', true) && !effectiveHolder) ||
+          (isReq('bankDetails.bankName', true) && !formData.bankDetails?.bankName?.trim()) ||
+          (isReq('bankDetails.accountNumber', true) && !formData.bankDetails?.accountNumber?.trim()) ||
+          (isReq('bankDetails.ifscCode', true) && !formData.bankDetails?.ifscCode?.trim()) ||
+          (isReq('bankDetails.upiId', false) && !formData.bankDetails?.upiId?.trim())
+        ) {
+          alert('Please fill all required Bank details in Step 3.');
           return false;
         }
         if (formData.bankDetails.confirmAccountNumber && formData.bankDetails.accountNumber !== formData.bankDetails.confirmAccountNumber) {
@@ -410,20 +595,51 @@ export default function VendorOnboardingPage() {
             }
           }));
         }
+        for (const cf of (onboardingConfig?.customFields || [])) {
+          if (cf.section === 'bank' && cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
+            alert(`Please complete "${cf.label}" in Step 3.`);
+            return false;
+          }
+        }
         return true;
       }
-      case 4:
-        if (!formData.location.address || !formData.location.city || !formData.location.pincode) {
+      case 4: {
+        if (!sectionMeta('location', '', '').enabled) return true;
+        if (
+          (isReq('location.address', true) && !formData.location.address) ||
+          (isReq('location.city', true) && !formData.location.city) ||
+          (isReq('location.pincode', true) && !formData.location.pincode) ||
+          (isReq('location.landmark', false) && !formData.location.landmark)
+        ) {
           alert('Please fill all required address fields in Step 4.');
           return false;
         }
-        return true;
-      case 5:
-        if (!formData.photos.storeFront || !formData.photos.interior) {
-          alert('Please upload Storefront and Interior photos in Step 5.');
-          return false;
+        for (const cf of (onboardingConfig?.customFields || [])) {
+          if (cf.section === 'location' && cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
+            alert(`Please complete "${cf.label}" in Step 4.`);
+            return false;
+          }
         }
         return true;
+      }
+      case 5: {
+        if (!sectionMeta('photos', '', '').enabled) return true;
+        if (
+          (isReq('photos.storeFront', true) && !formData.photos.storeFront) ||
+          (isReq('photos.interior', true) && !formData.photos.interior) ||
+          (isReq('photos.logo', false) && !formData.photos.logo)
+        ) {
+          alert('Please upload required Store photos in Step 5.');
+          return false;
+        }
+        for (const cf of (onboardingConfig?.customFields || [])) {
+          if (cf.section === 'photos' && cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
+            alert(`Please complete "${cf.label}" in Step 5.`);
+            return false;
+          }
+        }
+        return true;
+      }
       default:
         return true;
     }
@@ -503,11 +719,11 @@ export default function VendorOnboardingPage() {
               Under Admin Review
             </span>
             <h2 className="font-heading font-black text-2xl sm:text-3xl text-slate-900 tracking-tight">
-              Application Submitted for Admin Approval!
+              {onboardingConfig?.pendingTitle || 'Application Submitted for Admin Approval!'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 max-w-lg mx-auto">
-              Thank you, <strong>{submittedApplication.fullName}</strong>. Your onboarding application for{' '}
-              <strong>{submittedApplication.storeName}</strong> is under verification by the PAW NEAR compliance team.
+              Thank you, <strong>{submittedApplication.fullName}</strong> ({submittedApplication.storeName}).{' '}
+              {onboardingConfig?.pendingMessage || 'Your onboarding application is under verification by the PAW NEAR compliance team.'}
             </p>
           </div>
 
@@ -564,10 +780,10 @@ export default function VendorOnboardingPage() {
             </span>
           </div>
           <h1 className="font-heading font-black text-2xl sm:text-3xl text-slate-900 tracking-tight">
-            Vendor Partner Application
+            {onboardingConfig?.heroTitle || 'Vendor Partner Application'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Apply to list your pet store, veterinary clinic or grooming center on PAW NEAR
+            {onboardingConfig?.heroSubtitle || 'Apply to list your pet store, veterinary clinic or grooming center on PAW NEAR'}
           </p>
         </div>
 
@@ -625,22 +841,23 @@ export default function VendorOnboardingPage() {
         <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 border border-slate-200/90 shadow-xl shadow-slate-200/50">
 
           {/* STEP 1: Store & Owner Basic Info */}
-          {true && (
+          {sectionMeta('basic', 'Step 1: Store & Owner Information', 'Provide your official business identity and registered authorized manager contact.').enabled && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                  Step 1: Store & Owner Information
+                  {sectionMeta('basic', 'Step 1: Store & Owner Information', '').title}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Provide your official business identity and registered authorized manager contact.
+                  {sectionMeta('basic', '', 'Provide your official business identity and registered authorized manager contact.').subtitle}
                 </p>
               </div>
 
               {/* Multi-Select Business Types & Services */}
+              {fieldMeta('businessTypes', 'Select Your Business Types & Offered Services', '', true).enabled && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-bold text-slate-700">
-                    Select Your Business Types & Offered Services * (Select Multiple)
+                    {fieldMeta('businessTypes', 'Select Your Business Types & Offered Services', '', true).label}{fieldMeta('businessTypes', '', '', true).required ? ' *' : ''} (Select Multiple)
                   </label>
                   <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
                     {formData.businessTypes.length} Selected
@@ -648,15 +865,8 @@ export default function VendorOnboardingPage() {
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                  {[
-                    { id: 'Pet Store & Retail', name: 'Pet Store', icon: Store, desc: 'Food & Accessories' },
-                    { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic', icon: Stethoscope, desc: 'Doctor & Medical Check' },
-                    { id: 'Pet Grooming & Spa', name: 'Pet Grooming', icon: Scissors, desc: 'Wash, Cut & Spa' },
-                    { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', icon: Home, desc: 'Hostel & Sitting' },
-                    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', icon: Scissors, desc: 'Doorstep Grooming Van' },
-                    ...extraPlatformServices.map((s) => ({ id: s, name: s, icon: Sparkles, desc: 'Platform Care Service' }))
-                  ].map(bt => {
-                    const Icon = bt.icon;
+                  {activeOnboardingServices.map(bt => {
+                    const Icon = SERVICE_ICONS[bt.icon] || Sparkles;
                     const isSelected = formData.businessTypes.includes(bt.id);
                     return (
                       <div
@@ -676,15 +886,16 @@ export default function VendorOnboardingPage() {
                           <Icon className="w-4 h-4" />
                         </div>
                         <span className="font-bold text-xs text-slate-900 leading-tight">{bt.name}</span>
-                        <span className="text-[10px] text-slate-500">{bt.desc}</span>
+                        <span className="text-[10px] text-slate-500">{bt.description || bt.desc || 'Platform Service'}</span>
                       </div>
                     );
                   })}
                 </div>
               </div>
+              )}
 
               {/* Service Delivery Modes (Home Service vs In-Clinic Visit) */}
-              {(formData.businessTypes.includes('Pet Grooming & Spa') || formData.businessTypes.includes('Veterinary Clinic & Hospital')) && (
+              {showDeliveryChannelsPanel && (
                 <div className="bg-gradient-to-r from-amber-50/70 via-orange-50/60 to-amber-50/70 border border-amber-200/80 rounded-2xl p-4 sm:p-5 space-y-3.5 animate-in fade-in duration-200">
                   <div className="flex items-center justify-between">
                     <div>
@@ -779,6 +990,7 @@ export default function VendorOnboardingPage() {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
+                {fieldMeta('profilePic', 'Vendor Profile Picture', '', false).enabled && (
                 <div className="sm:col-span-2 flex items-center gap-4">
                   <div 
                     onClick={() => profilePicRef.current?.click()}
@@ -795,80 +1007,91 @@ export default function VendorOnboardingPage() {
                   <input type="file" ref={profilePicRef} onChange={(e) => handleFileUpload(e, 'profilePic', false)} className="hidden" accept="image/*" />
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Vendor Profile Picture
+                      {fieldMeta('profilePic', 'Vendor Profile Picture', '', false).label}
                     </label>
-                    <p className="text-[10px] text-slate-500">Upload a clear photo of the store owner/manager.</p>
+                    <p className="text-[10px] text-slate-500">{fieldMeta('profilePic', '', 'Upload a clear photo of the store owner/manager.', false).placeholder || 'Upload a clear photo of the store owner/manager.'}</p>
                   </div>
                 </div>
+                )}
 
+                {fieldMeta('fullName', 'Store Owner / Manager Full Name', 'Full Name', true).enabled && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Store Owner / Manager Full Name *
+                    {fieldMeta('fullName', 'Store Owner / Manager Full Name', '', true).label}{fieldMeta('fullName', '', '', true).required ? ' *' : ''}
                   </label>
                   <div className="relative">
                     <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      required
+                      required={fieldMeta('fullName', '', '', true).required}
                       value={formData.fullName}
                       onChange={(e) => handleChange('fullName', e.target.value)}
-                      placeholder="Full Name"
+                      placeholder={fieldMeta('fullName', '', 'Full Name', true).placeholder}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 focus:bg-white transition-all font-medium"
                     />
                   </div>
                 </div>
+                )}
 
+                {fieldMeta('storeName', 'Pet Store / Business Name', 'Store Name', true).enabled && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Pet Store / Business Name *
+                    {fieldMeta('storeName', 'Pet Store / Business Name', '', true).label}{fieldMeta('storeName', '', '', true).required ? ' *' : ''}
                   </label>
                   <div className="relative">
                     <Store className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      required
+                      required={fieldMeta('storeName', '', '', true).required}
                       value={formData.storeName}
                       onChange={(e) => handleChange('storeName', e.target.value)}
-                      placeholder="Store Name"
+                      placeholder={fieldMeta('storeName', '', 'Store Name', true).placeholder}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 focus:bg-white transition-all font-medium"
                     />
                   </div>
                 </div>
+                )}
 
+                {fieldMeta('phone', 'Contact Phone Number (For order alerts)', 'Phone Number', true).enabled && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Contact Phone Number (For order alerts) *
+                    {fieldMeta('phone', 'Contact Phone Number (For order alerts)', '', true).label}{fieldMeta('phone', '', '', true).required ? ' *' : ''}
                   </label>
                   <div className="relative">
                     <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="tel"
-                      required
+                      required={fieldMeta('phone', '', '', true).required}
                       value={formData.phone}
                       onChange={(e) => handleChange('phone', e.target.value)}
-                      placeholder="Phone Number"
+                      placeholder={fieldMeta('phone', '', 'Phone Number', true).placeholder}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 focus:bg-white transition-all font-medium"
                     />
                   </div>
                 </div>
+                )}
 
+                {fieldMeta('email', 'Official Email Address', 'Email Address', true).enabled && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Official Email Address *
+                    {fieldMeta('email', 'Official Email Address', '', true).label}{fieldMeta('email', '', '', true).required ? ' *' : ''}
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="email"
-                      required
+                      required={fieldMeta('email', '', '', true).required}
                       value={formData.email}
                       onChange={(e) => handleChange('email', e.target.value)}
-                      placeholder="Email Address"
+                      placeholder={fieldMeta('email', '', 'Email Address', true).placeholder}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 focus:bg-white transition-all font-medium"
                     />
                   </div>
                 </div>
+                )}
               </div>
+
+              {renderCustomFields('basic')}
 
               <div className="flex justify-end pt-4 border-t border-slate-100">
                 <button
@@ -884,76 +1107,87 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 2: Store Licence, PAN & Aadhaar (Section 4.1) */}
-          {true && (
+          {sectionMeta('kyc', 'Step 2: Store Licence Details, PAN & Aadhaar', '').enabled && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
                   <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                    Step 2: Store Licence Details, PAN & Aadhaar
+                    {sectionMeta('kyc', 'Step 2: Store Licence Details, PAN & Aadhaar', '').title}
                   </h3>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Required verification documents for compliant payouts and municipal trade approvals.
+                  {sectionMeta('kyc', '', 'Required verification documents for compliant payouts and municipal trade approvals.').subtitle}
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {fieldMeta('storeLicenceNumber', 'Store Licence / Trade Certificate No.', 'DL-PET-2024-88492', true).enabled && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Store Licence / Trade Certificate No. *
+                    {fieldMeta('storeLicenceNumber', 'Store Licence / Trade Certificate No.', '', true).label}{fieldMeta('storeLicenceNumber', '', '', true).required ? ' *' : ''}
                   </label>
                   <input
                     type="text"
-                    required
+                    required={fieldMeta('storeLicenceNumber', '', '', true).required}
                     value={formData.storeLicenceNumber}
                     onChange={(e) => handleChange('storeLicenceNumber', e.target.value)}
-                    placeholder="DL-PET-2024-88492"
+                    placeholder={fieldMeta('storeLicenceNumber', '', 'DL-PET-2024-88492', true).placeholder}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-mono"
                   />
                 </div>
+                )}
 
+                {fieldMeta('gstin', 'GSTIN Number (Optional/If Registered)', '36AABCP1234F1Z8', false).enabled && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    GSTIN Number (Optional/If Registered)
+                    {fieldMeta('gstin', 'GSTIN Number', '', false).label}{fieldMeta('gstin', '', '', false).required ? ' *' : ''}
                   </label>
                   <input
                     type="text"
+                    required={fieldMeta('gstin', '', '', false).required}
                     value={formData.gstin}
                     onChange={(e) => handleChange('gstin', e.target.value.toUpperCase())}
-                    placeholder="36AABCP1234F1Z8"
+                    placeholder={fieldMeta('gstin', '', '36AABCP1234F1Z8', false).placeholder}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 uppercase font-mono"
                   />
                 </div>
+                )}
 
+                {fieldMeta('panNumber', 'Individual PAN Card Number', 'ABCPS1234D', true).enabled && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Individual PAN Card Number *
+                    {fieldMeta('panNumber', 'Individual PAN Card Number', '', true).label}{fieldMeta('panNumber', '', '', true).required ? ' *' : ''}
                   </label>
                   <input
                     type="text"
-                    required
+                    required={fieldMeta('panNumber', '', '', true).required}
                     maxLength={10}
                     value={formData.panNumber}
                     onChange={(e) => handleChange('panNumber', e.target.value.toUpperCase())}
-                    placeholder="ABCPS1234D"
+                    placeholder={fieldMeta('panNumber', '', 'ABCPS1234D', true).placeholder}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 uppercase font-mono"
                   />
                 </div>
+                )}
 
+                {fieldMeta('aadhaarNumber', 'Owner Aadhaar Number', 'XXXX-XXXX-8921', true).enabled && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Owner Aadhaar Number *
+                    {fieldMeta('aadhaarNumber', 'Owner Aadhaar Number', '', true).label}{fieldMeta('aadhaarNumber', '', '', true).required ? ' *' : ''}
                   </label>
                   <input
                     type="text"
-                    required
+                    required={fieldMeta('aadhaarNumber', '', '', true).required}
                     value={formData.aadhaarNumber}
                     onChange={(e) => handleChange('aadhaarNumber', e.target.value)}
-                    placeholder="XXXX-XXXX-8921"
+                    placeholder={fieldMeta('aadhaarNumber', '', 'XXXX-XXXX-8921', true).placeholder}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-mono"
                   />
                 </div>
+                )}
               </div>
+
+              {renderCustomFields('kyc')}
 
               {/* Upload Dropzones */}
               <div className="space-y-3 pt-2">
@@ -1049,17 +1283,17 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 3: Bank Account & UPI Settlement Information (Section 4.1) */}
-          {true && (
+          {sectionMeta('bank', 'Step 3: Bank Account & Payout Settlement Information', '').enabled && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
                   <CreditCard className="w-6 h-6 text-amber-500" />
                   <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                    Step 3: Bank Account & Payout Settlement Information
+                    {sectionMeta('bank', 'Step 3: Bank Account & Payout Settlement Information', '').title}
                   </h3>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Provide your verified bank details and UPI ID for automated disbursements of customer orders.
+                  {sectionMeta('bank', '', 'Provide your verified bank details and UPI ID for automated disbursements of customer orders.').subtitle}
                 </p>
               </div>
 
@@ -1172,6 +1406,8 @@ export default function VendorOnboardingPage() {
                 </div>
               </div>
 
+              {renderCustomFields('bank')}
+
               {/* Bank Security Notice */}
               <div className="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-4 flex items-center gap-3">
                 <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -1202,16 +1438,16 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 4: Real-Time Store Location Capture (Google Maps GPS) */}
-          {true && (
+          {sectionMeta('location', 'Step 4: Real-Time Store Location Capture (Google Maps / GPS)', '').enabled && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
                   <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                    Step 4: Real-Time Store Location Capture (Google Maps / GPS)
+                    {sectionMeta('location', 'Step 4: Real-Time Store Location Capture (Google Maps / GPS)', '').title}
                   </h3>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Pinpoint your exact store GPS coordinates for superfast 15-20 min quick delivery calculations.
+                  {sectionMeta('location', '', 'Pinpoint your exact store GPS coordinates for superfast 15-20 min quick delivery calculations.').subtitle}
                 </p>
               </div>
 
@@ -1352,6 +1588,8 @@ export default function VendorOnboardingPage() {
                 </div>
               </div>
 
+              {renderCustomFields('location')}
+
               <div className="flex justify-between pt-4 border-t border-slate-100">
                 <button
                   type="button"
@@ -1374,14 +1612,14 @@ export default function VendorOnboardingPage() {
           )}
 
           {/* STEP 5: Store Photographs */}
-          {true && (
+          {sectionMeta('photos', 'Step 5: Store Photographs & Branding', '').enabled && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                  Step 5: Store Photographs & Branding
+                  {sectionMeta('photos', 'Step 5: Store Photographs & Branding', '').title}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  High-quality photographs of your storefront and shelves build trust with nearby pet parents.
+                  {sectionMeta('photos', '', 'High-quality photographs of your storefront and shelves build trust with nearby pet parents.').subtitle}
                 </p>
               </div>
 
@@ -1483,6 +1721,8 @@ export default function VendorOnboardingPage() {
                   )}
                 </div>
               </div>
+
+              {renderCustomFields('photos')}
 
               <div className="flex justify-between pt-4 border-t border-slate-100">
                 <button
@@ -1633,7 +1873,7 @@ export default function VendorOnboardingPage() {
                   className="rounded border-slate-300 text-amber-500 focus:ring-amber-400 w-4 h-4 mt-0.5 accent-amber-500"
                 />
                 <span>
-                  I declare that the store details, licences, bank account, tax PAN/Aadhaar and location provided above are genuine and accurate as per local municipal trade regulations.
+                  {onboardingConfig?.declarationText || 'I declare that the store details, licences, bank account, tax PAN/Aadhaar and location provided above are genuine and accurate as per local municipal trade regulations.'}
                 </span>
               </label>
 

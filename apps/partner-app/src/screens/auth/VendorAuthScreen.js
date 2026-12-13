@@ -55,8 +55,10 @@ export default function VendorAuthScreen({ navigation }) {
     lat: '',
     lng: '',
     landmark: '',
-    gpsCaptured: false
+    gpsCaptured: false,
+    customOnboardingFields: {}
   });
+  const [onboardingConfig, setOnboardingConfig] = useState(null);
   const [detectingGps, setDetectingGps] = useState(false);
   const [mapsLinkInput, setMapsLinkInput] = useState('');
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -211,23 +213,183 @@ export default function VendorAuthScreen({ navigation }) {
   };
 
   const [businessTypes, setBusinessTypes] = useState([
-    'Pet Store & Retail',
-    'Veterinary Clinic & Hospital',
-    'Pet Grooming & Spa',
-    'Pet Boarding & Daycare',
-    'Mobile Pet Van Services'
+    { id: 'Pet Store & Retail', name: 'Pet Store & Retail', description: 'Food & Accessories', supportsDeliveryChannels: false },
+    { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic & Hospital', description: 'Doctor & Medical Check', supportsDeliveryChannels: true },
+    { id: 'Pet Grooming & Spa', name: 'Pet Grooming & Spa', description: 'Wash, Cut & Spa', supportsDeliveryChannels: true },
+    { id: 'Pet Boarding & Daycare', name: 'Pet Boarding & Daycare', description: 'Hostel & Sitting', supportsDeliveryChannels: false },
+    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van Services', description: 'Doorstep Grooming Van', supportsDeliveryChannels: false }
   ]);
 
   useEffect(() => {
-    fetch('https://pawsnear.com/api/platform/services')
+    fetch('https://pawsnear.com/api/platform/onboarding-config')
       .then((r) => r.json())
       .then((d) => {
-        if (d?.success && Array.isArray(d.services) && d.services.length > 0) {
-          setBusinessTypes(d.services);
+        if (d?.success && d.config) {
+          setOnboardingConfig(d.config);
+          if (Array.isArray(d.config.services) && d.config.services.length > 0) {
+            setBusinessTypes(d.config.services.filter((s) => s.enabled !== false));
+          }
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        fetch('https://pawsnear.com/api/platform/services')
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.success && Array.isArray(d.services) && d.services.length > 0) {
+              setBusinessTypes(
+                d.services.map((s) => ({
+                  id: s,
+                  name: s,
+                  description: '',
+                  supportsDeliveryChannels: /vet|groom/i.test(s)
+                }))
+              );
+            }
+          })
+          .catch(() => {});
+      });
   }, []);
+
+  const fieldMeta = (key, fallbackLabel, fallbackPlaceholder = '', fallbackRequired = false) => {
+    const f = (onboardingConfig?.fields || []).find((x) => x.key === key);
+    if (!f) {
+      return { enabled: true, required: fallbackRequired, label: fallbackLabel, placeholder: fallbackPlaceholder };
+    }
+    return {
+      enabled: f.enabled !== false,
+      required: Boolean(f.required),
+      label: f.label || fallbackLabel,
+      placeholder: f.placeholder !== undefined ? f.placeholder : fallbackPlaceholder
+    };
+  };
+
+  const sectionMeta = (secKey, fallbackTitle) => {
+    const s = onboardingConfig?.sections?.[secKey];
+    if (!s) return { enabled: true, title: fallbackTitle };
+    return {
+      enabled: s.enabled !== false,
+      title: s.title || fallbackTitle
+    };
+  };
+
+  const showDeliveryChannels = (formData.businessTypes || []).some((selectedId) => {
+    const matched = businessTypes.find((b) => b.id === selectedId);
+    if (matched) return Boolean(matched.supportsDeliveryChannels);
+    return String(selectedId).includes('Veterinary') || String(selectedId).includes('Grooming');
+  });
+
+  const pickCustomOnboardingPhoto = async (cfId) => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Needed', 'Please allow photo library access.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.45,
+        base64: true,
+      });
+      if (res.canceled || !res.assets?.[0]) return;
+      const asset = res.assets[0];
+      const fallback = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      setFormData((prev) => ({
+        ...prev,
+        customOnboardingFields: { ...(prev.customOnboardingFields || {}), [cfId]: fallback }
+      }));
+      try {
+        const fd = new FormData();
+        fd.append('image', {
+          uri: asset.uri,
+          type: asset.mimeType || 'image/jpeg',
+          name: `vendor_cf_${cfId}_${Date.now()}.jpg`,
+        });
+        const up = await fetch('https://pawsnear.com/api/upload', { method: 'POST', body: fd });
+        const data = await up.json();
+        const url = data?.url || data?.imageUrl || data?.secure_url;
+        if (url) {
+          setFormData((prev) => ({
+            ...prev,
+            customOnboardingFields: { ...(prev.customOnboardingFields || {}), [cfId]: url }
+          }));
+        }
+      } catch (_) {}
+    } catch (_) {}
+  };
+
+  const renderMobileCustomFields = (secKey) => {
+    const list = (onboardingConfig?.customFields || []).filter(
+      (cf) => cf.section === secKey && cf.enabled !== false
+    );
+    if (list.length === 0) return null;
+    return list.map((cf) => {
+      const val = formData.customOnboardingFields?.[cf.id] || '';
+      const setVal = (v) =>
+        setFormData((prev) => ({
+          ...prev,
+          customOnboardingFields: { ...(prev.customOnboardingFields || {}), [cf.id]: v }
+        }));
+      return (
+        <View key={cf.id} style={{ marginBottom: 10 }}>
+          <Text style={styles.label}>
+            {cf.label}{cf.required ? ' *' : ''}
+          </Text>
+          {cf.fieldType === 'select' ? (
+            <View style={styles.typeSelectorRow}>
+              {(cf.options || []).map((opt) => {
+                const active = val === opt;
+                return (
+                  <TouchableOpacity
+                    key={opt}
+                    style={[styles.typeChip, active && styles.typeChipActive]}
+                    onPress={() => setVal(opt)}
+                  >
+                    <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>
+                      {opt}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : cf.fieldType === 'image' ? (
+            <TouchableOpacity
+              onPress={() => pickCustomOnboardingPhoto(cf.id)}
+              style={{
+                borderWidth: 1.5,
+                borderStyle: 'dashed',
+                borderColor: val ? '#10B981' : '#CBD5E1',
+                backgroundColor: '#F8FAFC',
+                borderRadius: 12,
+                padding: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+              }}
+            >
+              <Ionicons name={val ? 'checkmark-circle' : 'cloud-upload-outline'} size={20} color={val ? '#059669' : '#D97706'} />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: val ? '#059669' : '#475569' }}>
+                {val ? 'Uploaded ✓ (Tap to change)' : (cf.placeholder || 'Tap to upload proof / photo')}
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <TextInput
+              autoComplete="off"
+              importantForAutofill="no"
+              style={[styles.inputSimple, cf.fieldType === 'textarea' && styles.addressTextArea]}
+              placeholder={cf.placeholder || ''}
+              placeholderTextColor="#4B5563"
+              keyboardType={cf.fieldType === 'number' ? 'numeric' : 'default'}
+              multiline={cf.fieldType === 'textarea'}
+              numberOfLines={cf.fieldType === 'textarea' ? 3 : 1}
+              value={String(val)}
+              onChangeText={setVal}
+            />
+          )}
+        </View>
+      );
+    });
+  };
 
   const toggleBusinessType = (bType) => {
     setFormData(prev => {
@@ -421,17 +583,32 @@ export default function VendorAuthScreen({ navigation }) {
   };
 
   const handleOnboardingSubmit = async () => {
-    if (!formData.fullName || !formData.email || !formData.storeName || !formData.password) {
+    const reqCheck = (key, fb) => {
+      const m = fieldMeta(key, '', '', fb);
+      return m.enabled && m.required;
+    };
+    if (
+      (reqCheck('fullName', true) && !formData.fullName) ||
+      (reqCheck('email', true) && !formData.email) ||
+      (reqCheck('storeName', true) && !formData.storeName) ||
+      (reqCheck('password', true) && !formData.password)
+    ) {
       Alert.alert('Required Fields', 'Please fill in Owner Name, Email, Password, and Store Display Name.');
       return;
     }
-    if (formData.password.length < 6) {
+    if (formData.password && formData.password.length < 6) {
       Alert.alert('Weak Password', 'Password must be at least 6 characters long.');
       return;
     }
-    if (formData.businessTypes.length === 0) {
+    if (reqCheck('businessTypes', true) && formData.businessTypes.length === 0) {
       Alert.alert('Business Type Required', 'Please select at least one business service type.');
       return;
+    }
+    for (const cf of (onboardingConfig?.customFields || [])) {
+      if (cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
+        Alert.alert('Required Field', `Please fill "${cf.label}".`);
+        return;
+      }
     }
     setLoading(true);
     try {
@@ -446,8 +623,11 @@ export default function VendorAuthScreen({ navigation }) {
           businessTypes: formData.businessTypes,
           city: formData.city,
           storeLicenceNumber: formData.tradeLicenceNumber || '',
+          gstin: formData.gstin || '',
           panNumber: formData.panNumber || '',
           aadhaarNumber: formData.aadhaarNumber || '',
+          customOnboardingFields: formData.customOnboardingFields || {},
+          onboardingFeeAmount: onboardingConfig?.onboardingFeeAmount ?? 2499,
           kycDocs: {
             tradeLicenceUrl: formData.tradeLicenceUrl || '',
             panCardUrl: formData.panCardUrl || '',
@@ -476,6 +656,7 @@ export default function VendorAuthScreen({ navigation }) {
             address: formData.address || '',
             city: formData.city || '',
             pincode: formData.pincode || '',
+            landmark: formData.landmark || '',
             lat: formData.lat ? Number(formData.lat) : null,
             lng: formData.lng ? Number(formData.lng) : null
           }
@@ -488,7 +669,7 @@ export default function VendorAuthScreen({ navigation }) {
       setPendingInfo({
         storeName: formData.storeName,
         email: formData.email.trim(),
-        message: regRes?.message || `Your store application for "${formData.storeName}" has been submitted for admin verification.`
+        message: onboardingConfig?.pendingMessage || regRes?.message || `Your store application for "${formData.storeName}" has been submitted for admin verification.`
       });
       setMode('pending');
     } catch (e) {
@@ -797,13 +978,15 @@ export default function VendorAuthScreen({ navigation }) {
 
             <Text style={styles.label}>Business Services (Select all that apply)</Text>
             <View style={styles.typeSelectorRow}>
-              {businessTypes.map((bType) => {
-                const isSelected = formData.businessTypes.includes(bType);
+              {businessTypes.map((btObj) => {
+                const btId = typeof btObj === 'string' ? btObj : (btObj.id || btObj.name);
+                const btLabel = typeof btObj === 'string' ? btObj : (btObj.name || btObj.id);
+                const isSelected = formData.businessTypes.includes(btId);
                 return (
                   <TouchableOpacity
-                    key={bType}
+                    key={btId}
                     style={[styles.typeChip, isSelected && styles.typeChipActive]}
-                    onPress={() => toggleBusinessType(bType)}
+                    onPress={() => toggleBusinessType(btId)}
                   >
                     <Ionicons 
                       name={isSelected ? "checkmark-circle" : "ellipse-outline"} 
@@ -812,14 +995,14 @@ export default function VendorAuthScreen({ navigation }) {
                       style={{ marginRight: 4 }}
                     />
                     <Text style={[styles.typeChipText, isSelected && styles.typeChipTextActive]}>
-                      {bType}
+                      {btLabel}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
-            {(formData.businessTypes || []).some((t) => t.includes('Veterinary') || t.includes('Grooming')) && (
+            {showDeliveryChannels && (
               <View style={{ backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: '#FDE68A' }}>
                 <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', marginBottom: 8 }}>
                   Service Delivery Channels (Home Service vs In-Clinic)
@@ -888,6 +1071,8 @@ export default function VendorAuthScreen({ navigation }) {
                 )}
               </View>
             )}
+
+            {renderMobileCustomFields('basic')}
 
             {/* Section 3 */}
             <View style={styles.sectionBadge}>
@@ -993,6 +1178,8 @@ export default function VendorAuthScreen({ navigation }) {
               ))}
             </View>
 
+            {renderMobileCustomFields('kyc')}
+
             {/* Section 4 */}
             <View style={styles.sectionBadge}>
               <Text style={styles.sectionBadgeText}>SECTION 4: BANKING & SETTLEMENTS</Text>
@@ -1049,6 +1236,8 @@ export default function VendorAuthScreen({ navigation }) {
               value={formData.upiId}
               onChangeText={(val) => setFormData({ ...formData, upiId: val })}
             />
+
+            {renderMobileCustomFields('bank')}
 
             {/* Section 5 */}
             <View style={styles.sectionBadge}>
@@ -1144,6 +1333,8 @@ export default function VendorAuthScreen({ navigation }) {
               <Text style={styles.geocodeBtnText}>🔍 Pin GPS from Address (Google Geocoding)</Text>
             </TouchableOpacity>
 
+            {renderMobileCustomFields('location')}
+
             {/* Section 6: Store Photographs & Branding */}
             <View style={[styles.sectionBadge, { marginTop: 18 }]}>
               <Text style={styles.sectionBadgeText}>SECTION 6: STORE PHOTOGRAPHS & BRANDING</Text>
@@ -1200,6 +1391,8 @@ export default function VendorAuthScreen({ navigation }) {
                 </TouchableOpacity>
               ))}
             </View>
+
+            {renderMobileCustomFields('photos')}
 
             {/* Section 7: Final Review & Submission */}
             <View style={styles.sectionBadge}>
@@ -1273,7 +1466,7 @@ export default function VendorAuthScreen({ navigation }) {
                 color={formData.declarationAccepted ? '#F59E0B' : '#94A3B8'}
               />
               <Text style={{ flex: 1, fontSize: 11.5, color: '#475569', lineHeight: 17 }}>
-                I declare that the store details, licences, bank account, KYC and location provided above are genuine and ready for PAW NEAR Admin Approval.
+                {onboardingConfig?.declarationText || 'I declare that the store details, licences, bank account, KYC and location provided above are genuine and ready for PAW NEAR Admin Approval.'}
               </Text>
             </TouchableOpacity>
 

@@ -1,0 +1,207 @@
+const DEFAULT_SERVICES = [
+  {
+    id: 'Pet Store & Retail',
+    name: 'Pet Store',
+    description: 'Food & Accessories',
+    icon: 'store',
+    enabled: true,
+    supportsDeliveryChannels: false
+  },
+  {
+    id: 'Veterinary Clinic & Hospital',
+    name: 'Veterinary Clinic',
+    description: 'Doctor & Medical Check',
+    icon: 'stethoscope',
+    enabled: true,
+    supportsDeliveryChannels: true
+  },
+  {
+    id: 'Pet Grooming & Spa',
+    name: 'Pet Grooming',
+    description: 'Wash, Cut & Spa',
+    icon: 'scissors',
+    enabled: true,
+    supportsDeliveryChannels: true
+  },
+  {
+    id: 'Pet Boarding & Daycare',
+    name: 'Pet Boarding',
+    description: 'Hostel & Sitting',
+    icon: 'home',
+    enabled: true,
+    supportsDeliveryChannels: false
+  },
+  {
+    id: 'Mobile Pet Van Services',
+    name: 'Mobile Pet Van',
+    description: 'Doorstep Grooming Van',
+    icon: 'truck',
+    enabled: true,
+    supportsDeliveryChannels: false
+  }
+];
+
+const DEFAULT_SECTIONS = {
+  basic: {
+    title: 'Step 1: Store & Owner Information',
+    subtitle: 'Provide your official business identity and registered authorized manager contact.',
+    enabled: true
+  },
+  kyc: {
+    title: 'Step 2: Store Licence Details, PAN & Aadhaar',
+    subtitle: 'Required verification documents for compliant payouts and municipal trade approvals.',
+    enabled: true
+  },
+  bank: {
+    title: 'Step 3: Bank Account & Payout Settlement Information',
+    subtitle: 'Provide your verified bank details and UPI ID for automated disbursements of customer orders.',
+    enabled: true
+  },
+  location: {
+    title: 'Step 4: Real-Time Store Location Capture (Google Maps / GPS)',
+    subtitle: 'Pin your physical store location so nearby pet parents discover you accurately.',
+    enabled: true
+  },
+  photos: {
+    title: 'Step 5: Store Photographs & Branding',
+    subtitle: 'High-quality photographs of your storefront and shelves build trust with nearby pet parents.',
+    enabled: true
+  }
+};
+
+const DEFAULT_FIELDS = [
+  { key: 'fullName', section: 'basic', label: 'Owner Full Legal Name', placeholder: 'e.g. Rajesh Kumar Sharma', enabled: true, required: true },
+  { key: 'email', section: 'basic', label: 'Official Email Address', placeholder: 'e.g. store@pawnear.com', enabled: true, required: true },
+  { key: 'phone', section: 'basic', label: 'Primary Phone Number', placeholder: '+91 98765 43210', enabled: true, required: true },
+  { key: 'password', section: 'basic', label: 'Account Password', placeholder: 'Min 6 characters', enabled: true, required: true },
+  { key: 'storeName', section: 'basic', label: 'Registered Store / Clinic Name', placeholder: 'e.g. Paw Street Central Superstore', enabled: true, required: true },
+  { key: 'profilePic', section: 'basic', label: 'Vendor Profile Picture', placeholder: 'Upload store owner photo', enabled: true, required: false },
+  { key: 'businessTypes', section: 'basic', label: 'Select Your Business Types & Offered Services', placeholder: '', enabled: true, required: true },
+
+  { key: 'storeLicenceNumber', section: 'kyc', label: 'Store Licence / Trade Certificate No.', placeholder: 'DL-PET-2024-88492', enabled: true, required: true },
+  { key: 'gstin', section: 'kyc', label: 'GSTIN Number', placeholder: '36AABCP1234F1Z8', enabled: true, required: false },
+  { key: 'panNumber', section: 'kyc', label: 'Individual / Business PAN Number', placeholder: 'ABCPS1234D', enabled: true, required: true },
+  { key: 'aadhaarNumber', section: 'kyc', label: 'Owner Aadhaar Number', placeholder: 'XXXX-XXXX-8921', enabled: true, required: true },
+  { key: 'kycDocs.tradeLicenceUrl', section: 'kyc', label: 'Trade Licence Document', placeholder: 'Upload Trade Licence proof', enabled: true, required: true },
+  { key: 'kycDocs.panCardUrl', section: 'kyc', label: 'PAN Card Proof', placeholder: 'Upload PAN Card image', enabled: true, required: true },
+  { key: 'kycDocs.aadhaarUrl', section: 'kyc', label: 'Aadhaar Document Proof', placeholder: 'Upload Aadhaar proof', enabled: true, required: true },
+
+  { key: 'bankDetails.accountHolderName', section: 'bank', label: 'Account Holder Name', placeholder: 'As per bank records', enabled: true, required: true },
+  { key: 'bankDetails.bankName', section: 'bank', label: 'Bank Name', placeholder: 'e.g. HDFC Bank Ltd.', enabled: true, required: true },
+  { key: 'bankDetails.accountNumber', section: 'bank', label: 'Bank Account Number', placeholder: 'Enter Bank Account Number', enabled: true, required: true },
+  { key: 'bankDetails.ifscCode', section: 'bank', label: 'Bank IFSC Code', placeholder: 'e.g. HDFC0001248', enabled: true, required: true },
+  { key: 'bankDetails.upiId', section: 'bank', label: 'UPI VPA ID', placeholder: 'e.g. yourname@okhdfcbank', enabled: true, required: false },
+
+  { key: 'location.address', section: 'location', label: 'Full Street Address', placeholder: 'Complete shop address & building', enabled: true, required: true },
+  { key: 'location.landmark', section: 'location', label: 'Nearby Landmark', placeholder: 'e.g. Near Apollo Hospital', enabled: true, required: false },
+  { key: 'location.city', section: 'location', label: 'City', placeholder: 'e.g. Hyderabad', enabled: true, required: true },
+  { key: 'location.pincode', section: 'location', label: 'Pincode', placeholder: 'e.g. 500034', enabled: true, required: true },
+
+  { key: 'photos.storeFront', section: 'photos', label: 'Storefront Exterior (Signboard)', placeholder: 'Upload storefront photo', enabled: true, required: true },
+  { key: 'photos.interior', section: 'photos', label: 'Store Interior & Shelves', placeholder: 'Upload interior photo', enabled: true, required: true },
+  { key: 'photos.logo', section: 'photos', label: 'Store Brand Logo Icon', placeholder: 'Upload store logo', enabled: true, required: false }
+];
+
+function buildNormalizedOnboardingConfig(cms) {
+  const saved = cms?.onboardingConfig && typeof cms.onboardingConfig === 'object' ? cms.onboardingConfig : {};
+  const businessList = Array.isArray(cms?.businessServices) && cms.businessServices.length > 0
+    ? cms.businessServices
+    : DEFAULT_SERVICES.map((s) => s.id);
+
+  let services;
+  if (Array.isArray(saved.services) && saved.services.length > 0) {
+    services = saved.services.map((s) => ({
+      id: (s.id || s.name || '').trim(),
+      name: (s.name || s.id || '').trim(),
+      description: s.description || 'Platform Care Service',
+      icon: s.icon || 'sparkles',
+      enabled: s.enabled !== false,
+      supportsDeliveryChannels: typeof s.supportsDeliveryChannels === 'boolean'
+        ? s.supportsDeliveryChannels
+        : /vet|groom/i.test(s.id || s.name || '')
+    })).filter((s) => s.id);
+    // Ensure any string from businessServices that is missing from saved.services is included
+    for (const bs of businessList) {
+      if (!services.some((s) => s.id.toLowerCase() === String(bs).toLowerCase())) {
+        const preset = DEFAULT_SERVICES.find((d) => d.id.toLowerCase() === String(bs).toLowerCase());
+        services.push(preset ? { ...preset } : {
+          id: bs,
+          name: bs,
+          description: 'Platform Care Service',
+          icon: 'sparkles',
+          enabled: true,
+          supportsDeliveryChannels: /vet|groom/i.test(bs)
+        });
+      }
+    }
+  } else {
+    services = businessList.map((bs) => {
+      const preset = DEFAULT_SERVICES.find((d) => d.id.toLowerCase() === String(bs).toLowerCase());
+      return preset ? { ...preset } : {
+        id: bs,
+        name: bs,
+        description: 'Platform Care Service',
+        icon: 'sparkles',
+        enabled: true,
+        supportsDeliveryChannels: /vet|groom/i.test(bs)
+      };
+    });
+  }
+
+  const savedSections = saved.sections || {};
+  const sections = {};
+  for (const key of Object.keys(DEFAULT_SECTIONS)) {
+    sections[key] = {
+      ...DEFAULT_SECTIONS[key],
+      ...(savedSections[key] || {}),
+      enabled: savedSections[key]?.enabled !== false
+    };
+  }
+
+  const savedFields = Array.isArray(saved.fields) ? saved.fields : [];
+  const fields = DEFAULT_FIELDS.map((df) => {
+    const override = savedFields.find((f) => f.key === df.key) || {};
+    return {
+      ...df,
+      ...override,
+      enabled: override.enabled !== undefined ? Boolean(override.enabled) : df.enabled,
+      required: override.required !== undefined ? Boolean(override.required) : df.required
+    };
+  });
+
+  const customFields = Array.isArray(saved.customFields)
+    ? saved.customFields.map((cf, idx) => ({
+        id: cf.id || `custom_${idx + 1}`,
+        section: cf.section || 'basic',
+        label: (cf.label || '').trim(),
+        placeholder: cf.placeholder || '',
+        fieldType: cf.fieldType || 'text',
+        options: Array.isArray(cf.options) ? cf.options : [],
+        required: Boolean(cf.required),
+        enabled: cf.enabled !== false
+      })).filter((cf) => cf.label)
+    : [];
+
+  return {
+    heroTitle: saved.heroTitle || 'Vendor Partner Application',
+    heroSubtitle: saved.heroSubtitle || 'Apply to list your pet store, veterinary clinic or grooming center on PAW NEAR',
+    pendingTitle: saved.pendingTitle || 'Application Submitted for Admin Approval!',
+    pendingMessage: saved.pendingMessage || 'Your store is under verification by the PAW NEAR compliance team. You can log in once approved.',
+    declarationText: saved.declarationText || 'I declare that the store details, licences, bank account, tax PAN/Aadhaar and location provided above are genuine and accurate as per local municipal trade regulations.',
+    onboardingFeeAmount: saved.onboardingFeeAmount !== undefined
+      ? Number(saved.onboardingFeeAmount)
+      : Number(cms?.onboardingPricing?.vendorDepositFee ?? 2499),
+    showOnboardingFee: saved.showOnboardingFee !== false,
+    services,
+    sections,
+    fields,
+    customFields
+  };
+}
+
+module.exports = {
+  DEFAULT_SERVICES,
+  DEFAULT_SECTIONS,
+  DEFAULT_FIELDS,
+  buildNormalizedOnboardingConfig
+};

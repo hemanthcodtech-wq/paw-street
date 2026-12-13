@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import { 
   PackageCheck, 
   Search, 
@@ -13,12 +14,16 @@ import {
   Eye, 
   Sparkles,
   X,
-  Package
+  Package,
+  Plus,
+  Upload
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
+import { api } from '../../services/api';
 
 export default function AdminProductsPage() {
   const { 
+    vendors,
     productsGovernance, 
     approveProduct, 
     rejectProduct,
@@ -30,6 +35,57 @@ export default function AdminProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [selectedProductForAudit, setSelectedProductForAudit] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [savingNew, setSavingNew] = useState(false);
+  const [uploadingNewImg, setUploadingNewImg] = useState(false);
+  const [newForm, setNewForm] = useState({
+    vendorId: '',
+    type: 'service',
+    title: '',
+    category: 'Grooming',
+    deliveryChannel: 'both',
+    price: '',
+    mrp: '',
+    stock: 25,
+    petType: 'Dogs & Cats',
+    durationMinutes: 45,
+    visitingFee: 0,
+    image: '',
+    description: ''
+  });
+
+  const handleAdminCreateListing = async (e) => {
+    e.preventDefault();
+    if (!newForm.vendorId || !newForm.title.trim() || !newForm.price) {
+      alert('Please choose a store, title, and price.');
+      return;
+    }
+    setSavingNew(true);
+    try {
+      const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
+      const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
+      const res = await fetch(`${base}/admin/products`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tok}`
+        },
+        body: JSON.stringify(newForm)
+      });
+      const data = await res.json();
+      if (data?.success) {
+        alert(data.message || 'Listing created!');
+        setAddModalOpen(false);
+        window.location.reload();
+      } else {
+        alert(data?.message || 'Could not create listing');
+      }
+    } catch (err) {
+      alert(err.message || 'Network error');
+    } finally {
+      setSavingNew(false);
+    }
+  };
 
   const categories = ['all', 'Dog Food', 'Pet Treats', 'Pet Grooming & Spa', 'Veterinary Pharmacy'];
 
@@ -71,8 +127,31 @@ export default function AdminProductsPage() {
             Product & Service Governance
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Audit vendor-submitted listings, check prescription guidelines, packaging labels and pricing.
+            Audit vendor-submitted listings, check prescription guidelines, or publish new services &amp; products directly.
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            to="/admin/onboarding-config"
+            className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-amber-400 text-slate-800 text-xs font-bold flex items-center gap-1.5"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+            <span>Platform Services</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setNewForm((prev) => ({
+                ...prev,
+                vendorId: vendors.find((v) => v.status === 'approved')?.id || vendors[0]?.id || ''
+              }));
+              setAddModalOpen(true);
+            }}
+            className="px-4 py-2.5 rounded-xl bg-[#FFB703] hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add New Service / Product</span>
+          </button>
         </div>
       </div>
 
@@ -327,6 +406,188 @@ export default function AdminProductsPage() {
               </button>
             </div>
 
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Add New Service / Product Modal (Admin Direct Publish) */}
+      {addModalOpen && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white">
+              <div>
+                <h3 className="font-heading font-black text-sm">Add New Service / Product Listing</h3>
+                <p className="text-[11px] text-slate-300">Admin publishes directly as Approved to any Store</p>
+              </div>
+              <button type="button" onClick={() => setAddModalOpen(false)} className="p-1.5 text-slate-400 hover:text-white rounded-xl">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAdminCreateListing} className="p-5 space-y-3.5 overflow-y-auto text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Assign to Vendor Store *</label>
+                <select
+                  required
+                  value={newForm.vendorId}
+                  onChange={(e) => setNewForm({ ...newForm, vendorId: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-900"
+                >
+                  <option value="">-- Select Vendor Store --</option>
+                  {(vendors || []).map((v) => (
+                    <option key={v.id || v._id} value={v.id || v._id}>
+                      {v.storeName} ({v.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setNewForm({ ...newForm, type: 'service', category: 'Grooming' })}
+                  className={`py-2.5 rounded-xl font-black border ${newForm.type === 'service' ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
+                >
+                  🩺 Service Listing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewForm({ ...newForm, type: 'product', category: 'food' })}
+                  className={`py-2.5 rounded-xl font-black border ${newForm.type === 'product' ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
+                >
+                  📦 Retail Product
+                </button>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">{newForm.type === 'service' ? 'Service Title *' : 'Product Title *'}</label>
+                <input
+                  type="text"
+                  required
+                  value={newForm.title}
+                  onChange={(e) => setNewForm({ ...newForm, title: e.target.value })}
+                  placeholder={newForm.type === 'service' ? 'e.g. Full Veterinary Checkup / Haircut Spa' : 'e.g. Royal Canin Adult Dog Food'}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-bold"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Category *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newForm.category}
+                    onChange={(e) => setNewForm({ ...newForm, category: e.target.value })}
+                    placeholder={newForm.type === 'service' ? 'Grooming / Veterinary / Boarding' : 'food / treats / toys'}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Pet Type</label>
+                  <input
+                    type="text"
+                    value={newForm.petType}
+                    onChange={(e) => setNewForm({ ...newForm, petType: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Selling Price (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={newForm.price}
+                    onChange={(e) => setNewForm({ ...newForm, price: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">MRP (₹)</label>
+                  <input
+                    type="number"
+                    value={newForm.mrp}
+                    onChange={(e) => setNewForm({ ...newForm, mrp: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                  />
+                </div>
+              </div>
+              {newForm.type === 'service' ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Delivery Channel</label>
+                    <select
+                      value={newForm.deliveryChannel}
+                      onChange={(e) => setNewForm({ ...newForm, deliveryChannel: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-bold"
+                    >
+                      <option value="both">Home &amp; In-Clinic</option>
+                      <option value="home">At-Home Service Only</option>
+                      <option value="clinic">In-Clinic Visit Only</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Visiting Fee (₹)</label>
+                    <input
+                      type="number"
+                      value={newForm.visitingFee}
+                      onChange={(e) => setNewForm({ ...newForm, visitingFee: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Initial Stock Quantity</label>
+                  <input
+                    type="number"
+                    value={newForm.stock}
+                    onChange={(e) => setNewForm({ ...newForm, stock: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Image Upload (Optional)</label>
+                <div className="flex items-center gap-2">
+                  <label className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" />
+                    {uploadingNewImg ? 'Uploading...' : 'Upload Image'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        setUploadingNewImg(true);
+                        try {
+                          const r = await api.uploadImage(f, 'pawnear/products');
+                          if (r?.success && r.url) setNewForm((p) => ({ ...p, image: r.url }));
+                        } finally {
+                          setUploadingNewImg(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {newForm.image && <span className="text-emerald-700 font-bold truncate flex-1">Uploaded ✓</span>}
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={newForm.description}
+                  onChange={(e) => setNewForm({ ...newForm, description: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onClick={() => setAddModalOpen(false)} className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600">
+                  Cancel
+                </button>
+                <button type="submit" disabled={savingNew} className="px-5 py-2 rounded-xl bg-[#FFB703] hover:bg-amber-400 text-slate-950 font-black">
+                  {savingNew ? 'Publishing...' : 'Publish Live'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>,
         document.body
