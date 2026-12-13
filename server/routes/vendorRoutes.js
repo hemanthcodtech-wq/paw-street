@@ -640,14 +640,15 @@ router.get('/products', protect, authorizeRoles('vendor', 'admin'), async (req, 
       primaryImage: p.primaryImage || '',
       description: p.description,
       durationMinutes: p.durationMinutes,
-      serviceLocation: p.serviceLocation || undefined,
-      vetConfig: p.vetConfig || undefined,
-      boardingConfig: p.boardingConfig || undefined,
       serviceModes: p.serviceModes || [],
       visitingFee: p.visitingFee || 0,
       deliveryMode: p.serviceModes?.length === 2
         ? 'both'
         : p.serviceModes?.includes('At-Home Service') ? 'home_service' : 'clinic_visit',
+      consultationContact: p.consultationContact || { name: '', phone: '', email: '' },
+      availableSlots: Array.isArray(p.availableSlots) ? p.availableSlots : [],
+      boardingConfig: p.boardingConfig || null,
+      serviceLocation: p.serviceLocation || null,
       vendor: vendor._id,
       vendorName: vendor.storeName
     }));
@@ -734,9 +735,56 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
       serviceModes: normalizedServiceModes,
       visitingFee: normalizedServiceModes.includes('At-Home Service') ? Number(visitingFee) || 0 : 0,
       durationMinutes: Number(durationMinutes) || 45,
-      ...(req.body.serviceLocation ? { serviceLocation: req.body.serviceLocation } : {}),
-      ...(req.body.vetConfig ? { vetConfig: req.body.vetConfig } : {}),
-      ...(req.body.boardingConfig ? { boardingConfig: req.body.boardingConfig } : {}),
+      consultationContact: req.body.consultationContact && typeof req.body.consultationContact === 'object'
+        ? {
+            name: String(req.body.consultationContact.name || '').trim(),
+            phone: String(req.body.consultationContact.phone || '').trim(),
+            email: String(req.body.consultationContact.email || '').trim()
+          }
+        : undefined,
+      availableSlots: Array.isArray(req.body.availableSlots)
+        ? req.body.availableSlots.map((s, idx) => ({
+            id: s.id || `slot-${Date.now()}-${idx}`,
+            fromTime: String(s.fromTime || '').trim(),
+            toTime: String(s.toTime || '').trim(),
+            label: s.label || `${s.fromTime || ''} - ${s.toTime || ''}`.trim()
+          })).filter((s) => s.fromTime || s.label)
+        : [],
+      boardingConfig: req.body.boardingConfig && typeof req.body.boardingConfig === 'object'
+        ? {
+            pricing: {
+              ac: {
+                hour: Number(req.body.boardingConfig?.pricing?.ac?.hour) || 0,
+                day: Number(req.body.boardingConfig?.pricing?.ac?.day) || 0,
+                month: Number(req.body.boardingConfig?.pricing?.ac?.month) || 0
+              },
+              nonAc: {
+                hour: Number(req.body.boardingConfig?.pricing?.nonAc?.hour) || 0,
+                day: Number(req.body.boardingConfig?.pricing?.nonAc?.day) || 0,
+                month: Number(req.body.boardingConfig?.pricing?.nonAc?.month) || 0
+              }
+            },
+            slots: Array.isArray(req.body.boardingConfig.slots)
+              ? req.body.boardingConfig.slots.map((s, idx) => ({
+                  id: s.id || `bslot-${Date.now()}-${idx}`,
+                  name: String(s.name || `Slot #${idx + 1}`).trim(),
+                  roomType: s.roomType === 'AC' ? 'AC' : 'Non-AC',
+                  isOccupied: Boolean(s.isOccupied),
+                  activeOrderId: s.activeOrderId || '',
+                  occupiedByPet: s.occupiedByPet || ''
+                }))
+              : []
+          }
+        : undefined,
+      serviceLocation: req.body.serviceLocation && typeof req.body.serviceLocation === 'object'
+        ? {
+            address: String(req.body.serviceLocation.address || '').trim(),
+            city: String(req.body.serviceLocation.city || '').trim(),
+            lat: req.body.serviceLocation.lat !== undefined && req.body.serviceLocation.lat !== '' ? Number(req.body.serviceLocation.lat) : null,
+            lng: req.body.serviceLocation.lng !== undefined && req.body.serviceLocation.lng !== '' ? Number(req.body.serviceLocation.lng) : null,
+            mapLink: String(req.body.serviceLocation.mapLink || '').trim()
+          }
+        : undefined,
       vendor: vendor._id,
       vendorName: vendor.storeName,
       status: req.body.isCustomCategory && req.user.role !== 'admin' ? 'pending_approval' : 'approved'
@@ -935,8 +983,9 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
         stockDeducted: !!o.stockDeducted,
         assignedDeliveryBoyId: o.assignedDeliveryBoyId || null,
         placedAt: o.createdAt || new Date().toISOString(),
-        appointment: o.appointment || {},
-        notes: o.appointment?.notes || ''
+        notes: o.appointment?.notes || '',
+        boardingDetails: o.appointment?.boardingDetails || null,
+        serviceLocation: o.appointment?.serviceLocation || null
       };
     });
 
@@ -1007,6 +1056,33 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
 
     if (status === 'delivered') {
       if (order.payment) order.payment.status = 'paid';
+      if (order.appointment?.boardingDetails?.serviceId && order.appointment?.boardingDetails?.slotId) {
+        order.appointment.boardingDetails.checkedOut = true;
+        order.appointment.boardingDetails.checkedOutAt = new Date();
+        order.markModified('appointment');
+      }
+    }
+
+    // Release boarding slot automatically when order is delivered/checked-out or cancelled
+    if (['delivered', 'cancelled'].includes(targetStatus)) {
+      const bDet = order.appointment?.boardingDetails;
+      if (bDet?.serviceId && isMongoObjectId(String(bDet.serviceId)) && bDet?.slotId) {
+        const srvProd = await Product.findOne({ _id: bDet.serviceId, vendor: vendor._id });
+        if (srvProd?.boardingConfig?.slots) {
+          let changed = false;
+          srvProd.boardingConfig.slots = srvProd.boardingConfig.slots.map((sl) => {
+            if (sl.id === bDet.slotId || String(sl._id) === String(bDet.slotId)) {
+              changed = true;
+              return { ...(sl.toObject ? sl.toObject() : sl), isOccupied: false, activeOrderId: '', occupiedByPet: '' };
+            }
+            return sl;
+          });
+          if (changed) {
+            srvProd.markModified('boardingConfig');
+            await srvProd.save().catch(() => {});
+          }
+        }
+      }
     }
 
     // Deduct stock when order is accepted / preparing (or advanced) if not already deducted
@@ -1032,104 +1108,37 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
   }
 });
 
-// @route   PUT /api/vendors/orders/:id/boarding-checkout
-// @desc    Vendor checks out pet from Boarding slot & marks slot free
-router.put('/orders/:id/boarding-checkout', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+// @route   POST /api/vendors/products/:productId/boarding-slots/:slotId/release
+// @desc    Vendor Check-Out / Manually free a Pet Boarding hostel slot
+router.post('/products/:productId/boarding-slots/:slotId/release', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
   try {
     const vendor = await getAuthenticatedVendor(req);
     if (!vendor) {
       return res.status(404).json({ success: false, message: 'Vendor profile not found.' });
     }
-    const vendorProductIds = await Product.find({ vendor: vendor._id }).distinct('_id');
-    const vendorIdStr = vendor._id.toString();
-    const idQuery = isMongoObjectId(req.params.id)
-      ? { $or: [{ _id: req.params.id }, { orderId: req.params.id }] }
-      : { orderId: req.params.id };
-
-    const order = await Order.findOne({
-      $and: [
-        idQuery,
-        {
-          $or: [
-            { 'items.vendorId': vendorIdStr },
-            { vendor: vendor._id },
-            { 'items.product': { $in: vendorProductIds } }
-          ]
-        }
-      ]
-    });
-    if (!order) {
-      return res.status(404).json({ success: false, message: 'Boarding booking not found.' });
+    const product = await Product.findOne({ _id: req.params.productId, vendor: vendor._id });
+    if (!product || !product.boardingConfig?.slots) {
+      return res.status(404).json({ success: false, message: 'Boarding service not found.' });
     }
-
-    order.status = 'delivered';
-    if (!order.appointment) order.appointment = {};
-    order.appointment.boardingStatus = 'checked_out';
-    order.markModified('appointment');
-    order.statusTimeline.push({
-      status: 'delivered',
-      timestamp: new Date(),
-      notes: 'Vendor checked out pet; boarding slot released.'
-    });
-    await order.save();
-
-    const serviceId = order.appointment?.serviceId || order.items?.[0]?.product;
-    const slotId = order.appointment?.boardingSlotId;
-    if (isMongoObjectId(serviceId)) {
-      const prod = await Product.findOne({ _id: serviceId, vendor: vendor._id });
-      if (prod && prod.boardingConfig?.slots?.length) {
-        const slot = prod.boardingConfig.slots.find(
-          (s) => s.id === slotId || String(s._id) === slotId || s.currentOrderId === order.orderId
-        );
-        if (slot) {
-          slot.status = 'available';
-          slot.currentOrderId = '';
-          slot.occupiedByPet = '';
-          prod.markModified('boardingConfig');
-          await prod.save();
-        }
+    let releasedOrderId = '';
+    product.boardingConfig.slots = product.boardingConfig.slots.map((sl) => {
+      if (sl.id === req.params.slotId || String(sl._id) === String(req.params.slotId)) {
+        releasedOrderId = sl.activeOrderId || '';
+        return { ...(sl.toObject ? sl.toObject() : sl), isOccupied: false, activeOrderId: '', occupiedByPet: '' };
       }
-    }
+      return sl;
+    });
+    product.markModified('boardingConfig');
+    await product.save();
 
-    res.json({ success: true, message: 'Checked out & slot is now available!', order });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-// @route   PUT /api/vendors/boarding/:productId/slots/:slotId/release
-// @desc    Vendor manually releases a Boarding slot back to available
-router.put('/boarding/:productId/slots/:slotId/release', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
-  try {
-    const vendor = await getAuthenticatedVendor(req);
-    if (!vendor) {
-      return res.status(404).json({ success: false, message: 'Vendor profile not found.' });
-    }
-    const prod = await Product.findOne({ _id: req.params.productId, vendor: vendor._id });
-    if (!prod || !prod.boardingConfig?.slots?.length) {
-      return res.status(404).json({ success: false, message: 'Boarding service or slot not found.' });
-    }
-    const slot = prod.boardingConfig.slots.find(
-      (s) => s.id === req.params.slotId || String(s._id) === req.params.slotId
-    );
-    if (!slot) {
-      return res.status(404).json({ success: false, message: 'Slot not found.' });
-    }
-    const prevOrderId = slot.currentOrderId;
-    slot.status = 'available';
-    slot.currentOrderId = '';
-    slot.occupiedByPet = '';
-    prod.markModified('boardingConfig');
-    await prod.save();
-
-    if (prevOrderId) {
-      await Order.findOneAndUpdate(
-        { orderId: prevOrderId },
-        { $set: { status: 'delivered', 'appointment.boardingStatus': 'checked_out' } }
+    if (releasedOrderId) {
+      await Order.updateMany(
+        { $or: [{ orderId: releasedOrderId }, ...(isMongoObjectId(releasedOrderId) ? [{ _id: releasedOrderId }] : [])] },
+        { $set: { status: 'delivered', 'appointment.boardingDetails.checkedOut': true, 'appointment.boardingDetails.checkedOutAt': new Date() } }
       ).catch(() => {});
     }
 
-    res.json({ success: true, message: `${slot.name || 'Slot'} is now available!`, product: prod });
+    res.json({ success: true, message: 'Boarding slot checked out & freed for new bookings!', product });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

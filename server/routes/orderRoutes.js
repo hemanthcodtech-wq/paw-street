@@ -134,19 +134,20 @@ router.post('/', protect, async (req, res) => {
       ? (serviceItem.serviceMode === 'Clinic Visit' ? 'clinic_visit' : 'home_service')
       : 'product_delivery');
 
-    // If booking a Pet Boarding slot, verify availability and occupy atomically
-    let boardingProductDoc = null;
-    const targetBoardingServiceId = appointment?.serviceId || serviceItem?.product;
-    if (appointment?.boardingSlotId && isMongoObjectId(targetBoardingServiceId)) {
-      boardingProductDoc = await Product.findById(targetBoardingServiceId);
-      if (boardingProductDoc && boardingProductDoc.boardingConfig?.slots?.length) {
-        const targetSlot = boardingProductDoc.boardingConfig.slots.find(
-          (s) => s.id === appointment.boardingSlotId || String(s._id) === appointment.boardingSlotId
+    // Check & lock Pet Boarding slot if selected
+    const bDetails = appointment?.boardingDetails;
+    let lockedBoardingProduct = null;
+    let lockedSlotIdx = -1;
+    if (bDetails?.serviceId && isMongoObjectId(String(bDetails.serviceId)) && bDetails?.slotId) {
+      lockedBoardingProduct = await Product.findById(bDetails.serviceId);
+      if (lockedBoardingProduct?.boardingConfig?.slots) {
+        lockedSlotIdx = lockedBoardingProduct.boardingConfig.slots.findIndex(
+          (s) => s.id === bDetails.slotId || String(s._id) === String(bDetails.slotId)
         );
-        if (targetSlot && targetSlot.status === 'occupied') {
-          return res.status(400).json({
+        if (lockedSlotIdx >= 0 && lockedBoardingProduct.boardingConfig.slots[lockedSlotIdx].isOccupied) {
+          return res.status(409).json({
             success: false,
-            message: `Boarding slot "${targetSlot.name || 'Selected slot'}" is currently occupied. Please choose another available slot.`
+            message: `Boarding slot "${lockedBoardingProduct.boardingConfig.slots[lockedSlotIdx].name}" is currently occupied. Please choose another free slot.`
           });
         }
       }
@@ -177,20 +178,20 @@ router.post('/', protect, async (req, res) => {
       appointment: {
         mode: appointmentMode,
         scheduledSlot: appointment?.scheduledSlot || '',
-        bookingDate: appointment?.bookingDate || '',
         petName: appointment?.petName || '',
         serviceCategory: appointment?.serviceCategory || '',
         serviceName: appointment?.serviceName || serviceItem?.title || '',
-        serviceId: targetBoardingServiceId ? String(targetBoardingServiceId) : (appointment?.serviceId || ''),
-        vetSlotId: appointment?.vetSlotId || '',
-        roomType: appointment?.roomType || '',
-        boardingSlotId: appointment?.boardingSlotId || '',
-        boardingSlotName: appointment?.boardingSlotName || '',
-        durationUnit: appointment?.durationUnit || '',
-        durationCount: Number(appointment?.durationCount) || 0,
-        boardingStatus: appointment?.boardingSlotId ? 'active' : '',
-        serviceLocation: appointment?.serviceLocation || undefined,
-        notes: appointment?.notes || ''
+        notes: appointment?.notes || '',
+        serviceLocation: appointment?.serviceLocation || lockedBoardingProduct?.serviceLocation || undefined,
+        boardingDetails: bDetails ? {
+          serviceId: String(bDetails.serviceId || ''),
+          slotId: String(bDetails.slotId || ''),
+          slotName: bDetails.slotName || '',
+          roomType: bDetails.roomType || '',
+          durationUnit: bDetails.durationUnit || 'day',
+          durationCount: Math.max(1, Number(bDetails.durationCount) || 1),
+          checkedOut: false
+        } : undefined
       },
       deliveryOtp,
       statusTimeline: [
@@ -199,17 +200,12 @@ router.post('/', protect, async (req, res) => {
       ]
     });
 
-    if (boardingProductDoc && appointment?.boardingSlotId) {
-      const slotDoc = boardingProductDoc.boardingConfig.slots.find(
-        (s) => s.id === appointment.boardingSlotId || String(s._id) === appointment.boardingSlotId
-      );
-      if (slotDoc) {
-        slotDoc.status = 'occupied';
-        slotDoc.currentOrderId = orderId;
-        slotDoc.occupiedByPet = appointment?.petName || customerName || 'Pet';
-        boardingProductDoc.markModified('boardingConfig');
-        await boardingProductDoc.save();
-      }
+    if (lockedBoardingProduct && lockedSlotIdx >= 0) {
+      lockedBoardingProduct.boardingConfig.slots[lockedSlotIdx].isOccupied = true;
+      lockedBoardingProduct.boardingConfig.slots[lockedSlotIdx].activeOrderId = order.orderId || order._id.toString();
+      lockedBoardingProduct.boardingConfig.slots[lockedSlotIdx].occupiedByPet = appointment?.petName || customerName || 'Booked Pet';
+      lockedBoardingProduct.markModified('boardingConfig');
+      await lockedBoardingProduct.save().catch(() => {});
     }
 
     const vendorId = order.vendor?.toString() || normalizedItems.find(item => item.vendorId)?.vendorId;
@@ -316,53 +312,6 @@ router.put('/:id/status', protect, async (req, res) => {
     await order.save();
 
     res.json({ success: true, message: 'Order status updated successfully!', order });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-// @route   PUT /api/orders/:id/boarding-checkout
-// @desc    Check out a pet from Boarding hostel & free the slot for new bookings
-router.put('/:id/boarding-checkout', protect, async (req, res) => {
-  try {
-    const idQuery = isMongoObjectId(req.params.id)
-      ? { $or: [{ orderId: req.params.id }, { _id: req.params.id }] }
-      : { orderId: req.params.id };
-    const order = await Order.findOne(idQuery);
-    if (!order) {
-      return res.status(404).json({ success: false, message: 'Booking not found' });
-    }
-
-    order.status = 'delivered';
-    if (!order.appointment) order.appointment = {};
-    order.appointment.boardingStatus = 'checked_out';
-    order.markModified('appointment');
-    order.statusTimeline.push({
-      status: 'delivered',
-      timestamp: new Date(),
-      notes: 'Pet checked out from Boarding Hostel; slot released and available.'
-    });
-    await order.save();
-
-    const serviceId = order.appointment?.serviceId || order.items?.[0]?.product;
-    const slotId = order.appointment?.boardingSlotId;
-    if (isMongoObjectId(serviceId) && slotId) {
-      const prod = await Product.findById(serviceId);
-      if (prod && prod.boardingConfig?.slots?.length) {
-        const s = prod.boardingConfig.slots.find(
-          (item) => item.id === slotId || String(item._id) === slotId || item.currentOrderId === order.orderId
-        );
-        if (s) {
-          s.status = 'available';
-          s.currentOrderId = '';
-          s.occupiedByPet = '';
-          prod.markModified('boardingConfig');
-          await prod.save();
-        }
-      }
-    }
-
-    res.json({ success: true, message: 'Pet checked out and Boarding slot freed!', order });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

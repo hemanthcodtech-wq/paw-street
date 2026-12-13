@@ -224,10 +224,36 @@ export function VendorProvider({ children }) {
     } catch (_) {}
   };
 
-  const updateOrderStatus = (orderId, newStatus) => {
+  const updateOrderStatus = async (orderId, newStatus) => {
     setVendorOrders((prev) =>
-      prev.map((ord) => (ord.id === orderId ? { ...ord, status: newStatus } : ord))
+      prev.map((ord) =>
+        ord.id === orderId || ord._id === orderId
+          ? {
+              ...ord,
+              status: newStatus,
+              orderStatus: newStatus === 'Delivered' ? 'delivered' : ord.orderStatus,
+              ...(newStatus === 'Delivered' && ord.boardingDetails
+                ? { boardingDetails: { ...ord.boardingDetails, checkedOut: true } }
+                : {}),
+            }
+          : ord
+      )
     );
+    try {
+      const token = await getToken();
+      if (token) {
+        const backendStatus = newStatus === 'Delivered' ? 'delivered' : newStatus;
+        await fetch(`${API_URL}/vendors/orders/${orderId}/status`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ status: backendStatus }),
+        });
+        await refreshVendorData();
+      }
+    } catch (_) {}
   };
 
   const toggleStoreStatus = () => {

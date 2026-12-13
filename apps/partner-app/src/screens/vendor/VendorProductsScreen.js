@@ -130,9 +130,8 @@ export default function VendorProductsScreen({ navigation }) {
         const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
         if (Array.isArray(list) && list.length > 0) {
           const clean = list.filter((c) => c && c.toLowerCase() !== 'all');
-          if (!clean.some((c) => c.toLowerCase() === 'medicine')) clean.push('Medicine');
-          if (!clean.some((c) => c.toLowerCase().includes('pets for sale'))) clean.push('Pets for Sale');
-          if (clean.length > 0) setFilterCategories(['All Categories', ...clean]);
+          const merged = Array.from(new Set([...clean, 'Medicine', 'Pets for Sale']));
+          if (merged.length > 0) setFilterCategories(['All Categories', ...merged]);
         }
       })
       .catch(() => {});
@@ -193,7 +192,6 @@ export default function VendorProductsScreen({ navigation }) {
     return businessTypes.some((t) => kws.some((k) => String(t || '').toLowerCase().includes(k)));
   };
   const showRetailTab = hasBType(['store', 'retail', 'food']) || products.some(isRetailItem);
-  const showPetsTab = false; // Merged inside Pet Store as 'Pets for Sale' subcategory
   const showGroomingTab = hasBType(['groom', 'spa']) || products.some((p) => isServiceCategoryMatch(p, 'grooming'));
   const showVetTab = hasBType(['vet', 'clinic']) || products.some((p) => isServiceCategoryMatch(p, 'veterinary'));
   const showBoardingTab = hasBType(['board', 'hostel', 'daycare']) || products.some((p) => isServiceCategoryMatch(p, 'boarding'));
@@ -238,10 +236,11 @@ export default function VendorProductsScreen({ navigation }) {
                   ? isServiceItem(p)
                   : isRetailItem(p);
     const matchCat =
-      selectedCategory === 'All Categories' ||
-      (selectedCategory === 'Pets for Sale'
-        ? isPetSaleItem(p)
-        : (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase()));
+      selectedCategory === 'All Categories'
+        ? true
+        : selectedCategory === 'Pets for Sale'
+          ? isPetSaleItem(p)
+          : (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
     const matchStock =
       stockFilter === 'All Stock Status' ||
       (stockFilter === 'In Stock Only' ? (p.stock || 0) > 0 : (p.stock || 0) <= 0);
@@ -269,7 +268,7 @@ export default function VendorProductsScreen({ navigation }) {
   };
 
   const openEditModal = (item) => {
-    const itemMode = isServiceItem(item) ? 'services' : 'retail';
+    const itemMode = isPetSaleItem(item) ? 'pets' : isServiceItem(item) ? 'services' : 'retail';
     navigation.navigate('VendorAddProduct', { product: item, mode: itemMode });
   };
 
@@ -377,7 +376,6 @@ export default function VendorProductsScreen({ navigation }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
         {[
           ...(showRetailTab ? [{ id: 'retail', label: `📦 Pet Store (${products.filter(isRetailItem).length})` }] : []),
-          ...(showPetsTab ? [{ id: 'pets', label: `🐾 Pets for Sale (${products.filter(isPetSaleItem).length})` }] : []),
           ...(showVetTab ? [{ id: 'veterinary', label: `🩺 Vet Clinic (${products.filter((p) => isServiceCategoryMatch(p, 'veterinary')).length})` }] : []),
           ...(showGroomingTab ? [{ id: 'grooming', label: `✂️ Pet Grooming (${products.filter((p) => isServiceCategoryMatch(p, 'grooming')).length})` }] : []),
           ...(showBoardingTab ? [{ id: 'boarding', label: `🏨 Pet Boarding (${products.filter((p) => isServiceCategoryMatch(p, 'boarding')).length})` }] : []),

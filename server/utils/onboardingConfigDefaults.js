@@ -65,9 +65,9 @@ function normalizeLegacyServiceObject(raw) {
 
   if (canonicalKey) {
     const preset = DEFAULT_SERVICES.find((d) => d.id === canonicalKey);
-    const rawDesc = typeof raw === 'object' ? String(raw?.description || '').trim() : '';
+    const rawDesc = (typeof raw === 'object' && raw?.description) ? String(raw.description).trim() : '';
     const resolvedDesc =
-      canonicalKey === 'Pet Store' && (!rawDesc || rawDesc === 'Food & Accessories')
+      canonicalKey === 'Pet Store' && (!rawDesc || /^food\s*&\s*accessories$/i.test(rawDesc))
         ? preset.description
         : (rawDesc || preset.description);
     return {

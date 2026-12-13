@@ -94,30 +94,31 @@ const orderSchema = new mongoose.Schema({
   appointment: {
     mode: {
       type: String,
-      enum: ['product_delivery', 'home_service', 'clinic_visit', 'boarding', ''],
+      enum: ['product_delivery', 'home_service', 'clinic_visit', 'pet_boarding', 'vet_consultation', ''],
       default: ''
     },
     scheduledSlot: { type: String, default: '' },
-    bookingDate: { type: String, default: '' },
     petName: { type: String, default: '' },
     serviceCategory: { type: String, default: '' },
     serviceName: { type: String, default: '' },
-    serviceId: { type: String, default: '' },
-    vetSlotId: { type: String, default: '' },
-    roomType: { type: String, enum: ['AC', 'Non-AC', ''], default: '' },
-    boardingSlotId: { type: String, default: '' },
-    boardingSlotName: { type: String, default: '' },
-    durationUnit: { type: String, enum: ['hour', 'day', 'month', ''], default: '' },
-    durationCount: { type: Number, default: 0 },
-    boardingStatus: { type: String, enum: ['active', 'checked_out', ''], default: '' },
+    notes: { type: String, default: '' },
     serviceLocation: {
       address: { type: String, default: '' },
       city: { type: String, default: '' },
       lat: { type: Number, default: null },
       lng: { type: Number, default: null },
-      googleMapsUrl: { type: String, default: '' }
+      mapLink: { type: String, default: '' }
     },
-    notes: { type: String, default: '' }
+    boardingDetails: {
+      serviceId: { type: String, default: '' },
+      slotId: { type: String, default: '' },
+      slotName: { type: String, default: '' },
+      roomType: { type: String, default: '' },
+      durationUnit: { type: String, default: '' },
+      durationCount: { type: Number, default: 1 },
+      checkedOut: { type: Boolean, default: false },
+      checkedOutAt: { type: Date, default: null }
+    }
   },
   deliveryOtp: {
     type: String,

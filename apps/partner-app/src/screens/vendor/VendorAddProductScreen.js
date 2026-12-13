@@ -17,15 +17,18 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useVendor } from '../../context/VendorContext';
+import { usePartnerAuth } from '../../context/PartnerAuthContext';
+import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/geocoding';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import { reverseGeocodeCoords } from '../../services/geocoding';
+
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
 const CATEGORIES = [
   'Pet Food & Nutrition',
   'Collars, Leashes & Beds',
   'Shampoo, Wipes & Grooming',
-  'Medicine & Healthcare',
+  'Pharmacy & Healthcare',
   'Chew Toys & Scratchers',
   'Pets for Sale',
 ];
@@ -49,6 +52,7 @@ const DELIVERY_CHANNELS = [
 export default function VendorAddProductScreen({ navigation, route }) {
   const editingProduct = route?.params?.product || null;
   const paramMode = route?.params?.mode;
+  const { partnerUser } = usePartnerAuth();
   const { addProduct, updateProduct, deleteProduct } = useVendor();
 
   const inferMode = () => {
@@ -74,15 +78,18 @@ export default function VendorAddProductScreen({ navigation, route }) {
     'Beds',
     'Medicine',
   ]);
-  const initialRetailCategory = (() => {
-    const raw = editingProduct?.category || 'Food';
-    if (/pet.?sale|pets\s*for\s*sale/i.test(raw)) return 'Pets for Sale';
-    return raw;
-  })();
-  const [category, setCategory] = useState(initialRetailCategory);
+  const [category, setCategory] = useState(() => {
+    const c = (editingProduct?.category || '').toLowerCase();
+    if (c === 'pet-sale' || c.includes('pets for sale') || c.includes('pet-sale') || paramMode === 'pets') {
+      return 'Pets for Sale';
+    }
+    return editingProduct?.category || 'Food';
+  });
   const [customCategory, setCustomCategory] = useState('');
-  const isPetSaleSubcategory =
-    mode === 'pets' || (mode === 'retail' && /pet.?sale|pets\s*for\s*sale/i.test(String(category || '')));
+  const isPetSaleSelected =
+    mode === 'pets' ||
+    String(category || '').toLowerCase() === 'pets for sale' ||
+    String(category || '').toLowerCase() === 'pet-sale';
 
   const [platformServiceCategories, setPlatformServiceCategories] = useState(SERVICE_CATEGORIES);
 
@@ -94,10 +101,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
         const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
         if (Array.isArray(list) && list.length > 0) {
           const filtered = list.filter((c) => c && c.toLowerCase() !== 'all');
-          if (!filtered.some((c) => c.toLowerCase() === 'medicine')) filtered.push('Medicine');
-          if (filtered.length > 0) {
-            setAdminCategories(filtered);
-            if (!editingProduct?.category && !isPetSaleSubcategory) setCategory(filtered[0]);
+          const merged = Array.from(new Set([...filtered, 'Medicine']));
+          if (merged.length > 0) {
+            setAdminCategories(merged);
+            if (!editingProduct?.category && paramMode !== 'pets') setCategory(merged[0]);
           }
         }
       })
@@ -175,112 +182,113 @@ export default function VendorAddProductScreen({ navigation, route }) {
     editingProduct?.visitingFee ? String(editingProduct.visitingFee) : '99'
   );
   const isChannelEligibleService = /vet|clinic|groom|spa|vaccin/i.test(String(serviceCategory || ''));
-  const isVetService = /vet|clinic/i.test(String(serviceCategory || ''));
-  const isBoardingService = /board|hostel|daycare/i.test(String(serviceCategory || ''));
+  const isVetService = mode === 'services' && /vet|clinic|vaccin/i.test(String(serviceCategory || ''));
+  const isBoardingService = mode === 'services' && /board|hostel|daycare/i.test(String(serviceCategory || ''));
+  const needsServiceLocation = isVetService || isBoardingService;
 
-  // Veterinary Clinic slot booking state
-  const [vetClinicName, setVetClinicName] = useState(
-    editingProduct?.vetConfig?.clinicName || editingProduct?.name || ''
+  // Veterinary Clinic Consultancy Contact & Slots
+  const [vetName, setVetName] = useState(
+    editingProduct?.consultationContact?.name || editingProduct?.name || partnerUser?.storeName || ''
   );
-  const [vetDoctorName, setVetDoctorName] = useState(
-    editingProduct?.vetConfig?.doctorName || ''
+  const [vetPhone, setVetPhone] = useState(
+    editingProduct?.consultationContact?.phone || partnerUser?.phone || ''
   );
-  const [vetPhone, setVetPhone] = useState(editingProduct?.vetConfig?.phone || '');
-  const [vetEmail, setVetEmail] = useState(editingProduct?.vetConfig?.email || '');
-  const [vetSlotFee, setVetSlotFee] = useState(
-    editingProduct?.vetConfig?.slotFee
-      ? String(editingProduct.vetConfig.slotFee)
-      : editingProduct?.price
-        ? String(editingProduct.price)
-        : ''
+  const [vetEmail, setVetEmail] = useState(
+    editingProduct?.consultationContact?.email || partnerUser?.email || ''
   );
-  const [vetSlots, setVetSlots] = useState(
-    Array.isArray(editingProduct?.vetConfig?.slots) ? editingProduct.vetConfig.slots : []
+  const [availableSlots, setAvailableSlots] = useState(
+    Array.isArray(editingProduct?.availableSlots) && editingProduct.availableSlots.length > 0
+      ? editingProduct.availableSlots
+      : [
+          { id: 'slot-1', fromTime: '09:00 AM', toTime: '10:00 AM', label: '09:00 AM - 10:00 AM' },
+          { id: 'slot-2', fromTime: '11:00 AM', toTime: '12:00 PM', label: '11:00 AM - 12:00 PM' },
+          { id: 'slot-3', fromTime: '04:00 PM', toTime: '05:00 PM', label: '04:00 PM - 05:00 PM' },
+        ]
   );
-  const [newVetFromTime, setNewVetFromTime] = useState('');
-  const [newVetToTime, setNewVetToTime] = useState('');
+  const [slotFromTime, setSlotFromTime] = useState('');
+  const [slotToTime, setSlotToTime] = useState('');
 
-  // Pet Boarding AC / Non-AC rates & room slots state
-  const [acHourly, setAcHourly] = useState(
-    editingProduct?.boardingConfig?.acRates?.hourly ? String(editingProduct.boardingConfig.acRates.hourly) : ''
-  );
-  const [acDaily, setAcDaily] = useState(
-    editingProduct?.boardingConfig?.acRates?.daily ? String(editingProduct.boardingConfig.acRates.daily) : ''
-  );
-  const [acMonthly, setAcMonthly] = useState(
-    editingProduct?.boardingConfig?.acRates?.monthly ? String(editingProduct.boardingConfig.acRates.monthly) : ''
-  );
-  const [nonAcHourly, setNonAcHourly] = useState(
-    editingProduct?.boardingConfig?.nonAcRates?.hourly ? String(editingProduct.boardingConfig.nonAcRates.hourly) : ''
-  );
-  const [nonAcDaily, setNonAcDaily] = useState(
-    editingProduct?.boardingConfig?.nonAcRates?.daily ? String(editingProduct.boardingConfig.nonAcRates.daily) : ''
-  );
-  const [nonAcMonthly, setNonAcMonthly] = useState(
-    editingProduct?.boardingConfig?.nonAcRates?.monthly ? String(editingProduct.boardingConfig.nonAcRates.monthly) : ''
-  );
+  // Pet Boarding AC / Non-AC Pricing & Slots
+  const [boardingPricing, setBoardingPricing] = useState({
+    nonAc: {
+      hour: editingProduct?.boardingConfig?.pricing?.nonAc?.hour ? String(editingProduct.boardingConfig.pricing.nonAc.hour) : '',
+      day: editingProduct?.boardingConfig?.pricing?.nonAc?.day ? String(editingProduct.boardingConfig.pricing.nonAc.day) : '',
+      month: editingProduct?.boardingConfig?.pricing?.nonAc?.month ? String(editingProduct.boardingConfig.pricing.nonAc.month) : '',
+    },
+    ac: {
+      hour: editingProduct?.boardingConfig?.pricing?.ac?.hour ? String(editingProduct.boardingConfig.pricing.ac.hour) : '',
+      day: editingProduct?.boardingConfig?.pricing?.ac?.day ? String(editingProduct.boardingConfig.pricing.ac.day) : '',
+      month: editingProduct?.boardingConfig?.pricing?.ac?.month ? String(editingProduct.boardingConfig.pricing.ac.month) : '',
+    },
+  });
   const [boardingSlots, setBoardingSlots] = useState(
-    Array.isArray(editingProduct?.boardingConfig?.slots) ? editingProduct.boardingConfig.slots : []
+    Array.isArray(editingProduct?.boardingConfig?.slots) && editingProduct.boardingConfig.slots.length > 0
+      ? editingProduct.boardingConfig.slots
+      : [
+          { id: 'bslot-1', name: 'Non-AC Kennel #1', roomType: 'Non-AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' },
+          { id: 'bslot-2', name: 'AC Suite #1', roomType: 'AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' },
+        ]
   );
   const [newBoardingSlotName, setNewBoardingSlotName] = useState('');
-  const [newBoardingRoomType, setNewBoardingRoomType] = useState('AC');
+  const [newBoardingSlotType, setNewBoardingSlotType] = useState('Non-AC');
 
-  // Separate Service Location Capture (for Veterinary Clinic & Pet Boarding Hostel)
-  const [svcLocAddress, setSvcLocAddress] = useState(editingProduct?.serviceLocation?.address || '');
-  const [svcLocCity, setSvcLocCity] = useState(editingProduct?.serviceLocation?.city || '');
-  const [svcLocLat, setSvcLocLat] = useState(
-    editingProduct?.serviceLocation?.lat != null ? String(editingProduct.serviceLocation.lat) : ''
+  // Separate Location for Veterinary Clinic & Pet Boarding Hostel
+  const [serviceLocAddress, setServiceLocAddress] = useState(
+    editingProduct?.serviceLocation?.address || ''
   );
-  const [svcLocLng, setSvcLocLng] = useState(
-    editingProduct?.serviceLocation?.lng != null ? String(editingProduct.serviceLocation.lng) : ''
+  const [serviceLocCity, setServiceLocCity] = useState(
+    editingProduct?.serviceLocation?.city || ''
   );
-  const [svcLocMapsUrl, setSvcLocMapsUrl] = useState(editingProduct?.serviceLocation?.googleMapsUrl || '');
-  const [svcMapsLinkInput, setSvcMapsLinkInput] = useState('');
-  const [detectingSvcGps, setDetectingSvcGps] = useState(false);
+  const [serviceLocLat, setServiceLocLat] = useState(
+    editingProduct?.serviceLocation?.lat ?? null
+  );
+  const [serviceLocLng, setServiceLocLng] = useState(
+    editingProduct?.serviceLocation?.lng ?? null
+  );
+  const [serviceMapsLink, setServiceMapsLink] = useState(
+    editingProduct?.serviceLocation?.mapLink || ''
+  );
+  const [locatingGps, setLocatingGps] = useState(false);
 
-  const handleDetectServiceGPS = async () => {
-    setDetectingSvcGps(true);
+  const handleLocateServiceGPS = async () => {
+    setLocatingGps(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Needed', 'Please allow location access to pin clinic/boarding location.');
-        setDetectingSvcGps(false);
+        Alert.alert('Permission Needed', 'Please allow location permission.');
+        setLocatingGps(false);
         return;
       }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const lat = Number(pos.coords.latitude.toFixed(6));
       const lng = Number(pos.coords.longitude.toFixed(6));
-      const geo = await reverseGeocodeCoords(lat, lng).catch(() => ({}));
-      setSvcLocLat(String(lat));
-      setSvcLocLng(String(lng));
-      setSvcLocAddress(geo?.formattedAddress || geo?.area || svcLocAddress);
-      setSvcLocCity(geo?.city || svcLocCity);
-      setSvcLocMapsUrl(`https://www.google.com/maps?q=${lat},${lng}`);
-      Alert.alert('Location Pinned! 📍', `${geo?.formattedAddress || `${lat}, ${lng}`}`);
+      setServiceLocLat(lat);
+      setServiceLocLng(lng);
+      setServiceMapsLink(`https://www.google.com/maps?q=${lat},${lng}`);
+      const geo = await reverseGeocodeCoords(lat, lng);
+      setServiceLocAddress(geo?.formattedAddress || geo?.area || `${lat}, ${lng}`);
+      if (geo?.city) setServiceLocCity(geo.city);
+      Alert.alert('Location Pinned', 'GPS coordinates captured successfully!');
     } catch (e) {
-      Alert.alert('Location Error', e.message || 'Could not detect GPS coordinates.');
+      Alert.alert('GPS Error', 'Could not detect GPS location.');
     } finally {
-      setDetectingSvcGps(false);
+      setLocatingGps(false);
     }
   };
 
-  const handleExtractServiceMapsLink = async () => {
-    const trimmed = svcMapsLinkInput.trim();
+  const handlePinServiceMapsLink = async () => {
+    const trimmed = serviceMapsLink.trim();
     if (!trimmed) {
-      Alert.alert('No Link', 'Please paste a Google Maps link first.');
+      Alert.alert('Required', 'Paste a Google Maps link first.');
       return;
     }
-    setDetectingSvcGps(true);
+    setLocatingGps(true);
     try {
-      let coords = null;
-      const atM = trimmed.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-      const qM = trimmed.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/);
-      if (atM) coords = { lat: parseFloat(atM[1]), lng: parseFloat(atM[2]) };
-      else if (qM) coords = { lat: parseFloat(qM[1]), lng: parseFloat(qM[2]) };
-
+      let coords = extractCoordsFromMapsLink(trimmed);
+      let resolvedAddress = '';
+      let resolvedCity = '';
       if (!coords) {
-        const base = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-        const res = await fetch(`${base}/auth/resolve-maps-link`, {
+        const res = await fetch(`${API_BASE_URL}/auth/resolve-maps-link`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: trimmed }),
@@ -288,27 +296,37 @@ export default function VendorAddProductScreen({ navigation, route }) {
         const data = await res.json();
         if (data?.success && data.lat && data.lng) {
           coords = { lat: Number(data.lat), lng: Number(data.lng) };
+          resolvedAddress = data.formattedAddress || '';
+          resolvedCity = data.city || '';
         }
       }
       if (!coords) {
         Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link.');
-        setDetectingSvcGps(false);
+        setLocatingGps(false);
         return;
       }
-      const geo = await reverseGeocodeCoords(coords.lat, coords.lng).catch(() => ({}));
-      setSvcLocLat(String(coords.lat));
-      setSvcLocLng(String(coords.lng));
-      setSvcLocAddress(geo?.formattedAddress || geo?.area || svcLocAddress);
-      setSvcLocCity(geo?.city || svcLocCity);
-      setSvcLocMapsUrl(trimmed);
-      setSvcMapsLinkInput('');
-      Alert.alert('Location Extracted! 🔗', `${geo?.formattedAddress || `${coords.lat}, ${coords.lng}`}`);
-    } catch (e) {
-      Alert.alert('Error', e.message || 'Could not resolve maps link.');
+      setServiceLocLat(Number(coords.lat));
+      setServiceLocLng(Number(coords.lng));
+      if (resolvedAddress) {
+        setServiceLocAddress(resolvedAddress);
+        if (resolvedCity) setServiceLocCity(resolvedCity);
+      } else {
+        try {
+          const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+          setServiceLocAddress(geo?.formattedAddress || geo?.area || `${coords.lat}, ${coords.lng}`);
+          if (geo?.city) setServiceLocCity(geo.city);
+        } catch (_) {
+          setServiceLocAddress(`${coords.lat}, ${coords.lng}`);
+        }
+      }
+      Alert.alert('Pinned!', 'Location extracted from Google Maps link.');
+    } catch (_) {
+      Alert.alert('Error', 'Could not resolve Google Maps link.');
     } finally {
-      setDetectingSvcGps(false);
+      setLocatingGps(false);
     }
   };
+
   const [featuresText, setFeaturesText] = useState(
     Array.isArray(editingProduct?.features)
       ? editingProduct.features.join('\n')
@@ -387,7 +405,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
     let payload = null;
 
-    if (mode === 'pets' || isPetSaleSubcategory) {
+    if (isPetSaleSelected) {
       if (!price.trim() || !breed.trim() || !ageYears.trim()) {
         Alert.alert('Required', 'Please enter Amount, Breed, and Age (years).');
         return;
@@ -396,7 +414,6 @@ export default function VendorAddProductScreen({ navigation, route }) {
         name: `${breed.trim()} (${petType})`,
         type: 'product',
         category: 'pet-sale',
-        subCategory: 'Pets for Sale',
         price: Number(price),
         mrp: Number(price),
         stock: stock === '' ? 0 : Math.max(0, Number(stock)),
@@ -408,104 +425,122 @@ export default function VendorAddProductScreen({ navigation, route }) {
         image: image || '',
       };
     } else if (mode === 'services') {
+      const isCustomSvc = serviceCategory === '__custom__';
+      if (isCustomSvc && !customServiceCategory.trim()) {
+        Alert.alert('Required', 'Please enter your Custom Service Category.');
+        return;
+      }
+      const resolvedSvcCat = isCustomSvc ? customServiceCategory.trim() : serviceCategory;
+
       if (isVetService) {
-        if (!vetClinicName.trim() || !vetPhone.trim() || !vetEmail.trim() || !vetSlotFee.trim()) {
-          Alert.alert('Required', 'Please enter Clinic/Doctor Name, Phone Number, Email ID, and Slot Booking Amount.');
+        if (!vetName.trim() || !vetPhone.trim() || !vetEmail.trim() || !price.trim()) {
+          Alert.alert('Required', 'Please enter Clinic/Doctor Name, Phone, Email & Slot Booking Fee.');
           return;
         }
-        if (vetSlots.length === 0) {
-          Alert.alert('Slots Needed', 'Please add at least one Available Slot (From Time -> To Time).');
+        if (availableSlots.length === 0) {
+          Alert.alert('Required', 'Please add at least one available From–To consultation slot.');
           return;
         }
       } else if (isBoardingService) {
-        const allRates = [acHourly, acDaily, acMonthly, nonAcHourly, nonAcDaily, nonAcMonthly]
-          .map((x) => Number(x) || 0)
-          .filter((x) => x > 0);
-        if (!name.trim() || allRates.length === 0) {
-          Alert.alert('Required', 'Please enter Boarding Hostel Name and at least one AC or Non-AC rate.');
+        if (!name.trim()) {
+          Alert.alert('Required', 'Please enter Pet Boarding Hostel Name.');
+          return;
+        }
+        const ratesList = [
+          Number(boardingPricing.nonAc.hour),
+          Number(boardingPricing.nonAc.day),
+          Number(boardingPricing.nonAc.month),
+          Number(boardingPricing.ac.hour),
+          Number(boardingPricing.ac.day),
+          Number(boardingPricing.ac.month),
+        ].filter((n) => n > 0);
+        if (ratesList.length === 0) {
+          Alert.alert('Required', 'Please enter at least one AC or Non-AC hourly/daily/monthly rate.');
           return;
         }
         if (boardingSlots.length === 0) {
-          Alert.alert('Slots Needed', 'Please add at least one AC or Non-AC Boarding Slot.');
+          Alert.alert('Required', 'Please add at least one AC or Non-AC boarding slot.');
           return;
         }
       } else if (!name.trim() || !price.trim()) {
         Alert.alert('Required', 'Please enter Service Package Title and Base Price.');
         return;
       }
-      if (serviceCategory === '__custom__' && !customServiceCategory.trim()) {
-        Alert.alert('Required', 'Please enter your Custom Service Category.');
-        return;
-      }
-      const isCustomSvc = serviceCategory === '__custom__';
-      const resolvedSvcCat = isCustomSvc ? customServiceCategory.trim() : serviceCategory;
+
       const featuresList = featuresText
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean);
 
-      let resolvedPrice = Number(price) || 0;
-      if (isVetService) {
-        resolvedPrice = Number(vetSlotFee) || 0;
-      } else if (isBoardingService) {
-        const positiveRates = [nonAcDaily, acDaily, nonAcHourly, acHourly, nonAcMonthly, acMonthly]
-          .map((x) => Number(x) || 0)
-          .filter((x) => x > 0);
-        resolvedPrice = positiveRates.length > 0 ? Math.min(...positiveRates) : 0;
-      }
+      const boardingMinPrice = isBoardingService
+        ? Math.min(
+            ...[
+              Number(boardingPricing.nonAc.day),
+              Number(boardingPricing.ac.day),
+              Number(boardingPricing.nonAc.hour),
+              Number(boardingPricing.ac.hour),
+              Number(boardingPricing.nonAc.month),
+              Number(boardingPricing.ac.month),
+            ].filter((n) => n > 0)
+          )
+        : 0;
 
       payload = {
-        name: isVetService ? (name.trim() || vetClinicName.trim()) : name.trim(),
+        name: isVetService ? (name.trim() || vetName.trim()) : name.trim(),
         type: 'service',
         category: `Service - ${resolvedSvcCat}`,
         serviceCategory: resolvedSvcCat,
         isCustomCategory: isCustomSvc,
         deliveryChannel: isChannelEligibleService ? deliveryChannel : 'clinic',
         petType: supportedPetType,
-        price: resolvedPrice,
-        mrp: mrp ? Number(mrp) : resolvedPrice,
+        price: isBoardingService ? (Number.isFinite(boardingMinPrice) ? boardingMinPrice : 0) : Number(price),
+        mrp: isBoardingService
+          ? (Number.isFinite(boardingMinPrice) ? boardingMinPrice : 0)
+          : mrp
+            ? Number(mrp)
+            : Number(price),
         visitingFee: isChannelEligibleService && visitingFee ? Number(visitingFee) : 0,
         stock: 99,
         features: featuresList,
         description: description.trim() || featuresList.join(' • '),
         image: image || '',
-        ...((isVetService || isBoardingService) && (svcLocAddress.trim() || svcLocLat)
-          ? {
-              serviceLocation: {
-                address: svcLocAddress.trim(),
-                city: svcLocCity.trim(),
-                lat: svcLocLat ? Number(svcLocLat) : null,
-                lng: svcLocLng ? Number(svcLocLng) : null,
-                googleMapsUrl: svcLocMapsUrl.trim(),
-              },
-            }
-          : {}),
         ...(isVetService
           ? {
-              vetConfig: {
-                clinicName: vetClinicName.trim(),
-                doctorName: vetDoctorName.trim(),
+              consultationContact: {
+                name: vetName.trim(),
                 phone: vetPhone.trim(),
                 email: vetEmail.trim(),
-                slotFee: Number(vetSlotFee) || 0,
-                slots: vetSlots,
               },
+              availableSlots,
             }
           : {}),
         ...(isBoardingService
           ? {
               boardingConfig: {
-                acRates: {
-                  hourly: Number(acHourly) || 0,
-                  daily: Number(acDaily) || 0,
-                  monthly: Number(acMonthly) || 0,
-                },
-                nonAcRates: {
-                  hourly: Number(nonAcHourly) || 0,
-                  daily: Number(nonAcDaily) || 0,
-                  monthly: Number(nonAcMonthly) || 0,
+                pricing: {
+                  nonAc: {
+                    hour: Number(boardingPricing.nonAc.hour) || 0,
+                    day: Number(boardingPricing.nonAc.day) || 0,
+                    month: Number(boardingPricing.nonAc.month) || 0,
+                  },
+                  ac: {
+                    hour: Number(boardingPricing.ac.hour) || 0,
+                    day: Number(boardingPricing.ac.day) || 0,
+                    month: Number(boardingPricing.ac.month) || 0,
+                  },
                 },
                 slots: boardingSlots,
+              },
+            }
+          : {}),
+        ...(needsServiceLocation
+          ? {
+              serviceLocation: {
+                address: serviceLocAddress.trim(),
+                city: serviceLocCity.trim(),
+                lat: serviceLocLat !== null && serviceLocLat !== '' ? Number(serviceLocLat) : null,
+                lng: serviceLocLng !== null && serviceLocLng !== '' ? Number(serviceLocLng) : null,
+                mapLink: serviceMapsLink.trim(),
               },
             }
           : {}),
@@ -569,7 +604,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         : serviceCategory;
 
   const headerTitle =
-    mode === 'pets'
+    isPetSaleSelected
       ? editingProduct
         ? 'Edit Pet for Sale'
         : 'Add Pet for Sale'
@@ -585,7 +620,9 @@ export default function VendorAddProductScreen({ navigation, route }) {
     ? 'Save Changes'
     : mode === 'services'
       ? 'Publish Service to Booking'
-      : 'Post Product to Store';
+      : isPetSaleSelected
+        ? 'Post Pet for Sale'
+        : 'Post Product to Store';
 
   return (
     <SafeScreen style={styles.container} edges={['top', 'bottom']}>
@@ -611,7 +648,33 @@ export default function VendorAddProductScreen({ navigation, route }) {
         keyboardVerticalOffset={Platform.OS === 'android' ? 80 : 0}
       >
         <ScrollView contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {mode === 'pets' && (
+          {mode !== 'services' && (
+            <>
+              <Text style={styles.label}>Category / Subcategory *</Text>
+              <TouchableOpacity style={styles.selectBox} onPress={() => setCatDropdownOpen(true)}>
+                <Text style={styles.selectText}>
+                  {category === '__custom__' ? '+ Custom Category (Admin Approval)' : category}
+                </Text>
+                <Ionicons name="chevron-down" size={18} color="#6B7280" />
+              </TouchableOpacity>
+              {category === '__custom__' && (
+                <View style={{ marginTop: 8 }}>
+                  <TextInput
+                    style={[styles.input, { backgroundColor: '#FFFBEB', borderColor: '#F59E0B' }]}
+                    placeholder="Enter custom category name"
+                    placeholderTextColor="#9CA3AF"
+                    value={customCategory}
+                    onChangeText={setCustomCategory}
+                  />
+                  <Text style={{ fontSize: 11, color: '#B45309', fontWeight: '600', marginTop: 4 }}>
+                    Product will stay in Pending status until Admin approves this category.
+                  </Text>
+                </View>
+              )}
+            </>
+          )}
+
+          {mode !== 'services' && isPetSaleSelected && (
             <>
               <View style={styles.row}>
                 <View style={[styles.col, { marginRight: 10 }]}>
@@ -724,21 +787,21 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
               {isVetService ? (
                 <>
-                  <Text style={styles.label}>Clinic / Doctor Name *</Text>
+                  <Text style={styles.label}>Doctor / Clinic Name *</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="e.g. Dr. Ramesh Vet Care Clinic"
+                    placeholder="e.g. Dr. Ananya / CityCare Vet Clinic"
                     placeholderTextColor="#9CA3AF"
-                    value={vetClinicName}
+                    value={vetName}
                     onChangeText={(txt) => {
-                      setVetClinicName(txt);
-                      if (!name.trim() || name === vetClinicName) setName(txt);
+                      setVetName(txt);
+                      if (!editingProduct) setName(txt);
                     }}
                   />
 
                   <View style={styles.row}>
                     <View style={[styles.col, { marginRight: 8 }]}>
-                      <Text style={styles.label}>Doctor / Clinic Phone *</Text>
+                      <Text style={styles.label}>Phone Number *</Text>
                       <TextInput
                         style={styles.input}
                         placeholder="+91 9876543210"
@@ -749,10 +812,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
                       />
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Doctor Email ID *</Text>
+                      <Text style={styles.label}>Email ID *</Text>
                       <TextInput
                         style={styles.input}
-                        placeholder="clinic@example.com"
+                        placeholder="clinic@domain.com"
                         placeholderTextColor="#9CA3AF"
                         keyboardType="email-address"
                         autoCapitalize="none"
@@ -762,20 +825,29 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     </View>
                   </View>
 
+                  <Text style={styles.label}>Consultation / Service Title (Optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. General Vet Checkup & Consultancy"
+                    placeholderTextColor="#9CA3AF"
+                    value={name}
+                    onChangeText={setName}
+                  />
+
                   <View style={styles.row}>
                     <View style={[styles.col, { marginRight: 8 }]}>
                       <Text style={styles.label}>Slot Booking Fee (₹) *</Text>
                       <TextInput
                         style={styles.input}
-                        placeholder="e.g. 500"
+                        placeholder="499"
                         placeholderTextColor="#9CA3AF"
                         keyboardType="numeric"
-                        value={vetSlotFee}
-                        onChangeText={setVetSlotFee}
+                        value={price}
+                        onChangeText={setPrice}
                       />
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Home Visiting Fee (₹)</Text>
+                      <Text style={styles.label}>Home Visit Fee (₹)</Text>
                       <TextInput
                         style={styles.input}
                         placeholder="99"
@@ -787,91 +859,72 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     </View>
                   </View>
 
+                  {/* Available From - To Slots Builder */}
                   <View style={styles.variantsSection}>
-                    <Text style={styles.variantsTitle}>Available Consultation Slots *</Text>
+                    <Text style={styles.variantsTitle}>Available Time Slots (From → To)</Text>
                     <Text style={styles.variantsSub}>
-                      Add From Time to To Time slots (editable anytime). Customers pick a slot when booking.
+                      Add or remove your clinic consultation slots. Customers choose from these timings.
                     </Text>
-                    <View style={[styles.row, { marginTop: 8, alignItems: 'center' }]}>
+
+                    <View style={[styles.row, { marginTop: 10, alignItems: 'center' }]}>
                       <TextInput
                         style={[styles.input, { flex: 1, marginRight: 6 }]}
                         placeholder="From (e.g. 09:00 AM)"
                         placeholderTextColor="#9CA3AF"
-                        value={newVetFromTime}
-                        onChangeText={setNewVetFromTime}
+                        value={slotFromTime}
+                        onChangeText={setSlotFromTime}
                       />
                       <TextInput
                         style={[styles.input, { flex: 1, marginRight: 6 }]}
                         placeholder="To (e.g. 10:00 AM)"
                         placeholderTextColor="#9CA3AF"
-                        value={newVetToTime}
-                        onChangeText={setNewVetToTime}
+                        value={slotToTime}
+                        onChangeText={setSlotToTime}
                       />
                       <TouchableOpacity
                         style={styles.addVariantBtn}
                         onPress={() => {
-                          if (!newVetFromTime.trim() || !newVetToTime.trim()) {
-                            Alert.alert('Enter Time', 'Please enter both From Time and To Time.');
+                          if (!slotFromTime.trim() || !slotToTime.trim()) {
+                            Alert.alert('Required', 'Enter both From Time and To Time.');
                             return;
                           }
-                          const label = `${newVetFromTime.trim()} - ${newVetToTime.trim()}`;
-                          setVetSlots((prev) => [
+                          const lbl = `${slotFromTime.trim()} - ${slotToTime.trim()}`;
+                          setAvailableSlots((prev) => [
                             ...prev,
-                            {
-                              id: `vs-${Date.now()}-${prev.length}`,
-                              fromTime: newVetFromTime.trim(),
-                              toTime: newVetToTime.trim(),
-                              label,
-                              isAvailable: true,
-                            },
+                            { id: `slot-${Date.now()}`, fromTime: slotFromTime.trim(), toTime: slotToTime.trim(), label: lbl },
                           ]);
-                          setNewVetFromTime('');
-                          setNewVetToTime('');
+                          setSlotFromTime('');
+                          setSlotToTime('');
                         }}
                       >
-                        <Text style={styles.addVariantText}>+ Add</Text>
+                        <Ionicons name="add" size={16} color="#FFFFFF" />
+                        <Text style={styles.addVariantText}>Add</Text>
                       </TouchableOpacity>
                     </View>
-                    {vetSlots.map((sl, idx) => (
-                      <View
-                        key={sl.id || idx}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          backgroundColor: '#FFFFFF',
-                          borderRadius: 10,
-                          borderWidth: 1,
-                          borderColor: '#E5E7EB',
-                          paddingHorizontal: 10,
-                          paddingVertical: 8,
-                          marginTop: 8,
-                        }}
-                      >
-                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#111827' }}>
-                          🕐 {sl.fromTime} → {sl.toTime}
-                        </Text>
+
+                    {availableSlots.map((sl) => (
+                      <View key={sl.id || sl.label} style={[styles.variantCard, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                          <Ionicons name="time-outline" size={16} color="#D97706" />
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#111827' }}>
+                            {sl.fromTime && sl.toTime ? `${sl.fromTime} → ${sl.toTime}` : sl.label}
+                          </Text>
+                        </View>
                         <TouchableOpacity
-                          onPress={() => setVetSlots((prev) => prev.filter((_, i) => i !== idx))}
+                          onPress={() => setAvailableSlots((prev) => prev.filter((x) => x.id !== sl.id))}
                         >
-                          <Ionicons name="close-circle" size={18} color="#DC2626" />
+                          <Ionicons name="trash-outline" size={17} color="#DC2626" />
                         </TouchableOpacity>
                       </View>
                     ))}
                   </View>
-
-                  <Text style={styles.label}>Supported Pet Type *</Text>
-                  <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
-                    <Text style={styles.selectText}>{supportedPetType}</Text>
-                    <Ionicons name="chevron-down" size={18} color="#6B7280" />
-                  </TouchableOpacity>
                 </>
               ) : isBoardingService ? (
                 <>
                   <Text style={styles.label}>Boarding Hostel / Center Title *</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="e.g. PawStay Cozy AC & Non-AC Hostel"
+                    placeholder="e.g. Happy Paws Pet Hostel & Daycare"
                     placeholderTextColor="#9CA3AF"
                     value={name}
                     onChangeText={setName}
@@ -883,113 +936,120 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     <Ionicons name="chevron-down" size={18} color="#6B7280" />
                   </TouchableOpacity>
 
-                  <View style={[styles.variantsSection, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
-                    <Text style={[styles.variantsTitle, { color: '#1E3A8A' }]}>AC Boarding Rates (₹)</Text>
-                    <View style={[styles.row, { marginTop: 6 }]}>
-                      <View style={[styles.col, { marginRight: 6 }]}>
-                        <Text style={styles.label}>1 Hour (₹)</Text>
-                        <TextInput
-                          style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                          placeholder="150"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="numeric"
-                          value={acHourly}
-                          onChangeText={setAcHourly}
-                        />
-                      </View>
-                      <View style={[styles.col, { marginRight: 6 }]}>
-                        <Text style={styles.label}>1 Day (₹)</Text>
-                        <TextInput
-                          style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                          placeholder="800"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="numeric"
-                          value={acDaily}
-                          onChangeText={setAcDaily}
-                        />
-                      </View>
-                      <View style={styles.col}>
-                        <Text style={styles.label}>1 Month (₹)</Text>
-                        <TextInput
-                          style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                          placeholder="18000"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="numeric"
-                          value={acMonthly}
-                          onChangeText={setAcMonthly}
-                        />
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={[styles.variantsSection, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}>
-                    <Text style={[styles.variantsTitle, { color: '#14532D' }]}>Non-AC Boarding Rates (₹)</Text>
-                    <View style={[styles.row, { marginTop: 6 }]}>
-                      <View style={[styles.col, { marginRight: 6 }]}>
-                        <Text style={styles.label}>1 Hour (₹)</Text>
-                        <TextInput
-                          style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                          placeholder="100"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="numeric"
-                          value={nonAcHourly}
-                          onChangeText={setNonAcHourly}
-                        />
-                      </View>
-                      <View style={[styles.col, { marginRight: 6 }]}>
-                        <Text style={styles.label}>1 Day (₹)</Text>
-                        <TextInput
-                          style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                          placeholder="500"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="numeric"
-                          value={nonAcDaily}
-                          onChangeText={setNonAcDaily}
-                        />
-                      </View>
-                      <View style={styles.col}>
-                        <Text style={styles.label}>1 Month (₹)</Text>
-                        <TextInput
-                          style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                          placeholder="12000"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="numeric"
-                          value={nonAcMonthly}
-                          onChangeText={setNonAcMonthly}
-                        />
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={styles.variantsSection}>
-                    <Text style={styles.variantsTitle}>Boarding Rooms / Slots (AC & Non-AC) *</Text>
+                  {/* Non-AC Pricing */}
+                  <View style={[styles.variantsSection, { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1' }]}>
+                    <Text style={styles.variantsTitle}>Non-AC Boarding Rates (₹)</Text>
                     <Text style={styles.variantsSub}>
-                      Add hostel rooms/slots. Customers occupy a slot on booking and you can free it after Check-Out.
+                      Customers booking multiple hours/days/months will be billed as multiples of these rates.
                     </Text>
-                    <View style={[styles.row, { marginTop: 8 }]}>
-                      {['AC', 'Non-AC'].map((rt) => (
+                    <View style={[styles.row, { marginTop: 8, gap: 6 }]}>
+                      <View style={styles.col}>
+                        <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>Per Hour</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="₹/hr"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={boardingPricing.nonAc.hour}
+                          onChangeText={(v) => setBoardingPricing((p) => ({ ...p, nonAc: { ...p.nonAc, hour: v } }))}
+                        />
+                      </View>
+                      <View style={styles.col}>
+                        <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>Per Day</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="₹/day"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={boardingPricing.nonAc.day}
+                          onChangeText={(v) => setBoardingPricing((p) => ({ ...p, nonAc: { ...p.nonAc, day: v } }))}
+                        />
+                      </View>
+                      <View style={styles.col}>
+                        <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>Per Month</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="₹/mo"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={boardingPricing.nonAc.month}
+                          onChangeText={(v) => setBoardingPricing((p) => ({ ...p, nonAc: { ...p.nonAc, month: v } }))}
+                        />
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* AC Pricing */}
+                  <View style={[styles.variantsSection, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+                    <Text style={styles.variantsTitle}>AC Boarding Rates (₹)</Text>
+                    <View style={[styles.row, { marginTop: 8, gap: 6 }]}>
+                      <View style={styles.col}>
+                        <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>Per Hour</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="₹/hr"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={boardingPricing.ac.hour}
+                          onChangeText={(v) => setBoardingPricing((p) => ({ ...p, ac: { ...p.ac, hour: v } }))}
+                        />
+                      </View>
+                      <View style={styles.col}>
+                        <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>Per Day</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="₹/day"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={boardingPricing.ac.day}
+                          onChangeText={(v) => setBoardingPricing((p) => ({ ...p, ac: { ...p.ac, day: v } }))}
+                        />
+                      </View>
+                      <View style={styles.col}>
+                        <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>Per Month</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="₹/mo"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={boardingPricing.ac.month}
+                          onChangeText={(v) => setBoardingPricing((p) => ({ ...p, ac: { ...p.ac, month: v } }))}
+                        />
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Boarding Slots Manager */}
+                  <View style={styles.variantsSection}>
+                    <Text style={styles.variantsTitle}>Hostel Kennels / Boarding Slots</Text>
+                    <Text style={styles.variantsSub}>
+                      Create AC or Non-AC slots. Booking occupies a slot until you Check Out the pet.
+                    </Text>
+
+                    <View style={[styles.row, { marginTop: 8, gap: 6 }]}>
+                      {['Non-AC', 'AC'].map((rt) => (
                         <TouchableOpacity
                           key={rt}
-                          onPress={() => setNewBoardingRoomType(rt)}
+                          onPress={() => setNewBoardingSlotType(rt)}
                           style={{
                             flex: 1,
-                            marginRight: rt === 'AC' ? 8 : 0,
                             paddingVertical: 8,
                             borderRadius: 10,
-                            borderWidth: 1,
                             alignItems: 'center',
-                            borderColor: newBoardingRoomType === rt ? '#D97706' : '#E5E7EB',
-                            backgroundColor: newBoardingRoomType === rt ? '#FEF3C7' : '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: newBoardingSlotType === rt ? '#D97706' : '#E5E7EB',
+                            backgroundColor: newBoardingSlotType === rt ? '#FEF3C7' : '#FFFFFF',
                           }}
                         >
-                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#111827' }}>{rt} Room</Text>
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#111827' }}>{rt}</Text>
                         </TouchableOpacity>
                       ))}
                     </View>
+
                     <View style={[styles.row, { marginTop: 8, alignItems: 'center' }]}>
                       <TextInput
                         style={[styles.input, { flex: 1, marginRight: 8 }]}
-                        placeholder={`Slot Name (e.g. ${newBoardingRoomType} Kennel ${boardingSlots.length + 1})`}
+                        placeholder={`Slot Name (e.g. ${newBoardingSlotType} Kennel #1)`}
                         placeholderTextColor="#9CA3AF"
                         value={newBoardingSlotName}
                         onChangeText={setNewBoardingSlotName}
@@ -997,67 +1057,46 @@ export default function VendorAddProductScreen({ navigation, route }) {
                       <TouchableOpacity
                         style={styles.addVariantBtn}
                         onPress={() => {
-                          const sName = newBoardingSlotName.trim() || `${newBoardingRoomType} Kennel ${boardingSlots.length + 1}`;
+                          const sName = newBoardingSlotName.trim() || `${newBoardingSlotType} Slot #${boardingSlots.length + 1}`;
                           setBoardingSlots((prev) => [
                             ...prev,
-                            {
-                              id: `bs-${Date.now()}-${prev.length}`,
-                              name: sName,
-                              roomType: newBoardingRoomType,
-                              status: 'available',
-                              currentOrderId: '',
-                              occupiedByPet: '',
-                            },
+                            { id: `bslot-${Date.now()}`, name: sName, roomType: newBoardingSlotType, isOccupied: false, activeOrderId: '', occupiedByPet: '' },
                           ]);
                           setNewBoardingSlotName('');
                         }}
                       >
-                        <Text style={styles.addVariantText}>+ Add Slot</Text>
+                        <Ionicons name="add" size={16} color="#FFFFFF" />
+                        <Text style={styles.addVariantText}>Add Slot</Text>
                       </TouchableOpacity>
                     </View>
-                    {boardingSlots.map((sl, idx) => (
-                      <View
-                        key={sl.id || idx}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          backgroundColor: sl.status === 'occupied' ? '#FEF2F2' : '#FFFFFF',
-                          borderRadius: 10,
-                          borderWidth: 1,
-                          borderColor: sl.status === 'occupied' ? '#FECACA' : '#E5E7EB',
-                          paddingHorizontal: 10,
-                          paddingVertical: 8,
-                          marginTop: 8,
-                        }}
-                      >
+
+                    {boardingSlots.map((sl) => (
+                      <View key={sl.id} style={[styles.variantCard, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
                         <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#111827' }}>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#111827' }}>
                             {sl.name} ({sl.roomType})
                           </Text>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: sl.status === 'occupied' ? '#DC2626' : '#059669' }}>
-                            {sl.status === 'occupied'
-                              ? `Occupied${sl.occupiedByPet ? ` (${sl.occupiedByPet})` : ''}`
-                              : 'Available / Free'}
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: sl.isOccupied ? '#DC2626' : '#059669' }}>
+                            {sl.isOccupied ? `Occupied${sl.occupiedByPet ? ` · ${sl.occupiedByPet}` : ''}` : 'Available · Free'}
                           </Text>
                         </View>
-                        {sl.status === 'occupied' && (
-                          <TouchableOpacity
-                            onPress={() =>
-                              setBoardingSlots((prev) =>
-                                prev.map((it, i) =>
-                                  i === idx ? { ...it, status: 'available', currentOrderId: '', occupiedByPet: '' } : it
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          {sl.isOccupied && (
+                            <TouchableOpacity
+                              style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 }}
+                              onPress={() =>
+                                setBoardingSlots((prev) =>
+                                  prev.map((x) => (x.id === sl.id ? { ...x, isOccupied: false, activeOrderId: '', occupiedByPet: '' } : x))
                                 )
-                              )
-                            }
-                            style={{ backgroundColor: '#10B981', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, marginRight: 8 }}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>Check Out</Text>
+                              }
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>Free Slot</Text>
+                            </TouchableOpacity>
+                          )}
+                          <TouchableOpacity onPress={() => setBoardingSlots((prev) => prev.filter((x) => x.id !== sl.id))}>
+                            <Ionicons name="trash-outline" size={17} color="#DC2626" />
                           </TouchableOpacity>
-                        )}
-                        <TouchableOpacity onPress={() => setBoardingSlots((prev) => prev.filter((_, i) => i !== idx))}>
-                          <Ionicons name="trash-outline" size={16} color="#DC2626" />
-                        </TouchableOpacity>
+                        </View>
                       </View>
                     ))}
                   </View>
@@ -1149,301 +1188,224 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 </>
               )}
 
-              {(isVetService || isBoardingService) && (
-                <View style={[styles.variantsSection, { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1' }]}>
+              {needsServiceLocation && (
+                <View style={[styles.variantsSection, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}>
                   <Text style={styles.variantsTitle}>
-                    {isVetService ? 'Veterinary Clinic Location *' : 'Pet Boarding Hostel Location *'}
+                    {isVetService ? '📍 Veterinary Clinic Location' : '📍 Pet Boarding Hostel Location'}
                   </Text>
                   <Text style={styles.variantsSub}>
-                    Pin the exact Clinic / Hostel address if different from your main Pet Store (editable anytime).
+                    Pin your exact {isVetService ? 'clinic' : 'hostel'} address using GPS or paste a Google Maps link (can differ from your Pet Store).
                   </Text>
+
                   <TouchableOpacity
-                    style={[styles.addVariantBtn, { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 14, paddingVertical: 8 }]}
-                    onPress={handleDetectServiceGPS}
-                    disabled={detectingSvcGps}
+                    style={[styles.addVariantBtn, { marginTop: 10, justifyContent: 'center', paddingVertical: 10 }]}
+                    onPress={handleLocateServiceGPS}
+                    disabled={locatingGps}
                   >
-                    <Ionicons name="locate" size={15} color="#FFFFFF" />
-                    <Text style={styles.addVariantText}>
-                      {detectingSvcGps ? 'Detecting GPS...' : 'Locate Me (Current GPS)'}
-                    </Text>
+                    {locatingGps ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons name="locate" size={16} color="#FFFFFF" />
+                        <Text style={styles.addVariantText}>Locate Me (Current GPS)</Text>
+                      </>
+                    )}
                   </TouchableOpacity>
 
                   <View style={[styles.row, { marginTop: 8, alignItems: 'center' }]}>
                     <TextInput
                       style={[styles.input, { flex: 1, marginRight: 8 }]}
-                      placeholder="Paste Google Maps link (short or long)..."
+                      placeholder="Paste Google Maps Link (short or long)"
                       placeholderTextColor="#9CA3AF"
-                      value={svcMapsLinkInput}
-                      onChangeText={setSvcMapsLinkInput}
+                      value={serviceMapsLink}
+                      onChangeText={setServiceMapsLink}
                     />
                     <TouchableOpacity
                       style={[styles.addVariantBtn, { backgroundColor: '#0F172A' }]}
-                      onPress={handleExtractServiceMapsLink}
-                      disabled={detectingSvcGps}
+                      onPress={handlePinServiceMapsLink}
+                      disabled={locatingGps}
                     >
-                      <Text style={styles.addVariantText}>Extract</Text>
+                      <Text style={styles.addVariantText}>Pin</Text>
                     </TouchableOpacity>
                   </View>
 
-                  <Text style={styles.label}>Full Clinic / Hostel Address</Text>
+                  <Text style={styles.label}>Full Address *</Text>
                   <TextInput
-                    style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                    placeholder="Street, Landmark, Area, City"
+                    style={styles.input}
+                    placeholder="Street, Area, Landmark"
                     placeholderTextColor="#9CA3AF"
-                    value={svcLocAddress}
-                    onChangeText={setSvcLocAddress}
+                    value={serviceLocAddress}
+                    onChangeText={setServiceLocAddress}
                   />
-                  {!!(svcLocLat && svcLocLng) && (
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#059669', marginTop: 6 }}>
-                      📍 Pinned: {svcLocLat}, {svcLocLng}
-                    </Text>
-                  )}
+
+                  <View style={[styles.row, { marginTop: 6, gap: 8 }]}>
+                    <View style={styles.col}>
+                      <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>City</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="Hyderabad"
+                        placeholderTextColor="#9CA3AF"
+                        value={serviceLocCity}
+                        onChangeText={setServiceLocCity}
+                      />
+                    </View>
+                    {serviceLocLat !== null && serviceLocLng !== null && (
+                      <View style={[styles.col, { justifyContent: 'flex-end', paddingBottom: 10 }]}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803D' }}>
+                          GPS: {Number(serviceLocLat).toFixed(4)}, {Number(serviceLocLng).toFixed(4)}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
               )}
             </>
           )}
 
-          {mode === 'retail' && (
+          {mode !== 'services' && !isPetSaleSelected && (
             <>
-              <Text style={styles.label}>Category / Subcategory *</Text>
-              <TouchableOpacity style={styles.selectBox} onPress={() => setCatDropdownOpen(true)}>
-                <Text style={styles.selectText}>
-                  {category === '__custom__' ? '+ Custom Category (Admin Approval)' : category}
-                </Text>
+              <Text style={styles.label}>Product Full Title *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Royal Canin Maxi Adult Dry Dog Food 4kg"
+                placeholderTextColor="#9CA3AF"
+                value={name}
+                onChangeText={setName}
+              />
+
+              <Text style={styles.label}>Brand Name</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Royal Canin"
+                placeholderTextColor="#9CA3AF"
+                value={brand}
+                onChangeText={setBrand}
+              />
+
+              <View style={styles.row}>
+                <View style={[styles.col, { marginRight: 10 }]}>
+                  <Text style={styles.label}>Selling Price (₹) *</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="849"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    value={price}
+                    onChangeText={setPrice}
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Text style={styles.label}>MRP (₹)</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="999"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    value={mrp}
+                    onChangeText={setMrp}
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.label}>Stock Quantity</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="25"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="numeric"
+                value={stock}
+                onChangeText={setStock}
+              />
+
+              <Text style={styles.label}>Pet Type</Text>
+              <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
+                <Text style={styles.selectText}>{petType}</Text>
                 <Ionicons name="chevron-down" size={18} color="#6B7280" />
               </TouchableOpacity>
-              {category === '__custom__' && (
-                <View style={{ marginTop: 8 }}>
-                  <TextInput
-                    style={[styles.input, { backgroundColor: '#FFFBEB', borderColor: '#F59E0B' }]}
-                    placeholder="Enter custom category name"
-                    placeholderTextColor="#9CA3AF"
-                    value={customCategory}
-                    onChangeText={setCustomCategory}
-                  />
-                  <Text style={{ fontSize: 11, color: '#B45309', fontWeight: '600', marginTop: 4 }}>
-                    Product will stay in Pending status until Admin approves this category.
-                  </Text>
-                </View>
-              )}
 
-              {isPetSaleSubcategory ? (
-                <>
-                  <View style={styles.row}>
-                    <View style={[styles.col, { marginRight: 10 }]}>
-                      <Text style={styles.label}>Amount (₹) *</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="8499"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        value={price}
-                        onChangeText={setPrice}
-                      />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Stock Quantity *</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="1"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        value={stock}
-                        onChangeText={setStock}
-                      />
-                    </View>
+              <View style={styles.variantsSection}>
+                <View style={styles.variantsHeader}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={styles.variantsTitle}>Pack Sizes / Quantities (Optional)</Text>
+                    <Text style={styles.variantsSub}>
+                      e.g. 1 kg, 2 kg, 200 ml, 1 Piece. Leave empty if not needed.
+                    </Text>
                   </View>
-
-                  <Text style={styles.label}>Pet Type *</Text>
-                  <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
-                    <Text style={styles.selectText}>{petType}</Text>
-                    <Ionicons name="chevron-down" size={18} color="#6B7280" />
+                  <TouchableOpacity
+                    style={styles.addVariantBtn}
+                    onPress={() => setVariants((prev) => [...prev, { label: '', price: '', mrp: '' }])}
+                  >
+                    <Ionicons name="add" size={15} color="#FFFFFF" />
+                    <Text style={styles.addVariantText}>Add Size</Text>
                   </TouchableOpacity>
+                </View>
 
-                  <View style={styles.petHighlightBox}>
-                    <View style={styles.row}>
-                      <View style={[styles.col, { marginRight: 10 }]}>
-                        <Text style={styles.label}>Breed *</Text>
+                {variants.map((v, idx) => (
+                  <View key={idx} style={styles.variantCard}>
+                    <View style={styles.variantTopRow}>
+                      <TextInput
+                        style={[styles.input, { flex: 1, marginRight: 8 }]}
+                        placeholder="Size / Qty (e.g. 1 kg, 200 ml, 1 Piece)"
+                        placeholderTextColor="#9CA3AF"
+                        value={v.label}
+                        onChangeText={(txt) =>
+                          setVariants((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, label: txt } : item))
+                          )
+                        }
+                      />
+                      <TouchableOpacity
+                        style={styles.removeVariantBtn}
+                        onPress={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Ionicons name="trash-outline" size={18} color="#DC2626" />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={[styles.row, { marginTop: 8 }]}>
+                      <View style={[styles.col, { marginRight: 8 }]}>
                         <TextInput
-                          style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                          placeholder="e.g. Golden Retriever"
+                          style={styles.input}
+                          placeholder="Selling Price (₹)"
                           placeholderTextColor="#9CA3AF"
-                          value={breed}
-                          onChangeText={setBreed}
+                          keyboardType="numeric"
+                          value={v.price}
+                          onChangeText={(txt) =>
+                            setVariants((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, price: txt } : item))
+                            )
+                          }
                         />
                       </View>
                       <View style={styles.col}>
-                        <Text style={styles.label}>Age (years) *</Text>
                         <TextInput
-                          style={[styles.input, { backgroundColor: '#FFFFFF' }]}
-                          placeholder="e.g. 1.5"
+                          style={styles.input}
+                          placeholder="MRP (₹)"
                           placeholderTextColor="#9CA3AF"
-                          keyboardType="decimal-pad"
-                          value={ageYears}
-                          onChangeText={setAgeYears}
+                          keyboardType="numeric"
+                          value={v.mrp}
+                          onChangeText={(txt) =>
+                            setVariants((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, mrp: txt } : item))
+                            )
+                          }
                         />
                       </View>
                     </View>
                   </View>
+                ))}
+              </View>
 
-                  <Text style={styles.label}>Pet Description</Text>
-                  <TextInput
-                    style={[styles.input, styles.textArea]}
-                    placeholder="Vaccination status, temperament, diet, health notes..."
-                    placeholderTextColor="#9CA3AF"
-                    multiline
-                    numberOfLines={3}
-                    textAlignVertical="top"
-                    value={description}
-                    onChangeText={setDescription}
-                  />
-                </>
-              ) : (
-                <>
-                  <Text style={styles.label}>Product Full Title *</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="e.g. Royal Canin Maxi Adult Dry Dog Food 4kg"
-                    placeholderTextColor="#9CA3AF"
-                    value={name}
-                    onChangeText={setName}
-                  />
-
-                  <Text style={styles.label}>Brand Name</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="e.g. Royal Canin"
-                    placeholderTextColor="#9CA3AF"
-                    value={brand}
-                    onChangeText={setBrand}
-                  />
-
-                  <View style={styles.row}>
-                    <View style={[styles.col, { marginRight: 10 }]}>
-                      <Text style={styles.label}>Selling Price (₹) *</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="849"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        value={price}
-                        onChangeText={setPrice}
-                      />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>MRP (₹)</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="999"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        value={mrp}
-                        onChangeText={setMrp}
-                      />
-                    </View>
-                  </View>
-
-                  <Text style={styles.label}>Stock Quantity</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="25"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    value={stock}
-                    onChangeText={setStock}
-                  />
-
-                  <Text style={styles.label}>Pet Type</Text>
-                  <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
-                    <Text style={styles.selectText}>{petType}</Text>
-                    <Ionicons name="chevron-down" size={18} color="#6B7280" />
-                  </TouchableOpacity>
-
-                  <View style={styles.variantsSection}>
-                    <View style={styles.variantsHeader}>
-                      <View style={{ flex: 1, paddingRight: 8 }}>
-                        <Text style={styles.variantsTitle}>Pack Sizes / Quantities (Optional)</Text>
-                        <Text style={styles.variantsSub}>
-                          e.g. 1 kg, 2 kg, 200 ml, 1 Piece. Leave empty if not needed.
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.addVariantBtn}
-                        onPress={() => setVariants((prev) => [...prev, { label: '', price: '', mrp: '' }])}
-                      >
-                        <Ionicons name="add" size={15} color="#FFFFFF" />
-                        <Text style={styles.addVariantText}>Add Size</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    {variants.map((v, idx) => (
-                      <View key={idx} style={styles.variantCard}>
-                        <View style={styles.variantTopRow}>
-                          <TextInput
-                            style={[styles.input, { flex: 1, marginRight: 8 }]}
-                            placeholder="Size / Qty (e.g. 1 kg, 200 ml, 1 Piece)"
-                            placeholderTextColor="#9CA3AF"
-                            value={v.label}
-                            onChangeText={(txt) =>
-                              setVariants((prev) =>
-                                prev.map((item, i) => (i === idx ? { ...item, label: txt } : item))
-                              )
-                            }
-                          />
-                          <TouchableOpacity
-                            style={styles.removeVariantBtn}
-                            onPress={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
-                          >
-                            <Ionicons name="trash-outline" size={18} color="#DC2626" />
-                          </TouchableOpacity>
-                        </View>
-                        <View style={[styles.row, { marginTop: 8 }]}>
-                          <View style={[styles.col, { marginRight: 8 }]}>
-                            <TextInput
-                              style={styles.input}
-                              placeholder="Selling Price (₹)"
-                              placeholderTextColor="#9CA3AF"
-                              keyboardType="numeric"
-                              value={v.price}
-                              onChangeText={(txt) =>
-                                setVariants((prev) =>
-                                  prev.map((item, i) => (i === idx ? { ...item, price: txt } : item))
-                                )
-                              }
-                            />
-                          </View>
-                          <View style={styles.col}>
-                            <TextInput
-                              style={styles.input}
-                              placeholder="MRP (₹)"
-                              placeholderTextColor="#9CA3AF"
-                              keyboardType="numeric"
-                              value={v.mrp}
-                              onChangeText={(txt) =>
-                                setVariants((prev) =>
-                                  prev.map((item, i) => (i === idx ? { ...item, mrp: txt } : item))
-                                )
-                              }
-                            />
-                          </View>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-
-                  <Text style={styles.label}>Product Description</Text>
-                  <TextInput
-                    style={[styles.input, styles.textArea]}
-                    placeholder="Enter product details, ingredients, feeding guide, benefits..."
-                    placeholderTextColor="#9CA3AF"
-                    multiline
-                    numberOfLines={4}
-                    textAlignVertical="top"
-                    value={description}
-                    onChangeText={setDescription}
-                  />
-                </>
-              )}
+              <Text style={styles.label}>Product Description</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Enter product details, ingredients, feeding guide, benefits..."
+                placeholderTextColor="#9CA3AF"
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                value={description}
+                onChangeText={setDescription}
+              />
             </>
           )}
 
@@ -1521,7 +1483,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
             </Text>
             {(mode === 'services'
               ? [...platformServiceCategories, '__custom__']
-              : [...new Set([...adminCategories, 'Pets for Sale', '__custom__'])]
+              : [...adminCategories, 'Pets for Sale', '__custom__']
             ).map((item) => (
               <TouchableOpacity
                 key={item}

@@ -140,7 +140,7 @@ export default function VendorOnboardingPage() {
 
   const activeOnboardingServices = React.useMemo(() => {
     const fallback = [
-      { id: 'Pet Store', name: 'Pet Store', description: 'Food & Accessories', icon: 'store', enabled: true, supportsDeliveryChannels: false },
+      { id: 'Pet Store', name: 'Pet Store', description: 'Food, Accessories & Medicine', icon: 'store', enabled: true, supportsDeliveryChannels: false },
       { id: 'Veterinary Clinic', name: 'Veterinary Clinic', description: 'Doctor & Medical Check', icon: 'stethoscope', enabled: true, supportsDeliveryChannels: true },
       { id: 'Pet Grooming', name: 'Pet Grooming', description: 'Wash, Cut & Spa', icon: 'scissors', enabled: true, supportsDeliveryChannels: true },
       { id: 'Pet Boarding', name: 'Pet Boarding', description: 'Hostel & Sitting', icon: 'home', enabled: true, supportsDeliveryChannels: false },
