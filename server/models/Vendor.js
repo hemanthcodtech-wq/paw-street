@@ -31,8 +31,7 @@ const vendorSchema = new mongoose.Schema({
     default: 'Pet Food, Accessories, Grooming & Healthcare'
   },
   businessTypes: [{
-    type: String,
-    enum: ['Pet Store & Retail', 'Pet Grooming & Spa', 'Veterinary Clinic & Hospital', 'Pet Boarding & Hostel', 'Pet Boarding & Daycare']
+    type: String
   }],
   status: {
     type: String,
@@ -84,17 +83,17 @@ const vendorSchema = new mongoose.Schema({
   // Store Location & GPS Coordinates
   location: {
     address: { type: String, default: '' },
-    city: { type: String, default: 'Hyderabad' },
+    city: { type: String, default: '' },
     state: { type: String, default: 'Telangana' },
-    pincode: { type: String, default: '500034' },
-    lat: { type: Number, default: 17.4156 },
-    lng: { type: Number, default: 78.4350 }
+    pincode: { type: String, default: '' },
+    lat: { type: Number, default: null },
+    lng: { type: Number, default: null }
   },
-  // Cloudinary / Local Photos
+  // Cloudinary / Local Photos (no hardcoded dummy stock images)
   photos: {
-    storeFront: { type: String, default: '/images/hero_pets.jpg' },
-    interior: { type: String, default: '/images/cat_accessories.jpg' },
-    logo: { type: String, default: '/images/cat_food.jpg' },
+    storeFront: { type: String, default: '' },
+    interior: { type: String, default: '' },
+    logo: { type: String, default: '' },
     profilePic: { type: String, default: '' }
   },
   // Service modes & fees

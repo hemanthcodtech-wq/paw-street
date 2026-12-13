@@ -450,7 +450,7 @@ router.put('/vendors/:id/approve', async (req, res) => {
       req.params.id,
       {
         status: 'approved',
-        commissionRate: Number(commissionRate) || 12
+        commissionRate: (commissionRate !== undefined && commissionRate !== '') ? Number(commissionRate) : 12
       },
       { new: true }
     );

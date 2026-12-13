@@ -40,6 +40,9 @@ export default function VendorAuthScreen({ navigation }) {
     gstin: '',
     panNumber: '',
     aadhaarNumber: '',
+    tradeLicenceUrl: '',
+    panCardUrl: '',
+    aadhaarUrl: '',
     bankName: '',
     accountHolderName: '',
     accountNumber: '',
@@ -414,20 +417,25 @@ export default function VendorAuthScreen({ navigation }) {
           storeName: formData.storeName,
           businessTypes: formData.businessTypes,
           city: formData.city,
-          storeLicenceNumber: formData.licenceNo || formData.storeLicenceNumber || '',
-          panNumber: formData.panNo || formData.panNumber || '',
-          aadhaarNumber: formData.aadhaarNo || formData.aadhaarNumber || '',
+          storeLicenceNumber: formData.tradeLicenceNumber || '',
+          panNumber: formData.panNumber || '',
+          aadhaarNumber: formData.aadhaarNumber || '',
+          kycDocs: {
+            tradeLicenceUrl: formData.tradeLicenceUrl || '',
+            panCardUrl: formData.panCardUrl || '',
+            aadhaarUrl: formData.aadhaarUrl || ''
+          },
           photos: {
-            ownerPhoto: formData.ownerPhoto || '',
-            storefrontPhoto: formData.storefrontPhoto || '',
-            interiorPhoto: formData.interiorPhoto || '',
-            logo: formData.storeLogo || formData.ownerPhoto || ''
+            profilePic: formData.ownerPhoto || '',
+            storeFront: formData.exteriorPhoto || '',
+            interior: formData.interiorPhoto || '',
+            logo: formData.logoPhoto || formData.ownerPhoto || ''
           },
           serviceDeliveryModes: {
-            inClinic: formData.inClinic ?? true,
-            atHome: formData.atHome ?? false,
-            homeVisitFee: Number(formData.homeVisitFee) || 0,
-            homeServiceRadiusKm: Number(formData.homeServiceRadiusKm) || 0
+            clinicVisitEnabled: formData.inClinicService ?? true,
+            homeServiceEnabled: formData.atHomeService ?? false,
+            homeServiceFee: Number(formData.homeVisitCharge) || 0,
+            homeServiceRadiusKm: Number(formData.maxServiceRadiusKm) || 0
           },
           bankDetails: {
             accountHolderName: formData.accountHolderName || formData.fullName || '',
@@ -437,11 +445,11 @@ export default function VendorAuthScreen({ navigation }) {
             upiId: formData.upiId || ''
           },
           location: {
-            address: formData.address,
-            city: formData.city,
-            pincode: formData.pincode,
-            lat: Number(formData.lat) || 17.4156,
-            lng: Number(formData.lng) || 78.4350
+            address: formData.address || '',
+            city: formData.city || '',
+            pincode: formData.pincode || '',
+            lat: formData.lat ? Number(formData.lat) : null,
+            lng: formData.lng ? Number(formData.lng) : null
           }
         },
         'vendor'
@@ -826,6 +834,53 @@ export default function VendorAuthScreen({ navigation }) {
                   onChangeText={(val) => setFormData({ ...formData, aadhaarNumber: val })}
                 />
               </View>
+            </View>
+
+            <Text style={[styles.label, { marginTop: 8 }]}>Upload KYC Documents (Trade Licence, PAN & Aadhaar)</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+              {[
+                { key: 'tradeLicenceUrl', label: 'Trade Licence' },
+                { key: 'panCardUrl', label: 'PAN Card' },
+                { key: 'aadhaarUrl', label: 'Aadhaar Card' },
+              ].map((doc) => (
+                <TouchableOpacity
+                  key={doc.key}
+                  onPress={() => pickOnboardingPhoto(doc.key)}
+                  style={{
+                    flex: 1,
+                    borderRadius: 12,
+                    borderWidth: 1.5,
+                    borderStyle: 'dashed',
+                    borderColor: formData[doc.key] ? '#10B981' : '#CBD5E1',
+                    backgroundColor: formData[doc.key] ? '#ECFDF5' : '#F8FAFC',
+                    padding: 8,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minHeight: 88,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {formData[doc.key] ? (
+                    <>
+                      <Image
+                        source={{ uri: formData[doc.key] }}
+                        style={{ width: '100%', height: 52, borderRadius: 8, marginBottom: 4 }}
+                        resizeMode="cover"
+                      />
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#059669' }} numberOfLines={1}>
+                        ✓ {doc.label}
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <Ionicons name="cloud-upload-outline" size={20} color="#64748B" />
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569', textAlign: 'center', marginTop: 4 }}>
+                        Upload {doc.label}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              ))}
             </View>
 
             {/* Section 4 */}
