@@ -173,28 +173,43 @@ export default function HomeScreen({ navigation }) {
                   width: Dimensions.get('window').width - 32,
                   marginHorizontal: 0,
                   marginBottom: 0,
-                  minHeight: 165,
+                  marginTop: 0,
+                  height: 175,
+                  position: 'relative',
                   backgroundColor: banner.bgColor || '#0F172A',
                 },
               ]}
             >
-              <View style={styles.bannerText}>
+              {!!banner.imageUrl && (
+                <>
+                  <Image
+                    source={{ uri: banner.imageUrl }}
+                    style={StyleSheet.absoluteFillObject}
+                    resizeMode="cover"
+                  />
+                  <View
+                    style={[
+                      StyleSheet.absoluteFillObject,
+                      { backgroundColor: 'rgba(15, 23, 42, 0.45)' }
+                    ]}
+                  />
+                </>
+              )}
+              <View style={[styles.bannerText, { zIndex: 2, justifyContent: 'center' }]}>
                 {!!banner.badge && (
                   <View style={styles.saleBadge}>
                     <Text style={styles.saleBadgeText}>{banner.badge}</Text>
                   </View>
                 )}
-                <Text style={[styles.bannerTitle, { fontSize: 24 }]}>{banner.title}</Text>
+                {!!banner.title && (
+                  <Text style={[styles.bannerTitle, { fontSize: 24 }]}>{banner.title}</Text>
+                )}
                 {!!banner.subtitle && (
-                  <Text style={styles.bannerSubtitle}>{banner.subtitle}</Text>
+                  <Text style={[styles.bannerSubtitle, { color: banner.imageUrl ? '#F1F5F9' : '#94A3B8' }]}>
+                    {banner.subtitle}
+                  </Text>
                 )}
               </View>
-              {!!banner.imageUrl && (
-                <Image
-                  source={{ uri: banner.imageUrl }}
-                  style={[styles.bannerImage, { width: 110, height: 110, borderRadius: 55 }]}
-                />
-              )}
             </View>
           ))}
         </ScrollView>
@@ -590,15 +605,17 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#FFF',
     marginBottom: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   bannerSubtitle: {
-    fontSize: 11,
-    color: '#94A3B8',
-  },
-  bannerImage: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#F1F5F9',
+    textShadowColor: 'rgba(0, 0, 0, 0.4)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   specialServicesSection: {
     marginTop: 20,
