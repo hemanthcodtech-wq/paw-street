@@ -20,7 +20,7 @@ export default function PartnerAuthScreen({ navigation }) {
     phone: '',
     password: '',
     storeName: '',
-    businessType: 'Pet Food & Retail Store',
+    businessType: 'Pet Store',
     tradeLicenceNumber: '',
     gstin: '',
     panNumber: '',

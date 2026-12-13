@@ -31,12 +31,9 @@ const CATEGORIES = [
 const PET_TYPES = ['Dog', 'Cat', 'Puppy / Kitten', 'Bird', 'Rabbit', 'All Pets'];
 
 const SERVICE_CATEGORIES = [
-  'Pet Grooming & Spa',
-  'Veterinary Consultation',
-  'Vaccination & Deworming',
-  'Pet Boarding & Daycare',
-  'Pet Training',
-  'Dog Walking',
+  'Pet Grooming',
+  'Veterinary Clinic',
+  'Pet Boarding',
 ];
 
 const SERVICE_PET_TYPES = ['Dogs & Cats', 'Dogs Only', 'Cats Only', 'All Pets'];
