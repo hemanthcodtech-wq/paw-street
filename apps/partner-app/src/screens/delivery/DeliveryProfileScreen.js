@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CommonActions } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -186,8 +187,16 @@ export default function DeliveryProfileScreen({ navigation }) {
         <TouchableOpacity
           style={styles.logoutBtn}
           onPress={async () => {
-            await logoutPartner();
-            navigation.replace('PartnerWelcome');
+            try {
+              await logoutPartner();
+            } finally {
+              navigation.dispatch(
+                CommonActions.reset({
+                  index: 0,
+                  routes: [{ name: 'PartnerWelcome' }],
+                })
+              );
+            }
           }}
         >
           <Ionicons name="log-out-outline" size={18} color="#DC2626" />

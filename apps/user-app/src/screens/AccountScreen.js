@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CommonActions } from '@react-navigation/native';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, Modal, Alert, Platform, KeyboardAvoidingView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -221,8 +222,16 @@ export default function AccountScreen({ navigation }) {
       <TouchableOpacity
         style={styles.logoutBtn}
         onPress={async () => {
-          await logout();
-          navigation.replace('Auth');
+          try {
+            await logout();
+          } finally {
+            navigation.dispatch(
+              CommonActions.reset({
+                index: 0,
+                routes: [{ name: 'Auth' }],
+              })
+            );
+          }
         }}
       >
         <Ionicons name="log-out-outline" size={18} color={colors.danger} />

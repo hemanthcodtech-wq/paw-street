@@ -159,8 +159,15 @@ export function AuthProvider({ children }) {
     try {
       await GoogleSignin.signOut();
     } catch (e) {}
-    await AsyncStorage.removeItem('paw_user_token');
-    await AsyncStorage.removeItem('paw_user_profile');
+    try {
+      await AsyncStorage.multiRemove([
+        'paw_user_token',
+        'paw_user_profile',
+        'paw_token',
+        'token',
+        'paw_user'
+      ]);
+    } catch (e) {}
     setIsLoggedIn(false);
     setUser(null);
     setPets([]);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { CommonActions } from '@react-navigation/native';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Image, TextInput, Modal, Platform, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -376,8 +377,16 @@ export default function VendorProfileScreen({ navigation }) {
         <TouchableOpacity
           style={styles.logoutBtn}
           onPress={async () => {
-            await logoutPartner();
-            navigation.replace('PartnerWelcome');
+            try {
+              await logoutPartner();
+            } finally {
+              navigation.dispatch(
+                CommonActions.reset({
+                  index: 0,
+                  routes: [{ name: 'PartnerWelcome' }],
+                })
+              );
+            }
           }}
         >
           <Ionicons name="log-out-outline" size={18} color="#EF4444" />

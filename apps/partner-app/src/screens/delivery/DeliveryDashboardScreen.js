@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { CommonActions } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -135,8 +136,16 @@ export default function DeliveryDashboardScreen({ navigation }) {
         text: 'Log Out',
         style: 'destructive',
         onPress: async () => {
-          await logoutPartner();
-          navigation.replace('PartnerWelcome');
+          try {
+            await logoutPartner();
+          } finally {
+            navigation.dispatch(
+              CommonActions.reset({
+                index: 0,
+                routes: [{ name: 'PartnerWelcome' }],
+              })
+            );
+          }
         },
       },
     ]);

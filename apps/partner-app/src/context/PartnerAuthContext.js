@@ -112,14 +112,20 @@ export function PartnerAuthProvider({ children }) {
     try {
       await GoogleSignin.signOut();
     } catch (e) {}
-    await AsyncStorage.multiRemove([
-      'paw_partner_token',
-      'paw_partner_user',
-      'partnerToken',
-      'paw_vendor_token',
-      'token',
-      'paw_vendor_products_cache'
-    ]);
+    try {
+      const allKeys = await AsyncStorage.getAllKeys();
+      const cacheKeys = allKeys.filter((k) => k.startsWith('paw_vendor_products_cache'));
+      await AsyncStorage.multiRemove([
+        'paw_partner_token',
+        'paw_partner_user',
+        'paw_partner_role',
+        'partnerToken',
+        'paw_vendor_token',
+        'token',
+        'paw_vendor_products_cache',
+        ...cacheKeys
+      ]);
+    } catch (e) {}
     setPartnerUser(null);
     setIsLoggedIn(false);
   };
