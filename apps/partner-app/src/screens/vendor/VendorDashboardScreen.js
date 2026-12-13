@@ -20,7 +20,16 @@ export default function VendorDashboardScreen({ navigation }) {
       <View style={styles.header}>
         <View style={styles.storeInfo}>
           <Text style={styles.storeName}>{partnerUser?.storeName || 'Paw Street Central'}</Text>
-          <Text style={styles.ownerSubtitle}>Logged in as {partnerUser?.ownerName || 'Vendor'}</Text>
+          <Text style={styles.ownerSubtitle}>Logged in as {partnerUser?.ownerName || partnerUser?.name || 'Vendor'}</Text>
+          {Array.isArray(partnerUser?.businessTypes) && partnerUser.businessTypes.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              {partnerUser.businessTypes.map((bt) => (
+                <View key={bt} style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: '#FDE68A' }}>
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#92400E' }}>{bt}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         <TouchableOpacity

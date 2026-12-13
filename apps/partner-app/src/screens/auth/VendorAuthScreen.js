@@ -203,11 +203,10 @@ export default function VendorAuthScreen({ navigation }) {
   };
 
   const businessTypes = [
-    'Pet Food & Retail Store',
+    'Pet Store & Retail',
     'Veterinary Clinic & Hospital',
-    'Pet Grooming Spa',
+    'Pet Grooming & Spa',
     'Pet Boarding & Daycare',
-    'Dog Walking & Training',
     'Mobile Pet Van Services'
   ];
 

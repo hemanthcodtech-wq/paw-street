@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { 
   Package, 
   Plus, 
@@ -155,26 +155,44 @@ function ImageUploadField({ value, onChange, folder = 'pawnear/products', label 
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function VendorProductsPage() {
-  const { 
-    products, 
-    services, 
-    addProduct, 
-    updateProduct, 
-    toggleProductActive, 
-    toggleProductStock, 
+  const navigate = useNavigate();
+  const {
+    vendor,
+    products,
+    services,
+    addProduct,
+    updateProduct,
+    toggleProductActive,
+    toggleProductStock,
     deleteProduct,
     addService,
     updateService,
     toggleServiceActive,
     deleteService
   } = useVendor();
-  
+
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Top Section Mode: 'products' | 'pet-sale' | 'services'
+  const businessTypesList = Array.isArray(vendor?.businessTypes) ? vendor.businessTypes : [];
+  const hasBusinessType = (keywords) => {
+    if (businessTypesList.length === 0) return true;
+    return businessTypesList.some((t) => {
+      const lower = String(t || '').toLowerCase();
+      return keywords.some((kw) => lower.includes(kw));
+    });
+  };
+
+  const showRetailTab = hasBusinessType(['store', 'retail', 'food']) || products.some((p) => !isPetSaleProd(p));
+  const showPetsTab = hasBusinessType(['store', 'retail']) || products.some(isPetSaleProd);
+  const showGroomingTab = hasBusinessType(['groom', 'spa']) || (services || []).some((s) => String(s.category || s.serviceCategory || '').toLowerCase().includes('groom'));
+  const showVetTab = hasBusinessType(['vet', 'clinic']) || (services || []).some((s) => String(s.category || s.serviceCategory || '').toLowerCase().includes('vet') || String(s.category || s.serviceCategory || '').toLowerCase().includes('clinic'));
+  const showBoardingTab = hasBusinessType(['board', 'hostel', 'daycare']) || (services || []).some((s) => String(s.category || s.serviceCategory || '').toLowerCase().includes('board'));
+  const showPetVanTab = hasBusinessType(['van']);
+
+  // Top Section Mode: 'products' | 'pet-sale' | 'grooming' | 'veterinary' | 'boarding' | 'services'
   const [activeCatalogMode, setActiveCatalogMode] = useState(() => {
     const tab = searchParams.get('tab');
-    return tab === 'services' || tab === 'pet-sale' ? tab : 'products';
+    return ['services', 'pet-sale', 'grooming', 'veterinary', 'boarding'].includes(tab) ? tab : 'products';
   });
 
   // Product Filters
@@ -186,7 +204,7 @@ export default function VendorProductsPage() {
 
   // Service Filters
   const [serviceSearchQuery, setServiceSearchQuery] = useState('');
-  const [serviceModeFilter, setServiceModeFilter] = useState('all'); // 'all' | 'home_service' | 'clinic_visit' | 'Grooming' | 'Veterinary'
+  const [serviceModeFilter, setServiceModeFilter] = useState('all'); // 'all' | 'home_service' | 'clinic_visit' | 'Grooming' | 'Veterinary' | 'Boarding'
   const [showAddServiceModal, setShowAddServiceModal] = useState(false);
   const [editingService, setEditingService] = useState(null);
   const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
@@ -205,8 +223,29 @@ export default function VendorProductsPage() {
   }, []);
 
   useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (['services', 'pet-sale', 'grooming', 'veterinary', 'boarding', 'products'].includes(tab)) {
+      setActiveCatalogMode(tab);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const visibleTabs = [
+      showRetailTab && 'products',
+      showPetsTab && 'pet-sale',
+      showVetTab && 'veterinary',
+      showGroomingTab && 'grooming',
+      showBoardingTab && 'boarding',
+      'services',
+    ].filter(Boolean);
+    if (visibleTabs.length > 0 && !visibleTabs.includes(activeCatalogMode)) {
+      setActiveCatalogMode(visibleTabs[0]);
+    }
+  }, [showRetailTab, showPetsTab, showVetTab, showGroomingTab, showBoardingTab, activeCatalogMode]);
+
+  useEffect(() => {
     if (searchParams.get('action') === 'new') {
-      if (activeCatalogMode === 'services') {
+      if (['services', 'grooming', 'veterinary', 'boarding'].includes(activeCatalogMode)) {
         setShowAddServiceModal(true);
       } else {
         setShowAddProductModal(true);
@@ -339,21 +378,38 @@ export default function VendorProductsPage() {
     setCustomCategoryName('');
   };
 
-  const handleOpenAddService = () => {
+  const getServiceDefaultCategory = (mode) => {
+    if (mode === 'veterinary') return 'Veterinary';
+    if (mode === 'boarding') return 'Boarding';
+    return 'Grooming';
+  };
+
+  const handleOpenAddService = (overrideCategory) => {
+    const defaultCat = typeof overrideCategory === 'string'
+      ? overrideCategory
+      : getServiceDefaultCategory(activeCatalogMode);
     setEditingService(null);
     setServiceFormData({
       name: '',
       shortName: '',
-      category: 'Grooming',
-      deliveryMode: 'home_service',
+      category: defaultCat,
+      deliveryMode: defaultCat === 'Boarding' ? 'clinic_visit' : 'home_service',
       price: '',
       mrp: '',
       durationMinutes: '',
       petType: 'Dogs & Cats',
       visitingFee: '',
       image: '',
-      description: 'Comprehensive pet care service delivered by certified professionals.',
-      featuresText: 'Certified Professional Care\nSanitized Clinical Kit\nHealth Card Update'
+      description: defaultCat === 'Boarding'
+        ? 'Safe, hygienic, temperature-controlled pet hostel & daycare with 24/7 caretaker supervision.'
+        : defaultCat === 'Veterinary'
+          ? 'Certified veterinary doctor consultation, health checkup, and vaccination care.'
+          : 'Comprehensive pet grooming & spa delivered by certified professionals.',
+      featuresText: defaultCat === 'Boarding'
+        ? '24/7 Caretaker Supervision\nFresh Meals & Clean Bedding\nDaily Photo & Video Updates'
+        : defaultCat === 'Veterinary'
+          ? 'Licensed Veterinarian Checkup\nVitals & Coat Assessment\nDigital Prescription & Health Record'
+          : 'Certified Professional Care\nSanitized Clinical Kit\nWarm Hydrobath & Gentle Drying'
     });
     setShowAddServiceModal(true);
   };
@@ -426,17 +482,41 @@ export default function VendorProductsPage() {
     return matchesSearch && matchesMode && matchesCategory && matchesStock;
   });
 
+  const isServiceCategoryMatch = (srv, target) => {
+    const cat = `${srv?.category || ''} ${srv?.serviceCategory || ''}`.toLowerCase();
+    if (target === 'Grooming' || target === 'grooming') return cat.includes('groom') || cat.includes('spa');
+    if (target === 'Veterinary' || target === 'veterinary') return cat.includes('vet') || cat.includes('clinic') || cat.includes('vaccin');
+    if (target === 'Boarding' || target === 'boarding') return cat.includes('board') || cat.includes('daycare') || cat.includes('hostel');
+    return true;
+  };
+
   // Filtered Services
   const filteredServices = (services || []).filter(s => {
     const matchesSearch = s.name.toLowerCase().includes(serviceSearchQuery.toLowerCase()) || 
                           (s.description && s.description.toLowerCase().includes(serviceSearchQuery.toLowerCase()));
+    let matchesTab = true;
+    if (activeCatalogMode === 'grooming') matchesTab = isServiceCategoryMatch(s, 'Grooming');
+    else if (activeCatalogMode === 'veterinary') matchesTab = isServiceCategoryMatch(s, 'Veterinary');
+    else if (activeCatalogMode === 'boarding') matchesTab = isServiceCategoryMatch(s, 'Boarding');
+
     let matchesMode = true;
-    if (serviceModeFilter === 'home_service') matchesMode = s.deliveryMode === 'home_service';
-    else if (serviceModeFilter === 'clinic_visit') matchesMode = s.deliveryMode === 'clinic_visit';
-    else if (serviceModeFilter === 'Grooming') matchesMode = s.category === 'Grooming';
-    else if (serviceModeFilter === 'Veterinary') matchesMode = s.category === 'Veterinary';
-    return matchesSearch && matchesMode;
+    if (serviceModeFilter === 'home_service') matchesMode = s.deliveryMode === 'home_service' || s.deliveryMode === 'both';
+    else if (serviceModeFilter === 'clinic_visit') matchesMode = s.deliveryMode === 'clinic_visit' || s.deliveryMode === 'both';
+    else if (serviceModeFilter === 'Grooming') matchesMode = isServiceCategoryMatch(s, 'Grooming');
+    else if (serviceModeFilter === 'Veterinary') matchesMode = isServiceCategoryMatch(s, 'Veterinary');
+    else if (serviceModeFilter === 'Boarding') matchesMode = isServiceCategoryMatch(s, 'Boarding');
+    return matchesSearch && matchesTab && matchesMode;
   });
+
+  const isServiceSection = ['services', 'grooming', 'veterinary', 'boarding'].includes(activeCatalogMode);
+  const serviceTabLabel =
+    activeCatalogMode === 'grooming'
+      ? 'Pet Grooming Service'
+      : activeCatalogMode === 'veterinary'
+        ? 'Veterinary Service'
+        : activeCatalogMode === 'boarding'
+          ? 'Pet Boarding Package'
+          : 'New Service';
 
   const isPetSaleForm = productFormData.category === 'pet-sale';
 
@@ -456,41 +536,83 @@ export default function VendorProductsPage() {
           </p>
         </div>
 
-        {/* Dual Tab Switcher */}
-        <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0 self-start sm:self-center">
-          <button
-            onClick={() => { setActiveCatalogMode('products'); setCategoryFilter('all'); }}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
-              activeCatalogMode === 'products'
-                ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Package className="w-3.5 h-3.5 text-amber-500" />
-            <span>📦 Retail Products ({products.filter(p => !isPetSaleProd(p)).length})</span>
-          </button>
-          <button
-            onClick={() => { setActiveCatalogMode('pet-sale'); setCategoryFilter('pet-sale'); }}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
-              activeCatalogMode === 'pet-sale'
-                ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span className="text-lime-600">🐾</span>
-            <span>Pets for Sale ({products.filter(isPetSaleProd).length})</span>
-          </button>
-          <button
-            onClick={() => setActiveCatalogMode('services')}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
-              activeCatalogMode === 'services'
-                ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-            <span>🏡 Services & Clinic Visits ({services?.length || 0})</span>
-          </button>
+        {/* Multi-Tab Business Services & Catalog Switcher */}
+        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 gap-1 self-start sm:self-center">
+          {showRetailTab && (
+            <button
+              onClick={() => { setActiveCatalogMode('products'); setCategoryFilter('all'); }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                activeCatalogMode === 'products'
+                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Package className="w-3.5 h-3.5 text-amber-500" />
+              <span>📦 Pet Store ({products.filter(p => !isPetSaleProd(p)).length})</span>
+            </button>
+          )}
+
+          {showPetsTab && (
+            <button
+              onClick={() => { setActiveCatalogMode('pet-sale'); setCategoryFilter('pet-sale'); }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                activeCatalogMode === 'pet-sale'
+                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span className="text-lime-600">🐾</span>
+              <span>Pets for Sale ({products.filter(isPetSaleProd).length})</span>
+            </button>
+          )}
+
+          {showVetTab && (
+            <button
+              onClick={() => { setActiveCatalogMode('veterinary'); setServiceModeFilter('all'); }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                activeCatalogMode === 'veterinary'
+                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>🩺 Vet Clinic ({(services || []).filter(s => isServiceCategoryMatch(s, 'Veterinary')).length})</span>
+            </button>
+          )}
+
+          {showGroomingTab && (
+            <button
+              onClick={() => { setActiveCatalogMode('grooming'); setServiceModeFilter('all'); }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                activeCatalogMode === 'grooming'
+                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>✂️ Pet Grooming ({(services || []).filter(s => isServiceCategoryMatch(s, 'Grooming')).length})</span>
+            </button>
+          )}
+
+          {showBoardingTab && (
+            <button
+              onClick={() => { setActiveCatalogMode('boarding'); setServiceModeFilter('all'); }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                activeCatalogMode === 'boarding'
+                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>🏨 Pet Boarding ({(services || []).filter(s => isServiceCategoryMatch(s, 'Boarding')).length})</span>
+            </button>
+          )}
+
+          {showPetVanTab && (
+            <button
+              onClick={() => navigate('/vendor/pet-van-services')}
+              className="px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 bg-amber-100/80 text-amber-900 hover:bg-amber-200 border border-amber-200"
+            >
+              <span>🚐 Mobile Pet Van</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -689,9 +811,9 @@ export default function VendorProductsPage() {
       )}
 
       {/* =========================================================================
-          TAB 2: SERVICES & CLINIC VISITS CATALOG (HOME VS CLINIC)
+          TAB 2: SERVICES (GROOMING, VETERINARY CLINIC & PET BOARDING)
       ========================================================================= */}
-      {activeCatalogMode === 'services' && (
+      {isServiceSection && (
         <div className="space-y-4">
           
           {/* Service Filters & Add Button */}
@@ -702,19 +824,22 @@ export default function VendorProductsPage() {
                 type="text"
                 value={serviceSearchQuery}
                 onChange={(e) => setServiceSearchQuery(e.target.value)}
-                placeholder="Search services (e.g. Grooming, Vet Consultation, Ultrasound)..."
+                placeholder="Search services (e.g. Grooming, Vet Consultation, Pet Boarding)..."
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs sm:text-sm focus:outline-none focus:border-amber-400 transition-colors"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center bg-slate-50 p-0.5 rounded-xl border border-slate-200 text-xs">
+              <div className="flex flex-wrap items-center bg-slate-50 p-0.5 rounded-xl border border-slate-200 text-xs">
                 {[
-                  { id: 'all', label: 'All Services' },
-                  { id: 'home_service', label: '🏡 At-Home Only' },
-                  { id: 'clinic_visit', label: '🏥 In-Clinic Only' },
-                  { id: 'Grooming', label: '✂️ Grooming' },
-                  { id: 'Veterinary', label: '🩺 Veterinary' }
+                  { id: 'all', label: 'All' },
+                  { id: 'home_service', label: '🏡 At-Home' },
+                  { id: 'clinic_visit', label: '🏥 In-Clinic / Store' },
+                  ...(activeCatalogMode === 'services' ? [
+                    { id: 'Grooming', label: '✂️ Grooming' },
+                    { id: 'Veterinary', label: '🩺 Veterinary' },
+                    { id: 'Boarding', label: '🏨 Boarding' }
+                  ] : [])
                 ].map(tab => (
                   <button
                     key={tab.id}
@@ -731,11 +856,11 @@ export default function VendorProductsPage() {
               </div>
 
               <button
-                onClick={handleOpenAddService}
+                onClick={() => handleOpenAddService()}
                 className="px-4 py-2 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 active:scale-95"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[3]" />
-                <span>Add New Service</span>
+                <span>Add {serviceTabLabel}</span>
               </button>
             </div>
           </div>
@@ -744,14 +869,22 @@ export default function VendorProductsPage() {
           {filteredServices.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200/90 p-12 text-center">
               <Scissors className="w-10 h-10 mx-auto mb-2.5 text-slate-300 stroke-[1.5]" />
-              <p className="font-bold text-slate-700 text-sm">No services configured yet</p>
-              <p className="text-xs text-slate-400 mt-1 mb-4">Enable At-Home Grooming, Doctor Consultations, or Clinic Walk-ins for pet owners.</p>
+              <p className="font-bold text-slate-700 text-sm">
+                No {activeCatalogMode === 'boarding' ? 'Pet Boarding' : activeCatalogMode === 'grooming' ? 'Pet Grooming' : activeCatalogMode === 'veterinary' ? 'Veterinary Clinic' : ''} services added yet
+              </p>
+              <p className="text-xs text-slate-400 mt-1 mb-4">
+                {activeCatalogMode === 'boarding'
+                  ? 'Add Pet Hostel, Overnight Boarding, or Daycare packages for pet parents.'
+                  : activeCatalogMode === 'grooming'
+                    ? 'Add Bath, Haircut, Spa, or Nail Trim packages for pet parents.'
+                    : 'Add At-Home or In-Clinic Veterinary consultations and health packages.'}
+              </p>
               <button
-                onClick={handleOpenAddService}
+                onClick={() => handleOpenAddService()}
                 className="px-4 py-2 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs rounded-xl shadow-xs transition-all inline-flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[3]" />
-                <span>Add Your First Service</span>
+                <span>Add {serviceTabLabel}</span>
               </button>
             </div>
           ) : (

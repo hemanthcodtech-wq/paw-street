@@ -25,6 +25,14 @@ export default function VendorDashboardPage() {
   const { vendor, metrics, orders, products, deliveryBoys, updateOrderStatus } = useVendor();
 
   const recentOrders = orders.slice(0, 4);
+  const businessTypesList = Array.isArray(vendor?.businessTypes) ? vendor.businessTypes : [];
+  const hasBType = (kws) =>
+    businessTypesList.length === 0 ||
+    businessTypesList.some((t) => kws.some((k) => String(t || '').toLowerCase().includes(k)));
+  const hasGrooming = hasBType(['groom', 'spa']);
+  const hasVet = hasBType(['vet', 'clinic']);
+  const hasBoarding = hasBType(['board', 'hostel', 'daycare']);
+  const hasPetVan = hasBType(['van']);
 
   return (
     <div className="space-y-6">
@@ -53,17 +61,37 @@ export default function VendorDashboardPage() {
               </strong>
               . You have <span className="text-amber-400 font-bold">{metrics.activeOrdersCount} live orders</span> awaiting dispatch.
             </p>
+            {businessTypesList.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {businessTypesList.map((bt) => (
+                  <span
+                    key={bt}
+                    className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-amber-200"
+                  >
+                    {bt}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Quick Primary Actions */}
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <Link
               to="/vendor/products?action=new"
               className="px-4 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center gap-1.5 active:scale-95"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
-              <span>Add New Product</span>
+              <span>Add Product / Service</span>
             </Link>
+            {hasPetVan && (
+              <Link
+                to="/vendor/pet-van-services"
+                className="px-4 py-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-bold text-xs sm:text-sm rounded-xl border border-amber-400/30 transition-colors flex items-center gap-1.5"
+              >
+                <span>🚐 Mobile Pet Van</span>
+              </Link>
+            )}
             <Link
               to="/vendor/orders"
               className="px-4 py-2.5 bg-slate-700/80 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm rounded-xl border border-slate-600 transition-colors flex items-center gap-1.5"
@@ -288,10 +316,62 @@ export default function VendorDashboardPage() {
               >
                 <div className="flex items-center gap-2.5">
                   <Package className="w-4 h-4 text-amber-600" />
-                  <span>Update Stock & Catalog</span>
+                  <span>📦 Pet Store & Retail Products</span>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
               </Link>
+
+              {hasGrooming && (
+                <Link
+                  to="/vendor/products?tab=grooming"
+                  className="flex items-center justify-between p-3 rounded-xl hover:bg-amber-50 border border-slate-100 hover:border-amber-200 transition-all text-xs font-bold text-slate-800 group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="w-4 h-4 text-pink-600" />
+                    <span>✂️ Pet Grooming & Spa</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              )}
+
+              {hasVet && (
+                <Link
+                  to="/vendor/products?tab=veterinary"
+                  className="flex items-center justify-between p-3 rounded-xl hover:bg-amber-50 border border-slate-100 hover:border-amber-200 transition-all text-xs font-bold text-slate-800 group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-sky-600" />
+                    <span>🩺 Veterinary Clinic Services</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              )}
+
+              {hasBoarding && (
+                <Link
+                  to="/vendor/products?tab=boarding"
+                  className="flex items-center justify-between p-3 rounded-xl hover:bg-amber-50 border border-slate-100 hover:border-amber-200 transition-all text-xs font-bold text-slate-800 group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-indigo-600" />
+                    <span>🏨 Pet Boarding & Hostel</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              )}
+
+              {hasPetVan && (
+                <Link
+                  to="/vendor/pet-van-services"
+                  className="flex items-center justify-between p-3 rounded-xl hover:bg-amber-50 border border-slate-100 hover:border-amber-200 transition-all text-xs font-bold text-slate-800 group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="w-4 h-4 text-amber-600" />
+                    <span>🚐 Mobile Pet Van Services</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              )}
 
               <Link
                 to="/vendor/delivery-team"

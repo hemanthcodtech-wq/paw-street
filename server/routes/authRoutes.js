@@ -20,7 +20,7 @@ const generateToken = (id, role, email) => {
   );
 };
 
-const formatUser = (user) => ({
+const formatUser = (user, vendor = null) => ({
   id: user._id,
   name: user.name,
   email: user.email,
@@ -29,11 +29,12 @@ const formatUser = (user) => ({
   avatar: user.avatar,
   address: user.address || '',
   city: user.city || '',
-  storeName: user.storeName || '',
-  storeImage: user.storeImage || '',
-  operatingHours: user.operatingHours || '',
-  lat: user.lat,
-  lng: user.lng,
+  storeName: vendor?.storeName || user.storeName || '',
+  storeImage: vendor?.photos?.logo || user.storeImage || '',
+  operatingHours: vendor?.operatingHours || user.operatingHours || '',
+  businessTypes: Array.isArray(vendor?.businessTypes) ? vendor.businessTypes : [],
+  lat: vendor?.location?.lat ?? user.lat,
+  lng: vendor?.location?.lng ?? user.lng,
   pets: user.pets || [],
   addresses: user.addresses || []
 });
@@ -42,7 +43,8 @@ const ensurePlatformAccount = async (email, password, role) => {
   const normalizedEmail = email.trim().toLowerCase();
   let user = await User.findOne({ email: normalizedEmail }).select('+password +tempPassword');
 
-  if (!user && password === 'pawnear_demo_pass') {
+  const isDemoLogin = password === 'pawnear_demo_pass';
+  if (!user && isDemoLogin) {
     const defaults = {
       admin: { name: 'PAW NEAR Administrator', phone: '+91 90000 00001' },
       vendor: { name: 'Vendor Store Manager', phone: '+91 90000 00002' },
@@ -58,10 +60,10 @@ const ensurePlatformAccount = async (email, password, role) => {
     });
   }
 
-  if (user && role === 'vendor') {
-    await Vendor.findOneAndUpdate(
-      { email: user.email },
-      {
+  if (user && isDemoLogin && role === 'vendor') {
+    const existingVendor = await Vendor.findOne({ email: user.email });
+    if (!existingVendor) {
+      await Vendor.create({
         user: user._id,
         storeName: `${user.name || 'Vendor'} Pet Care Store`,
         fullName: user.name || 'Vendor Store Manager',
@@ -71,12 +73,11 @@ const ensurePlatformAccount = async (email, password, role) => {
         businessTypes: ['Pet Store & Retail', 'Pet Grooming & Spa'],
         status: 'approved',
         isStoreOpen: true
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+      });
+    }
   }
 
-  if (user && role === 'delivery') {
+  if (user && isDemoLogin && role === 'delivery') {
     await DeliveryPartner.findOneAndUpdate(
       { email: user.email },
       {
@@ -293,20 +294,9 @@ router.post('/login', async (req, res) => {
       });
     }
 
+    let vendorDoc = null;
     if (user.role === 'vendor') {
-      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
-      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
-        return res.status(403).json({
-          success: false,
-          pendingApproval: true,
-          message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
-        });
-      }
-    }
-
-    if (user.role === 'vendor') {
-      const Vendor = require('../models/Vendor');
-      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
+      vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
       if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
         const msg = vendorDoc.status === 'rejected'
           ? 'Your store application was rejected by admin. Please contact support.'
@@ -336,7 +326,7 @@ router.post('/login', async (req, res) => {
       success: true,
       message: 'Login successful!',
       token,
-      user: formatUser(user)
+      user: formatUser(user, vendorDoc)
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -801,9 +791,10 @@ router.post('/google/verify', async (req, res) => {
     }
 
     // Block unapproved/pending vendors from logging in via Google Sign-In
+    let googleVendorDoc = null;
     if (user.role === 'vendor') {
-      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
-      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
+      googleVendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
+      if (googleVendorDoc && googleVendorDoc.status !== 'approved' && !googleVendorDoc.isApproved) {
         return res.status(403).json({
           status: 'pending_approval',
           message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
@@ -834,7 +825,7 @@ router.post('/google/verify', async (req, res) => {
       status: 'success',
       message: 'Google Sign-in successful!',
       token,
-      user: formatUser(user)
+      user: formatUser(user, googleVendorDoc)
     });
   } catch (error) {
     console.error('Google verification error:', error);
@@ -856,7 +847,11 @@ router.get('/me', protect, async (req, res) => {
     if (!user) {
       return res.json({ success: true, user: req.user });
     }
-    res.json({ success: true, user: formatUser(user), data: formatUser(user) });
+    const meVendorDoc = user.role === 'vendor'
+      ? await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] })
+      : null;
+    const formatted = formatUser(user, meVendorDoc);
+    res.json({ success: true, user: formatted, data: formatted });
   } catch (error) {
     res.json({ success: true, user: req.user });
   }

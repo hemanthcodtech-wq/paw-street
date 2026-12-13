@@ -127,9 +127,12 @@ export default function VendorAddProductScreen({ navigation, route }) {
   );
 
   // Service state
-  const [deliveryChannel, setDeliveryChannel] = useState(editingProduct?.deliveryChannel || 'home');
+  const defaultServiceCat = route?.params?.defaultServiceCategory;
+  const [deliveryChannel, setDeliveryChannel] = useState(
+    editingProduct?.deliveryChannel || (defaultServiceCat?.includes('Boarding') ? 'clinic' : 'home')
+  );
   const [serviceCategory, setServiceCategory] = useState(
-    editingProduct?.serviceCategory || SERVICE_CATEGORIES[0]
+    editingProduct?.serviceCategory || defaultServiceCat || SERVICE_CATEGORIES[0]
   );
   const [customServiceCategory, setCustomServiceCategory] = useState('');
   const [supportedPetType, setSupportedPetType] = useState(

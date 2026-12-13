@@ -4,11 +4,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVendor } from '../../context/VendorContext';
+import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
 export default function VendorProductsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const { partnerUser } = usePartnerAuth();
   const { products, toggleStock, addProduct, updateProduct, deleteProduct } = useVendor();
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -17,13 +19,16 @@ export default function VendorProductsScreen({ navigation }) {
   const [category, setCategory] = useState('Dog Food');
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('25');
-  const [activeSection, setActiveSection] = useState('retail'); // 'retail' | 'pets' | 'services'
+  const [activeSection, setActiveSection] = useState('retail'); // 'retail' | 'pets' | 'grooming' | 'veterinary' | 'boarding' | 'services'
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [stockFilter, setStockFilter] = useState('All Stock Status');
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [stockModalOpen, setStockModalOpen] = useState(false);
   const [hasPetVan, setHasPetVan] = useState(false);
+  const [businessTypes, setBusinessTypes] = useState(
+    Array.isArray(partnerUser?.businessTypes) ? partnerUser.businessTypes : []
+  );
   const [filterCategories, setFilterCategories] = useState([
     'All Categories',
     'Food',
@@ -53,11 +58,23 @@ export default function VendorProductsScreen({ navigation }) {
           if (token) break;
         }
         if (!token) return;
-        const res = await fetch('https://pawsnear.com/api/van-services/vendor/my-services', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = await res.json();
+        const [vanRes, profRes] = await Promise.all([
+          fetch('https://pawsnear.com/api/van-services/vendor/my-services', {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch('https://pawsnear.com/api/vendors/profile', {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+        ]);
+        const data = await vanRes.json().catch(() => null);
         if (data?.success && data.hasPetVan) setHasPetVan(true);
+        const profData = await profRes.json().catch(() => null);
+        if (profData?.success && Array.isArray(profData.vendor?.businessTypes)) {
+          setBusinessTypes(profData.vendor.businessTypes);
+          if (profData.vendor.businessTypes.some((t) => String(t).toLowerCase().includes('van'))) {
+            setHasPetVan(true);
+          }
+        }
       } catch (_) {}
     })();
   }, []);
@@ -73,7 +90,38 @@ export default function VendorProductsScreen({ navigation }) {
     const c = (p?.category || '').toLowerCase();
     return p?.type === 'service' || c.includes('service');
   };
+  const isServiceCategoryMatch = (p, target) => {
+    if (!isServiceItem(p)) return false;
+    const text = `${p?.serviceCategory || ''} ${p?.category || ''}`.toLowerCase();
+    if (target === 'grooming') return text.includes('groom') || text.includes('spa');
+    if (target === 'veterinary') return text.includes('vet') || text.includes('clinic') || text.includes('vaccin');
+    if (target === 'boarding') return text.includes('board') || text.includes('daycare') || text.includes('hostel');
+    return true;
+  };
   const isRetailItem = (p) => !isPetSaleItem(p) && !isServiceItem(p);
+
+  const hasBType = (kws) => {
+    if (!businessTypes || businessTypes.length === 0) return true;
+    return businessTypes.some((t) => kws.some((k) => String(t || '').toLowerCase().includes(k)));
+  };
+  const showRetailTab = hasBType(['store', 'retail', 'food']) || products.some(isRetailItem);
+  const showPetsTab = hasBType(['store', 'retail']) || products.some(isPetSaleItem);
+  const showGroomingTab = hasBType(['groom', 'spa']) || products.some((p) => isServiceCategoryMatch(p, 'grooming'));
+  const showVetTab = hasBType(['vet', 'clinic']) || products.some((p) => isServiceCategoryMatch(p, 'veterinary'));
+  const showBoardingTab = hasBType(['board', 'hostel', 'daycare']) || products.some((p) => isServiceCategoryMatch(p, 'boarding'));
+
+  useEffect(() => {
+    const visible = [
+      showRetailTab && 'retail',
+      showPetsTab && 'pets',
+      showVetTab && 'veterinary',
+      showGroomingTab && 'grooming',
+      showBoardingTab && 'boarding',
+    ].filter(Boolean);
+    if (visible.length > 0 && !visible.includes(activeSection)) {
+      setActiveSection(visible[0]);
+    }
+  }, [showRetailTab, showPetsTab, showVetTab, showGroomingTab, showBoardingTab]);
 
   const filteredProducts = products.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
@@ -85,9 +133,15 @@ export default function VendorProductsScreen({ navigation }) {
     const matchSection =
       activeSection === 'pets'
         ? isPetSaleItem(p)
-        : activeSection === 'services'
-          ? isServiceItem(p)
-          : isRetailItem(p);
+        : activeSection === 'grooming'
+          ? isServiceCategoryMatch(p, 'grooming')
+          : activeSection === 'veterinary'
+            ? isServiceCategoryMatch(p, 'veterinary')
+            : activeSection === 'boarding'
+              ? isServiceCategoryMatch(p, 'boarding')
+              : activeSection === 'services'
+                ? isServiceItem(p)
+                : isRetailItem(p);
     const matchCat =
       selectedCategory === 'All Categories' ||
       (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
@@ -98,6 +152,18 @@ export default function VendorProductsScreen({ navigation }) {
   });
 
   const openAddModal = () => {
+    if (activeSection === 'grooming') {
+      navigation.navigate('VendorAddProduct', { mode: 'services', defaultServiceCategory: 'Pet Grooming & Spa' });
+      return;
+    }
+    if (activeSection === 'veterinary') {
+      navigation.navigate('VendorAddProduct', { mode: 'services', defaultServiceCategory: 'Veterinary Consultation' });
+      return;
+    }
+    if (activeSection === 'boarding') {
+      navigation.navigate('VendorAddProduct', { mode: 'services', defaultServiceCategory: 'Pet Boarding & Daycare' });
+      return;
+    }
     navigation.navigate('VendorAddProduct', { mode: activeSection });
   };
 
@@ -109,9 +175,15 @@ export default function VendorProductsScreen({ navigation }) {
   const addBtnLabel =
     activeSection === 'pets'
       ? 'Add Pet for Sale'
-      : activeSection === 'services'
-        ? 'Add Service'
-        : 'Add Product';
+      : activeSection === 'grooming'
+        ? 'Add Grooming'
+        : activeSection === 'veterinary'
+          ? 'Add Vet Service'
+          : activeSection === 'boarding'
+            ? 'Add Boarding'
+            : activeSection === 'services'
+              ? 'Add Service'
+              : 'Add Product';
 
   const handleSaveProduct = () => {
     if (!name || !price) {
@@ -163,9 +235,11 @@ export default function VendorProductsScreen({ navigation }) {
       {/* Section Tabs */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
         {[
-          { id: 'retail', label: `Retail Products (${products.filter(isRetailItem).length})` },
-          { id: 'pets', label: `Pets for Sale (${products.filter(isPetSaleItem).length})` },
-          { id: 'services', label: `Services & Clinic Visits (${products.filter(isServiceItem).length})` },
+          ...(showRetailTab ? [{ id: 'retail', label: `📦 Pet Store (${products.filter(isRetailItem).length})` }] : []),
+          ...(showPetsTab ? [{ id: 'pets', label: `🐾 Pets for Sale (${products.filter(isPetSaleItem).length})` }] : []),
+          ...(showVetTab ? [{ id: 'veterinary', label: `🩺 Vet Clinic (${products.filter((p) => isServiceCategoryMatch(p, 'veterinary')).length})` }] : []),
+          ...(showGroomingTab ? [{ id: 'grooming', label: `✂️ Pet Grooming (${products.filter((p) => isServiceCategoryMatch(p, 'grooming')).length})` }] : []),
+          ...(showBoardingTab ? [{ id: 'boarding', label: `🏨 Pet Boarding (${products.filter((p) => isServiceCategoryMatch(p, 'boarding')).length})` }] : []),
           ...(hasPetVan ? [{ id: 'pet-van', label: '🚐 Mobile Pet Van' }] : []),
         ].map((tab) => (
           <TouchableOpacity
@@ -234,11 +308,19 @@ export default function VendorProductsScreen({ navigation }) {
           <View style={{ alignItems: 'center', paddingVertical: 48 }}>
             <Ionicons name="cube-outline" size={44} color={colors.textMuted} />
             <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textSecondary, marginTop: 10 }}>
-              No products listed in your store catalog yet
+              {activeSection === 'pets'
+                ? 'No pets for sale listed yet'
+                : activeSection === 'grooming'
+                  ? 'No pet grooming services added yet'
+                  : activeSection === 'veterinary'
+                    ? 'No veterinary clinic services added yet'
+                    : activeSection === 'boarding'
+                      ? 'No pet boarding packages added yet'
+                      : 'No products listed in your store catalog yet'}
             </Text>
             <TouchableOpacity style={[styles.addBtn, { marginTop: 14 }]} onPress={openAddModal}>
               <Ionicons name="add" size={18} color={colors.white} />
-              <Text style={styles.addBtnText}>Add Your First Product</Text>
+              <Text style={styles.addBtnText}>{addBtnLabel}</Text>
             </TouchableOpacity>
           </View>
         }
