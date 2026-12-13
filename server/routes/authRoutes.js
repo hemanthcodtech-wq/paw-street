@@ -322,14 +322,14 @@ router.post('/login', async (req, res) => {
     let vendorDoc = null;
     if (user.role === 'vendor') {
       vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
-      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
-        const msg = vendorDoc.status === 'rejected'
-          ? 'Your store application was rejected by admin. Please contact support.'
-          : 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.';
-        return res.status(403).json({
+      const block = getVendorAccessBlock(vendorDoc);
+      if (block) {
+        return res.status(block.httpStatus).json({
           success: false,
-          pendingApproval: vendorDoc.status !== 'rejected',
-          message: msg
+          status: block.status,
+          pendingApproval: block.pendingApproval,
+          suspended: Boolean(block.suspended),
+          message: block.message
         });
       }
     }
@@ -453,6 +453,40 @@ router.post('/verify-otp', async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 });
+
+// Helper to inspect vendor store account status consistently across password and Google logins
+function getVendorAccessBlock(vendorDoc) {
+  if (!vendorDoc) return null;
+  const st = String(vendorDoc.status || '').toLowerCase();
+  if (st === 'suspended') {
+    return {
+      httpStatus: 403,
+      status: 'suspended',
+      pendingApproval: false,
+      suspended: true,
+      message: 'Your account has been suspended. Please contact administrator.'
+    };
+  }
+  if (st === 'rejected') {
+    return {
+      httpStatus: 403,
+      status: 'rejected',
+      pendingApproval: false,
+      suspended: false,
+      message: 'Your store application was rejected by admin. Please contact support.'
+    };
+  }
+  if (st !== 'approved' && !vendorDoc.isApproved) {
+    return {
+      httpStatus: 403,
+      status: 'pending_approval',
+      pendingApproval: true,
+      suspended: false,
+      message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
+    };
+  }
+  return null;
+}
 
 // Helper to handle Auth Bridge redirects for mobile apps and web
 const redirectWithBridge = (res, appTarget, params) => {
@@ -614,6 +648,19 @@ router.get('/google/callback', async (req, res) => {
       });
     }
 
+    // Block suspended / unapproved / rejected vendors on Google OAuth bridge too
+    if (user.role === 'vendor') {
+      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
+      const block = getVendorAccessBlock(vendorDoc);
+      if (block) {
+        return redirectWithBridge(res, app, {
+          status: block.status,
+          email: user.email || '',
+          message: block.message
+        });
+      }
+    }
+
     // User is registered: Generate JWT token and log in!
     // For delivery captains, ensure their assigned vendor storeName is always attached
     if (user.role === 'delivery' && !user.storeName) {
@@ -709,26 +756,14 @@ router.post('/google', async (req, res) => {
 
     if (user.role === 'vendor') {
       const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
-      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
-        return res.status(403).json({
+      const block = getVendorAccessBlock(vendorDoc);
+      if (block) {
+        return res.status(block.httpStatus).json({
           success: false,
-          pendingApproval: true,
-          message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
-        });
-      }
-    }
-
-    if (user.role === 'vendor') {
-      const Vendor = require('../models/Vendor');
-      const vendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
-      if (vendorDoc && vendorDoc.status !== 'approved' && !vendorDoc.isApproved) {
-        const msg = vendorDoc.status === 'rejected'
-          ? 'Your store application was rejected by admin. Please contact support.'
-          : 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.';
-        return res.status(403).json({
-          success: false,
-          pendingApproval: vendorDoc.status !== 'rejected',
-          message: msg
+          status: block.status,
+          pendingApproval: block.pendingApproval,
+          suspended: Boolean(block.suspended),
+          message: block.message
         });
       }
     }
@@ -815,14 +850,17 @@ router.post('/google/verify', async (req, res) => {
       });
     }
 
-    // Block unapproved/pending vendors from logging in via Google Sign-In
+    // Block suspended / unapproved / rejected vendors from logging in via Google Sign-In
     let googleVendorDoc = null;
     if (user.role === 'vendor') {
       googleVendorDoc = await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] });
-      if (googleVendorDoc && googleVendorDoc.status !== 'approved' && !googleVendorDoc.isApproved) {
-        return res.status(403).json({
-          status: 'pending_approval',
-          message: 'Your store application is pending admin verification & approval. Please wait until an admin approves your account.'
+      const block = getVendorAccessBlock(googleVendorDoc);
+      if (block) {
+        return res.status(block.httpStatus).json({
+          status: block.status,
+          pendingApproval: block.pendingApproval,
+          suspended: Boolean(block.suspended),
+          message: block.message
         });
       }
     }

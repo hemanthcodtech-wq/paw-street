@@ -23,6 +23,7 @@ router.post('/', upload.single('image'), async (req, res) => {
       success: true,
       message: 'Image uploaded to AWS S3 successfully!',
       url: result.url,
+      imageUrl: result.url,
       key: result.key,
       bucket: result.bucket,
       format: result.format

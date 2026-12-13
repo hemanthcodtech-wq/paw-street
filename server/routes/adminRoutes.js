@@ -578,6 +578,7 @@ router.put('/vendors/:id/toggle-status', async (req, res) => {
     }
 
     vendor.status = vendor.status === 'approved' ? 'suspended' : 'approved';
+    vendor.isApproved = vendor.status === 'approved';
     await vendor.save();
 
     res.json({

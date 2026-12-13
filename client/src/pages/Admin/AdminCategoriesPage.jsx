@@ -55,6 +55,8 @@ export default function AdminCategoriesPage() {
       setPetCategories(data.petCategories);
       setProductCategories(data.productCategories);
       setBanners(data.banners);
+    } else {
+      alert(data?.message || 'Could not save categories and banners.');
     }
   };
 
@@ -208,8 +210,9 @@ export default function AdminCategoriesPage() {
                   setUploadingBannerImg(true);
                   try {
                     const res = await api.uploadImage(file, 'pawnear/banners');
-                    if (res?.success && res?.imageUrl) {
-                      setBannerImage(res.imageUrl);
+                    const uploadedUrl = res?.imageUrl || res?.url;
+                    if (res?.success && uploadedUrl) {
+                      setBannerImage(uploadedUrl);
                     } else {
                       alert(res?.message || 'Could not upload banner image.');
                     }

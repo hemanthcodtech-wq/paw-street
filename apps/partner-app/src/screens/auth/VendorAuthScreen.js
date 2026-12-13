@@ -122,6 +122,17 @@ export default function VendorAuthScreen({ navigation }) {
           email: googleEmail || prev.email,
           fullName: googleName || prev.fullName,
         }));
+      } else if (status === 'suspended') {
+        Alert.alert('Account Suspended', message || 'Your account has been suspended. Please contact administrator.');
+      } else if (status === 'rejected') {
+        Alert.alert('Application Rejected', message || 'Your store application was rejected by admin.');
+      } else if (status === 'pending_approval') {
+        setPendingInfo({
+          storeName: '',
+          email: googleEmail || '',
+          message: message || 'Your store application is pending admin verification & approval.'
+        });
+        setMode('pending');
       } else if (status === 'error') {
         Alert.alert('Sign In Error', message || 'Google sign-in was cancelled.');
       }
@@ -186,6 +197,16 @@ export default function VendorAuthScreen({ navigation }) {
           email: data.email || prev.email,
           fullName: data.name || prev.fullName,
         }));
+      } else if (data.status === 'suspended') {
+        Alert.alert(
+          'Account Suspended',
+          data.message || 'Your account has been suspended. Please contact administrator.'
+        );
+      } else if (data.status === 'rejected') {
+        Alert.alert(
+          'Application Rejected',
+          data.message || 'Your store application was rejected by admin. Please contact support.'
+        );
       } else if (data.status === 'pending_approval') {
         setPendingInfo({
           storeName: '',
@@ -419,7 +440,12 @@ export default function VendorAuthScreen({ navigation }) {
       navigation.replace('MainTabs');
     } catch (e) {
       const msg = e.message || 'Unable to sign in.';
-      if (msg.toLowerCase().includes('pending')) {
+      const lowerMsg = msg.toLowerCase();
+      if (lowerMsg.includes('suspended')) {
+        Alert.alert('Account Suspended', msg);
+      } else if (lowerMsg.includes('rejected')) {
+        Alert.alert('Application Rejected', msg);
+      } else if (lowerMsg.includes('pending')) {
         setPendingInfo({
           storeName: '',
           email: trimmedEmail,
