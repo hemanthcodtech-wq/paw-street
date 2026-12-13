@@ -29,6 +29,8 @@ export default function HomePage() {
   const { selectedLocation } = useLocationContext();
   const [selectedSalonForBooking, setSelectedSalonForBooking] = React.useState(null);
   const [cms, setCms] = React.useState(null);
+  const [appBanners, setAppBanners] = React.useState([]);
+  const [activeBannerIdx, setActiveBannerIdx] = React.useState(0);
   const [catalogProducts, setCatalogProducts] = React.useState(PRODUCTS);
   const [homeStores, setHomeStores] = React.useState(STORES);
 
@@ -61,6 +63,19 @@ export default function HomePage() {
         setCms(res.cms);
       }
     }).catch(() => {});
+    const fetchBanners = () => {
+      const apiBase = api.getBaseUrl();
+      fetch(`${apiBase}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
+        .then(r => r.json())
+        .then(d => {
+          if (!ignore && d?.success && Array.isArray(d.banners)) {
+            setAppBanners(d.banners);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchBanners();
+    const bannerPoll = setInterval(fetchBanners, 10000);
     api.getVendors().then(res => {
       if (!ignore && res?.success && Array.isArray(res.vendors)) {
         setHomeStores(res.vendors.map(vendor => ({
@@ -89,8 +104,21 @@ export default function HomePage() {
     }).catch(() => {});
     return () => {
       ignore = true;
+      clearInterval(bannerPoll);
     };
   }, []);
+
+  React.useEffect(() => {
+    if (appBanners.length <= 1) {
+      setActiveBannerIdx(0);
+      return;
+    }
+    setActiveBannerIdx(prev => (prev >= appBanners.length ? 0 : prev));
+    const slideTimer = setInterval(() => {
+      setActiveBannerIdx(prev => (prev + 1) % appBanners.length);
+    }, 1000);
+    return () => clearInterval(slideTimer);
+  }, [appBanners.length]);
 
   const activeHeroBanners = (cms?.heroBanners || []).filter(b => b.isActive !== false);
   const activeAnnouncement = cms?.topAnnouncement?.isActive !== false ? cms?.topAnnouncement : null;
@@ -121,6 +149,68 @@ export default function HomePage() {
         </Link>
       )}
 
+      {appBanners.length > 0 && (() => {
+        const currentBanner = appBanners[activeBannerIdx % appBanners.length] || appBanners[0];
+        return (
+          <section className="max-w-7xl mx-auto">
+            <Link
+              to="/products"
+              className="relative block overflow-hidden rounded-3xl h-[200px] sm:h-[240px] w-full shadow-lg bg-slate-900"
+            >
+              {appBanners.map((b, idx) =>
+                b?.imageUrl ? (
+                  <img
+                    key={b.id || idx}
+                    src={b.imageUrl}
+                    alt={b.title || 'Promo Banner'}
+                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+                      idx === (activeBannerIdx % appBanners.length) ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                ) : null
+              )}
+              <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-slate-950/75 via-slate-950/35 to-transparent pointer-events-none" />
+              <div className="relative z-10 h-full p-5 sm:p-7 flex flex-col justify-between text-white">
+                <div>
+                  {!!currentBanner?.badge && (
+                    <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] sm:text-xs font-black px-3 py-1 rounded-full uppercase">
+                      {currentBanner.badge}
+                    </span>
+                  )}
+                </div>
+                <div className="max-w-2xl">
+                  {!!currentBanner?.title && (
+                    <h2 className="font-heading font-black text-xl sm:text-3xl leading-tight drop-shadow">
+                      {currentBanner.title}
+                    </h2>
+                  )}
+                  {!!currentBanner?.subtitle && (
+                    <p className="text-xs sm:text-sm text-slate-100 mt-1 line-clamp-2 drop-shadow">
+                      {currentBanner.subtitle}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </Link>
+            {appBanners.length > 1 && (
+              <div className="flex justify-center items-center gap-1.5 mt-2.5">
+                {appBanners.map((b, i) => (
+                  <button
+                    key={b.id || i}
+                    type="button"
+                    onClick={() => setActiveBannerIdx(i)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      (activeBannerIdx % appBanners.length) === i ? 'w-5 bg-slate-900' : 'w-1.5 bg-slate-300'
+                    }`}
+                    aria-label={`Banner ${i + 1}`}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
       {activeHeroBanners.length > 0 && (
         <section className="hidden md:grid md:grid-cols-3 gap-3 sm:gap-4">
           {activeHeroBanners.slice(0, 3).map((banner) => (
@@ -129,6 +219,12 @@ export default function HomePage() {
               to={banner.link || '/products'}
               className={`relative overflow-hidden rounded-3xl min-h-[180px] p-5 text-white shadow-lg bg-gradient-to-br ${banner.bgColor || 'from-slate-900 to-slate-700'} flex flex-col justify-between`}
             >
+              {!!banner.image && (
+                <>
+                  <img src={banner.image} alt={banner.title || 'Banner'} className="absolute inset-0 w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-slate-950/45" />
+                </>
+              )}
               <div className="relative z-10 space-y-2 max-w-[72%]">
                 <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">
                   {banner.tag || 'Featured'}
