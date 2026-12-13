@@ -836,28 +836,6 @@ export default function AdminOnboardingServicesPage() {
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Card Icon</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {ICON_OPTIONS.map((opt) => {
-                    const Icon = opt.Icon;
-                    const active = serviceForm.icon === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setServiceForm({ ...serviceForm, icon: opt.id })}
-                        className={`p-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                          active ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{opt.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
               <div className="flex flex-wrap gap-4 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
                   <input
