@@ -15,7 +15,7 @@ export default function CatalogScreen({ navigation }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
-  const [categories, setCategories] = useState(['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
+  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds']);
   const [liveProducts, setLiveProducts] = useState([]);
   const [variantProduct, setVariantProduct] = useState(null);
 
@@ -61,7 +61,10 @@ export default function CatalogScreen({ navigation }) {
           setPetCategories(data.petCategories);
         }
         if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
-          setCategories(data.productCategories);
+          const merged = data.productCategories.includes('Medicine')
+            ? data.productCategories
+            : [...data.productCategories, 'Medicine'];
+          setCategories(merged);
         }
       })
       .catch(() => {});

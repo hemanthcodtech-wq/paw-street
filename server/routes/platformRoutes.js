@@ -58,7 +58,14 @@ async function ensurePlatformCmsDoc() {
   const canonicalServices = (normalizedConfig.services || [])
     .filter((s) => s.enabled !== false)
     .map((s) => s.name || s.id);
+  const existingCats = Array.isArray(cms.foodCategories) ? cms.foodCategories : ['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds'];
+  const catsChanged = !existingCats.some((c) => String(c).toLowerCase() === 'medicine');
+  if (catsChanged) {
+    cms.foodCategories = [...existingCats, 'Medicine'];
+    cms.markModified('foodCategories');
+  }
   const needsSync =
+    catsChanged ||
     JSON.stringify(cms.businessServices || []) !== JSON.stringify(canonicalServices) ||
     !cms.onboardingConfig ||
     JSON.stringify(cms.onboardingConfig?.services || []) !== JSON.stringify(normalizedConfig.services || []);

@@ -30,6 +30,11 @@ function serviceToSalonItem(product) {
   const vendorId = product.vendor?._id || product.vendor || product.vendorId || '';
   const vendorStoreName = product.vendor?.storeName || product.vendorName || 'PAW NEAR Service Partner';
   const vendorLocation = product.vendor?.location || {};
+  const effectiveLocation = (product.effectiveLocation && (product.effectiveLocation.lat != null || product.effectiveLocation.address))
+    ? product.effectiveLocation
+    : (product.serviceLocation && (product.serviceLocation.lat != null || product.serviceLocation.address))
+      ? product.serviceLocation
+      : vendorLocation;
   const vendorPhotos = product.vendor?.photos || {};
   const vendorModes = product.vendor?.serviceDeliveryModes || {};
   const mode = product.serviceModes?.length
@@ -53,7 +58,13 @@ function serviceToSalonItem(product) {
     name: vendorStoreName,
     type: serviceType,
     tagline: product.description || 'Certified pet care service near you',
-    address: [vendorLocation.address, vendorLocation.city].filter(Boolean).join(', ') || 'Hyderabad',
+    address: [effectiveLocation.address, effectiveLocation.city, effectiveLocation.pincode].filter(Boolean).join(', ') || 'Hyderabad',
+    effectiveLocation,
+    serviceLocation: product.serviceLocation || null,
+    vetConfig: product.vetConfig || null,
+    boardingConfig: product.boardingConfig || null,
+    vendorPhone: product.vendor?.phone || product.vetConfig?.phone || '',
+    vendorEmail: product.vendor?.email || product.vetConfig?.email || '',
     rating: product.vendor?.rating || product.rating || 4.8,
     reviewsCount: product.reviewsCount || 0,
     distance: 'Nearby',
@@ -75,6 +86,12 @@ function serviceToSalonItem(product) {
       serviceModes: mode,
       deliveryMode: product.deliveryMode,
       visitingFee: product.visitingFee ?? vendorModes.homeServiceFee ?? 0,
+      effectiveLocation,
+      serviceLocation: product.serviceLocation || null,
+      vetConfig: product.vetConfig || null,
+      boardingConfig: product.boardingConfig || null,
+      vendorPhone: product.vendor?.phone || product.vetConfig?.phone || '',
+      vendorEmail: product.vendor?.email || product.vetConfig?.email || '',
       serviceType
     }]
   };
@@ -250,12 +267,14 @@ export default function ServicesPage() {
       <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-r from-amber-100/90 via-orange-50 to-amber-50 border border-amber-200/80 p-5 sm:p-7 flex items-center justify-between gap-4 shadow-xs">
         <div className="space-y-2 z-10 max-w-[65%]">
           <span className="bg-amber-400 text-slate-950 font-black text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider inline-block">
-            {activeCategoryTab === 'clinic' ? 'Doctor at Home or Clinic' : 'Doorstep Van or Salon'}
+            {activeCategoryTab === 'clinic' ? 'Doctor at Home or Clinic' : activeCategoryTab === 'boarding' ? 'AC & Non-AC Hostel Stays' : 'Doorstep Van or Salon'}
           </span>
           <h2 className="font-heading font-black text-base sm:text-xl md:text-2xl text-slate-900 leading-tight">
             {activeCategoryTab === 'clinic'
               ? 'Expert Veterinary Doctors & Medical Tests at Your Doorstep or Clinic'
-              : 'Book Pampering Grooming at Top-Rated Salons or in Mobile Vans'}
+              : activeCategoryTab === 'boarding'
+                ? 'Safe AC & Non-AC Pet Boarding Hostels with Hourly, Daily & Monthly Stays'
+                : 'Book Pampering Grooming at Top-Rated Salons or in Mobile Vans'}
           </h2>
           <p className="text-xs text-slate-600 hidden sm:block">
             Sanitized kits, 100% gentle certified handlers, and stress-free pet care with verified reviews.

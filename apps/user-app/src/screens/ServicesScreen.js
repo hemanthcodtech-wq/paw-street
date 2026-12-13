@@ -15,33 +15,49 @@ export default function ServicesScreen({ navigation }) {
 
   useEffect(() => {
     let mounted = true;
-    fetch(`${API_URL}/products`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (!mounted) return;
-        const list = Array.isArray(data?.products) ? data.products : [];
-        const onlyServices = list
-          .filter((p) => p.type === 'service' || (p.category || '').toLowerCase().includes('service'))
-          .map((p) => ({
-            id: p._id || p.id,
-            title: p.title || p.name || 'Pet Service',
-            category: p.serviceCategory || (p.category || '').replace(/^Service\s*-\s*/i, '') || 'Care Service',
-            provider: p.vendorName || 'Verified Pet Center',
-            price: p.price || 0,
-            mrp: p.mrp || 0,
-            visitingFee: p.visitingFee || 0,
-            deliveryChannel: p.deliveryChannel || 'home',
-            petType: p.petType || 'Dogs & Cats',
-            features: Array.isArray(p.features) ? p.features : [],
-            rating: p.rating || 4.8,
-            image: p.image || p.primaryImage || '',
-            description: p.description || '',
-          }));
-        setLiveServices(onlyServices);
-      })
-      .catch(() => {});
-    return () => { mounted = false; };
-  }, []);
+    const loadServices = () => {
+      fetch(`${API_URL}/products`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (!mounted) return;
+          const list = Array.isArray(data?.products) ? data.products : [];
+          const onlyServices = list
+            .filter((p) => p.type === 'service' || (p.category || '').toLowerCase().includes('service'))
+            .map((p) => ({
+              id: p._id || p.id,
+              title: p.title || p.name || 'Pet Service',
+              category: p.serviceCategory || (p.category || '').replace(/^Service\s*-\s*/i, '') || 'Care Service',
+              provider: p.vendorName || 'Verified Pet Center',
+              vendorId: p.vendorId || p.vendor?._id || '',
+              price: p.price || 0,
+              mrp: p.mrp || 0,
+              visitingFee: p.visitingFee || 0,
+              deliveryChannel: p.deliveryChannel || 'home',
+              petType: p.petType || 'Dogs & Cats',
+              features: Array.isArray(p.features) ? p.features : [],
+              rating: p.rating || 4.8,
+              image: p.image || p.primaryImage || '',
+              description: p.description || '',
+              effectiveLocation: p.effectiveLocation || p.serviceLocation || p.vendor?.location || null,
+              serviceLocation: p.serviceLocation || null,
+              vendorLocation: p.vendor?.location || null,
+              vetConfig: p.vetConfig || null,
+              boardingConfig: p.boardingConfig || null,
+              vendorPhone: p.vendor?.phone || p.vetConfig?.phone || '',
+              vendorEmail: p.vendor?.email || p.vetConfig?.email || '',
+            }));
+          setLiveServices(onlyServices);
+        })
+        .catch(() => {});
+    };
+
+    loadServices();
+    const unsub = navigation?.addListener ? navigation.addListener('focus', loadServices) : null;
+    return () => {
+      mounted = false;
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [navigation]);
 
   const handleBook = (srv) => {
     setSelectedService(srv);

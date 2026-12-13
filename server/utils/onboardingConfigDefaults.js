@@ -2,7 +2,7 @@ const DEFAULT_SERVICES = [
   {
     id: 'Pet Store',
     name: 'Pet Store',
-    description: 'Food & Accessories',
+    description: 'Food, Accessories & Medicine',
     icon: 'store',
     enabled: true,
     supportsDeliveryChannels: false
@@ -65,9 +65,14 @@ function normalizeLegacyServiceObject(raw) {
 
   if (canonicalKey) {
     const preset = DEFAULT_SERVICES.find((d) => d.id === canonicalKey);
+    const rawDesc = typeof raw === 'object' ? String(raw?.description || '').trim() : '';
+    const resolvedDesc =
+      canonicalKey === 'Pet Store' && (!rawDesc || rawDesc === 'Food & Accessories')
+        ? preset.description
+        : (rawDesc || preset.description);
     return {
       ...preset,
-      description: (typeof raw === 'object' && raw?.description) ? raw.description : preset.description,
+      description: resolvedDesc,
       icon: (typeof raw === 'object' && raw?.icon) ? raw.icon : preset.icon,
       enabled: typeof raw === 'object' && raw?.enabled !== undefined ? raw.enabled !== false : true,
       supportsDeliveryChannels:

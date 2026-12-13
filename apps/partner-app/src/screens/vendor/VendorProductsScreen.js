@@ -119,6 +119,8 @@ export default function VendorProductsScreen({ navigation }) {
     'Grooming',
     'Toys',
     'Beds',
+    'Medicine',
+    'Pets for Sale',
   ]);
 
   useEffect(() => {
@@ -128,6 +130,8 @@ export default function VendorProductsScreen({ navigation }) {
         const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
         if (Array.isArray(list) && list.length > 0) {
           const clean = list.filter((c) => c && c.toLowerCase() !== 'all');
+          if (!clean.some((c) => c.toLowerCase() === 'medicine')) clean.push('Medicine');
+          if (!clean.some((c) => c.toLowerCase().includes('pets for sale'))) clean.push('Pets for Sale');
           if (clean.length > 0) setFilterCategories(['All Categories', ...clean]);
         }
       })
@@ -182,14 +186,14 @@ export default function VendorProductsScreen({ navigation }) {
     if (target === 'boarding') return text.includes('board') || text.includes('daycare') || text.includes('hostel');
     return text.includes(String(target || '').toLowerCase());
   };
-  const isRetailItem = (p) => !isPetSaleItem(p) && !isServiceItem(p);
+  const isRetailItem = (p) => !isServiceItem(p);
 
   const hasBType = (kws) => {
     if (!businessTypes || businessTypes.length === 0) return true;
     return businessTypes.some((t) => kws.some((k) => String(t || '').toLowerCase().includes(k)));
   };
   const showRetailTab = hasBType(['store', 'retail', 'food']) || products.some(isRetailItem);
-  const showPetsTab = hasBType(['store', 'retail']) || products.some(isPetSaleItem);
+  const showPetsTab = false; // Merged inside Pet Store as 'Pets for Sale' subcategory
   const showGroomingTab = hasBType(['groom', 'spa']) || products.some((p) => isServiceCategoryMatch(p, 'grooming'));
   const showVetTab = hasBType(['vet', 'clinic']) || products.some((p) => isServiceCategoryMatch(p, 'veterinary'));
   const showBoardingTab = hasBType(['board', 'hostel', 'daycare']) || products.some((p) => isServiceCategoryMatch(p, 'boarding'));
@@ -202,7 +206,6 @@ export default function VendorProductsScreen({ navigation }) {
   useEffect(() => {
     const visible = [
       showRetailTab && 'retail',
-      showPetsTab && 'pets',
       showVetTab && 'veterinary',
       showGroomingTab && 'grooming',
       showBoardingTab && 'boarding',
@@ -211,7 +214,7 @@ export default function VendorProductsScreen({ navigation }) {
     if (visible.length > 0 && !visible.includes(activeSection)) {
       setActiveSection(visible[0]);
     }
-  }, [showRetailTab, showPetsTab, showVetTab, showGroomingTab, showBoardingTab, customBusinessServices.join(',')]);
+  }, [showRetailTab, showVetTab, showGroomingTab, showBoardingTab, customBusinessServices.join(',')]);
 
   const filteredProducts = products.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
@@ -236,7 +239,9 @@ export default function VendorProductsScreen({ navigation }) {
                   : isRetailItem(p);
     const matchCat =
       selectedCategory === 'All Categories' ||
-      (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
+      (selectedCategory === 'Pets for Sale'
+        ? isPetSaleItem(p)
+        : (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase()));
     const matchStock =
       stockFilter === 'All Stock Status' ||
       (stockFilter === 'In Stock Only' ? (p.stock || 0) > 0 : (p.stock || 0) <= 0);
@@ -264,7 +269,7 @@ export default function VendorProductsScreen({ navigation }) {
   };
 
   const openEditModal = (item) => {
-    const itemMode = isPetSaleItem(item) ? 'pets' : isServiceItem(item) ? 'services' : 'retail';
+    const itemMode = isServiceItem(item) ? 'services' : 'retail';
     navigation.navigate('VendorAddProduct', { product: item, mode: itemMode });
   };
 

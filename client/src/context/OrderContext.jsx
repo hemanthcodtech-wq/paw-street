@@ -153,6 +153,7 @@ export function OrderProvider({ children }) {
         razorpaySignature: orderData.razorpaySignature || orderData.paymentDetails?.razorpay_signature || ''
       },
       appointment: {
+        ...appointment,
         mode: appointment.mode || (hasService ? 'home_service' : 'product_delivery'),
         scheduledSlot: appointment.scheduledSlot || (hasService ? orderData.deliverySpeed : ''),
         petName: appointment.petName || '',
@@ -165,11 +166,17 @@ export function OrderProvider({ children }) {
     // Persist to backend — update local id if backend returns one
     try {
       const res = await api.createOrder(backendPayload);
+      if (res && res.success === false && res.message && appointment?.boardingSlotId) {
+        throw new Error(res.message);
+      }
       if (res?.success && res?.order) {
         newOrder.id = res.order.orderId || newOrder.id;
         newOrder._id = res.order._id;
       }
     } catch (err) {
+      if (appointment?.boardingSlotId && err?.message) {
+        throw err;
+      }
       console.warn('Order saved locally only:', err);
     }
 

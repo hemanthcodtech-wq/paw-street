@@ -1,13 +1,44 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
 export default function VendorOrdersScreen() {
-  const { vendorOrders, updateOrderStatus } = useVendor();
+  const { vendorOrders, updateOrderStatus, refreshVendorData } = useVendor();
   const [selectedFilter, setSelectedFilter] = useState('All');
+  const [checkingOutId, setCheckingOutId] = useState(null);
+
+  const handleBoardingCheckOut = async (orderId) => {
+    try {
+      setCheckingOutId(orderId);
+      let token = null;
+      for (const k of ['partnerToken', 'paw_partner_token', 'paw_vendor_token', 'token']) {
+        token = await AsyncStorage.getItem(k);
+        if (token) break;
+      }
+      const res = await fetch(`https://pawsnear.com/api/vendors/orders/${orderId}/boarding-checkout`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const data = await res.json();
+      if (data?.success) {
+        Alert.alert('Checked Out', 'Pet checked out and Boarding slot is now Free / Available!');
+        await refreshVendorData?.();
+      } else {
+        Alert.alert('Notice', data?.message || 'Could not complete check-out.');
+      }
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Network error.');
+    } finally {
+      setCheckingOutId(null);
+    }
+  };
 
   const filterTabs = ['All', 'Preparing', 'Ready for Pickup', 'Delivered'];
 
@@ -79,6 +110,18 @@ export default function VendorOrdersScreen() {
               <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
               <Text style={styles.addressText}>{item.deliveryAddress}</Text>
             </View>
+            {item.appointment?.boardingSlotId && (
+              <View style={{ backgroundColor: '#EEF2FF', borderRadius: 10, padding: 8, marginBottom: 8 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#3730A3' }}>
+                  🏨 Boarding Slot: {item.appointment.boardingSlotName || item.appointment.roomType || 'Hostel'} ({item.appointment.roomType || 'Room'})
+                </Text>
+                {item.appointment.durationCount > 0 && (
+                  <Text style={{ fontSize: 11, color: '#4338CA', marginTop: 2 }}>
+                    Duration: {item.appointment.durationCount} {item.appointment.durationUnit || 'day'}(s) • {item.appointment.boardingStatus === 'checked_out' ? 'Checked Out ✓' : 'Currently Occupied'}
+                  </Text>
+                )}
+              </View>
+            )}
 
             {/* Items */}
             <View style={styles.itemsWrapper}>
@@ -97,6 +140,19 @@ export default function VendorOrdersScreen() {
 
             {/* Action Buttons */}
             <View style={styles.actionsRow}>
+              {item.appointment?.boardingSlotId && item.appointment?.boardingStatus !== 'checked_out' && (
+                <TouchableOpacity
+                  style={[styles.actionBtnReady, { backgroundColor: '#059669' }]}
+                  disabled={checkingOutId === item.id}
+                  onPress={() => handleBoardingCheckOut(item.id)}
+                >
+                  <Ionicons name="log-out-outline" size={16} color={colors.white} />
+                  <Text style={styles.actionBtnText}>
+                    {checkingOutId === item.id ? 'Checking Out...' : 'Check Out & Free Slot'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
               {item.status === 'Preparing' && (
                 <TouchableOpacity
                   style={styles.actionBtnReady}

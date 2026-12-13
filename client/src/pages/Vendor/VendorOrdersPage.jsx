@@ -20,10 +20,29 @@ import {
   Bike
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
+import { api } from '../../services/api';
 
 export default function VendorOrdersPage() {
-  const { orders, deliveryBoys, assignDeliveryBoy, updateOrderStatus } = useVendor();
+  const { orders, deliveryBoys, assignDeliveryBoy, updateOrderStatus, fetchVendorData } = useVendor();
   const [searchParams] = useSearchParams();
+  const [checkingOutId, setCheckingOutId] = useState(null);
+
+  const handleBoardingCheckOut = async (orderId) => {
+    try {
+      setCheckingOutId(orderId);
+      const res = await api.request(`/vendors/orders/${orderId}/boarding-checkout`, { method: 'PUT' });
+      if (res?.success) {
+        alert(res.message || 'Checked out! Boarding slot is now free.');
+        await fetchVendorData?.();
+      } else {
+        alert(res?.message || 'Could not complete check-out.');
+      }
+    } catch (err) {
+      alert(err.message || 'Network error.');
+    } finally {
+      setCheckingOutId(null);
+    }
+  };
 
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -267,6 +286,13 @@ export default function VendorOrdersPage() {
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                     <span>{order.customerAddress}</span>
                   </p>
+                  {order.appointment?.boardingSlotId && (
+                    <p className="text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2.5 py-1.5 rounded-lg border border-indigo-200">
+                      🏨 {order.appointment.boardingSlotName || 'Boarding Slot'} ({order.appointment.roomType}) •{' '}
+                      {order.appointment.durationCount} {order.appointment.durationUnit || 'day'}(s) •{' '}
+                      {order.appointment.boardingStatus === 'checked_out' ? 'Checked Out ✓' : 'Occupied'}
+                    </p>
+                  )}
                   {order.notes && (
                     <p className="text-[10px] text-amber-800 bg-amber-50 px-2 py-1 rounded-md font-medium mt-1">
                       Instructions: {order.notes}
@@ -325,6 +351,15 @@ export default function VendorOrdersPage() {
 
                 {/* Status Advancement Actions */}
                 <div className="flex items-center gap-2">
+                  {order.appointment?.boardingSlotId && order.appointment?.boardingStatus !== 'checked_out' && (
+                    <button
+                      disabled={checkingOutId === order.id}
+                      onClick={() => handleBoardingCheckOut(order.id)}
+                      className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors disabled:opacity-50"
+                    >
+                      {checkingOutId === order.id ? 'Checking Out...' : 'Check Out & Free Slot'}
+                    </button>
+                  )}
                   {order.orderStatus === 'new' && (
                     <button
                       onClick={() => updateOrderStatus(order.id, 'preparing')}

@@ -20,7 +20,8 @@ import {
   Calendar,
   Upload,
   ImagePlus,
-  Loader2
+  Loader2,
+  MapPin
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
 import { api } from '../../services/api';
@@ -222,8 +223,7 @@ export default function VendorProductsPage() {
     });
   };
 
-  const showRetailTab = hasBusinessType(['store', 'retail', 'food']) || products.some((p) => !isPetSaleProd(p));
-  const showPetsTab = hasBusinessType(['store', 'retail']) || products.some(isPetSaleProd);
+  const showRetailTab = hasBusinessType(['store', 'retail', 'food']) || products.length > 0;
   const showGroomingTab = hasBusinessType(['groom', 'spa']) || (services || []).some((s) => String(s.category || s.serviceCategory || '').toLowerCase().includes('groom'));
   const showVetTab = hasBusinessType(['vet', 'clinic']) || (services || []).some((s) => String(s.category || s.serviceCategory || '').toLowerCase().includes('vet') || String(s.category || s.serviceCategory || '').toLowerCase().includes('clinic'));
   const showBoardingTab = hasBusinessType(['board', 'hostel', 'daycare']) || (services || []).some((s) => String(s.category || s.serviceCategory || '').toLowerCase().includes('board'));
@@ -254,7 +254,7 @@ export default function VendorProductsPage() {
   const [serviceModeFilter, setServiceModeFilter] = useState('all'); // 'all' | 'home_service' | 'clinic_visit' | 'Grooming' | 'Veterinary' | 'Boarding'
   const [showAddServiceModal, setShowAddServiceModal] = useState(false);
   const [editingService, setEditingService] = useState(null);
-  const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
+  const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine']);
   const [customCategoryName, setCustomCategoryName] = useState('');
 
   // Request New Services state
@@ -300,7 +300,9 @@ export default function VendorProductsPage() {
       .then((res) => {
         const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
         if (Array.isArray(list) && list.length > 0) {
-          setAdminCategories(list.filter((c) => c && c.toLowerCase() !== 'all'));
+          const clean = list.filter((c) => c && c.toLowerCase() !== 'all');
+          if (!clean.some((c) => c.toLowerCase() === 'medicine')) clean.push('Medicine');
+          setAdminCategories(clean);
         }
       })
       .catch(() => {});
@@ -354,6 +356,13 @@ export default function VendorProductsPage() {
     ageYears: ''
   });
 
+  const [svcMapsLinkInput, setSvcMapsLinkInput] = useState('');
+  const [locatingSvc, setLocatingSvc] = useState(false);
+  const [newVetFrom, setNewVetFrom] = useState('');
+  const [newVetTo, setNewVetTo] = useState('');
+  const [newBoardRoomType, setNewBoardRoomType] = useState('AC');
+  const [newBoardSlotName, setNewBoardSlotName] = useState('');
+
   // Form State for Add / Edit Service
   const [serviceFormData, setServiceFormData] = useState({
     name: '',
@@ -367,7 +376,14 @@ export default function VendorProductsPage() {
     visitingFee: '',
     image: '',
     description: '',
-    featuresText: 'Professional Gentle Care\nSanitized Equipment\nDoorstep Service'
+    featuresText: 'Professional Gentle Care\nSanitized Equipment\nDoorstep Service',
+    serviceLocation: { address: '', city: '', lat: null, lng: null, googleMapsUrl: '' },
+    vetConfig: { clinicName: '', doctorName: '', phone: '', email: '', slotFee: '', slots: [] },
+    boardingConfig: {
+      acRates: { hourly: '', daily: '', monthly: '' },
+      nonAcRates: { hourly: '', daily: '', monthly: '' },
+      slots: []
+    }
   });
 
   const handleOpenAddProduct = () => {
@@ -470,11 +486,113 @@ export default function VendorProductsPage() {
     return 'Grooming';
   };
 
+  const reverseGeoService = async (lat, lng) => {
+    try {
+      const nUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`;
+      const res = await fetch(nUrl);
+      const data = await res.json();
+      if (data?.address) {
+        const addr = data.display_name || '';
+        const city = data.address.city || data.address.town || data.address.suburb || 'Hyderabad';
+        setServiceFormData((prev) => ({
+          ...prev,
+          serviceLocation: {
+            ...(prev.serviceLocation || {}),
+            address: addr || prev.serviceLocation?.address || '',
+            city: city || prev.serviceLocation?.city || '',
+            lat,
+            lng
+          }
+        }));
+      }
+    } catch (_) {}
+  };
+
+  const handleLocateServiceGPS = () => {
+    if (!('geolocation' in navigator)) {
+      alert('Geolocation is not supported in this browser.');
+      return;
+    }
+    setLocatingSvc(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setServiceFormData((prev) => ({
+          ...prev,
+          serviceLocation: {
+            ...(prev.serviceLocation || {}),
+            lat,
+            lng,
+            googleMapsUrl: `https://www.google.com/maps?q=${lat},${lng}`
+          }
+        }));
+        await reverseGeoService(lat, lng);
+        setLocatingSvc(false);
+      },
+      (err) => {
+        setLocatingSvc(false);
+        alert(err?.message || 'Could not detect current location.');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  const handleExtractServiceMapsLink = async () => {
+    const trimmed = svcMapsLinkInput.trim();
+    if (!trimmed) {
+      alert('Please paste a Google Maps link first.');
+      return;
+    }
+    setLocatingSvc(true);
+    try {
+      let coords = null;
+      const atM = trimmed.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+      const qM = trimmed.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/);
+      if (atM) coords = { lat: parseFloat(atM[1]), lng: parseFloat(atM[2]) };
+      else if (qM) coords = { lat: parseFloat(qM[1]), lng: parseFloat(qM[2]) };
+
+      if (!coords) {
+        const res = await api.request('/auth/resolve-maps-link', {
+          method: 'POST',
+          body: JSON.stringify({ url: trimmed })
+        });
+        if (res?.success && res.lat && res.lng) {
+          coords = { lat: Number(res.lat), lng: Number(res.lng) };
+        }
+      }
+      if (!coords) {
+        alert('Could not extract coordinates from this link.');
+        setLocatingSvc(false);
+        return;
+      }
+      setServiceFormData((prev) => ({
+        ...prev,
+        serviceLocation: {
+          ...(prev.serviceLocation || {}),
+          lat: coords.lat,
+          lng: coords.lng,
+          googleMapsUrl: trimmed
+        }
+      }));
+      await reverseGeoService(coords.lat, coords.lng);
+      setSvcMapsLinkInput('');
+    } catch (err) {
+      alert(err.message || 'Could not extract location from link.');
+    } finally {
+      setLocatingSvc(false);
+    }
+  };
+
   const handleOpenAddService = (overrideCategory) => {
     const defaultCat = typeof overrideCategory === 'string'
       ? overrideCategory
       : getServiceDefaultCategory(activeCatalogMode);
     setEditingService(null);
+    setSvcMapsLinkInput('');
+    setNewVetFrom('');
+    setNewVetTo('');
+    setNewBoardSlotName('');
     setServiceFormData({
       name: '',
       shortName: '',
@@ -495,13 +613,24 @@ export default function VendorProductsPage() {
         ? '24/7 Caretaker Supervision\nFresh Meals & Clean Bedding\nDaily Photo & Video Updates'
         : defaultCat === 'Veterinary'
           ? 'Licensed Veterinarian Checkup\nVitals & Coat Assessment\nDigital Prescription & Health Record'
-          : 'Certified Professional Care\nSanitized Clinical Kit\nWarm Hydrobath & Gentle Drying'
+          : 'Certified Professional Care\nSanitized Clinical Kit\nWarm Hydrobath & Gentle Drying',
+      serviceLocation: { address: '', city: '', lat: null, lng: null, googleMapsUrl: '' },
+      vetConfig: { clinicName: '', doctorName: '', phone: '', email: '', slotFee: '', slots: [] },
+      boardingConfig: {
+        acRates: { hourly: '', daily: '', monthly: '' },
+        nonAcRates: { hourly: '', daily: '', monthly: '' },
+        slots: []
+      }
     });
     setShowAddServiceModal(true);
   };
 
   const handleOpenEditService = (srv) => {
     setEditingService(srv);
+    setSvcMapsLinkInput('');
+    setNewVetFrom('');
+    setNewVetTo('');
+    setNewBoardSlotName('');
     setServiceFormData({
       name: srv.name,
       shortName: srv.shortName || srv.name,
@@ -514,21 +643,82 @@ export default function VendorProductsPage() {
       visitingFee: srv.visitingFee ?? (srv.deliveryMode === 'home_service' || srv.deliveryMode === 'both' ? 99 : 0),
       image: srv.image || '',
       description: srv.description || '',
-      featuresText: (srv.features || []).join('\n')
+      featuresText: (srv.features || []).join('\n'),
+      serviceLocation: srv.serviceLocation || { address: '', city: '', lat: null, lng: null, googleMapsUrl: '' },
+      vetConfig: srv.vetConfig || { clinicName: srv.name || '', doctorName: '', phone: '', email: '', slotFee: srv.price || '', slots: [] },
+      boardingConfig: srv.boardingConfig || {
+        acRates: { hourly: '', daily: '', monthly: '' },
+        nonAcRates: { hourly: '', daily: '', monthly: '' },
+        slots: []
+      }
     });
     setShowAddServiceModal(true);
   };
 
   const handleSaveService = (e) => {
     e.preventDefault();
+    const isVet = /vet|clinic/i.test(String(serviceFormData.category || ''));
+    const isBoard = /board|hostel|daycare/i.test(String(serviceFormData.category || ''));
     const features = serviceFormData.featuresText
       .split('\n')
       .map(f => f.trim())
       .filter(Boolean);
 
+    let resolvedPrice = Number(serviceFormData.price) || 0;
+    if (isVet) {
+      if (!(serviceFormData.vetConfig?.slots?.length > 0)) {
+        alert('Please add at least one Available Consultation Slot (From Time -> To Time).');
+        return;
+      }
+      resolvedPrice = Number(serviceFormData.vetConfig?.slotFee || serviceFormData.price) || 0;
+    } else if (isBoard) {
+      const ac = serviceFormData.boardingConfig?.acRates || {};
+      const nonAc = serviceFormData.boardingConfig?.nonAcRates || {};
+      const rates = [nonAc.daily, ac.daily, nonAc.hourly, ac.hourly, nonAc.monthly, ac.monthly]
+        .map((x) => Number(x) || 0)
+        .filter((x) => x > 0);
+      if (rates.length === 0) {
+        alert('Please enter at least one AC or Non-AC boarding rate.');
+        return;
+      }
+      if (!(serviceFormData.boardingConfig?.slots?.length > 0)) {
+        alert('Please add at least one AC or Non-AC Boarding Slot.');
+        return;
+      }
+      resolvedPrice = Math.min(...rates);
+    }
+
     const payload = {
       ...serviceFormData,
-      features
+      name: isVet ? (serviceFormData.name || serviceFormData.vetConfig?.clinicName || 'Veterinary Consultation') : serviceFormData.name,
+      price: resolvedPrice,
+      mrp: Number(serviceFormData.mrp) || resolvedPrice,
+      features,
+      ...(isVet
+        ? {
+            vetConfig: {
+              ...serviceFormData.vetConfig,
+              slotFee: Number(serviceFormData.vetConfig?.slotFee || resolvedPrice) || 0
+            }
+          }
+        : {}),
+      ...(isBoard
+        ? {
+            boardingConfig: {
+              acRates: {
+                hourly: Number(serviceFormData.boardingConfig?.acRates?.hourly) || 0,
+                daily: Number(serviceFormData.boardingConfig?.acRates?.daily) || 0,
+                monthly: Number(serviceFormData.boardingConfig?.acRates?.monthly) || 0
+              },
+              nonAcRates: {
+                hourly: Number(serviceFormData.boardingConfig?.nonAcRates?.hourly) || 0,
+                daily: Number(serviceFormData.boardingConfig?.nonAcRates?.daily) || 0,
+                monthly: Number(serviceFormData.boardingConfig?.nonAcRates?.monthly) || 0
+              },
+              slots: serviceFormData.boardingConfig?.slots || []
+            }
+          }
+        : {})
     };
 
     if (editingService) {
@@ -550,22 +740,22 @@ export default function VendorProductsPage() {
     return c === 'pet-sale' || c.includes('pets for sale') || c.includes('pet-sale');
   };
 
-  // Filtered Products
+  // Filtered Products (Pet Store includes both retail & Pets for Sale subcategory)
   const filteredProducts = products.filter(p => {
     const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           (p.brand && p.brand.toLowerCase().includes(searchQuery.toLowerCase())) ||
                           (p.breed && p.breed.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesMode = activeCatalogMode === 'pet-sale' ? isPetSaleProd(p) : !isPetSaleProd(p);
     const matchesCategory =
-      activeCatalogMode === 'pet-sale'
-        ? true
-        : categoryFilter === 'all' || p.category === categoryFilter;
+      categoryFilter === 'all' ||
+      (categoryFilter === 'pet-sale'
+        ? isPetSaleProd(p)
+        : String(p.category || '').toLowerCase().includes(categoryFilter.toLowerCase()));
     const matchesStock = stockFilter === 'all' 
       ? true 
       : stockFilter === 'in_stock' 
       ? (p.inStock && p.stockCount > 0) 
       : (!p.inStock || p.stockCount === 0);
-    return matchesSearch && matchesMode && matchesCategory && matchesStock;
+    return matchesSearch && matchesCategory && matchesStock;
   });
 
   const isServiceCategoryMatch = (srv, target) => {
@@ -631,27 +821,13 @@ export default function VendorProductsPage() {
             <button
               onClick={() => { setActiveCatalogMode('products'); setCategoryFilter('all'); }}
               className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
-                activeCatalogMode === 'products'
+                activeCatalogMode === 'products' || activeCatalogMode === 'pet-sale'
                   ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Package className="w-3.5 h-3.5 text-amber-500" />
-              <span>📦 Pet Store ({products.filter(p => !isPetSaleProd(p)).length})</span>
-            </button>
-          )}
-
-          {showPetsTab && (
-            <button
-              onClick={() => { setActiveCatalogMode('pet-sale'); setCategoryFilter('pet-sale'); }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
-                activeCatalogMode === 'pet-sale'
-                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span className="text-lime-600">🐾</span>
-              <span>Pets for Sale ({products.filter(isPetSaleProd).length})</span>
+              <span>📦 Pet Store ({products.length})</span>
             </button>
           )}
 
@@ -757,9 +933,10 @@ export default function VendorProductsPage() {
               >
                 <option value="all">All Categories</option>
                 <option value="food">Pet Food</option>
+                <option value="treats">Treats</option>
                 <option value="accessories">Accessories & Collars</option>
                 <option value="grooming">Grooming & Shampoos</option>
-                <option value="medicines">Pharmacy & Healthcare</option>
+                <option value="medicine">Medicine & Healthcare</option>
                 <option value="toys">Toys & Beds</option>
                 <option value="pet-sale">Pets for Sale</option>
               </select>
@@ -1179,66 +1356,67 @@ export default function VendorProductsPage() {
             {/* Scrollable Form Body */}
             <form onSubmit={handleSaveProduct} className="flex flex-col min-h-0 flex-1">
               <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1 space-y-4 text-xs">
-                {!isPetSaleForm && <div>
+                <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Product Full Title *
+                    Category / Subcategory *
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={productFormData.name || ''}
-                    onChange={(e) => setProductFormData({ ...productFormData, name: e.target.value })}
-                    placeholder="e.g. Royal Canin Medium Adult Dog Food 4kg"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                  />
-                </div>}
+                  <select
+                    value={productFormData.category}
+                    onChange={(e) => setProductFormData({ ...productFormData, category: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400 font-semibold"
+                  >
+                    {adminCategories.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                    <option value="pet-sale">Pets for Sale</option>
+                    <option value="__custom__">+ Custom Category (Admin Approval)</option>
+                  </select>
+                  {productFormData.category === '__custom__' && (
+                    <div className="mt-2">
+                      <input
+                        type="text"
+                        required
+                        value={customCategoryName}
+                        onChange={(e) => setCustomCategoryName(e.target.value)}
+                        placeholder="Enter custom category name (requires Admin approval)"
+                        className="w-full bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-amber-500"
+                      />
+                      <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                        Product will stay in Pending status until Admin approves this category.
+                      </p>
+                    </div>
+                  )}
+                </div>
 
-                {!isPetSaleForm && <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Brand Name
-                    </label>
-                    <input
-                      type="text"
-                      value={productFormData.brand || ''}
-                      onChange={(e) => setProductFormData({ ...productFormData, brand: e.target.value })}
-                      placeholder="e.g. Royal Canin / Pedigree"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                    />
+                {!isPetSaleForm && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Product Full Title *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={productFormData.name || ''}
+                        onChange={(e) => setProductFormData({ ...productFormData, name: e.target.value })}
+                        placeholder="e.g. Royal Canin Medium Adult Dog Food 4kg"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Brand Name
+                      </label>
+                      <input
+                        type="text"
+                        value={productFormData.brand || ''}
+                        onChange={(e) => setProductFormData({ ...productFormData, brand: e.target.value })}
+                        placeholder="e.g. Royal Canin / Pedigree"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
                   </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Category *
-                    </label>
-                    <select
-                      value={productFormData.category}
-                      onChange={(e) => setProductFormData({ ...productFormData, category: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
-                    >
-                      {adminCategories.map((cat) => (
-                        <option key={cat} value={cat}>{cat}</option>
-                      ))}
-                      <option value="pet-sale">Pets for Sale</option>
-                      <option value="__custom__">+ Custom Category (Admin Approval)</option>
-                    </select>
-                    {productFormData.category === '__custom__' && (
-                      <div className="mt-2">
-                        <input
-                          type="text"
-                          required
-                          value={customCategoryName}
-                          onChange={(e) => setCustomCategoryName(e.target.value)}
-                          placeholder="Enter custom category name (requires Admin approval)"
-                          className="w-full bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-amber-500"
-                        />
-                        <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                          Product will stay in Pending status until Admin approves this category.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>}
+                )}
 
                 <div className={isPetSaleForm ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-3 gap-3'}>
                   <div>
@@ -1782,6 +1960,320 @@ export default function VendorProductsPage() {
                 </div>
                 )}
 
+                {/vet|clinic/i.test(String(serviceFormData.category || '')) ? (
+                  <>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Clinic / Doctor Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={serviceFormData.vetConfig?.clinicName || serviceFormData.name || ''}
+                        onChange={(e) =>
+                          setServiceFormData({
+                            ...serviceFormData,
+                            name: e.target.value,
+                            vetConfig: { ...(serviceFormData.vetConfig || {}), clinicName: e.target.value }
+                          })
+                        }
+                        placeholder="e.g. Dr. Ramesh Vet Care Clinic"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Phone Number *</label>
+                        <input
+                          type="text"
+                          required
+                          value={serviceFormData.vetConfig?.phone || ''}
+                          onChange={(e) =>
+                            setServiceFormData({
+                              ...serviceFormData,
+                              vetConfig: { ...(serviceFormData.vetConfig || {}), phone: e.target.value }
+                            })
+                          }
+                          placeholder="+91 9876543210"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Email ID *</label>
+                        <input
+                          type="email"
+                          required
+                          value={serviceFormData.vetConfig?.email || ''}
+                          onChange={(e) =>
+                            setServiceFormData({
+                              ...serviceFormData,
+                              vetConfig: { ...(serviceFormData.vetConfig || {}), email: e.target.value }
+                            })
+                          }
+                          placeholder="clinic@example.com"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Slot Booking Amount (₹) *</label>
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          value={serviceFormData.vetConfig?.slotFee ?? serviceFormData.price ?? ''}
+                          onChange={(e) =>
+                            setServiceFormData({
+                              ...serviceFormData,
+                              price: e.target.value,
+                              vetConfig: { ...(serviceFormData.vetConfig || {}), slotFee: e.target.value }
+                            })
+                          }
+                          placeholder="500"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Supported Pet Type</label>
+                        <select
+                          value={serviceFormData.petType}
+                          onChange={(e) => setServiceFormData({ ...serviceFormData, petType: e.target.value })}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs"
+                        >
+                          <option value="Dogs & Cats">Dogs & Cats</option>
+                          <option value="Dog">Dogs only</option>
+                          <option value="Cat">Cats only</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+                      <p className="font-bold text-slate-800 text-xs">Available Consultation Slots (From → To) *</p>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="From (09:00 AM)"
+                          value={newVetFrom}
+                          onChange={(e) => setNewVetFrom(e.target.value)}
+                          className="flex-1 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs"
+                        />
+                        <input
+                          type="text"
+                          placeholder="To (10:00 AM)"
+                          value={newVetTo}
+                          onChange={(e) => setNewVetTo(e.target.value)}
+                          className="flex-1 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newVetFrom.trim() || !newVetTo.trim()) return;
+                            const slot = {
+                              id: `vs-${Date.now()}`,
+                              fromTime: newVetFrom.trim(),
+                              toTime: newVetTo.trim(),
+                              label: `${newVetFrom.trim()} - ${newVetTo.trim()}`,
+                              isAvailable: true
+                            };
+                            setServiceFormData((prev) => ({
+                              ...prev,
+                              vetConfig: {
+                                ...(prev.vetConfig || {}),
+                                slots: [...(prev.vetConfig?.slots || []), slot]
+                              }
+                            }));
+                            setNewVetFrom('');
+                            setNewVetTo('');
+                          }}
+                          className="px-3 py-2 bg-slate-900 text-white rounded-xl font-bold text-xs"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                      <div className="space-y-1.5">
+                        {(serviceFormData.vetConfig?.slots || []).map((sl, idx) => (
+                          <div key={sl.id || idx} className="flex items-center justify-between bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+                            <span className="font-bold text-slate-800">🕐 {sl.fromTime} → {sl.toTime}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setServiceFormData((prev) => ({
+                                  ...prev,
+                                  vetConfig: {
+                                    ...(prev.vetConfig || {}),
+                                    slots: (prev.vetConfig?.slots || []).filter((_, i) => i !== idx)
+                                  }
+                                }))
+                              }
+                              className="text-rose-600"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : /board|hostel|daycare/i.test(String(serviceFormData.category || '')) ? (
+                  <>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Boarding Hostel Title *</label>
+                      <input
+                        type="text"
+                        required
+                        value={serviceFormData.name || ''}
+                        onChange={(e) => setServiceFormData({ ...serviceFormData, name: e.target.value })}
+                        placeholder="e.g. PawStay AC & Non-AC Hostel"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs"
+                      />
+                    </div>
+                    <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 space-y-2">
+                      <p className="font-bold text-blue-900 text-xs">AC Room Rates (₹)</p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {['hourly', 'daily', 'monthly'].map((u) => (
+                          <div key={u}>
+                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Per {u === 'hourly' ? 'Hour' : u === 'daily' ? 'Day' : 'Month'}</label>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="₹"
+                              value={serviceFormData.boardingConfig?.acRates?.[u] ?? ''}
+                              onChange={(e) =>
+                                setServiceFormData((prev) => ({
+                                  ...prev,
+                                  boardingConfig: {
+                                    ...(prev.boardingConfig || {}),
+                                    acRates: { ...(prev.boardingConfig?.acRates || {}), [u]: e.target.value }
+                                  }
+                                }))
+                              }
+                              className="w-full bg-white border border-blue-200 rounded-xl p-2 text-xs font-bold"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 space-y-2">
+                      <p className="font-bold text-emerald-900 text-xs">Non-AC Room Rates (₹)</p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {['hourly', 'daily', 'monthly'].map((u) => (
+                          <div key={u}>
+                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Per {u === 'hourly' ? 'Hour' : u === 'daily' ? 'Day' : 'Month'}</label>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="₹"
+                              value={serviceFormData.boardingConfig?.nonAcRates?.[u] ?? ''}
+                              onChange={(e) =>
+                                setServiceFormData((prev) => ({
+                                  ...prev,
+                                  boardingConfig: {
+                                    ...(prev.boardingConfig || {}),
+                                    nonAcRates: { ...(prev.boardingConfig?.nonAcRates || {}), [u]: e.target.value }
+                                  }
+                                }))
+                              }
+                              className="w-full bg-white border border-emerald-200 rounded-xl p-2 text-xs font-bold"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+                      <p className="font-bold text-slate-800 text-xs">Boarding Hostel Slots (AC / Non-AC) *</p>
+                      <div className="flex gap-2">
+                        <select
+                          value={newBoardRoomType}
+                          onChange={(e) => setNewBoardRoomType(e.target.value)}
+                          className="bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold"
+                        >
+                          <option value="AC">AC</option>
+                          <option value="Non-AC">Non-AC</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder={`e.g. ${newBoardRoomType} Kennel`}
+                          value={newBoardSlotName}
+                          onChange={(e) => setNewBoardSlotName(e.target.value)}
+                          className="flex-1 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const existing = serviceFormData.boardingConfig?.slots || [];
+                            const slot = {
+                              id: `bs-${Date.now()}-${existing.length}`,
+                              name: newBoardSlotName.trim() || `${newBoardRoomType} Kennel ${existing.length + 1}`,
+                              roomType: newBoardRoomType,
+                              status: 'available',
+                              currentOrderId: '',
+                              occupiedByPet: ''
+                            };
+                            setServiceFormData((prev) => ({
+                              ...prev,
+                              boardingConfig: {
+                                ...(prev.boardingConfig || {}),
+                                slots: [...existing, slot]
+                              }
+                            }));
+                            setNewBoardSlotName('');
+                          }}
+                          className="px-3 py-2 bg-slate-900 text-white rounded-xl font-bold text-xs"
+                        >
+                          + Add Slot
+                        </button>
+                      </div>
+                      <div className="space-y-1.5">
+                        {(serviceFormData.boardingConfig?.slots || []).map((sl, idx) => (
+                          <div key={sl.id || idx} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-200">
+                            <div>
+                              <span className="font-bold text-slate-900">{sl.name} ({sl.roomType})</span>
+                              <span className={`ml-2 text-[10px] font-black ${sl.status === 'occupied' ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                {sl.status === 'occupied' ? `Occupied (${sl.occupiedByPet || 'Pet'})` : 'Available'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {sl.status === 'occupied' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setServiceFormData((prev) => ({
+                                      ...prev,
+                                      boardingConfig: {
+                                        ...(prev.boardingConfig || {}),
+                                        slots: (prev.boardingConfig?.slots || []).map((it, i) =>
+                                          i === idx ? { ...it, status: 'available', currentOrderId: '', occupiedByPet: '' } : it
+                                        )
+                                      }
+                                    }))
+                                  }
+                                  className="px-2 py-1 bg-emerald-600 text-white rounded-lg text-[10px] font-bold"
+                                >
+                                  Check Out
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setServiceFormData((prev) => ({
+                                    ...prev,
+                                    boardingConfig: {
+                                      ...(prev.boardingConfig || {}),
+                                      slots: (prev.boardingConfig?.slots || []).filter((_, i) => i !== idx)
+                                    }
+                                  }))
+                                }
+                                className="text-rose-600"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
                     Service Package Title *
@@ -1870,6 +2362,61 @@ export default function VendorProductsPage() {
                     </div>
                   ) : null}
                 </div>
+                  </>
+                )}
+
+                {/vet|clinic|board|hostel|daycare/i.test(String(serviceFormData.category || '')) && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-amber-600" />
+                        {/vet|clinic/i.test(String(serviceFormData.category || '')) ? 'Veterinary Clinic Location' : 'Pet Boarding Hostel Location'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleLocateServiceGPS}
+                        disabled={locatingSvc}
+                        className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-lg text-[11px]"
+                      >
+                        {locatingSvc ? 'Detecting...' : 'Locate Me'}
+                      </button>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Paste Google Maps link (short or long)..."
+                        value={svcMapsLinkInput}
+                        onChange={(e) => setSvcMapsLinkInput(e.target.value)}
+                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleExtractServiceMapsLink}
+                        disabled={locatingSvc}
+                        className="px-3 py-2 bg-slate-900 text-white rounded-xl font-bold text-xs"
+                      >
+                        Extract
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Full Address (Street, Area, City)"
+                      value={serviceFormData.serviceLocation?.address || ''}
+                      onChange={(e) =>
+                        setServiceFormData((prev) => ({
+                          ...prev,
+                          serviceLocation: { ...(prev.serviceLocation || {}), address: e.target.value }
+                        }))
+                      }
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs"
+                    />
+                    {serviceFormData.serviceLocation?.lat != null && (
+                      <p className="text-[11px] font-bold text-emerald-700">
+                        📍 Pinned: {serviceFormData.serviceLocation.lat}, {serviceFormData.serviceLocation.lng}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <ImageUploadField
                   label="Service Image"

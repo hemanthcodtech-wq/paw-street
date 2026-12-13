@@ -125,12 +125,16 @@ router.get('/', async (req, res) => {
     const normalizedProducts = products.map((doc) => {
       const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
       const img = normalizeImg(obj.primaryImage || obj.image || (Array.isArray(obj.images) ? obj.images[0] : ''));
+      const svcLoc = obj.serviceLocation && (obj.serviceLocation.lat != null || obj.serviceLocation.address)
+        ? obj.serviceLocation
+        : (obj.vendor?.location || {});
       return {
         ...obj,
         name: obj.name || obj.title,
         title: obj.title || obj.name,
         primaryImage: img,
-        image: img
+        image: img,
+        effectiveLocation: svcLoc
       };
     });
 

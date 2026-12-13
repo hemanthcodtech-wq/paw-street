@@ -14,7 +14,10 @@ import {
   ShieldCheck,
   Plus,
   Building,
-  DollarSign
+  DollarSign,
+  Phone,
+  Mail,
+  ExternalLink
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useVendor } from '../../context/VendorContext';
@@ -60,6 +63,11 @@ export default function BookingModal({ salon, isOpen, onClose }) {
   const [serviceType, setServiceType] = useState(initialServiceType); // 'home' | 'clinic'
   const [selectedDate, setSelectedDate] = useState(initialDates[0].fullLabel);
   const [selectedSlot, setSelectedSlot] = useState('03:00 PM');
+  const [selectedVetSlotId, setSelectedVetSlotId] = useState('');
+  const [roomType, setRoomType] = useState('AC');
+  const [durationUnit, setDurationUnit] = useState('daily'); // 'hourly' | 'daily' | 'monthly'
+  const [durationCount, setDurationCount] = useState(1);
+  const [selectedBoardingSlotId, setSelectedBoardingSlotId] = useState('');
   const [homeAddress, setHomeAddress] = useState('Villa 14, Rainbow Meadows, Jubilee Hills');
   const [selectedAddons, setSelectedAddons] = useState([]);
   const [paymentMethod, setPaymentMethod] = useState('upi'); // 'upi' | 'card' | 'cod'
@@ -124,9 +132,54 @@ export default function BookingModal({ salon, isOpen, onClose }) {
 
   const showAddons = addOnOptions.length > 0;
 
-  const slots = [
-    '09:30 AM', '11:00 AM', '01:30 PM', '03:00 PM', '04:30 PM', '06:00 PM'
-  ];
+  const vetCfg = activeServiceObj?.vetConfig || salon.vetConfig || null;
+  const boardingCfg = activeServiceObj?.boardingConfig || salon.boardingConfig || null;
+  const isVet = activeServiceObj?.serviceType === 'clinic' || salon.type === 'clinic' || Boolean(vetCfg && (vetCfg.clinicName || vetCfg.doctorName || (vetCfg.slots || []).length > 0));
+  const isBoarding = activeServiceObj?.serviceType === 'boarding' || salon.type === 'boarding' || Boolean(boardingCfg && ((boardingCfg.slots || []).length > 0 || boardingCfg.acRates?.daily > 0 || boardingCfg.nonAcRates?.daily > 0));
+  const serviceLoc = activeServiceObj?.effectiveLocation || activeServiceObj?.serviceLocation || salon.effectiveLocation || salon.serviceLocation || null;
+  const formattedServiceLoc = serviceLoc
+    ? ([serviceLoc.address, serviceLoc.city, serviceLoc.pincode].filter(Boolean).join(', ') || salon.address)
+    : (salon.address || '');
+  const mapsUrl = serviceLoc && Number.isFinite(Number(serviceLoc.lat)) && Number.isFinite(Number(serviceLoc.lng)) && Number(serviceLoc.lat) !== 0
+    ? `https://www.google.com/maps/search/?api=1&query=${serviceLoc.lat},${serviceLoc.lng}`
+    : formattedServiceLoc
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formattedServiceLoc)}`
+      : '';
+
+  const configuredVetSlots = Array.isArray(vetCfg?.slots)
+    ? vetCfg.slots.filter((s) => s && s.isActive !== false && (s.from || s.to)).map((s, idx) => ({
+        id: s.id || `vet_${idx}`,
+        label: `${s.from || ''} - ${s.to || ''}`.trim().replace(/^-|-$/g, '').trim(),
+        tag: s.label || ''
+      }))
+    : [];
+  const defaultSlots = ['09:30 AM', '11:00 AM', '01:30 PM', '03:00 PM', '04:30 PM', '06:00 PM'];
+  const slotOptions = configuredVetSlots.length > 0
+    ? configuredVetSlots
+    : defaultSlots.map((s, idx) => ({ id: `def_${idx}`, label: s, tag: '' }));
+
+  useEffect(() => {
+    if (slotOptions.length > 0 && !slotOptions.some((s) => s.label === selectedSlot)) {
+      setSelectedSlot(slotOptions[0].label);
+      setSelectedVetSlotId(slotOptions[0].id);
+    }
+  }, [selectedService, configuredVetSlots.length]);
+
+  const allBoardingSlots = Array.isArray(boardingCfg?.slots) ? boardingCfg.slots : [];
+  const filteredBoardingSlots = allBoardingSlots.filter((s) => (s.roomType || 'AC') === roomType);
+  useEffect(() => {
+    if (!isBoarding) return;
+    const avail = filteredBoardingSlots.find((s) => s.status !== 'occupied');
+    setSelectedBoardingSlotId(avail ? (avail.id || avail._id) : '');
+  }, [roomType, isBoarding, filteredBoardingSlots.length]);
+
+  const getBoardingRate = (rType, unit) => {
+    const bag = rType === 'AC' ? (boardingCfg?.acRates || {}) : (boardingCfg?.nonAcRates || {});
+    const v = Number(bag?.[unit] || 0);
+    if (v > 0) return v;
+    return Number(bag?.daily || bag?.hourly || bag?.monthly || activeServiceObj?.price || 0);
+  };
+  const boardingUnitRate = getBoardingRate(roomType, durationUnit);
 
   const activePetObj = pets.find(p => p.id === selectedPet) || {
     id: 'pet-1',
@@ -135,11 +188,18 @@ export default function BookingModal({ salon, isOpen, onClose }) {
   };
   const selectedPetAllowed = petMatchesService(activePetObj, supportedPetType);
 
-  const visitingFee = serviceType === 'home'
+  const vetSlotFee = Number(vetCfg?.slotFee) > 0 ? Number(vetCfg.slotFee) : Number(activeServiceObj?.price || 0);
+  const baseServicePrice = isBoarding
+    ? boardingUnitRate * Math.max(1, durationCount)
+    : isVet
+      ? vetSlotFee
+      : Number(activeServiceObj?.price || 0);
+
+  const visitingFee = (!isBoarding && serviceType === 'home')
     ? Number(activeServiceObj.visitingFee ?? salon.homeVisitingFee ?? 0)
     : 0;
   const addonsTotal = selectedAddons.reduce((sum, a) => sum + a.price, 0);
-  const finalTotal = (activeServiceObj?.price || 0) + visitingFee + addonsTotal;
+  const finalTotal = baseServicePrice + visitingFee + addonsTotal;
 
   const toggleAddon = (addon) => {
     if (selectedAddons.some(a => a.id === addon.id)) {
@@ -205,11 +265,18 @@ export default function BookingModal({ salon, isOpen, onClose }) {
       return;
     }
 
+    if (isBoarding && filteredBoardingSlots.length > 0 && !selectedBoardingSlotId) {
+      window.alert(`All ${roomType} boarding slots are currently occupied. Please pick another room type.`);
+      return;
+    }
+
     setIsProcessing(true);
 
     const isClinicVisit = serviceType === 'clinic';
     const vendorId = salon.vendorId || salon.vendor || activeServiceObj.vendorId || activeServiceObj.vendor || '';
     const serviceId = activeServiceObj._id || activeServiceObj.id;
+    const chosenBoardingSlot = filteredBoardingSlots.find((s) => (s.id || s._id) === selectedBoardingSlotId);
+    const unitLabel = durationUnit === 'hourly' ? 'Hour(s)' : durationUnit === 'monthly' ? 'Month(s)' : 'Day(s)';
     
     let paymentResponse = null;
     try {
@@ -232,31 +299,39 @@ export default function BookingModal({ salon, isOpen, onClose }) {
 
     const bookingPayload = {
       id: `BKG-${Math.floor(100000 + Math.random() * 900000)}`,
-      orderType: serviceType === 'home' ? 'home_service' : 'clinic_visit',
-      serviceCategory: salon.type === 'clinic' ? 'Veterinary' : 'Grooming',
+      orderType: isBoarding ? 'boarding' : serviceType === 'home' ? 'home_service' : 'clinic_visit',
+      serviceCategory: isBoarding ? 'Pet Boarding' : isVet ? 'Veterinary' : 'Grooming',
       serviceName: activeServiceObj.name,
       petName: `${activePetObj.name} (${activePetObj.breed})`,
-      customerName: 'Hemanth (Pet Parent)',
-      customerPhone: '+91 98450 11223',
-      customerAddress: serviceType === 'home' 
-        ? homeAddress 
-        : `In-Clinic Visit (${salon.name}, ${salon.address})`,
-      scheduledSlot: `${selectedDate}, ${selectedSlot}`,
+      customerName: user?.name || 'Pet Parent',
+      customerPhone: user?.phone || '+91 98450 11223',
+      customerAddress: isBoarding
+        ? `Boarding Drop-off: ${formattedServiceLoc || salon.name}`
+        : serviceType === 'home'
+          ? homeAddress
+          : `In-Clinic Visit (${salon.name}, ${formattedServiceLoc || salon.address})`,
+      scheduledSlot: isBoarding
+        ? `${selectedDate} • ${durationCount} ${unitLabel}${chosenBoardingSlot ? ` (${chosenBoardingSlot.name})` : ''}`
+        : `${selectedDate}, ${selectedSlot}`,
       items: [
         {
           id: serviceId,
           product: serviceId,
           name: activeServiceObj.name,
-          quantity: 1,
-          price: activeServiceObj.price,
+          quantity: isBoarding ? durationCount : 1,
+          price: isBoarding ? boardingUnitRate : baseServicePrice,
           image: activeServiceObj.image || salon.image || '/images/cat_grooming.jpg',
           type: 'service',
           isService: true,
           vendorId,
           vendorName: salon.name,
           storeName: salon.name,
-          serviceMode: isClinicVisit ? 'Clinic Visit' : 'At-Home Service',
-          selectedSize: isClinicVisit ? 'Clinic Visit' : 'At-Home Service'
+          serviceMode: isBoarding
+            ? `${roomType} (${durationCount} ${unitLabel})`
+            : isClinicVisit ? 'Clinic Visit' : 'At-Home Service',
+          selectedSize: isBoarding
+            ? `${roomType} (${durationCount} ${unitLabel})`
+            : isClinicVisit ? 'Clinic Visit' : 'At-Home Service'
         },
         ...selectedAddons.map(a => ({
           id: a.id,
@@ -307,10 +382,19 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         finalTotal,
         appointment: {
           mode: bookingPayload.orderType,
+          bookingDate: selectedDate,
           scheduledSlot: bookingPayload.scheduledSlot,
           petName: bookingPayload.petName,
           serviceCategory: bookingPayload.serviceCategory,
           serviceName: bookingPayload.serviceName,
+          serviceId: serviceId || '',
+          vetSlotId: isVet ? selectedVetSlotId : '',
+          roomType: isBoarding ? roomType : '',
+          boardingSlotId: isBoarding ? selectedBoardingSlotId : '',
+          boardingSlotName: isBoarding ? (chosenBoardingSlot?.name || '') : '',
+          durationUnit: isBoarding ? durationUnit : '',
+          durationCount: isBoarding ? durationCount : 1,
+          serviceLocation: serviceLoc || undefined,
           notes: bookingPayload.notes
         }
       });
@@ -325,6 +409,11 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         });
       }
     } catch (err) {
+      if (isBoarding && err?.message) {
+        setIsProcessing(false);
+        window.alert(err.message);
+        return;
+      }
       console.warn('Appointment booking saved locally only:', err);
     }
 
@@ -363,7 +452,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-amber-50/60 shrink-0">
           <div>
             <span className="text-[10px] sm:text-[11px] font-bold text-amber-800 uppercase tracking-wider block">
-              {salon.type === 'clinic' ? '🩺 Book Medical & Veterinary Visit' : '✂️ Book Pet Grooming & Spa'}
+              {salon.type === 'boarding' ? '🏨 Book Pet Boarding Hostel' : salon.type === 'clinic' ? '🩺 Book Medical & Veterinary Visit' : '✂️ Book Pet Grooming & Spa'}
             </span>
             <h3 className="font-heading font-black text-slate-900 text-base sm:text-lg truncate max-w-[280px]">
               {salon.name}
@@ -484,7 +573,172 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 )}
               </div>
 
-              {/* Step 2: Choose Service Location Mode (Home Service vs In-Clinic Visit) */}
+              {/* Clinic / Boarding Location & Vet Contact Details Card */}
+              {(isVet || isBoarding || formattedServiceLoc) && (
+                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2 text-xs">
+                  {isVet && (vetCfg?.clinicName || vetCfg?.doctorName || vetCfg?.phone || salon.vendorPhone || vetCfg?.email || salon.vendorEmail) && (
+                    <div className="space-y-1 pb-2 border-b border-slate-200/80">
+                      {(vetCfg?.clinicName || vetCfg?.doctorName) && (
+                        <div className="font-black text-slate-900">
+                          🩺 {[vetCfg?.doctorName, vetCfg?.clinicName].filter(Boolean).join(' • ')}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 font-semibold">
+                        {(vetCfg?.phone || salon.vendorPhone) && (
+                          <a href={`tel:${vetCfg?.phone || salon.vendorPhone}`} className="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline">
+                            <Phone className="w-3 h-3" /> {vetCfg?.phone || salon.vendorPhone}
+                          </a>
+                        )}
+                        {(vetCfg?.email || salon.vendorEmail) && (
+                          <span className="inline-flex items-center gap-1">
+                            <Mail className="w-3 h-3" /> {vetCfg?.email || salon.vendorEmail}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                        {isBoarding ? '📍 Hostel Drop-Off Location' : isVet ? '📍 Clinic Location' : '📍 Center Location'}
+                      </span>
+                      <span className="font-bold text-slate-800 block mt-0.5">{formattedServiceLoc || salon.address}</span>
+                    </div>
+                    {mapsUrl && (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 inline-flex items-center gap-1 bg-slate-900 hover:bg-slate-800 text-white px-2.5 py-1.5 rounded-lg text-[10px] font-black"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Maps
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Step 2: Boarding Options (AC / Non-AC + Multipliers + Slots) OR Delivery Channel */}
+              {isBoarding ? (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-[11px] font-black text-slate-800 uppercase tracking-wider mb-2">
+                      2. Choose Room Type (AC / Non-AC) *
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {['AC', 'Non-AC'].map((rType) => {
+                        const active = roomType === rType;
+                        const avail = allBoardingSlots.filter((s) => (s.roomType || 'AC') === rType && s.status !== 'occupied').length;
+                        const totalS = allBoardingSlots.filter((s) => (s.roomType || 'AC') === rType).length;
+                        const rRate = getBoardingRate(rType, durationUnit);
+                        return (
+                          <button
+                            key={rType}
+                            type="button"
+                            onClick={() => setRoomType(rType)}
+                            className={`p-3 rounded-2xl border text-left transition-all ${
+                              active
+                                ? 'border-[#E5A015] bg-amber-50 text-slate-950 ring-2 ring-amber-300 shadow-xs'
+                                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                            }`}
+                          >
+                            <div className="text-xs font-black">{rType === 'AC' ? '❄️ AC Hostel Room' : '🛏️ Non-AC Room'}</div>
+                            <div className="text-[11px] font-bold text-amber-800 mt-0.5">
+                              ₹{rRate} / {durationUnit === 'hourly' ? 'hr' : durationUnit === 'monthly' ? 'mo' : 'day'}
+                            </div>
+                            {totalS > 0 && (
+                              <div className={`text-[10px] font-bold mt-0.5 ${avail === 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                {avail} / {totalS} slots free
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-black text-slate-800 uppercase tracking-wider mb-2">
+                      3. Stay Duration *
+                    </label>
+                    <div className="grid grid-cols-3 gap-2 mb-2.5">
+                      {[
+                        { id: 'hourly', label: 'Per Hour', rate: getBoardingRate(roomType, 'hourly') },
+                        { id: 'daily', label: 'Per Day', rate: getBoardingRate(roomType, 'daily') },
+                        { id: 'monthly', label: 'Per Month', rate: getBoardingRate(roomType, 'monthly') },
+                      ].map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => setDurationUnit(u.id)}
+                          className={`py-2 px-2 rounded-xl border text-xs font-bold transition-all ${
+                            durationUnit === u.id
+                              ? 'border-[#E5A015] bg-[#E5A015] text-slate-950 font-black'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {u.label} (₹{u.rate})
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                      <div>
+                        <span className="text-xs font-black text-slate-800 block">
+                          Number of {durationUnit === 'hourly' ? 'Hours' : durationUnit === 'monthly' ? 'Months' : 'Days'}
+                        </span>
+                        <span className="text-[11px] font-bold text-amber-700">
+                          ₹{boardingUnitRate} × {durationCount} = ₹{baseServicePrice}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDurationCount((c) => Math.max(1, c - 1))}
+                          className="w-8 h-8 rounded-lg bg-white border border-slate-200 font-black text-slate-800"
+                        >-</button>
+                        <span className="w-7 text-center font-black text-sm text-slate-900">{durationCount}</span>
+                        <button
+                          type="button"
+                          onClick={() => setDurationCount((c) => c + 1)}
+                          className="w-8 h-8 rounded-lg bg-white border border-slate-200 font-black text-slate-800"
+                        >+</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {filteredBoardingSlots.length > 0 && (
+                    <div>
+                      <label className="block text-[11px] font-black text-slate-800 uppercase tracking-wider mb-2">
+                        4. Select Available {roomType} Kennel / Slot *
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {filteredBoardingSlots.map((slot) => {
+                          const sId = slot.id || slot._id;
+                          const occupied = slot.status === 'occupied';
+                          const selected = !occupied && selectedBoardingSlotId === sId;
+                          return (
+                            <button
+                              key={sId}
+                              type="button"
+                              disabled={occupied}
+                              onClick={() => setSelectedBoardingSlotId(sId)}
+                              className={`py-2 px-2 rounded-xl border text-xs font-bold transition-all ${
+                                occupied
+                                  ? 'border-slate-200 bg-slate-100 text-slate-400 line-through cursor-not-allowed'
+                                  : selected
+                                    ? 'border-[#E5A015] bg-amber-50 text-slate-950 ring-1 ring-[#E5A015] font-black'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                              }`}
+                            >
+                              {slot.name || 'Slot'} {occupied ? '(Full)' : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
               <div>
                 <label className="block text-[11px] font-black text-slate-800 uppercase tracking-wider mb-2">
                   2. Choose Service Delivery Channel *
@@ -549,6 +803,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                   </div>
                 )}
               </div>
+              )}
 
               {/* Step 3: Select Service Package */}
               <div>
@@ -652,25 +907,31 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 </div>
 
                 {/* Slots */}
-                <div className="grid grid-cols-3 gap-2">
-                  {slots.map((s) => {
-                    const isSelected = selectedSlot === s;
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => setSelectedSlot(s)}
-                        className={`py-2 text-xs font-bold rounded-xl transition-all border ${
-                          isSelected
-                            ? 'border-[#E5A015] bg-amber-50 text-slate-950 ring-1 ring-[#E5A015]'
-                            : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                        }`}
-                      >
-                        {s}
-                      </button>
-                    );
-                  })}
-                </div>
+                {/* Slots */}
+                {!isBoarding && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {slotOptions.map((s) => {
+                      const isSelected = selectedSlot === s.label;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedSlot(s.label);
+                            setSelectedVetSlotId(s.id);
+                          }}
+                          className={`py-2 px-2 text-xs font-bold rounded-xl transition-all border ${
+                            isSelected
+                              ? 'border-[#E5A015] bg-amber-50 text-slate-950 ring-1 ring-[#E5A015]'
+                              : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+                          }`}
+                        >
+                          {s.label}{s.tag ? ` (${s.tag})` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Step 6: Payment Method */}
@@ -710,7 +971,11 @@ export default function BookingModal({ salon, isOpen, onClose }) {
           <div className="p-4 bg-white border-t border-slate-100 shrink-0">
             <div className="flex items-center justify-between text-xs mb-2">
               <span className="text-slate-500">
-                {showAddons ? `Service + ${serviceType === 'home' ? 'Visiting Fee (₹99)' : 'In-Clinic (₹0)'} + Addons:` : `Service + ${serviceType === 'home' ? 'Visiting Fee (₹99)' : 'In-Clinic (₹0)'}:`}
+                {isBoarding
+                  ? `${roomType} Room (${durationCount} × ₹${boardingUnitRate}):`
+                  : showAddons
+                    ? `Service + ${serviceType === 'home' ? `Visiting Fee (₹${visitingFee})` : 'In-Clinic (₹0)'} + Addons:`
+                    : `Service + ${serviceType === 'home' ? `Visiting Fee (₹${visitingFee})` : 'In-Clinic (₹0)'}:`}
               </span>
               <span className="font-extrabold text-slate-900 text-sm">Total: ₹{finalTotal}</span>
             </div>
@@ -719,7 +984,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
               disabled={isProcessing}
               className="w-full py-3.5 bg-[#E5A015] hover:bg-[#D49010] disabled:opacity-60 disabled:cursor-wait active:scale-98 text-slate-950 font-black text-sm rounded-2xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
             >
-              <span>{isProcessing ? 'Processing Payment...' : `Confirm & Book Appointment (₹${finalTotal})`}</span>
+              <span>{isProcessing ? 'Processing Payment...' : isBoarding ? `Confirm & Book Stay (₹${finalTotal})` : `Confirm & Book Appointment (₹${finalTotal})`}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

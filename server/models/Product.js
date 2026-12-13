@@ -132,6 +132,50 @@ const productSchema = new mongoose.Schema({
     type: Number,
     default: 45
   },
+  // Specific location override for Veterinary Clinics and Pet Boarding Hostels
+  serviceLocation: {
+    address: { type: String, default: '' },
+    city: { type: String, default: '' },
+    lat: { type: Number, default: null },
+    lng: { type: Number, default: null },
+    googleMapsUrl: { type: String, default: '' }
+  },
+  // Veterinary Clinic consultation slot configuration (vendor-managed fees & slots)
+  vetConfig: {
+    clinicName: { type: String, default: '' },
+    doctorName: { type: String, default: '' },
+    phone: { type: String, default: '' },
+    email: { type: String, default: '' },
+    slotFee: { type: Number, default: 0 },
+    slots: [{
+      id: { type: String },
+      fromTime: { type: String, default: '' },
+      toTime: { type: String, default: '' },
+      label: { type: String, default: '' },
+      isAvailable: { type: Boolean, default: true }
+    }]
+  },
+  // Pet Boarding hostel AC / Non-AC room slots & hourly/daily/monthly pricing
+  boardingConfig: {
+    acRates: {
+      hourly: { type: Number, default: 0 },
+      daily: { type: Number, default: 0 },
+      monthly: { type: Number, default: 0 }
+    },
+    nonAcRates: {
+      hourly: { type: Number, default: 0 },
+      daily: { type: Number, default: 0 },
+      monthly: { type: Number, default: 0 }
+    },
+    slots: [{
+      id: { type: String },
+      name: { type: String, default: '' },
+      roomType: { type: String, enum: ['AC', 'Non-AC'], default: 'Non-AC' },
+      status: { type: String, enum: ['available', 'occupied'], default: 'available' },
+      currentOrderId: { type: String, default: '' },
+      occupiedByPet: { type: String, default: '' }
+    }]
+  },
   rejectionReason: {
     type: String,
     default: ''
