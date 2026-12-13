@@ -12,11 +12,15 @@ router.post('/', upload.single('image'), async (req, res) => {
     }
 
     const folder = req.body.folder || 'pawnear/general';
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = req.get('host');
+    const publicOrigin = host ? `${proto}://${host}` : '';
     const result = await uploadToS3(
       req.file.buffer,
       req.file.originalname,
       req.file.mimetype,
-      folder
+      folder,
+      { publicOrigin }
     );
 
     res.json({
@@ -42,8 +46,11 @@ router.post('/multiple', upload.array('images', 5), async (req, res) => {
     }
 
     const folder = req.body.folder || 'pawnear/multi';
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = req.get('host');
+    const publicOrigin = host ? `${proto}://${host}` : '';
     const uploadPromises = req.files.map(file =>
-      uploadToS3(file.buffer, file.originalname, file.mimetype, folder)
+      uploadToS3(file.buffer, file.originalname, file.mimetype, folder, { publicOrigin })
     );
     const results = await Promise.all(uploadPromises);
 

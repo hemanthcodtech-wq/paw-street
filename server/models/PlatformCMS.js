@@ -89,6 +89,18 @@ const platformCmsSchema = new mongoose.Schema({
   onboardingConfig: {
     type: mongoose.Schema.Types.Mixed,
     default: null
+  },
+  appPetCategories: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null
+  },
+  appProductCategories: {
+    type: [String],
+    default: undefined
+  },
+  appBanners: {
+    type: mongoose.Schema.Types.Mixed,
+    default: undefined
   }
 }, {
   timestamps: true

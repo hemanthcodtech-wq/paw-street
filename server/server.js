@@ -11,6 +11,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const dotenv = require('dotenv');
 const path = require('path');
+const fs = require('fs');
 const mongoose = require('mongoose');
 
 // Load environment configuration
@@ -116,6 +117,9 @@ app.use('/api/orders', require('./routes/orderRoutes'));
 app.use('/api/payments', require('./routes/paymentRoutes'));
 app.use('/api/delivery', require('./routes/deliveryRoutes'));
 app.use('/api/admin', protect, authorizeRoles('admin'), require('./routes/adminRoutes'));
+const uploadsDir = path.join(__dirname, 'uploads');
+fs.mkdirSync(uploadsDir, { recursive: true });
+app.use('/api/uploads', express.static(uploadsDir, { maxAge: '7d' }));
 app.use('/api/upload', require('./routes/uploadRoutes'));
 app.use('/api/van-services', require('./routes/vanRoutes'));
 app.use('/api/lost-pets', require('./routes/lostPetRoutes'));
@@ -138,16 +142,54 @@ let appCategories = {
   banners: []
 };
 
-app.get('/api/platform/app-categories', (req, res) => {
-  res.json({ success: true, ...appCategories });
+app.get('/api/platform/app-categories', async (req, res) => {
+  try {
+    const PlatformCMS = require('./models/PlatformCMS');
+    const cms = await PlatformCMS.findOne().lean();
+    res.json({
+      success: true,
+      petCategories: (Array.isArray(cms?.appPetCategories) && cms.appPetCategories.length > 0) ? cms.appPetCategories : appCategories.petCategories,
+      productCategories: (Array.isArray(cms?.appProductCategories) && cms.appProductCategories.length > 0) ? cms.appProductCategories : appCategories.productCategories,
+      banners: Array.isArray(cms?.appBanners) ? cms.appBanners : appCategories.banners
+    });
+  } catch (err) {
+    res.json({ success: true, ...appCategories });
+  }
 });
 
-app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), (req, res) => {
-  const { petCategories, productCategories, banners } = req.body;
-  if (Array.isArray(petCategories)) appCategories.petCategories = petCategories;
-  if (Array.isArray(productCategories)) appCategories.productCategories = productCategories;
-  if (Array.isArray(banners)) appCategories.banners = banners;
-  res.json({ success: true, ...appCategories });
+app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const { petCategories, productCategories, banners } = req.body;
+    if (Array.isArray(petCategories)) appCategories.petCategories = petCategories;
+    if (Array.isArray(productCategories)) appCategories.productCategories = productCategories;
+    if (Array.isArray(banners)) appCategories.banners = banners;
+
+    const PlatformCMS = require('./models/PlatformCMS');
+    let cms = await PlatformCMS.findOne();
+    if (!cms) cms = new PlatformCMS();
+    if (Array.isArray(petCategories)) {
+      cms.appPetCategories = petCategories;
+      cms.markModified('appPetCategories');
+    }
+    if (Array.isArray(productCategories)) {
+      cms.appProductCategories = productCategories;
+      cms.markModified('appProductCategories');
+    }
+    if (Array.isArray(banners)) {
+      cms.appBanners = banners;
+      cms.markModified('appBanners');
+    }
+    await cms.save();
+
+    res.json({
+      success: true,
+      petCategories: cms.appPetCategories || appCategories.petCategories,
+      productCategories: cms.appProductCategories || appCategories.productCategories,
+      banners: Array.isArray(cms.appBanners) ? cms.appBanners : appCategories.banners
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // Public Nearby Stores endpoint (live from MongoDB vendors)
@@ -350,7 +392,6 @@ app.post('/api/chat', async (req, res) => {
 });
 
 // Serve Frontend Website Build from AWS Server
-const fs = require('fs');
 const clientBuildPath = path.join(__dirname, '..', 'client', 'dist');
 if (fs.existsSync(clientBuildPath)) {
   app.use(

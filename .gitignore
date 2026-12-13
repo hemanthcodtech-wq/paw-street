@@ -22,4 +22,5 @@ client/.env.development
 *.zip
 image*.png
 .expo/
+server/uploads
 ~/
