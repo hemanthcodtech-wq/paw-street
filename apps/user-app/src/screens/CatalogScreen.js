@@ -9,15 +9,21 @@ import SafeScreen from '../components/SafeScreen';
 
 const API_URL = 'https://pawsnear.com/api';
 
-export default function CatalogScreen({ navigation }) {
+export default function CatalogScreen({ navigation, route }) {
   const { addToCart } = useCart();
   const [selectedPet, setSelectedPet] = useState('all');
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedCategory, setSelectedCategory] = useState(route?.params?.categoryFilter || 'All');
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
-  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds']);
+  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds', 'Accessories']);
   const [liveProducts, setLiveProducts] = useState([]);
   const [variantProduct, setVariantProduct] = useState(null);
+
+  useEffect(() => {
+    if (route?.params?.categoryFilter) {
+      setSelectedCategory(route.params.categoryFilter);
+    }
+  }, [route?.params?.categoryFilter]);
 
   useEffect(() => {
     AsyncStorage.getItem('paw_catalog_cache')

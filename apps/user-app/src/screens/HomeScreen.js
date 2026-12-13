@@ -3,14 +3,13 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput,
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { PET_CATEGORIES, PRODUCTS, SERVICES, STORES } from '../data/mockData';
+import { PET_CATEGORIES } from '../data/mockData';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import LocationPinModal from '../components/LocationPinModal';
 import PetVanModal from '../components/PetVanModal';
 import LostPetSOSModal from '../components/LostPetSOSModal';
 import PetRelocationModal from '../components/PetRelocationModal';
-import { haversineDistanceKm } from '../services/geocoding';
 
 export default function HomeScreen({ navigation }) {
   const {
@@ -27,7 +26,8 @@ export default function HomeScreen({ navigation }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [banners, setBanners] = useState([]);
-  const [liveStores, setLiveStores] = useState([]);
+  const [liveProducts, setLiveProducts] = useState([]);
+  const [liveServices, setLiveServices] = useState([]);
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const borderSpinAnim = useRef(new Animated.Value(0)).current;
 
@@ -68,13 +68,46 @@ export default function HomeScreen({ navigation }) {
         }
       })
       .catch(() => {});
-    fetch(`https://pawsnear.com/api/stores?t=${bust}`, { cache: 'no-store' })
+    fetch(`https://pawsnear.com/api/products?t=${bust}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (!data?.success) return;
-        if (Array.isArray(data.stores) && data.stores.length > 0) {
-          setLiveStores(data.stores);
-        }
+        const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
+        const retail = [];
+        const services = [];
+        list.forEach((p) => {
+          const isSvc = p.type === 'service' || (p.category || '').toLowerCase().includes('service');
+          if (isSvc) {
+            services.push({
+              ...p,
+              id: p._id || p.id,
+              title: p.title || p.name || 'Pet Service',
+              category: p.serviceCategory || (p.category || '').replace(/^Service\s*-\s*/i, '') || 'Care Service',
+              provider: p.vendorName || p.vendor?.storeName || 'Verified Pet Center',
+              vendorId: p.vendor?._id || p.vendor || p.vendorId || '',
+              price: p.price || 0,
+              image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
+              consultationContact: p.consultationContact || null,
+              availableSlots: Array.isArray(p.availableSlots) ? p.availableSlots : [],
+              boardingConfig: p.boardingConfig || null,
+              serviceLocation: p.serviceLocation || null,
+              vendorLocation: p.vendor?.location || null,
+            });
+          } else {
+            retail.push({
+              ...p,
+              id: p._id || p.id,
+              name: p.name || p.title || 'Pet Product',
+              image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
+              brand: p.brand || p.vendorName || 'PAW NEAR',
+              petType: (p.petType || 'all').toLowerCase(),
+              category: p.category || 'Food',
+              weight: p.weight || p.packSize || '',
+              originalPrice: p.mrp && p.mrp > p.price ? p.mrp : null,
+            });
+          }
+        });
+        setLiveProducts(retail);
+        setLiveServices(services);
       })
       .catch(() => {});
   }, []);
@@ -110,28 +143,30 @@ export default function HomeScreen({ navigation }) {
   const [isLostPetModalOpen, setIsLostPetModalOpen] = useState(false);
   const [isRelocationModalOpen, setIsRelocationModalOpen] = useState(false);
 
-  // Dynamically compute nearby stores sorted by proximity to user's pinned location
-  const nearbyStores = liveStores.map(s => {
-    const dist = haversineDistanceKm(
-      selectedLocation?.lat || 17.4156,
-      selectedLocation?.lng || 78.4350,
-      s.lat || 17.4156,
-      s.lng || 78.4350
-    );
-    const eta = Math.max(15, Math.round(15 + dist * 3));
-    return {
-      ...s,
-      calculatedDistance: dist,
-      dynamicDistance: `${dist} km away`,
-      dynamicEta: `${eta}-${eta + 5} min`
-    };
-  }).sort((a, b) => a.calculatedDistance - b.calculatedDistance);
-
-  const filteredProducts = PRODUCTS.filter(p => {
-    const matchCategory = selectedPetCategory === 'all' || p.petType === selectedPetCategory;
-    const matchSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchCategory && matchSearch;
+  const ESSENTIAL_CATEGORIES = ['Food', 'Treats', 'Toys', 'Beds', 'Medicine', 'Accessories'];
+  const filteredProducts = liveProducts.filter((p) => {
+    const matchPet =
+      selectedPetCategory === 'all' ||
+      !p.petType ||
+      p.petType.includes('all') ||
+      p.petType.includes(selectedPetCategory.toLowerCase()) ||
+      (p.petType.includes('dog') && selectedPetCategory.toLowerCase().includes('dog')) ||
+      (p.petType.includes('cat') && selectedPetCategory.toLowerCase().includes('cat'));
+    const matchSearch =
+      !searchQuery.trim() ||
+      (p.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (p.brand || '').toLowerCase().includes(searchQuery.toLowerCase());
+    return matchPet && matchSearch;
   });
+
+  const essentialCategoryRows = ESSENTIAL_CATEGORIES.map((catName) => {
+    const items = filteredProducts.filter((p) => {
+      const c = String(p.category || '').toLowerCase();
+      if (c.includes('pets for sale')) return false;
+      return c.includes(catName.toLowerCase()) || (catName === 'Accessories' && c.includes('accessor'));
+    });
+    return { catName, items };
+  }).filter((row) => row.items.length > 0);
 
   return (
     <SafeScreen backgroundColor={colors.background}>
@@ -449,146 +484,144 @@ export default function HomeScreen({ navigation }) {
         </View>
       </View>
 
-      {/* Nearby Stores Discovery Section */}
-      <View style={styles.nearbySection}>
-        <View style={styles.sectionHeaderRow}>
-          <View style={styles.nearbyHeadingGroup}>
-            <View style={styles.nearbyIconBadge}>
-              <Ionicons name="location" size={14} color="#FFFFFF" />
-            </View>
-            <View>
-              <Text style={styles.sectionTitle}>Nearby Pet Stores</Text>
-              <Text style={styles.nearbySubtitle}>Fast 15-min delivery from local pet shops</Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            style={styles.nearbyActionBtn}
-            onPress={() => navigation.navigate('StoresTab')}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="compass" size={13} color="#D97706" />
-            <Text style={styles.nearbyActionBtnText}>All Stores →</Text>
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.nearbyScroll}>
-          {nearbyStores.map(store => (
-            <TouchableOpacity
-              key={store.id}
-              style={styles.nearbyStoreCard}
-              activeOpacity={0.85}
-              onPress={() => navigation.navigate('CatalogTab')}
-            >
-              <Image source={{ uri: store.image }} style={styles.nearbyStoreImg} />
-              <View style={styles.nearbyStoreBody}>
-                <View style={styles.nearbyStoreTopRow}>
-                  <Text style={styles.nearbyStoreName} numberOfLines={1}>{store.name}</Text>
-                  {store.verified && (
-                    <Ionicons name="checkmark-circle" size={14} color="#0284C7" />
-                  )}
-                </View>
-                <Text style={styles.nearbyStoreAddress} numberOfLines={1}>{store.address}</Text>
-
-                <View style={styles.nearbyBadgesRow}>
-                  <View style={styles.distanceBadge}>
-                    <Ionicons name="navigate" size={10} color="#D97706" />
-                    <Text style={styles.distanceBadgeText}>{store.dynamicDistance}</Text>
-                  </View>
-                  <View style={styles.timeBadge}>
-                    <Ionicons name="flash" size={10} color="#059669" />
-                    <Text style={styles.timeBadgeText}>{store.dynamicEta}</Text>
-                  </View>
-                </View>
-
-                <View style={styles.nearbyFooterRow}>
-                  <Text style={styles.nearbyOpenStatus}>{store.openStatus?.split('•')?.[0] || 'Open Now'}</Text>
-                  <Text style={styles.visitStoreLink}>Shop →</Text>
-                </View>
-              </View>
+      {/* Popular Pet Essentials (Category horizontal rows: up to 5 items + View More -> Shop) */}
+      {essentialCategoryRows.length > 0 && (
+        <View style={[styles.productsSection, { marginTop: 18 }]}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Popular Pet Essentials</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: 'All' })}>
+              <Text style={styles.seeAllText}>See All →</Text>
             </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
+          </View>
 
-      {/* Featured Products */}
-      <View style={styles.productsSection}>
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Popular Pet Essentials</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('CatalogTab')}>
-            <Text style={styles.seeAllText}>See All →</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.productGrid}>
-          {filteredProducts.map(prod => (
-            <TouchableOpacity
-              key={prod.id}
-              style={styles.productCard}
-              activeOpacity={0.8}
-              onPress={() => navigation.navigate('ProductDetail', { product: prod })}
-            >
-              {prod.badge && (
-                <View style={styles.productBadge}>
-                  <Text style={styles.productBadgeText}>{prod.badge}</Text>
-                </View>
-              )}
-              <Image source={{ uri: prod.image }} style={styles.productImg} />
-              <Text style={styles.productBrand}>{prod.brand}</Text>
-              <Text style={styles.productName} numberOfLines={2}>{prod.name}</Text>
-              <View style={styles.ratingRow}>
-                <Ionicons name="star" size={13} color={colors.star} />
-                <Text style={styles.ratingText}>{prod.rating}</Text>
-                <Text style={styles.weightText}>({prod.weight})</Text>
-              </View>
-              <View style={styles.priceRow}>
-                <View>
-                  <Text style={styles.price}>₹{prod.price}</Text>
-                  {prod.originalPrice && (
-                    <Text style={styles.oldPrice}>₹{prod.originalPrice}</Text>
-                  )}
-                </View>
-                <TouchableOpacity
-                  style={styles.addCartBtn}
-                  onPress={() => addToCart(prod)}
-                >
-                  <Text style={styles.addCartText}>+ ADD</Text>
+          {essentialCategoryRows.slice(0, 6).map(({ catName, items }) => (
+            <View key={catName} style={{ marginTop: 14 }}>
+              <View style={[styles.sectionHeaderRow, { marginBottom: 8 }]}>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{catName}</Text>
+                <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName })}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primaryDark }}>View More →</Text>
                 </TouchableOpacity>
               </View>
-            </TouchableOpacity>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 10, paddingRight: 16 }}
+              >
+                {items.slice(0, 5).map((prod) => (
+                  <TouchableOpacity
+                    key={prod.id}
+                    style={[styles.productCard, { width: 152, marginBottom: 0 }]}
+                    activeOpacity={0.85}
+                    onPress={() => navigation.navigate('ProductDetail', { product: prod })}
+                  >
+                    {prod.image ? (
+                      <Image source={{ uri: prod.image }} style={styles.productImg} />
+                    ) : (
+                      <View style={[styles.productImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
+                        <Ionicons name="cube-outline" size={28} color="#CBD5E1" />
+                      </View>
+                    )}
+                    <Text style={styles.productBrand} numberOfLines={1}>{prod.brand}</Text>
+                    <Text style={styles.productName} numberOfLines={2}>{prod.name}</Text>
+                    {!!prod.weight && (
+                      <Text style={[styles.weightText, { marginTop: 2 }]} numberOfLines={1}>{prod.weight}</Text>
+                    )}
+                    <View style={[styles.priceRow, { marginTop: 6 }]}>
+                      <View>
+                        <Text style={styles.price}>₹{prod.price}</Text>
+                        {!!prod.originalPrice && (
+                          <Text style={styles.oldPrice}>₹{prod.originalPrice}</Text>
+                        )}
+                      </View>
+                      <TouchableOpacity
+                        style={styles.addCartBtn}
+                        onPress={() => addToCart(prod)}
+                      >
+                        <Text style={styles.addCartText}>+ ADD</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName })}
+                  style={{
+                    width: 118,
+                    backgroundColor: '#FFFBEB',
+                    borderRadius: 16,
+                    borderWidth: 1.5,
+                    borderColor: '#FDE68A',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 12,
+                    gap: 8,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: 21,
+                      backgroundColor: '#FFB703',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name="arrow-forward" size={20} color="#0F172A" />
+                  </View>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', textAlign: 'center' }}>
+                    View More
+                  </Text>
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#B45309', textAlign: 'center' }}>
+                    All {catName}
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
           ))}
         </View>
-      </View>
+      )}
 
-      {/* Quick Services */}
-      <View style={styles.servicesSection}>
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Book Pet Care Services</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('ServicesTab')}>
-            <Text style={styles.seeAllText}>All Services →</Text>
-          </TouchableOpacity>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.servicesScroll}>
-          {SERVICES.map(srv => (
-            <TouchableOpacity
-              key={srv.id}
-              style={styles.serviceCard}
-              onPress={() => navigation.navigate('ServicesTab')}
-            >
-              <Image source={{ uri: srv.image }} style={styles.serviceImg} />
-              <View style={styles.serviceContent}>
-                <Text style={styles.serviceTitle}>{srv.title}</Text>
-                <Text style={styles.serviceDuration}>⏱ {srv.duration}</Text>
-                <View style={styles.serviceBottom}>
-                  <Text style={styles.servicePrice}>From ₹{srv.price}</Text>
-                  <View style={styles.bookBadge}>
-                    <Text style={styles.bookBadgeText}>Book</Text>
+      {/* Quick Live Services */}
+      {liveServices.length > 0 && (
+        <View style={styles.servicesSection}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Book Pet Care Services</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('ServicesTab')}>
+              <Text style={styles.seeAllText}>All Services →</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.servicesScroll}>
+            {liveServices.slice(0, 6).map(srv => (
+              <TouchableOpacity
+                key={srv.id}
+                style={styles.serviceCard}
+                onPress={() => navigation.navigate('ServiceDetail', { service: srv })}
+              >
+                {srv.image ? (
+                  <Image source={{ uri: srv.image }} style={styles.serviceImg} />
+                ) : (
+                  <View style={[styles.serviceImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
+                    <Ionicons name="paw-outline" size={26} color="#CBD5E1" />
+                  </View>
+                )}
+                <View style={styles.serviceContent}>
+                  <Text style={styles.serviceTitle} numberOfLines={1}>{srv.title}</Text>
+                  <Text style={styles.serviceDuration} numberOfLines={1}>{srv.provider}</Text>
+                  <View style={styles.serviceBottom}>
+                    <Text style={styles.servicePrice}>From ₹{srv.price}</Text>
+                    <View style={styles.bookBadge}>
+                      <Text style={styles.bookBadgeText}>Book</Text>
+                    </View>
                   </View>
                 </View>
-              </View>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       <View style={{ height: 100 }} />
     </ScrollView>
