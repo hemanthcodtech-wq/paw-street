@@ -1236,7 +1236,7 @@ export default function AdminVendorsPage() {
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                     <span className="text-slate-400 font-bold block text-[10px] uppercase tracking-wider">Bank Settlement</span>
                     <span className="font-bold text-slate-800 text-[11px] truncate block mt-0.5">
-                      {vendor.bankDetails?.bankName ? `${vendor.bankDetails.bankName}` : 'HDFC Bank Ltd.'}
+                      {vendor.bankDetails?.bankName || 'Not provided'}
                     </span>
                   </div>
                 </div>
@@ -1261,86 +1261,94 @@ export default function AdminVendorsPage() {
                 </div>
               </div>
 
-              {/* Card Bottom: Actions */}
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); handleOpenAudit(vendor); }}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl flex items-center gap-1.5 shadow-2xs transition-colors"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Inspect Application</span>
-                </button>
+              {/* Card Bottom: Actions (2-row clean grid — zero cut/overlap) */}
+              <div className="space-y-2 pt-3 border-t border-slate-100 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleOpenAudit(vendor); }}
+                    className="w-full px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl flex items-center justify-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap"
+                  >
+                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                    <span>Inspect</span>
+                  </button>
 
-                <div className="flex items-center gap-2">
-                  {isPending && (
+                  {isPending ? (
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); handleOpenAudit(vendor); }}
-                      className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1"
+                      className="w-full px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-xs transition-all active:scale-95 flex items-center justify-center gap-1 whitespace-nowrap"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Review & Approve</span>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Review</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); openEditVendor(vendor); }}
+                      className="w-full px-3 py-2 font-bold rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
+                    >
+                      <span>✏️ Edit</span>
                     </button>
                   )}
+                </div>
 
+                {isPending ? (
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); openEditVendor(vendor); }}
-                    className="px-3 py-1.5 font-bold rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors"
+                    className="w-full px-3 py-2 font-bold rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
                   >
-                    ✏️ Edit
+                    <span>✏️ Edit Details</span>
                   </button>
-
-                  {!isPending && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          try {
-                            const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
-                            const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
-                            const res = await fetch(`${base}/admin/vendors/${vendor.id || vendor._id}/toggle-pet-van`, {
-                              method: 'PUT',
-                              headers: { Authorization: `Bearer ${tok}` }
-                            });
-                            const data = await res.json();
-                            if (data?.success) {
-                              alert(data.message);
-                              window.location.reload();
-                            } else {
-                              alert(data?.message || 'Could not update Pet Van access');
-                            }
-                          } catch (err) {
-                            alert(err.message || 'Network error');
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
+                          const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
+                          const res = await fetch(`${base}/admin/vendors/${vendor.id || vendor._id}/toggle-pet-van`, {
+                            method: 'PUT',
+                            headers: { Authorization: `Bearer ${tok}` }
+                          });
+                          const data = await res.json();
+                          if (data?.success) {
+                            alert(data.message);
+                            window.location.reload();
+                          } else {
+                            alert(data?.message || 'Could not update Pet Van access');
                           }
-                        }}
-                        className={`px-3 py-1.5 font-bold rounded-xl border transition-colors ${
-                          (vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
-                            ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {(vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
-                          ? '🚐 Pet Van: ON'
-                          : '+ Enable Pet Van'}
-                      </button>
+                        } catch (err) {
+                          alert(err.message || 'Network error');
+                        }
+                      }}
+                      className={`w-full px-2.5 py-2 font-bold rounded-xl border transition-colors flex items-center justify-center whitespace-nowrap ${
+                        (vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {(vendor.businessTypes || []).some((t) => String(t).toLowerCase().includes('van'))
+                        ? '🚐 Pet Van: ON'
+                        : '+ Pet Van'}
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); toggleVendorStatus(vendor.id || vendor._id); }}
-                        className={`px-3 py-1.5 font-bold rounded-xl border transition-colors ${
-                          isApproved
-                            ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
-                            : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                        }`}
-                      >
-                        {isApproved ? 'Suspend' : 'Reactivate'}
-                      </button>
-                    </>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); toggleVendorStatus(vendor.id || vendor._id); }}
+                      className={`w-full px-2.5 py-2 font-bold rounded-xl border transition-colors flex items-center justify-center whitespace-nowrap ${
+                        isApproved
+                          ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
+                          : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                      }`}
+                    >
+                      {isApproved ? 'Suspend' : 'Reactivate'}
+                    </button>
+                  </div>
+                )}
               </div>
 
             </div>
