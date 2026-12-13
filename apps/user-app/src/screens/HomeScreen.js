@@ -294,48 +294,120 @@ export default function HomeScreen({ navigation }) {
         );
       })()}
 
-      {/* Flagship Specialty Services Quick Grid */}
+      {/* Popular Pet Services (Zepto-style 3x2 grid below banner) */}
       <View style={styles.specialServicesSection}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Specialty Pet Services</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('ServicesTab')}>
-            <Text style={styles.seeAllText}>Explore Care →</Text>
+          <Text style={styles.sectionTitle}>Popular Pet Services</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('ServicesTab', { categoryFilter: 'All' })}>
+            <Text style={styles.seeAllText}>Explore More →</Text>
           </TouchableOpacity>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.specialServicesScroll}>
-          {/* Pet Van */}
-          <TouchableOpacity
-            style={[styles.specialCard, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}
-            onPress={() => navigation.navigate('MobilePetVanStores')}
-            activeOpacity={0.85}
-          >
-            <View style={[styles.specialIconBox, { backgroundColor: '#F59E0B' }]}>
-              <Ionicons name="bus" size={20} color="#FFF" />
-            </View>
-            <Text style={styles.specialCardTitle}>Mobile Pet Van</Text>
-            <Text style={styles.specialCardSub}>AC Spa & Vet at doorstep</Text>
-            <View style={[styles.specialCardPill, { backgroundColor: '#D97706' }]}>
-              <Text style={styles.specialCardPillText}>Book Slot</Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Lost Pet SOS */}
-          <TouchableOpacity
-            style={[styles.specialCard, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
-            onPress={() => navigation.navigate('LostPet')}
-            activeOpacity={0.85}
-          >
-            <View style={[styles.specialIconBox, { backgroundColor: '#EF4444' }]}>
-              <Ionicons name="megaphone" size={20} color="#FFF" />
-            </View>
-            <Text style={[styles.specialCardTitle, { color: '#DC2626' }]}>Lost Pet Alert</Text>
-            <Text style={styles.specialCardSub}>10km radius fleet broadcast</Text>
-            <View style={[styles.specialCardPill, { backgroundColor: '#DC2626' }]}>
-              <Text style={styles.specialCardPillText}>Community SOS</Text>
-            </View>
-          </TouchableOpacity>
-        </ScrollView>
+        <View
+          style={{
+            backgroundColor: '#0F172A',
+            borderRadius: 20,
+            padding: 10,
+            marginTop: 8,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            rowGap: 8,
+          }}
+        >
+          {[
+            {
+              key: 'pet-store',
+              title: 'Pet Store',
+              icon: 'storefront',
+              iconBg: '#FEF3C7',
+              iconColor: '#D97706',
+              onPress: () => navigation.navigate('CatalogTab'),
+            },
+            {
+              key: 'vet-clinic',
+              title: 'Veterinary Clinic',
+              icon: 'medkit',
+              iconBg: '#D1FAE5',
+              iconColor: '#059669',
+              onPress: () => navigation.navigate('ServicesTab', { categoryFilter: 'Veterinary' }),
+            },
+            {
+              key: 'pet-grooming',
+              title: 'Pet Grooming',
+              icon: 'cut',
+              iconBg: '#EDE9FE',
+              iconColor: '#7C3AED',
+              onPress: () => navigation.navigate('ServicesTab', { categoryFilter: 'Grooming' }),
+            },
+            {
+              key: 'pet-boarding',
+              title: 'Pet Boarding',
+              icon: 'home',
+              iconBg: '#DBEAFE',
+              iconColor: '#2563EB',
+              onPress: () => navigation.navigate('ServicesTab', { categoryFilter: 'Boarding' }),
+            },
+            {
+              key: 'mobile-van',
+              title: 'Mobile Pet Van',
+              icon: 'bus',
+              iconBg: '#FFEDD5',
+              iconColor: '#EA580C',
+              onPress: () => navigation.navigate('MobilePetVanStores'),
+            },
+            {
+              key: 'lost-pet',
+              title: 'Lost Pet Alert',
+              icon: 'megaphone',
+              iconBg: '#FEE2E2',
+              iconColor: '#DC2626',
+              onPress: () => navigation.navigate('LostPet'),
+            },
+          ].map((tile) => (
+            <TouchableOpacity
+              key={tile.key}
+              activeOpacity={0.86}
+              onPress={tile.onPress}
+              style={{
+                width: '31.8%',
+                backgroundColor: '#FFFFFF',
+                borderRadius: 14,
+                paddingVertical: 10,
+                paddingHorizontal: 6,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                minHeight: 104,
+              }}
+            >
+              <Text
+                numberOfLines={2}
+                style={{
+                  fontSize: 11,
+                  fontWeight: '800',
+                  color: '#0F172A',
+                  textAlign: 'center',
+                  lineHeight: 14,
+                }}
+              >
+                {tile.title}
+              </Text>
+              <View
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 16,
+                  backgroundColor: tile.iconBg,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginTop: 6,
+                }}
+              >
+                <Ionicons name={tile.icon} size={26} color={tile.iconColor} />
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
       {/* Nearby Stores Discovery Section */}

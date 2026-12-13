@@ -7,11 +7,18 @@ import SafeScreen from '../components/SafeScreen';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
-export default function ServicesScreen({ navigation }) {
+export default function ServicesScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const [selectedService, setSelectedService] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [liveServices, setLiveServices] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState(route?.params?.categoryFilter || 'All');
+
+  useEffect(() => {
+    if (route?.params?.categoryFilter) {
+      setCategoryFilter(route.params.categoryFilter);
+    }
+  }, [route?.params?.categoryFilter]);
 
   useEffect(() => {
     let mounted = true;
@@ -108,8 +115,42 @@ export default function ServicesScreen({ navigation }) {
           <Text style={styles.sectionHeaderTitle}>In-Home & Clinic Services</Text>
         </View>
 
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 10 }}
+        >
+          {['All', 'Veterinary', 'Grooming', 'Boarding'].map((cat) => {
+            const active = categoryFilter === cat;
+            return (
+              <TouchableOpacity
+                key={cat}
+                onPress={() => setCategoryFilter(cat)}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 7,
+                  borderRadius: 20,
+                  backgroundColor: active ? '#0F172A' : '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: active ? '#0F172A' : '#E2E8F0',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFFFFF' : '#475569' }}>
+                  {cat === 'All' ? 'All Services' : cat}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
         <FlatList
-          data={liveServices}
+          data={
+            categoryFilter === 'All'
+              ? liveServices
+              : liveServices.filter((s) =>
+                  `${s.category || ''} ${s.title || ''}`.toLowerCase().includes(categoryFilter.toLowerCase())
+                )
+          }
           keyExtractor={item => item.id}
           contentContainerStyle={[styles.listContainer, { paddingBottom: 110 }]}
           renderItem={({ item }) => (
