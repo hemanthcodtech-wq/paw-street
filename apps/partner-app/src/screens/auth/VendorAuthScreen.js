@@ -12,8 +12,9 @@ import { geocodeAddress, reverseGeocodeCoords, HYDERABAD_HUBS } from '../../serv
 export default function VendorAuthScreen({ navigation }) {
   const { switchRole, loginPartner, registerPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
 
-  // Mode: 'signin' | 'signup'
+  // Mode: 'signin' | 'signup' | 'pending'
   const [mode, setMode] = useState('signin');
+  const [pendingInfo, setPendingInfo] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -183,6 +184,13 @@ export default function VendorAuthScreen({ navigation }) {
           email: data.email || prev.email,
           fullName: data.name || prev.fullName,
         }));
+      } else if (data.status === 'pending_approval') {
+        setPendingInfo({
+          storeName: '',
+          email: data.email || '',
+          message: data.message || 'Your store application is pending admin verification & approval.'
+        });
+        setMode('pending');
       } else {
         Alert.alert('Sign In Error', data.message || 'Google authentication failed.');
       }
@@ -237,7 +245,17 @@ export default function VendorAuthScreen({ navigation }) {
       await loginPartner(trimmedEmail, trimmedPassword, 'vendor');
       navigation.replace('MainTabs');
     } catch (e) {
-      Alert.alert('Login Error', e.message || 'Unable to sign in.');
+      const msg = e.message || 'Unable to sign in.';
+      if (msg.toLowerCase().includes('pending')) {
+        setPendingInfo({
+          storeName: '',
+          email: trimmedEmail,
+          message: msg
+        });
+        setMode('pending');
+      } else {
+        Alert.alert('Login Error', msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -456,11 +474,12 @@ export default function VendorAuthScreen({ navigation }) {
 
       setEmail(formData.email.trim());
       setPassword('');
-      setMode('signin');
-      Alert.alert(
-        'Pending Admin Approval ⏳',
-        regRes?.message || `Your store application for "${formData.storeName}" has been submitted! Please wait for Admin verification & approval before signing in.`
-      );
+      setPendingInfo({
+        storeName: formData.storeName,
+        email: formData.email.trim(),
+        message: regRes?.message || `Your store application for "${formData.storeName}" has been submitted for admin verification.`
+      });
+      setMode('pending');
     } catch (e) {
       Alert.alert('Submission Error', e.message);
     } finally {
@@ -496,6 +515,87 @@ export default function VendorAuthScreen({ navigation }) {
       </View>
 
       {/* Card */}
+      {mode === 'pending' ? (
+        <View style={[styles.card, { alignItems: 'center', paddingVertical: 28 }]}>
+          <View style={{
+            width: 72,
+            height: 72,
+            borderRadius: 36,
+            backgroundColor: '#FEF3C7',
+            borderWidth: 2,
+            borderColor: '#FDE68A',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 16
+          }}>
+            <Ionicons name="hourglass-outline" size={34} color="#D97706" />
+          </View>
+
+          <View style={{
+            backgroundColor: '#FFFBEB',
+            borderColor: '#FDE68A',
+            borderWidth: 1,
+            paddingHorizontal: 12,
+            paddingVertical: 5,
+            borderRadius: 20,
+            marginBottom: 12
+          }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#B45309', letterSpacing: 0.4 }}>
+              PENDING ADMIN APPROVAL
+            </Text>
+          </View>
+
+          <Text style={[styles.cardHeading, { textAlign: 'center', marginBottom: 8 }]}>
+            Application Under Review
+          </Text>
+          <Text style={[styles.cardSubtitle, { textAlign: 'center', lineHeight: 20, marginBottom: 18 }]}>
+            {pendingInfo?.message || 'Your store application has been submitted! Please wait until an administrator verifies and approves your account.'}
+          </Text>
+
+          <View style={{
+            width: '100%',
+            backgroundColor: '#F8FAFC',
+            borderRadius: 16,
+            padding: 14,
+            borderWidth: 1,
+            borderColor: '#E2E8F0',
+            gap: 10,
+            marginBottom: 20
+          }}>
+            {!!pendingInfo?.storeName && (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600' }}>Store Name</Text>
+                <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '800' }}>{pendingInfo.storeName}</Text>
+              </View>
+            )}
+            {!!pendingInfo?.email && (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600' }}>Email</Text>
+                <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '700' }}>{pendingInfo.email}</Text>
+              </View>
+            )}
+            <View style={{ height: 1, backgroundColor: '#E2E8F0', marginVertical: 2 }} />
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#0F172A' }}>What happens next?</Text>
+            {[
+              '1. Admin reviews your KYC docs, store photos & GPS location',
+              '2. Once approved, your store goes live in Paw Near',
+              '3. Return here and Sign In with your email & password'
+            ].map((step, idx) => (
+              <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="checkmark-circle" size={15} color="#10B981" />
+                <Text style={{ flex: 1, fontSize: 12, color: '#475569', lineHeight: 17 }}>{step}</Text>
+              </View>
+            ))}
+          </View>
+
+          <TouchableOpacity
+            style={[styles.submitBtnVendor, { width: '100%', marginTop: 0 }]}
+            onPress={() => setMode('signin')}
+          >
+            <Text style={styles.submitBtnText}>Back to Store Sign In</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
       <View style={styles.card}>
         <Text style={styles.cardHeading}>
           {mode === 'signin' ? 'Store Vendor Sign In' : 'Vendor Onboarding Form'}
@@ -1192,6 +1292,7 @@ export default function VendorAuthScreen({ navigation }) {
           </View>
         )}
       </View>
+      )}
 
       <View style={{ height: 40 }} />
     </ScrollView>

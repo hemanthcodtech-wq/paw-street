@@ -9,6 +9,7 @@ import { VendorProvider } from './src/context/VendorContext';
 import { DeliveryProvider } from './src/context/DeliveryContext';
 import PartnerNavigator from './src/navigation/PartnerNavigator';
 import DeviceFrame from './src/components/DeviceFrame';
+import BrandedAlertHost from './src/components/BrandedAlertHost';
 import { colors } from './src/theme/colors';
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -71,6 +72,7 @@ export default function App() {
           <DeliveryProvider>
             <DeviceFrame isDark={false}>
               <PartnerNavigator />
+              <BrandedAlertHost />
               <StatusBar style="dark" />
             </DeviceFrame>
           </DeliveryProvider>

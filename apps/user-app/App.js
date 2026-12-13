@@ -8,6 +8,7 @@ import { CartProvider, useCart } from './src/context/CartContext';
 import { OrderProvider } from './src/context/OrderContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import DeviceFrame from './src/components/DeviceFrame';
+import BrandedAlertHost from './src/components/BrandedAlertHost';
 import { colors } from './src/theme/colors';
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -88,6 +89,7 @@ export default function App() {
             <DeviceFrame isDark={false}>
               <AppNavigator />
               <GlobalToast />
+              <BrandedAlertHost />
               <StatusBar style="dark" />
             </DeviceFrame>
           </OrderProvider>
