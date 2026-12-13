@@ -75,7 +75,17 @@ const platformCmsSchema = new mongoose.Schema({
       extraLarge: { type: Number, default: 0 },
       flat: { type: Number, default: 0 }
     }
-  }]
+  }],
+  businessServices: {
+    type: [String],
+    default: [
+      'Pet Store & Retail',
+      'Veterinary Clinic & Hospital',
+      'Pet Grooming & Spa',
+      'Pet Boarding & Daycare',
+      'Mobile Pet Van Services'
+    ]
+  }
 }, {
   timestamps: true
 });

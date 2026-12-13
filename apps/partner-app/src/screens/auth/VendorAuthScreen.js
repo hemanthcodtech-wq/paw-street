@@ -210,13 +210,24 @@ export default function VendorAuthScreen({ navigation }) {
     }
   };
 
-  const businessTypes = [
+  const [businessTypes, setBusinessTypes] = useState([
     'Pet Store & Retail',
     'Veterinary Clinic & Hospital',
     'Pet Grooming & Spa',
     'Pet Boarding & Daycare',
     'Mobile Pet Van Services'
-  ];
+  ]);
+
+  useEffect(() => {
+    fetch('https://pawsnear.com/api/platform/services')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.services) && d.services.length > 0) {
+          setBusinessTypes(d.services);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const toggleBusinessType = (bType) => {
     setFormData(prev => {

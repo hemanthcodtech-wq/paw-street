@@ -77,6 +77,8 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [category, setCategory] = useState(editingProduct?.category || 'Food');
   const [customCategory, setCustomCategory] = useState('');
 
+  const [platformServiceCategories, setPlatformServiceCategories] = useState(SERVICE_CATEGORIES);
+
   React.useEffect(() => {
     const base = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
     fetch(`${base}/cms`)
@@ -88,6 +90,23 @@ export default function VendorAddProductScreen({ navigation, route }) {
           if (filtered.length > 0) {
             setAdminCategories(filtered);
             if (!editingProduct?.category) setCategory(filtered[0]);
+          }
+        }
+      })
+      .catch(() => {});
+
+    fetch(`${base}/platform/services`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.services)) {
+          const extra = d.services.filter(
+            (s) =>
+              s &&
+              !['pet store', 'retail'].some((k) => s.toLowerCase().includes(k)) &&
+              !SERVICE_CATEGORIES.some((sc) => sc.toLowerCase() === s.toLowerCase())
+          );
+          if (extra.length > 0) {
+            setPlatformServiceCategories([...SERVICE_CATEGORIES, ...extra]);
           }
         }
       })
@@ -779,7 +798,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
               {mode === 'services' ? 'Select Service Category' : 'Select Category'}
             </Text>
             {(mode === 'services'
-              ? [...SERVICE_CATEGORIES, '__custom__']
+              ? [...platformServiceCategories, '__custom__']
               : [...adminCategories, 'Pets for Sale', '__custom__']
             ).map((item) => (
               <TouchableOpacity

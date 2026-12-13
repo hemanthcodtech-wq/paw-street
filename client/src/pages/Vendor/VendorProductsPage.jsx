@@ -189,7 +189,14 @@ export default function VendorProductsPage() {
   const showBoardingTab = hasBusinessType(['board', 'hostel', 'daycare']) || (services || []).some((s) => String(s.category || s.serviceCategory || '').toLowerCase().includes('board'));
   const showPetVanTab = hasBusinessType(['van']);
 
-  // Top Section Mode: 'products' | 'pet-sale' | 'grooming' | 'veterinary' | 'boarding' | 'services'
+  const isBuiltinBusinessType = (t) => {
+    const l = String(t || '').toLowerCase();
+    return ['store', 'retail', 'food', 'vet', 'clinic', 'groom', 'spa', 'board', 'hostel', 'daycare', 'van']
+      .some((k) => l.includes(k));
+  };
+  const customBusinessServices = businessTypesList.filter((t) => !isBuiltinBusinessType(t));
+
+  // Top Section Mode: 'products' | 'pet-sale' | 'grooming' | 'veterinary' | 'boarding' | 'custom:<name>' | 'services'
   const [activeCatalogMode, setActiveCatalogMode] = useState(() => {
     const tab = searchParams.get('tab');
     return ['services', 'pet-sale', 'grooming', 'veterinary', 'boarding'].includes(tab) ? tab : 'products';
@@ -209,6 +216,29 @@ export default function VendorProductsPage() {
   const [editingService, setEditingService] = useState(null);
   const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds']);
   const [customCategoryName, setCustomCategoryName] = useState('');
+
+  // Request New Services state
+  const [showRequestServiceModal, setShowRequestServiceModal] = useState(false);
+  const [platformServices, setPlatformServices] = useState([]);
+  const [serviceRequests, setServiceRequests] = useState([]);
+  const [reqSelectedService, setReqSelectedService] = useState('');
+  const [reqCustomService, setReqCustomService] = useState('');
+  const [reqNote, setReqNote] = useState('');
+  const [submittingReq, setSubmittingReq] = useState(false);
+
+  const loadServiceRequestsData = async () => {
+    try {
+      const res = await api.request('/vendors/service-requests');
+      if (res?.success) {
+        setPlatformServices(Array.isArray(res.availableServices) ? res.availableServices : []);
+        setServiceRequests(Array.isArray(res.requests) ? res.requests : []);
+      }
+    } catch (_) {}
+  };
+
+  useEffect(() => {
+    loadServiceRequestsData();
+  }, []);
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/cms`)
@@ -236,16 +266,17 @@ export default function VendorProductsPage() {
       showVetTab && 'veterinary',
       showGroomingTab && 'grooming',
       showBoardingTab && 'boarding',
+      ...customBusinessServices.map((c) => `custom:${c}`),
       'services',
     ].filter(Boolean);
     if (visibleTabs.length > 0 && !visibleTabs.includes(activeCatalogMode)) {
       setActiveCatalogMode(visibleTabs[0]);
     }
-  }, [showRetailTab, showPetsTab, showVetTab, showGroomingTab, showBoardingTab, activeCatalogMode]);
+  }, [showRetailTab, showPetsTab, showVetTab, showGroomingTab, showBoardingTab, customBusinessServices.join(','), activeCatalogMode]);
 
   useEffect(() => {
     if (searchParams.get('action') === 'new') {
-      if (['services', 'grooming', 'veterinary', 'boarding'].includes(activeCatalogMode)) {
+      if (['services', 'grooming', 'veterinary', 'boarding'].includes(activeCatalogMode) || activeCatalogMode.startsWith('custom:')) {
         setShowAddServiceModal(true);
       } else {
         setShowAddProductModal(true);
@@ -381,6 +412,7 @@ export default function VendorProductsPage() {
   const getServiceDefaultCategory = (mode) => {
     if (mode === 'veterinary') return 'Veterinary';
     if (mode === 'boarding') return 'Boarding';
+    if (typeof mode === 'string' && mode.startsWith('custom:')) return mode.replace('custom:', '');
     return 'Grooming';
   };
 
@@ -487,7 +519,7 @@ export default function VendorProductsPage() {
     if (target === 'Grooming' || target === 'grooming') return cat.includes('groom') || cat.includes('spa');
     if (target === 'Veterinary' || target === 'veterinary') return cat.includes('vet') || cat.includes('clinic') || cat.includes('vaccin');
     if (target === 'Boarding' || target === 'boarding') return cat.includes('board') || cat.includes('daycare') || cat.includes('hostel');
-    return true;
+    return cat.includes(String(target || '').toLowerCase());
   };
 
   // Filtered Services
@@ -498,6 +530,7 @@ export default function VendorProductsPage() {
     if (activeCatalogMode === 'grooming') matchesTab = isServiceCategoryMatch(s, 'Grooming');
     else if (activeCatalogMode === 'veterinary') matchesTab = isServiceCategoryMatch(s, 'Veterinary');
     else if (activeCatalogMode === 'boarding') matchesTab = isServiceCategoryMatch(s, 'Boarding');
+    else if (activeCatalogMode.startsWith('custom:')) matchesTab = isServiceCategoryMatch(s, activeCatalogMode.replace('custom:', ''));
 
     let matchesMode = true;
     if (serviceModeFilter === 'home_service') matchesMode = s.deliveryMode === 'home_service' || s.deliveryMode === 'both';
@@ -508,7 +541,7 @@ export default function VendorProductsPage() {
     return matchesSearch && matchesTab && matchesMode;
   });
 
-  const isServiceSection = ['services', 'grooming', 'veterinary', 'boarding'].includes(activeCatalogMode);
+  const isServiceSection = ['services', 'grooming', 'veterinary', 'boarding'].includes(activeCatalogMode) || activeCatalogMode.startsWith('custom:');
   const serviceTabLabel =
     activeCatalogMode === 'grooming'
       ? 'Pet Grooming Service'
@@ -516,7 +549,9 @@ export default function VendorProductsPage() {
         ? 'Veterinary Service'
         : activeCatalogMode === 'boarding'
           ? 'Pet Boarding Package'
-          : 'New Service';
+          : activeCatalogMode.startsWith('custom:')
+            ? `${activeCatalogMode.replace('custom:', '')} Package`
+            : 'New Service';
 
   const isPetSaleForm = productFormData.category === 'pet-sale';
 
@@ -613,6 +648,31 @@ export default function VendorProductsPage() {
               <span>🚐 Mobile Pet Van</span>
             </button>
           )}
+
+          {customBusinessServices.map((cName) => {
+            const tabKey = `custom:${cName}`;
+            return (
+              <button
+                key={tabKey}
+                onClick={() => { setActiveCatalogMode(tabKey); setServiceModeFilter('all'); }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                  activeCatalogMode === tabKey
+                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>✨ {cName} ({(services || []).filter((s) => isServiceCategoryMatch(s, cName)).length})</span>
+              </button>
+            );
+          })}
+
+          <button
+            onClick={() => { loadServiceRequestsData(); setShowRequestServiceModal(true); }}
+            className="px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 bg-slate-900 text-white hover:bg-slate-800 shadow-xs"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[3]" />
+            <span>Request New Services</span>
+          </button>
         </div>
       </div>
 
@@ -1367,6 +1427,187 @@ export default function VendorProductsPage() {
       )}
 
       {/* =========================================================================
+          MODAL 3: REQUEST NEW SERVICES (APPROVAL REQUEST TO ADMIN)
+      ========================================================================= */}
+      {showRequestServiceModal && createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-black text-base text-slate-900">Request New Services</h3>
+                  <p className="text-[11px] text-slate-500">Request Admin approval to unlock new service categories in your store.</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowRequestServiceModal(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const targetName = reqSelectedService === '__custom__' ? reqCustomService.trim() : reqSelectedService.trim();
+                if (!targetName) {
+                  alert('Please select or enter a service to request.');
+                  return;
+                }
+                setSubmittingReq(true);
+                try {
+                  const res = await api.request('/vendors/service-requests', {
+                    method: 'POST',
+                    body: JSON.stringify({ serviceName: targetName, note: reqNote.trim() })
+                  });
+                  if (res?.success) {
+                    alert(res.message || `Approval request sent for ${targetName}!`);
+                    setReqSelectedService('');
+                    setReqCustomService('');
+                    setReqNote('');
+                    await loadServiceRequestsData();
+                  } else {
+                    alert(res?.message || 'Could not submit request.');
+                  }
+                } catch (err) {
+                  alert(err.message || 'Network error.');
+                } finally {
+                  setSubmittingReq(false);
+                }
+              }}
+              className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs"
+            >
+              <div>
+                <label className="block font-bold text-slate-700 mb-2">
+                  Select Service Available on Platform
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(platformServices.length ? platformServices : [
+                    'Pet Store & Retail',
+                    'Veterinary Clinic & Hospital',
+                    'Pet Grooming & Spa',
+                    'Pet Boarding & Daycare',
+                    'Mobile Pet Van Services'
+                  ]).map((srv) => {
+                    const alreadyOwned = businessTypesList.some((b) => String(b).toLowerCase() === srv.toLowerCase());
+                    const pendingReq = serviceRequests.find((r) => r.serviceName?.toLowerCase() === srv.toLowerCase() && r.status === 'pending');
+                    const selected = reqSelectedService === srv;
+                    return (
+                      <button
+                        type="button"
+                        key={srv}
+                        disabled={alreadyOwned || !!pendingReq}
+                        onClick={() => setReqSelectedService(srv)}
+                        className={`p-3 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                          alreadyOwned
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 opacity-80 cursor-not-allowed'
+                            : pendingReq
+                              ? 'bg-amber-50 border-amber-200 text-amber-800 cursor-not-allowed'
+                              : selected
+                                ? 'bg-amber-100 border-amber-500 ring-2 ring-amber-300 text-slate-900'
+                                : 'bg-slate-50 border-slate-200 hover:bg-white text-slate-800'
+                        }`}
+                      >
+                        <span className="font-bold text-xs">{srv}</span>
+                        {alreadyOwned ? (
+                          <span className="text-[10px] font-black text-emerald-700">Enabled</span>
+                        ) : pendingReq ? (
+                          <span className="text-[10px] font-black text-amber-700">Pending</span>
+                        ) : selected ? (
+                          <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setReqSelectedService('__custom__')}
+                    className={`p-3 rounded-xl border text-left transition font-bold text-xs ${
+                      reqSelectedService === '__custom__'
+                        ? 'bg-amber-100 border-amber-500 ring-2 ring-amber-300 text-slate-900'
+                        : 'bg-slate-50 border-dashed border-slate-300 hover:bg-white text-slate-700'
+                    }`}
+                  >
+                    + Request Other Custom Service
+                  </button>
+                </div>
+              </div>
+
+              {reqSelectedService === '__custom__' && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Custom Service Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={reqCustomService}
+                    onChange={(e) => setReqCustomService(e.target.value)}
+                    placeholder="e.g. Pet Training & Behavioural Therapy"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Note for Admin (Optional)</label>
+                <textarea
+                  rows="2"
+                  value={reqNote}
+                  onChange={(e) => setReqNote(e.target.value)}
+                  placeholder="Share experience, staff availability, or equipment details..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              {serviceRequests.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <p className="font-bold text-slate-700 text-[11px] uppercase tracking-wider">Your Service Requests</p>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {serviceRequests.map((r) => (
+                      <div key={r._id} className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
+                        <span className="font-bold text-slate-800">{r.serviceName}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                          r.status === 'approved'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : r.status === 'rejected'
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {r.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRequestServiceModal(false)}
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReq || !reqSelectedService}
+                  className="px-5 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black rounded-xl text-xs disabled:opacity-50"
+                >
+                  {submittingReq ? 'Sending Request...' : 'Send Approval Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* =========================================================================
           MODAL 2: ADD / EDIT SERVICE (HOME SERVICE VS CLINIC VISIT)
       ========================================================================= */}
       {showAddServiceModal && createPortal(
@@ -1498,6 +1739,9 @@ export default function VendorProductsPage() {
                       <option value="Grooming">✂️ Pet Grooming & Spa</option>
                       <option value="Veterinary">🩺 Veterinary & Medical Checkup</option>
                       <option value="Boarding">🏨 Pet Boarding & Daycare</option>
+                      {customBusinessServices.map((cName) => (
+                        <option key={cName} value={cName}>✨ {cName}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1612,6 +1856,187 @@ export default function VendorProductsPage() {
                   className="flex-1 sm:flex-initial px-6 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black rounded-xl shadow-xs transition-all active:scale-95 text-xs text-center"
                 >
                   {editingService ? 'Save Service Changes' : 'Publish Service to Booking'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* =========================================================================
+          MODAL 3: REQUEST NEW SERVICES (APPROVAL REQUEST TO ADMIN)
+      ========================================================================= */}
+      {showRequestServiceModal && createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-black text-base text-slate-900">Request New Services</h3>
+                  <p className="text-[11px] text-slate-500">Request Admin approval to unlock new service categories in your store.</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowRequestServiceModal(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const targetName = reqSelectedService === '__custom__' ? reqCustomService.trim() : reqSelectedService.trim();
+                if (!targetName) {
+                  alert('Please select or enter a service to request.');
+                  return;
+                }
+                setSubmittingReq(true);
+                try {
+                  const res = await api.request('/vendors/service-requests', {
+                    method: 'POST',
+                    body: JSON.stringify({ serviceName: targetName, note: reqNote.trim() })
+                  });
+                  if (res?.success) {
+                    alert(res.message || `Approval request sent for ${targetName}!`);
+                    setReqSelectedService('');
+                    setReqCustomService('');
+                    setReqNote('');
+                    await loadServiceRequestsData();
+                  } else {
+                    alert(res?.message || 'Could not submit request.');
+                  }
+                } catch (err) {
+                  alert(err.message || 'Network error.');
+                } finally {
+                  setSubmittingReq(false);
+                }
+              }}
+              className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs"
+            >
+              <div>
+                <label className="block font-bold text-slate-700 mb-2">
+                  Select Service Available on Platform
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(platformServices.length ? platformServices : [
+                    'Pet Store & Retail',
+                    'Veterinary Clinic & Hospital',
+                    'Pet Grooming & Spa',
+                    'Pet Boarding & Daycare',
+                    'Mobile Pet Van Services'
+                  ]).map((srv) => {
+                    const alreadyOwned = businessTypesList.some((b) => String(b).toLowerCase() === srv.toLowerCase());
+                    const pendingReq = serviceRequests.find((r) => r.serviceName?.toLowerCase() === srv.toLowerCase() && r.status === 'pending');
+                    const selected = reqSelectedService === srv;
+                    return (
+                      <button
+                        type="button"
+                        key={srv}
+                        disabled={alreadyOwned || !!pendingReq}
+                        onClick={() => setReqSelectedService(srv)}
+                        className={`p-3 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                          alreadyOwned
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 opacity-80 cursor-not-allowed'
+                            : pendingReq
+                              ? 'bg-amber-50 border-amber-200 text-amber-800 cursor-not-allowed'
+                              : selected
+                                ? 'bg-amber-100 border-amber-500 ring-2 ring-amber-300 text-slate-900'
+                                : 'bg-slate-50 border-slate-200 hover:bg-white text-slate-800'
+                        }`}
+                      >
+                        <span className="font-bold text-xs">{srv}</span>
+                        {alreadyOwned ? (
+                          <span className="text-[10px] font-black text-emerald-700">Enabled</span>
+                        ) : pendingReq ? (
+                          <span className="text-[10px] font-black text-amber-700">Pending</span>
+                        ) : selected ? (
+                          <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setReqSelectedService('__custom__')}
+                    className={`p-3 rounded-xl border text-left transition font-bold text-xs ${
+                      reqSelectedService === '__custom__'
+                        ? 'bg-amber-100 border-amber-500 ring-2 ring-amber-300 text-slate-900'
+                        : 'bg-slate-50 border-dashed border-slate-300 hover:bg-white text-slate-700'
+                    }`}
+                  >
+                    + Request Other Custom Service
+                  </button>
+                </div>
+              </div>
+
+              {reqSelectedService === '__custom__' && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Custom Service Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={reqCustomService}
+                    onChange={(e) => setReqCustomService(e.target.value)}
+                    placeholder="e.g. Pet Training & Behavioural Therapy"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Note for Admin (Optional)</label>
+                <textarea
+                  rows="2"
+                  value={reqNote}
+                  onChange={(e) => setReqNote(e.target.value)}
+                  placeholder="Share experience, staff availability, or equipment details..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              {serviceRequests.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <p className="font-bold text-slate-700 text-[11px] uppercase tracking-wider">Your Service Requests</p>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {serviceRequests.map((r) => (
+                      <div key={r._id} className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
+                        <span className="font-bold text-slate-800">{r.serviceName}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                          r.status === 'approved'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : r.status === 'rejected'
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {r.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRequestServiceModal(false)}
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReq || !reqSelectedService}
+                  className="px-5 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black rounded-xl text-xs disabled:opacity-50"
+                >
+                  {submittingReq ? 'Sending Request...' : 'Send Approval Request'}
                 </button>
               </div>
             </form>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, Switch, Modal, TextInput, Alert, Platform, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, Switch, Modal, TextInput, Alert, Platform, ScrollView, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +29,33 @@ export default function VendorProductsScreen({ navigation }) {
   const [businessTypes, setBusinessTypes] = useState(
     Array.isArray(partnerUser?.businessTypes) ? partnerUser.businessTypes : []
   );
+  const [reqModalOpen, setReqModalOpen] = useState(false);
+  const [platformServices, setPlatformServices] = useState([]);
+  const [serviceRequests, setServiceRequests] = useState([]);
+  const [selectedReqService, setSelectedReqService] = useState('');
+  const [customReqService, setCustomReqService] = useState('');
+  const [reqNote, setReqNote] = useState('');
+  const [submittingReq, setSubmittingReq] = useState(false);
+
+  const loadVendorRequests = async () => {
+    try {
+      let token = null;
+      for (const k of ['partnerToken', 'paw_partner_token', 'paw_vendor_token', 'token']) {
+        token = await AsyncStorage.getItem(k);
+        if (token) break;
+      }
+      if (!token) return;
+      const res = await fetch('https://pawsnear.com/api/vendors/service-requests', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (data?.success) {
+        if (Array.isArray(data.availableServices)) setPlatformServices(data.availableServices);
+        if (Array.isArray(data.myBusinessTypes)) setBusinessTypes(data.myBusinessTypes);
+        if (Array.isArray(data.requests)) setServiceRequests(data.requests);
+      }
+    } catch (_) {}
+  };
   const [filterCategories, setFilterCategories] = useState([
     'All Categories',
     'Food',
@@ -75,6 +102,7 @@ export default function VendorProductsScreen({ navigation }) {
             setHasPetVan(true);
           }
         }
+        await loadVendorRequests();
       } catch (_) {}
     })();
   }, []);
@@ -96,7 +124,7 @@ export default function VendorProductsScreen({ navigation }) {
     if (target === 'grooming') return text.includes('groom') || text.includes('spa');
     if (target === 'veterinary') return text.includes('vet') || text.includes('clinic') || text.includes('vaccin');
     if (target === 'boarding') return text.includes('board') || text.includes('daycare') || text.includes('hostel');
-    return true;
+    return text.includes(String(target || '').toLowerCase());
   };
   const isRetailItem = (p) => !isPetSaleItem(p) && !isServiceItem(p);
 
@@ -109,6 +137,11 @@ export default function VendorProductsScreen({ navigation }) {
   const showGroomingTab = hasBType(['groom', 'spa']) || products.some((p) => isServiceCategoryMatch(p, 'grooming'));
   const showVetTab = hasBType(['vet', 'clinic']) || products.some((p) => isServiceCategoryMatch(p, 'veterinary'));
   const showBoardingTab = hasBType(['board', 'hostel', 'daycare']) || products.some((p) => isServiceCategoryMatch(p, 'boarding'));
+  const isBuiltinBType = (t) => {
+    const l = String(t || '').toLowerCase();
+    return ['store', 'retail', 'food', 'vet', 'clinic', 'groom', 'spa', 'board', 'hostel', 'daycare', 'van'].some((k) => l.includes(k));
+  };
+  const customBusinessServices = (businessTypes || []).filter((t) => !isBuiltinBType(t));
 
   useEffect(() => {
     const visible = [
@@ -117,11 +150,12 @@ export default function VendorProductsScreen({ navigation }) {
       showVetTab && 'veterinary',
       showGroomingTab && 'grooming',
       showBoardingTab && 'boarding',
+      ...customBusinessServices.map((c) => `custom:${c}`),
     ].filter(Boolean);
     if (visible.length > 0 && !visible.includes(activeSection)) {
       setActiveSection(visible[0]);
     }
-  }, [showRetailTab, showPetsTab, showVetTab, showGroomingTab, showBoardingTab]);
+  }, [showRetailTab, showPetsTab, showVetTab, showGroomingTab, showBoardingTab, customBusinessServices.join(',')]);
 
   const filteredProducts = products.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
@@ -139,9 +173,11 @@ export default function VendorProductsScreen({ navigation }) {
             ? isServiceCategoryMatch(p, 'veterinary')
             : activeSection === 'boarding'
               ? isServiceCategoryMatch(p, 'boarding')
-              : activeSection === 'services'
-                ? isServiceItem(p)
-                : isRetailItem(p);
+              : activeSection.startsWith('custom:')
+                ? isServiceCategoryMatch(p, activeSection.replace('custom:', ''))
+                : activeSection === 'services'
+                  ? isServiceItem(p)
+                  : isRetailItem(p);
     const matchCat =
       selectedCategory === 'All Categories' ||
       (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
@@ -164,6 +200,10 @@ export default function VendorProductsScreen({ navigation }) {
       navigation.navigate('VendorAddProduct', { mode: 'services', defaultServiceCategory: 'Pet Boarding & Daycare' });
       return;
     }
+    if (activeSection.startsWith('custom:')) {
+      navigation.navigate('VendorAddProduct', { mode: 'services', defaultServiceCategory: activeSection.replace('custom:', '') });
+      return;
+    }
     navigation.navigate('VendorAddProduct', { mode: activeSection });
   };
 
@@ -181,9 +221,49 @@ export default function VendorProductsScreen({ navigation }) {
           ? 'Add Vet Service'
           : activeSection === 'boarding'
             ? 'Add Boarding'
-            : activeSection === 'services'
-              ? 'Add Service'
-              : 'Add Product';
+            : activeSection.startsWith('custom:')
+              ? `Add ${activeSection.replace('custom:', '').slice(0, 14)}`
+              : activeSection === 'services'
+                ? 'Add Service'
+                : 'Add Product';
+
+  const handleSubmitServiceRequest = async () => {
+    const targetName = selectedReqService === '__custom__' ? customReqService.trim() : selectedReqService.trim();
+    if (!targetName) {
+      Alert.alert('Required', 'Please select or enter a service name to request.');
+      return;
+    }
+    setSubmittingReq(true);
+    try {
+      let token = null;
+      for (const k of ['partnerToken', 'paw_partner_token', 'paw_vendor_token', 'token']) {
+        token = await AsyncStorage.getItem(k);
+        if (token) break;
+      }
+      const res = await fetch('https://pawsnear.com/api/vendors/service-requests', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ serviceName: targetName, note: reqNote.trim() }),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        Alert.alert('Request Sent', data.message || `Approval request for "${targetName}" sent to Admin!`);
+        setSelectedReqService('');
+        setCustomReqService('');
+        setReqNote('');
+        await loadVendorRequests();
+      } else {
+        Alert.alert('Notice', data?.message || 'Could not send request.');
+      }
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Network error.');
+    } finally {
+      setSubmittingReq(false);
+    }
+  };
 
   const handleSaveProduct = () => {
     if (!name || !price) {
@@ -241,6 +321,11 @@ export default function VendorProductsScreen({ navigation }) {
           ...(showGroomingTab ? [{ id: 'grooming', label: `✂️ Pet Grooming (${products.filter((p) => isServiceCategoryMatch(p, 'grooming')).length})` }] : []),
           ...(showBoardingTab ? [{ id: 'boarding', label: `🏨 Pet Boarding (${products.filter((p) => isServiceCategoryMatch(p, 'boarding')).length})` }] : []),
           ...(hasPetVan ? [{ id: 'pet-van', label: '🚐 Mobile Pet Van' }] : []),
+          ...customBusinessServices.map((c) => ({
+            id: `custom:${c}`,
+            label: `✨ ${c} (${products.filter((p) => isServiceCategoryMatch(p, c)).length})`,
+          })),
+          { id: 'request-new', label: '+ Request New Services' },
         ].map((tab) => (
           <TouchableOpacity
             key={tab.id}
@@ -249,18 +334,33 @@ export default function VendorProductsScreen({ navigation }) {
                 navigation.navigate('VendorPetVan');
                 return;
               }
+              if (tab.id === 'request-new') {
+                loadVendorRequests();
+                setReqModalOpen(true);
+                return;
+              }
               setActiveSection(tab.id);
             }}
             style={{
               paddingHorizontal: 12,
               paddingVertical: 8,
               borderRadius: 12,
-              backgroundColor: activeSection === tab.id ? colors.vendor : colors.surface,
+              backgroundColor:
+                tab.id === 'request-new'
+                  ? '#0F172A'
+                  : activeSection === tab.id
+                    ? colors.vendor
+                    : colors.surface,
               borderWidth: 1,
-              borderColor: activeSection === tab.id ? colors.vendor : colors.surfaceBorder,
+              borderColor:
+                tab.id === 'request-new'
+                  ? '#0F172A'
+                  : activeSection === tab.id
+                    ? colors.vendor
+                    : colors.surfaceBorder,
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: '800', color: activeSection === tab.id ? '#FFF' : colors.textSecondary }}>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: tab.id === 'request-new' || activeSection === tab.id ? '#FFF' : colors.textSecondary }}>
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -461,6 +561,144 @@ export default function VendorProductsScreen({ navigation }) {
             ))}
           </View>
         </TouchableOpacity>
+      </Modal>
+      {/* Request New Services Modal */}
+      <Modal visible={reqModalOpen} transparent animationType="slide" onRequestClose={() => setReqModalOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.52)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, maxHeight: '88%' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <Text style={{ fontSize: 18, fontWeight: '900', color: '#0F172A' }}>Request New Services</Text>
+              <TouchableOpacity onPress={() => setReqModalOpen(false)}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 12, color: '#64748B', marginBottom: 14 }}>
+              Send a request to Admin to unlock new platform services for your store.
+            </Text>
+
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', marginBottom: 8 }}>
+                Select Service
+              </Text>
+              {(platformServices.length > 0 ? platformServices : [
+                'Pet Store & Retail',
+                'Veterinary Clinic & Hospital',
+                'Pet Grooming & Spa',
+                'Pet Boarding & Daycare',
+                'Mobile Pet Van Services',
+              ]).map((srv) => {
+                const owned = (businessTypes || []).some((b) => String(b).toLowerCase() === srv.toLowerCase());
+                const pending = serviceRequests.find((r) => r.serviceName?.toLowerCase() === srv.toLowerCase() && r.status === 'pending');
+                const selected = selectedReqService === srv;
+                return (
+                  <TouchableOpacity
+                    key={srv}
+                    disabled={owned || !!pending}
+                    onPress={() => setSelectedReqService(srv)}
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: 12,
+                      borderRadius: 12,
+                      marginBottom: 8,
+                      borderWidth: 1,
+                      borderColor: owned ? '#A7F3D0' : pending ? '#FDE68A' : selected ? '#F59E0B' : '#E2E8F0',
+                      backgroundColor: owned ? '#ECFDF5' : pending ? '#FFFBEB' : selected ? '#FEF3C7' : '#F8FAFC',
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1 }}>{srv}</Text>
+                    {owned ? (
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#059669' }}>Enabled</Text>
+                    ) : pending ? (
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#D97706' }}>Pending</Text>
+                    ) : selected ? (
+                      <Ionicons name="checkmark-circle" size={18} color="#D97706" />
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })}
+
+              <TouchableOpacity
+                onPress={() => setSelectedReqService('__custom__')}
+                style={{
+                  padding: 12,
+                  borderRadius: 12,
+                  marginBottom: 10,
+                  borderWidth: 1,
+                  borderStyle: 'dashed',
+                  borderColor: selectedReqService === '__custom__' ? '#F59E0B' : '#CBD5E1',
+                  backgroundColor: selectedReqService === '__custom__' ? '#FEF3C7' : '#FFFFFF',
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>+ Other Custom Service</Text>
+              </TouchableOpacity>
+
+              {selectedReqService === '__custom__' && (
+                <TextInput
+                  style={[styles.input, { backgroundColor: '#FFFFFF', marginBottom: 10 }]}
+                  placeholder="Enter custom service name (e.g. Pet Training)"
+                  placeholderTextColor="#94A3B8"
+                  value={customReqService}
+                  onChangeText={setCustomReqService}
+                />
+              )}
+
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', marginBottom: 6, marginTop: 4 }}>
+                Note for Admin (Optional)
+              </Text>
+              <TextInput
+                style={[styles.input, { backgroundColor: '#FFFFFF', height: 68, textAlignVertical: 'top' }]}
+                multiline
+                placeholder="Tell Admin about your team, setup or experience..."
+                placeholderTextColor="#94A3B8"
+                value={reqNote}
+                onChangeText={setReqNote}
+              />
+
+              {serviceRequests.length > 0 && (
+                <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', marginBottom: 8 }}>
+                    Your Requests
+                  </Text>
+                  {serviceRequests.map((r) => (
+                    <View key={r._id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', flex: 1 }}>{r.serviceName}</Text>
+                      <Text style={{
+                        fontSize: 11,
+                        fontWeight: '800',
+                        textTransform: 'uppercase',
+                        color: r.status === 'approved' ? '#059669' : r.status === 'rejected' ? '#DC2626' : '#D97706'
+                      }}>
+                        {r.status}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity
+                style={[styles.cancelBtn, { backgroundColor: '#F1F5F9' }]}
+                onPress={() => setReqModalOpen(false)}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155' }}>Close</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.saveBtn, { opacity: submittingReq || !selectedReqService ? 0.6 : 1 }]}
+                disabled={submittingReq || !selectedReqService}
+                onPress={handleSubmitServiceRequest}
+              >
+                {submittingReq ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#FFFFFF' }}>Send Approval Request</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
     </SafeScreen>
   );

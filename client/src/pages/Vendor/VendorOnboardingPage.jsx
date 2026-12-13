@@ -113,6 +113,28 @@ export default function VendorOnboardingPage() {
       profilePic: ''
     }
   });
+  const [extraPlatformServices, setExtraPlatformServices] = useState([]);
+
+  React.useEffect(() => {
+    const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
+    fetch(`${base}/platform/services`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.services)) {
+          const core = [
+            'Pet Store & Retail',
+            'Veterinary Clinic & Hospital',
+            'Pet Grooming & Spa',
+            'Pet Boarding & Daycare',
+            'Mobile Pet Van Services'
+          ];
+          setExtraPlatformServices(
+            d.services.filter((s) => !core.some((c) => c.toLowerCase() === String(s).toLowerCase()))
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const toggleBusinessType = (typeId) => {
     setFormData(prev => {
@@ -631,7 +653,8 @@ export default function VendorOnboardingPage() {
                     { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic', icon: Stethoscope, desc: 'Doctor & Medical Check' },
                     { id: 'Pet Grooming & Spa', name: 'Pet Grooming', icon: Scissors, desc: 'Wash, Cut & Spa' },
                     { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', icon: Home, desc: 'Hostel & Sitting' },
-                    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', icon: Scissors, desc: 'Doorstep Grooming Van' }
+                    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', icon: Scissors, desc: 'Doorstep Grooming Van' },
+                    ...extraPlatformServices.map((s) => ({ id: s, name: s, icon: Sparkles, desc: 'Platform Care Service' }))
                   ].map(bt => {
                     const Icon = bt.icon;
                     const isSelected = formData.businessTypes.includes(bt.id);

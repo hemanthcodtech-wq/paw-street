@@ -1074,4 +1074,78 @@ router.put('/category-requests/:id/reject', async (req, res) => {
   }
 });
 
+// ==========================================
+// 8. VENDOR NEW SERVICE REQUESTS (APPROVE / REJECT)
+// ==========================================
+const ServiceRequest = require('../models/ServiceRequest');
+
+router.get('/service-requests', async (req, res) => {
+  try {
+    const requests = await ServiceRequest.find({ status: 'pending' })
+      .populate('vendor', 'storeName fullName email phone businessTypes')
+      .sort({ createdAt: -1 });
+    res.json({ success: true, count: requests.length, requests });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.put('/service-requests/:id/approve', async (req, res) => {
+  try {
+    const requestDoc = await ServiceRequest.findById(req.params.id);
+    if (!requestDoc) {
+      return res.status(404).json({ success: false, message: 'Service request not found' });
+    }
+    requestDoc.status = 'approved';
+    await requestDoc.save();
+
+    const vendor = await Vendor.findById(requestDoc.vendor);
+    if (vendor) {
+      const current = Array.isArray(vendor.businessTypes) ? vendor.businessTypes : [];
+      if (!current.some((b) => String(b).toLowerCase() === requestDoc.serviceName.toLowerCase())) {
+        vendor.businessTypes = [...current, requestDoc.serviceName];
+        await vendor.save();
+      }
+    }
+
+    // Ensure custom service name is also in PlatformCMS.businessServices
+    const cms = await PlatformCMS.findOne();
+    if (cms && requestDoc.serviceName) {
+      const existing = Array.isArray(cms.businessServices) ? cms.businessServices : [];
+      if (!existing.some((s) => String(s).toLowerCase() === requestDoc.serviceName.toLowerCase())) {
+        cms.businessServices = [...existing, requestDoc.serviceName];
+        await cms.save();
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Approved! "${requestDoc.serviceName}" is now enabled for ${vendor?.storeName || requestDoc.vendorName}.`,
+      request: requestDoc,
+      vendor
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.put('/service-requests/:id/reject', async (req, res) => {
+  try {
+    const requestDoc = await ServiceRequest.findByIdAndUpdate(
+      req.params.id,
+      {
+        status: 'rejected',
+        rejectionReason: (req.body?.reason || '').trim()
+      },
+      { new: true }
+    );
+    if (!requestDoc) {
+      return res.status(404).json({ success: false, message: 'Service request not found' });
+    }
+    res.json({ success: true, message: 'Service request rejected.', request: requestDoc });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 module.exports = router;

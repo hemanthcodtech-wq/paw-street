@@ -13,6 +13,8 @@ export default function AdminCategoriesPage() {
   const [bannerSubtitle, setBannerSubtitle] = useState('');
   const [bannerBadge, setBannerBadge] = useState('');
   const [bannerImage, setBannerImage] = useState('');
+  const [platformServices, setPlatformServices] = useState([]);
+  const [newPlatformService, setNewPlatformService] = useState('');
 
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
 
@@ -26,6 +28,14 @@ export default function AdminCategoriesPage() {
           setBanners(d.banners || []);
         }
       });
+    fetch(`${API_BASE_URL}/platform/services`)
+      .then(r => r.json())
+      .then(d => {
+        if (d.success && Array.isArray(d.services)) {
+          setPlatformServices(d.services);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const saveAll = async (nextPets, nextProds, nextBanners) => {
@@ -180,6 +190,69 @@ export default function AdminCategoriesPage() {
         >
           <Plus className="w-4 h-4" /> Add Banner Slide
         </button>
+      </div>
+
+      {/* Platform Vendor Services (Onboarding & Vendor Service Expansion Requests) */}
+      <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-3">
+        <div>
+          <h2 className="font-bold text-slate-900 text-sm">Platform Store Services (Vendor Business Types)</h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Vendors can select these during onboarding or click &quot;Request New Services&quot; inside their Vendor Panel to request approval later.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {platformServices.map((srv) => (
+            <span key={srv} className="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900 flex items-center gap-2">
+              {srv}
+              <button
+                onClick={async () => {
+                  try {
+                    const res = await fetch(`${API_BASE_URL}/platform/services?name=${encodeURIComponent(srv)}`, {
+                      method: 'DELETE',
+                      headers: { Authorization: `Bearer ${getToken()}` }
+                    });
+                    const d = await res.json();
+                    if (d.success) setPlatformServices(d.services || []);
+                  } catch (_) {}
+                }}
+                className="text-red-500 hover:text-red-700"
+                title="Remove service"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            placeholder="Add New Platform Service (e.g. Pet Training & Walking)"
+            value={newPlatformService}
+            onChange={(e) => setNewPlatformService(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 text-xs flex-1"
+          />
+          <button
+            onClick={async () => {
+              const name = newPlatformService.trim();
+              if (!name) return;
+              try {
+                const res = await fetch(`${API_BASE_URL}/platform/services`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+                  body: JSON.stringify({ name })
+                });
+                const d = await res.json();
+                if (d.success) {
+                  setPlatformServices(d.services || []);
+                  setNewPlatformService('');
+                }
+              } catch (_) {}
+            }}
+            className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Service
+          </button>
+        </div>
       </div>
     </div>
   );

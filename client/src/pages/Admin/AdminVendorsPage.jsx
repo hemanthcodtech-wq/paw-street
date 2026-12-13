@@ -928,10 +928,12 @@ export default function AdminVendorsPage() {
                     type="button"
                     disabled={isActionProcessing}
                     onClick={() => handleApprove(v.id || v._id)}
-                    className="disabled:opacity-50 w-full py-3 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black rounded-2xl shadow-md transition-all active:scale-95 text-xs flex items-center justify-center gap-2"
+                    className="disabled:opacity-50 w-full px-4 py-3 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black rounded-2xl shadow-md transition-all active:scale-95 text-xs flex items-center justify-center gap-2 text-center"
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{isActionProcessing ? 'Approving Store & Sending Email...' : 'Approve & Dispatch Welcome Email'}</span>
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span className="leading-snug">
+                      {isActionProcessing ? 'Approving & Sending Email...' : 'Approve & Send Email'}
+                    </span>
                   </button>
                 )}
 
