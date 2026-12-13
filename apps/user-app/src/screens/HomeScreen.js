@@ -25,6 +25,7 @@ export default function HomeScreen({ navigation }) {
   const [selectedPetCategory, setSelectedPetCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
+  const [productCategories, setProductCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']);
   const [banners, setBanners] = useState([]);
   const [liveProducts, setLiveProducts] = useState([]);
   const [liveServices, setLiveServices] = useState([]);
@@ -59,6 +60,13 @@ export default function HomeScreen({ navigation }) {
         if (!data?.success) return;
         if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
           setPetCategories(data.petCategories);
+        }
+        if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
+          const cleanProdCats = data.productCategories.filter((c) => {
+            const lc = String(c || '').trim().toLowerCase();
+            return c && lc !== 'all' && !lc.includes('pets for sale');
+          });
+          setProductCategories(cleanProdCats);
         }
         if (Array.isArray(data.banners)) {
           setBanners(data.banners);
@@ -143,7 +151,7 @@ export default function HomeScreen({ navigation }) {
   const [isLostPetModalOpen, setIsLostPetModalOpen] = useState(false);
   const [isRelocationModalOpen, setIsRelocationModalOpen] = useState(false);
 
-  const ESSENTIAL_CATEGORIES = ['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories'];
+  const ESSENTIAL_CATEGORIES = productCategories;
   const filteredProducts = liveProducts.filter((p) => {
     const matchPet =
       selectedPetCategory === 'all' ||

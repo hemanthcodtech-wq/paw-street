@@ -95,21 +95,38 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
   React.useEffect(() => {
     const base = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-    fetch(`${base}/cms`)
-      .then((r) => r.json())
-      .then((res) => {
-        const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
-        if (Array.isArray(list) && list.length > 0) {
-          const filtered = list.filter((c) => c && c.toLowerCase() !== 'all');
-          const merged = Array.from(new Set([...filtered, 'Medicine']));
-          if (merged.length > 0) {
-            setAdminCategories(merged);
-            if (!editingProduct?.category && paramMode !== 'pets') setCategory(merged[0]);
+    const fetchAdminCats = () => {
+      fetch(`${base}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((res) => {
+          const list = res?.productCategories;
+          if (Array.isArray(list) && list.length > 0) {
+            const filtered = list.filter((c) => {
+              const lc = String(c || '').trim().toLowerCase();
+              return c && lc !== 'all' && !lc.includes('pets for sale');
+            });
+            if (filtered.length > 0) {
+              setAdminCategories(filtered);
+              if (!editingProduct?.category && paramMode !== 'pets') {
+                setCategory((prev) =>
+                  filtered.some((c) => c.toLowerCase() === String(prev || '').toLowerCase()) ? prev : filtered[0]
+                );
+              }
+            }
           }
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    };
 
+    fetchAdminCats();
+    const unsub = navigation?.addListener?.('focus', fetchAdminCats);
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [navigation, editingProduct?.category, paramMode]);
+
+  React.useEffect(() => {
+    const base = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
     fetch(`${base}/platform/services`)
       .then((r) => r.json())
       .then((d) => {

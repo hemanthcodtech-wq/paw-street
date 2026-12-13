@@ -77,6 +77,7 @@ export default function ProductsPage() {
   const activeCategory = categoryId || searchParams.get('category') || '';
 
   const [products, setProducts] = useState([]);
+  const [liveAdminCategories, setLiveAdminCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -114,6 +115,17 @@ export default function ProductsPage() {
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
+
+  useEffect(() => {
+    fetch(`${api.getBaseUrl()}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.productCategories) && d.productCategories.length > 0) {
+          setLiveAdminCategories(d.productCategories.filter((c) => c && String(c).toLowerCase() !== 'all'));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Subcategory pills from CATEGORIES data
   const subcategoryPills = useMemo(() => {
@@ -392,17 +404,37 @@ export default function ProductsPage() {
               >
                 🐾 All Products
               </Link>
-              {CATEGORIES.map((cat) => (
-                <Link
-                  key={cat.id}
-                  to={`/category/${cat.id}`}
-                  className={`block px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors ${
-                    activeCategory === cat.id ? 'bg-amber-50 text-amber-800 font-bold' : 'text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {cat.icon} {cat.name}
-                </Link>
-              ))}
+              {(liveAdminCategories.length > 0
+                ? liveAdminCategories.map((catName) => {
+                    const matched = CATEGORIES.find(
+                      (c) => c.name.toLowerCase() === catName.toLowerCase() || c.id.toLowerCase() === catName.toLowerCase()
+                    );
+                    const slug = matched ? matched.id : catName.toLowerCase().replace(/\s+/g, '-');
+                    const isActive = activeCategory === slug || activeCategory.toLowerCase() === catName.toLowerCase();
+                    return (
+                      <Link
+                        key={catName}
+                        to={matched ? `/category/${matched.id}` : `/products?category=${encodeURIComponent(catName)}`}
+                        className={`block px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+                          isActive ? 'bg-amber-50 text-amber-800 font-bold' : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {matched?.icon || '🛍️'} {catName}
+                      </Link>
+                    );
+                  })
+                : CATEGORIES.map((cat) => (
+                    <Link
+                      key={cat.id}
+                      to={`/category/${cat.id}`}
+                      className={`block px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+                        activeCategory === cat.id ? 'bg-amber-50 text-amber-800 font-bold' : 'text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {cat.icon} {cat.name}
+                    </Link>
+                  ))
+              )}
             </div>
           </div>
         </aside>

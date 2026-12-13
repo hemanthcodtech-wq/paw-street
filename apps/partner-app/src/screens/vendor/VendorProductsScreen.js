@@ -124,14 +124,16 @@ export default function VendorProductsScreen({ navigation }) {
   ]);
 
   useEffect(() => {
-    fetch('https://pawsnear.com/api/cms')
+    fetch(`https://pawsnear.com/api/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((res) => {
-        const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
+        const list = res?.productCategories;
         if (Array.isArray(list) && list.length > 0) {
-          const clean = list.filter((c) => c && c.toLowerCase() !== 'all');
-          const merged = Array.from(new Set([...clean, 'Medicine', 'Pets for Sale']));
-          if (merged.length > 0) setFilterCategories(['All Categories', ...merged]);
+          const clean = list.filter((c) => {
+            const lc = String(c || '').trim().toLowerCase();
+            return c && lc !== 'all' && !lc.includes('pets for sale');
+          });
+          setFilterCategories(['All Categories', ...clean, 'Pets for Sale']);
         }
       })
       .catch(() => {});

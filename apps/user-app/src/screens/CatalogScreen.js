@@ -59,28 +59,31 @@ export default function CatalogScreen({ navigation, route }) {
 
   useEffect(() => {
     let mounted = true;
-    fetch(`${API_URL}/platform/app-categories`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (!mounted || !data?.success) return;
-        if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
-          setPetCategories(data.petCategories);
-        }
-        if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
-          const merged = data.productCategories.includes('Medicine')
-            ? data.productCategories
-            : [...data.productCategories, 'Medicine'];
-          setCategories(merged);
-        }
-      })
-      .catch(() => {});
+    const loadCatalogData = () => {
+      const bust = Date.now();
+      fetch(`${API_URL}/platform/app-categories?t=${bust}`, { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (!mounted || !data?.success) return;
+          if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
+            setPetCategories(data.petCategories);
+          }
+          if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
+            const clean = data.productCategories.filter((c) => c && String(c).toLowerCase() !== 'all');
+            const nextCats = ['All', ...clean];
+            setCategories(nextCats);
+            setSelectedCategory((prev) =>
+              nextCats.some((c) => c.toLowerCase() === String(prev || '').toLowerCase()) ? prev : 'All'
+            );
+          }
+        })
+        .catch(() => {});
 
-    fetch(`${API_URL}/products`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (!mounted) return;
-        const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
-        if (list.length > 0) {
+      fetch(`${API_URL}/products?t=${bust}`, { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (!mounted) return;
+          const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
           const onlyRetailProducts = list.filter(
             (p) => p.type !== 'service' && !(p.category || '').toLowerCase().includes('service')
           );
@@ -95,11 +98,17 @@ export default function CatalogScreen({ navigation, route }) {
           }));
           setLiveProducts(mapped);
           AsyncStorage.setItem('paw_catalog_cache', JSON.stringify(mapped)).catch(() => {});
-        }
-      })
-      .catch(() => {});
-    return () => { mounted = false; };
-  }, []);
+        })
+        .catch(() => {});
+    };
+
+    loadCatalogData();
+    const unsubFocus = navigation?.addListener?.('focus', loadCatalogData);
+    return () => {
+      mounted = false;
+      if (typeof unsubFocus === 'function') unsubFocus();
+    };
+  }, [navigation]);
 
   const normalizePet = (val) => {
     const s = String(val || 'all').toLowerCase().trim();

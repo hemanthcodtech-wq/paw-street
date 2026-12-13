@@ -297,16 +297,24 @@ export default function VendorProductsPage() {
   }, []);
 
   useEffect(() => {
-    fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/cms`)
-      .then((r) => r.json())
-      .then((res) => {
-        const list = res?.data?.foodCategories || res?.cms?.foodCategories || res?.foodCategories;
-        if (Array.isArray(list) && list.length > 0) {
-          const clean = list.filter((c) => c && c.toLowerCase() !== 'all');
-          setAdminCategories(Array.from(new Set([...clean, 'Medicine'])));
-        }
-      })
-      .catch(() => {});
+    const fetchAdminCats = () => {
+      fetch(`${api.getBaseUrl()}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((res) => {
+          const list = res?.productCategories;
+          if (Array.isArray(list) && list.length > 0) {
+            const clean = list.filter((c) => {
+              const lc = String(c || '').trim().toLowerCase();
+              return c && lc !== 'all' && !lc.includes('pets for sale');
+            });
+            if (clean.length > 0) setAdminCategories(clean);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchAdminCats();
+    window.addEventListener('focus', fetchAdminCats);
+    return () => window.removeEventListener('focus', fetchAdminCats);
   }, []);
 
   useEffect(() => {

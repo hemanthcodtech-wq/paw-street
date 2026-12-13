@@ -30,6 +30,7 @@ export default function HomePage() {
   const [selectedSalonForBooking, setSelectedSalonForBooking] = React.useState(null);
   const [cms, setCms] = React.useState(null);
   const [appBanners, setAppBanners] = React.useState([]);
+  const [appProductCategories, setAppProductCategories] = React.useState([]);
   const [activeBannerIdx, setActiveBannerIdx] = React.useState(0);
   const [catalogProducts, setCatalogProducts] = React.useState(PRODUCTS);
   const [homeStores, setHomeStores] = React.useState(STORES);
@@ -68,8 +69,11 @@ export default function HomePage() {
       fetch(`${apiBase}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
         .then(r => r.json())
         .then(d => {
-          if (!ignore && d?.success && Array.isArray(d.banners)) {
-            setAppBanners(d.banners);
+          if (!ignore && d?.success) {
+            if (Array.isArray(d.banners)) setAppBanners(d.banners);
+            if (Array.isArray(d.productCategories)) {
+              setAppProductCategories(d.productCategories.filter(c => c && String(c).toLowerCase() !== 'all'));
+            }
           }
         })
         .catch(() => {});
@@ -293,31 +297,56 @@ export default function HomePage() {
           </h2>
         </div>
 
-        {/* Categories Grid (2 rows x 3 cols matching reference image) */}
+        {/* Categories Grid (synced live with Admin Categories) */}
         <div className="grid grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-4">
-          {CATEGORIES.map((category) => (
-            <Link
-              key={category.id}
-              to={category.id === 'grooming' || category.id === 'clinic' || category.id === 'boarding'
-                ? `/services?tab=${category.id}`
-                : `/category/${category.id}`}
-              className="group bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 hover:bg-slate-50 border border-slate-100 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col items-center text-center relative overflow-hidden"
-            >
-              {/* Category 3D Image Avatar */}
-              <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 mb-1.5 sm:mb-2 overflow-hidden flex items-center justify-center">
-                <img
-                  src={category.image}
-                  alt={category.name}
-                  className="w-full h-full object-contain mix-blend-multiply group-hover:scale-110 transition-transform duration-300 drop-shadow-sm"
-                />
-              </div>
+          {(() => {
+            const serviceIds = new Set(['grooming', 'clinic', 'boarding', 'pet-sale']);
+            const baseList = appProductCategories.length > 0
+              ? [
+                  ...appProductCategories.map((catName) => {
+                    const matched = CATEGORIES.find(
+                      c => c.name.toLowerCase() === catName.toLowerCase() || c.id.toLowerCase() === catName.toLowerCase()
+                    );
+                    return matched || {
+                      id: catName.toLowerCase().replace(/\s+/g, '-'),
+                      name: catName,
+                      to: `/products?category=${encodeURIComponent(catName)}`,
+                      emoji: '🛍️',
+                    };
+                  }),
+                  ...CATEGORIES.filter(c => serviceIds.has(c.id)),
+                ]
+              : CATEGORIES;
 
-              {/* Title matching screenshot */}
-              <h3 className="font-heading font-medium text-[11px] sm:text-xs md:text-sm text-slate-900 group-hover:text-[#E5A015] transition-colors line-clamp-1 mt-1">
-                {category.name}
-              </h3>
-            </Link>
-          ))}
+            return baseList.map((category) => (
+              <Link
+                key={category.id}
+                to={
+                  category.to ||
+                  (category.id === 'grooming' || category.id === 'clinic' || category.id === 'boarding'
+                    ? `/services?tab=${category.id}`
+                    : `/category/${category.id}`)
+                }
+                className="group bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 hover:bg-slate-50 border border-slate-100 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col items-center text-center relative overflow-hidden"
+              >
+                <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 mb-1.5 sm:mb-2 overflow-hidden flex items-center justify-center">
+                  {category.image ? (
+                    <img
+                      src={category.image}
+                      alt={category.name}
+                      className="w-full h-full object-contain mix-blend-multiply group-hover:scale-110 transition-transform duration-300 drop-shadow-sm"
+                    />
+                  ) : (
+                    <span className="text-3xl">{category.emoji || '🛍️'}</span>
+                  )}
+                </div>
+
+                <h3 className="font-heading font-medium text-[11px] sm:text-xs md:text-sm text-slate-900 group-hover:text-[#E5A015] transition-colors line-clamp-1 mt-1">
+                  {category.name}
+                </h3>
+              </Link>
+            ));
+          })()}
         </div>
       </section>
 
