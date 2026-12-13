@@ -101,8 +101,8 @@ export default function VendorOnboardingPage() {
       address: '',
       city: '',
       pincode: '',
-      lat: 17.4156,
-      lng: 78.4350,
+      lat: null,
+      lng: null,
       landmark: ''
     },
     // 6. Store Photographs

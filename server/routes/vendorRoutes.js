@@ -224,13 +224,44 @@ router.post('/onboarding', async (req, res) => {
       await user.save();
     }
 
+    let finalLat = (location?.lat !== undefined && location?.lat !== null && location?.lat !== '' && !isNaN(Number(location?.lat))) ? Number(location.lat) : null;
+    let finalLng = (location?.lng !== undefined && location?.lng !== null && location?.lng !== '' && !isNaN(Number(location?.lng))) ? Number(location.lng) : null;
+    if (finalLat !== null && finalLng !== null && Math.abs(finalLat - 17.4156) < 0.0005 && Math.abs(finalLng - 78.435) < 0.0005) {
+      finalLat = null;
+      finalLng = null;
+    }
+
+    if ((finalLat === null || finalLng === null) && (location?.address || location?.city || location?.pincode)) {
+      const qParts = [location?.address, location?.city, location?.pincode, 'India']
+        .filter(Boolean)
+        .join(', ')
+        .split(',')
+        .map((s) => s.replace(/\bmandal\b/gi, '').trim())
+        .filter(Boolean);
+      for (let i = 0; i < qParts.length; i++) {
+        try {
+          const q = qParts.slice(i).join(', ');
+          const geoRes = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
+            { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+          );
+          const geoData = await geoRes.json();
+          if (Array.isArray(geoData) && geoData[0]) {
+            finalLat = Number(parseFloat(geoData[0].lat).toFixed(6));
+            finalLng = Number(parseFloat(geoData[0].lon).toFixed(6));
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+
     const vendorLocation = {
       address: location?.address || '',
-      city: location?.city || 'Hyderabad',
+      city: location?.city || '',
       state: location?.state || 'Telangana',
-      pincode: location?.pincode || '500034',
-      lat: (location?.lat !== undefined && !isNaN(Number(location?.lat))) ? Number(location?.lat) : 17.4156,
-      lng: (location?.lng !== undefined && !isNaN(Number(location?.lng))) ? Number(location?.lng) : 78.4350
+      pincode: location?.pincode || '',
+      lat: finalLat,
+      lng: finalLng
     };
 
     const vendor = await Vendor.create({

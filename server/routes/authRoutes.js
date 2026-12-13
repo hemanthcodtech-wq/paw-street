@@ -123,6 +123,46 @@ router.post('/register', async (req, res) => {
     });
 
     if (requestedRole === 'vendor') {
+      const rawLoc = req.body.location || {};
+      let vLat = (rawLoc.lat !== undefined && rawLoc.lat !== null && rawLoc.lat !== '' && !isNaN(Number(rawLoc.lat))) ? Number(rawLoc.lat) : null;
+      let vLng = (rawLoc.lng !== undefined && rawLoc.lng !== null && rawLoc.lng !== '' && !isNaN(Number(rawLoc.lng))) ? Number(rawLoc.lng) : null;
+      if (vLat !== null && vLng !== null && Math.abs(vLat - 17.4156) < 0.0005 && Math.abs(vLng - 78.435) < 0.0005) {
+        vLat = null;
+        vLng = null;
+      }
+      if ((vLat === null || vLng === null) && (rawLoc.address || rawLoc.city || rawLoc.pincode)) {
+        const qParts = [rawLoc.address, rawLoc.city, rawLoc.pincode, 'India']
+          .filter(Boolean)
+          .join(', ')
+          .split(',')
+          .map((s) => s.replace(/\bmandal\b/gi, '').trim())
+          .filter(Boolean);
+        for (let i = 0; i < qParts.length; i++) {
+          try {
+            const q = qParts.slice(i).join(', ');
+            const geoRes = await fetch(
+              `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
+              { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+            );
+            const geoData = await geoRes.json();
+            if (Array.isArray(geoData) && geoData[0]) {
+              vLat = Number(parseFloat(geoData[0].lat).toFixed(6));
+              vLng = Number(parseFloat(geoData[0].lon).toFixed(6));
+              break;
+            }
+          } catch (_) {}
+        }
+      }
+
+      const normalizedLoc = {
+        address: rawLoc.address || '',
+        city: rawLoc.city || req.body.city || '',
+        state: rawLoc.state || 'Telangana',
+        pincode: rawLoc.pincode || '',
+        lat: vLat,
+        lng: vLng
+      };
+
       await Vendor.findOneAndUpdate(
         { email: user.email },
         {
@@ -135,7 +175,7 @@ router.post('/register', async (req, res) => {
           businessTypes: Array.isArray(req.body.businessTypes) && req.body.businessTypes.length
             ? req.body.businessTypes
             : ['Pet Store & Retail'],
-          ...(req.body.location ? { location: req.body.location } : {}),
+          location: normalizedLoc,
           ...(req.body.photos ? { photos: req.body.photos } : {}),
           ...(req.body.kycDocs ? { kycDocs: req.body.kycDocs } : {}),
           ...(req.body.bankDetails ? { bankDetails: req.body.bankDetails } : {}),

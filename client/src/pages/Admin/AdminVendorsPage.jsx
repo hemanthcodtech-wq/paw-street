@@ -727,8 +727,8 @@ export default function AdminVendorsPage() {
                     Store Location & GPS
                   </h3>
                 </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                  GPS Validated
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${hasValidCoords ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                  {hasValidCoords ? 'GPS Validated' : 'GPS Not Pinned'}
                 </span>
               </div>
 

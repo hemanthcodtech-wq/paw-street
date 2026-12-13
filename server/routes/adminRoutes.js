@@ -378,8 +378,8 @@ router.get('/vendors', async (req, res) => {
           location: {
             address: uv.address || '',
             city: uv.city || '',
-            lat: uv.lat || 17.4156,
-            lng: uv.lng || 78.435,
+            lat: (uv.lat && !(Math.abs(uv.lat - 17.4156) < 0.0005 && Math.abs((uv.lng || 0) - 78.435) < 0.0005)) ? uv.lat : null,
+            lng: (uv.lng && !(Math.abs((uv.lat || 0) - 17.4156) < 0.0005 && Math.abs(uv.lng - 78.435) < 0.0005)) ? uv.lng : null,
           },
         }).catch(() => null);
         if (created) vendors.push(created);
@@ -404,21 +404,29 @@ router.get('/vendors', async (req, res) => {
       totalOrders: v.totalOrders || 0,
       totalRevenue: v.totalRevenue || 0,
       joinedDate: v.createdAt ? new Date(v.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Pending',
-      storeLicenceNumber: v.storeLicenceNumber || 'DL-PET-2024-88492',
-      panNumber: v.panNumber || 'ABCPS1234D',
-      aadhaarNumber: v.aadhaarNumber || 'XXXX-XXXX-8921',
-      location: v.location || {
-        address: 'Plot 42, Road No. 12, Banjara Hills',
-        city: 'Hyderabad',
-        pincode: '500034',
-        lat: 17.4156,
-        lng: 78.4350
-      },
-      photos: v.photos || {
-        storeFront: '/images/hero_pets.jpg',
-        interior: '/images/cat_accessories.jpg',
-        logo: '/images/cat_food.jpg',
-        profilePic: ''
+      storeLicenceNumber: v.storeLicenceNumber || '',
+      panNumber: v.panNumber || '',
+      aadhaarNumber: v.aadhaarNumber || '',
+      location: (() => {
+        const loc = v.location || {};
+        const isDefaultBanjara =
+          !loc.address &&
+          Math.abs(Number(loc.lat || 0) - 17.4156) < 0.0005 &&
+          Math.abs(Number(loc.lng || 0) - 78.435) < 0.0005;
+        return {
+          address: loc.address || '',
+          city: isDefaultBanjara ? '' : (loc.city || ''),
+          state: loc.state || '',
+          pincode: isDefaultBanjara ? '' : (loc.pincode || ''),
+          lat: isDefaultBanjara ? null : (loc.lat ?? null),
+          lng: isDefaultBanjara ? null : (loc.lng ?? null),
+        };
+      })(),
+      photos: {
+        storeFront: (v.photos?.storeFront && !v.photos.storeFront.startsWith('/images/')) ? v.photos.storeFront : '',
+        interior: (v.photos?.interior && !v.photos.interior.startsWith('/images/')) ? v.photos.interior : '',
+        logo: (v.photos?.logo && !v.photos.logo.startsWith('/images/')) ? v.photos.logo : '',
+        profilePic: v.photos?.profilePic || ''
       },
       kycDocs: v.kycDocs || {
         tradeLicenceUrl: '',
