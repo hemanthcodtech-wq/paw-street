@@ -174,11 +174,11 @@ export default function VendorProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const DEFAULT_ONBOARDING_SERVICES = [
-    { id: 'Pet Store & Retail', name: 'Pet Store', description: 'Food & Accessories' },
-    { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic', description: 'Doctor & Medical Check' },
-    { id: 'Pet Grooming & Spa', name: 'Pet Grooming', description: 'Wash, Cut & Spa' },
-    { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', description: 'Hostel & Sitting' },
-    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', description: 'Doorstep Grooming Van' }
+    { id: 'Pet Store', name: 'Pet Store', description: 'Food & Accessories' },
+    { id: 'Veterinary Clinic', name: 'Veterinary Clinic', description: 'Doctor & Medical Check' },
+    { id: 'Pet Grooming', name: 'Pet Grooming', description: 'Wash, Cut & Spa' },
+    { id: 'Pet Boarding', name: 'Pet Boarding', description: 'Hostel & Sitting' },
+    { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van Services', description: 'Doorstep Grooming Van' }
   ];
 
   const getCanonicalServiceGroup = (val) => {

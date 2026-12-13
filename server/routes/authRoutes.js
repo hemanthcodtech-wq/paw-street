@@ -80,7 +80,7 @@ const ensurePlatformAccount = async (email, password, role) => {
         email: user.email,
         phone: user.phone || '+91 90000 00002',
         category: 'Pet Store & Services',
-        businessTypes: ['Pet Store & Retail', 'Pet Grooming & Spa'],
+        businessTypes: ['Pet Store', 'Pet Grooming'],
         status: 'approved',
         isStoreOpen: true
       });
@@ -196,7 +196,7 @@ router.post('/register', async (req, res) => {
           category: req.body.category || 'Pet Store & Services',
           businessTypes: Array.isArray(req.body.businessTypes) && req.body.businessTypes.length
             ? req.body.businessTypes
-            : ['Pet Store & Retail'],
+            : ['Pet Store'],
           location: normalizedLoc,
           ...(req.body.photos ? { photos: req.body.photos } : {}),
           ...(req.body.kycDocs ? { kycDocs: req.body.kycDocs } : {}),

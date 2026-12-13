@@ -314,7 +314,7 @@ router.post('/onboarding', async (req, res) => {
       email: normalizedEmail,
       phone: phone || '',
       category: category || 'Pet Store & Services',
-      businessTypes: Array.isArray(businessTypes) && businessTypes.length ? businessTypes : ['Pet Store & Retail'],
+      businessTypes: Array.isArray(businessTypes) && businessTypes.length ? businessTypes : ['Pet Store'],
       location: vendorLocation,
       photos: photos || {},
       storeLicenceNumber: storeLicenceNumber || '',

@@ -53,8 +53,20 @@ async function ensurePlatformCmsDoc() {
   let cms = await PlatformCMS.findOne();
   if (!cms) {
     cms = await PlatformCMS.create({ businessServices: DEFAULT_BUSINESS_SERVICES });
-  } else if (!Array.isArray(cms.businessServices)) {
-    cms.businessServices = DEFAULT_BUSINESS_SERVICES;
+  }
+  const normalizedConfig = buildNormalizedOnboardingConfig(cms);
+  const canonicalServices = (normalizedConfig.services || [])
+    .filter((s) => s.enabled !== false)
+    .map((s) => s.name || s.id);
+  const needsSync =
+    JSON.stringify(cms.businessServices || []) !== JSON.stringify(canonicalServices) ||
+    !cms.onboardingConfig ||
+    JSON.stringify(cms.onboardingConfig?.services || []) !== JSON.stringify(normalizedConfig.services || []);
+  if (needsSync) {
+    cms.onboardingConfig = normalizedConfig;
+    cms.businessServices = canonicalServices;
+    cms.markModified('onboardingConfig');
+    cms.markModified('businessServices');
     await cms.save();
   }
   return cms;
@@ -83,7 +95,7 @@ router.get('/onboarding-config', async (req, res) => {
     const config = buildNormalizedOnboardingConfig(cms);
     const activeServices = (config.services || [])
       .filter((s) => s.enabled !== false)
-      .map((s) => s.id);
+      .map((s) => s.name || s.id);
     res.json({
       success: true,
       config,
@@ -112,7 +124,7 @@ router.put('/onboarding-config', protect, authorizeRoles('admin'), async (req, r
     cms.onboardingConfig = nextConfig;
     cms.businessServices = (nextConfig.services || [])
       .filter((s) => s.enabled !== false)
-      .map((s) => s.id);
+      .map((s) => s.name || s.id);
     if (nextConfig.onboardingFeeAmount !== undefined && !isNaN(Number(nextConfig.onboardingFeeAmount))) {
       cms.onboardingPricing = {
         ...(cms.onboardingPricing || {}),
@@ -140,7 +152,7 @@ router.get('/services', async (req, res) => {
     const config = buildNormalizedOnboardingConfig(cms);
     const activeServices = (config.services || [])
       .filter((s) => s.enabled !== false)
-      .map((s) => s.id);
+      .map((s) => s.name || s.id);
     res.json({
       success: true,
       services: activeServices,
@@ -177,7 +189,7 @@ router.post('/services', protect, authorizeRoles('admin'), async (req, res) => {
     }
 
     cms.onboardingConfig = config;
-    cms.businessServices = config.services.filter((s) => s.enabled !== false).map((s) => s.id);
+    cms.businessServices = config.services.filter((s) => s.enabled !== false).map((s) => s.name || s.id);
     cms.markModified('onboardingConfig');
     cms.markModified('businessServices');
     await cms.save();
@@ -219,7 +231,7 @@ router.put('/services', protect, authorizeRoles('admin'), async (req, res) => {
     });
 
     cms.onboardingConfig = config;
-    cms.businessServices = config.services.filter((s) => s.enabled !== false).map((s) => s.id);
+    cms.businessServices = config.services.filter((s) => s.enabled !== false).map((s) => s.name || s.id);
     cms.markModified('onboardingConfig');
     cms.markModified('businessServices');
     await cms.save();
@@ -247,7 +259,7 @@ router.delete('/services', protect, authorizeRoles('admin'), async (req, res) =>
       (s) => s.id.toLowerCase() !== target.toLowerCase() && s.name.toLowerCase() !== target.toLowerCase()
     );
     cms.onboardingConfig = config;
-    cms.businessServices = config.services.filter((s) => s.enabled !== false).map((s) => s.id);
+    cms.businessServices = config.services.filter((s) => s.enabled !== false).map((s) => s.name || s.id);
     cms.markModified('onboardingConfig');
     cms.markModified('businessServices');
     await cms.save();

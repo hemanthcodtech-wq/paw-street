@@ -1,6 +1,6 @@
 const DEFAULT_SERVICES = [
   {
-    id: 'Pet Store & Retail',
+    id: 'Pet Store',
     name: 'Pet Store',
     description: 'Food & Accessories',
     icon: 'store',
@@ -8,7 +8,7 @@ const DEFAULT_SERVICES = [
     supportsDeliveryChannels: false
   },
   {
-    id: 'Veterinary Clinic & Hospital',
+    id: 'Veterinary Clinic',
     name: 'Veterinary Clinic',
     description: 'Doctor & Medical Check',
     icon: 'stethoscope',
@@ -16,7 +16,7 @@ const DEFAULT_SERVICES = [
     supportsDeliveryChannels: true
   },
   {
-    id: 'Pet Grooming & Spa',
+    id: 'Pet Grooming',
     name: 'Pet Grooming',
     description: 'Wash, Cut & Spa',
     icon: 'scissors',
@@ -24,7 +24,7 @@ const DEFAULT_SERVICES = [
     supportsDeliveryChannels: true
   },
   {
-    id: 'Pet Boarding & Daycare',
+    id: 'Pet Boarding',
     name: 'Pet Boarding',
     description: 'Hostel & Sitting',
     icon: 'home',
@@ -33,13 +33,62 @@ const DEFAULT_SERVICES = [
   },
   {
     id: 'Mobile Pet Van Services',
-    name: 'Mobile Pet Van',
+    name: 'Mobile Pet Van Services',
     description: 'Doorstep Grooming Van',
     icon: 'truck',
     enabled: true,
     supportsDeliveryChannels: false
   }
 ];
+
+const LEGACY_CANONICAL_SERVICE_MAP = {
+  'pet store & retail': 'Pet Store',
+  'pet store': 'Pet Store',
+  'pet food & retail store': 'Pet Store',
+  'veterinary clinic & hospital': 'Veterinary Clinic',
+  'veterinary clinic': 'Veterinary Clinic',
+  'pet grooming & spa': 'Pet Grooming',
+  'pet grooming spa': 'Pet Grooming',
+  'pet grooming': 'Pet Grooming',
+  'pet boarding & daycare': 'Pet Boarding',
+  'pet boarding': 'Pet Boarding',
+  'mobile pet van': 'Mobile Pet Van Services',
+  'mobile pet van services': 'Mobile Pet Van Services'
+};
+
+function normalizeLegacyServiceObject(raw) {
+  const rawId = typeof raw === 'object' ? String(raw?.id || raw?.name || '').trim() : String(raw || '').trim();
+  const rawName = typeof raw === 'object' ? String(raw?.name || raw?.id || '').trim() : rawId;
+  const canonicalKey =
+    LEGACY_CANONICAL_SERVICE_MAP[rawId.toLowerCase()] ||
+    LEGACY_CANONICAL_SERVICE_MAP[rawName.toLowerCase()];
+
+  if (canonicalKey) {
+    const preset = DEFAULT_SERVICES.find((d) => d.id === canonicalKey);
+    return {
+      ...preset,
+      description: (typeof raw === 'object' && raw?.description) ? raw.description : preset.description,
+      icon: (typeof raw === 'object' && raw?.icon) ? raw.icon : preset.icon,
+      enabled: typeof raw === 'object' && raw?.enabled !== undefined ? raw.enabled !== false : true,
+      supportsDeliveryChannels:
+        typeof raw === 'object' && typeof raw?.supportsDeliveryChannels === 'boolean'
+          ? raw.supportsDeliveryChannels
+          : preset.supportsDeliveryChannels
+    };
+  }
+
+  return {
+    id: rawId || rawName,
+    name: rawName || rawId,
+    description: (typeof raw === 'object' && raw?.description) ? raw.description : 'Platform Care Service',
+    icon: (typeof raw === 'object' && raw?.icon) ? raw.icon : 'sparkles',
+    enabled: typeof raw === 'object' ? raw?.enabled !== false : true,
+    supportsDeliveryChannels:
+      typeof raw === 'object' && typeof raw?.supportsDeliveryChannels === 'boolean'
+        ? raw.supportsDeliveryChannels
+        : /vet|groom/i.test(rawId || rawName)
+  };
+}
 
 const DEFAULT_SECTIONS = {
   basic: {
@@ -108,44 +157,22 @@ function buildNormalizedOnboardingConfig(cms) {
     ? cms.businessServices
     : DEFAULT_SERVICES.map((s) => s.id);
 
-  let services;
+  let services = [];
+  const seenIds = new Set();
+  const pushUniqueService = (item) => {
+    const norm = normalizeLegacyServiceObject(item);
+    if (!norm.id) return;
+    const key = norm.id.toLowerCase();
+    if (seenIds.has(key)) return;
+    seenIds.add(key);
+    services.push(norm);
+  };
+
   if (Array.isArray(saved.services) && saved.services.length > 0) {
-    services = saved.services.map((s) => ({
-      id: (s.id || s.name || '').trim(),
-      name: (s.name || s.id || '').trim(),
-      description: s.description || 'Platform Care Service',
-      icon: s.icon || 'sparkles',
-      enabled: s.enabled !== false,
-      supportsDeliveryChannels: typeof s.supportsDeliveryChannels === 'boolean'
-        ? s.supportsDeliveryChannels
-        : /vet|groom/i.test(s.id || s.name || '')
-    })).filter((s) => s.id);
-    // Ensure any string from businessServices that is missing from saved.services is included
-    for (const bs of businessList) {
-      if (!services.some((s) => s.id.toLowerCase() === String(bs).toLowerCase())) {
-        const preset = DEFAULT_SERVICES.find((d) => d.id.toLowerCase() === String(bs).toLowerCase());
-        services.push(preset ? { ...preset } : {
-          id: bs,
-          name: bs,
-          description: 'Platform Care Service',
-          icon: 'sparkles',
-          enabled: true,
-          supportsDeliveryChannels: /vet|groom/i.test(bs)
-        });
-      }
-    }
+    for (const s of saved.services) pushUniqueService(s);
+    for (const bs of businessList) pushUniqueService(bs);
   } else {
-    services = businessList.map((bs) => {
-      const preset = DEFAULT_SERVICES.find((d) => d.id.toLowerCase() === String(bs).toLowerCase());
-      return preset ? { ...preset } : {
-        id: bs,
-        name: bs,
-        description: 'Platform Care Service',
-        icon: 'sparkles',
-        enabled: true,
-        supportsDeliveryChannels: /vet|groom/i.test(bs)
-      };
-    });
+    for (const bs of businessList) pushUniqueService(bs);
   }
 
   const savedSections = saved.sections || {};

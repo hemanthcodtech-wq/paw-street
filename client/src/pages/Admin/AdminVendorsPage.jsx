@@ -59,10 +59,10 @@ export default function AdminVendorsPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [uploadingEditAsset, setUploadingEditAsset] = useState(null);
   const [platformBizTypes, setPlatformBizTypes] = useState([
-    'Pet Store & Retail',
-    'Veterinary Clinic & Hospital',
-    'Pet Grooming & Spa',
-    'Pet Boarding & Daycare',
+    'Pet Store',
+    'Veterinary Clinic',
+    'Pet Grooming',
+    'Pet Boarding',
     'Mobile Pet Van Services'
   ]);
   const [customOnboardingFieldsConfig, setCustomOnboardingFieldsConfig] = useState([]);
@@ -443,9 +443,9 @@ export default function AdminVendorsPage() {
             </div>
             <div>
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Business Category</p>
-              <p className="font-bold text-slate-900 text-sm">{v.category || 'Pet Store & Retail'}</p>
+              <p className="font-bold text-slate-900 text-sm">{v.category || 'Pet Store'}</p>
               <div className="flex gap-1 mt-1 flex-wrap">
-                {(v.businessTypes || ['Pet Store & Retail']).map((bt, i) => (
+                {(v.businessTypes || ['Pet Store']).map((bt, i) => (
                   <span key={i} className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold">
                     {bt}
                   </span>

@@ -55,7 +55,7 @@ export default function VendorStoreProfilePage() {
                 )}
               </div>
               <div className="flex flex-wrap gap-1 mt-1.5">
-                {(vendor.businessTypes || ['Pet Store & Retail', 'Pet Grooming & Spa', 'Veterinary Clinic & Hospital']).map((t, idx) => (
+                {(vendor.businessTypes || ['Pet Store', 'Pet Grooming', 'Veterinary Clinic']).map((t, idx) => (
                   <span key={idx} className="bg-amber-100 text-amber-900 font-bold text-[10px] px-2 py-0.5 rounded-full">
                     {t}
                   </span>

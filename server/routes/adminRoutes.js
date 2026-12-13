@@ -395,7 +395,7 @@ router.get('/vendors', async (req, res) => {
       email: v.email,
       phone: v.phone,
       category: v.category || 'Pet Food, Accessories, Grooming & Healthcare',
-      businessTypes: v.businessTypes?.length ? v.businessTypes : ['Pet Store & Retail'],
+      businessTypes: v.businessTypes?.length ? v.businessTypes : ['Pet Store'],
       status: v.status || 'pending',
       commissionRate: v.commissionRate || 12,
       onboardingFeePaid: v.onboardingFeePaid !== undefined ? v.onboardingFeePaid : true,

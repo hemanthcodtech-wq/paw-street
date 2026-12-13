@@ -140,11 +140,11 @@ export default function VendorOnboardingPage() {
 
   const activeOnboardingServices = React.useMemo(() => {
     const fallback = [
-      { id: 'Pet Store & Retail', name: 'Pet Store', description: 'Food & Accessories', icon: 'store', enabled: true, supportsDeliveryChannels: false },
-      { id: 'Veterinary Clinic & Hospital', name: 'Veterinary Clinic', description: 'Doctor & Medical Check', icon: 'stethoscope', enabled: true, supportsDeliveryChannels: true },
-      { id: 'Pet Grooming & Spa', name: 'Pet Grooming', description: 'Wash, Cut & Spa', icon: 'scissors', enabled: true, supportsDeliveryChannels: true },
-      { id: 'Pet Boarding & Daycare', name: 'Pet Boarding', description: 'Hostel & Sitting', icon: 'home', enabled: true, supportsDeliveryChannels: false },
-      { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van', description: 'Doorstep Grooming Van', icon: 'truck', enabled: true, supportsDeliveryChannels: false }
+      { id: 'Pet Store', name: 'Pet Store', description: 'Food & Accessories', icon: 'store', enabled: true, supportsDeliveryChannels: false },
+      { id: 'Veterinary Clinic', name: 'Veterinary Clinic', description: 'Doctor & Medical Check', icon: 'stethoscope', enabled: true, supportsDeliveryChannels: true },
+      { id: 'Pet Grooming', name: 'Pet Grooming', description: 'Wash, Cut & Spa', icon: 'scissors', enabled: true, supportsDeliveryChannels: true },
+      { id: 'Pet Boarding', name: 'Pet Boarding', description: 'Hostel & Sitting', icon: 'home', enabled: true, supportsDeliveryChannels: false },
+      { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van Services', description: 'Doorstep Grooming Van', icon: 'truck', enabled: true, supportsDeliveryChannels: false }
     ];
     const list = Array.isArray(onboardingConfig?.services) && onboardingConfig.services.length > 0
       ? onboardingConfig.services

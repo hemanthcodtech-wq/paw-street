@@ -79,10 +79,10 @@ const platformCmsSchema = new mongoose.Schema({
   businessServices: {
     type: [String],
     default: [
-      'Pet Store & Retail',
-      'Veterinary Clinic & Hospital',
-      'Pet Grooming & Spa',
-      'Pet Boarding & Daycare',
+      'Pet Store',
+      'Veterinary Clinic',
+      'Pet Grooming',
+      'Pet Boarding',
       'Mobile Pet Van Services'
     ]
   },
