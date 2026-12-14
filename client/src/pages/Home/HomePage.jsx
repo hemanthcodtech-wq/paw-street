@@ -1,16 +1,13 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { 
-  Sparkles, 
-  Zap, 
-  ArrowRight, 
-  ShieldCheck, 
-  Star, 
-  Clock, 
-  MapPin, 
-  ChevronRight, 
+import { Link } from 'react-router-dom';
+import {
+  Sparkles,
+  Zap,
+  ShieldCheck,
+  Star,
+  MapPin,
+  ChevronRight,
   Truck,
-  Heart,
   Award,
   RotateCcw,
   Store,
@@ -21,12 +18,22 @@ import {
 } from 'lucide-react';
 import { PRODUCTS } from '../../data/products';
 import { STORES } from '../../data/stores';
-import { SALONS } from '../../data/services';
 import ProductCard from '../../components/product/ProductCard';
-import SalonCard from '../../components/service/SalonCard';
 import BookingModal from '../../components/service/BookingModal';
 import { useLocationContext } from '../../context/LocationContext';
 import { api } from '../../services/api';
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (v) => (v * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 const APP_BASE_SERVICES = [
   {
@@ -115,36 +122,45 @@ function mapServiceToWebCard(svc) {
   };
 }
 
+function ProductShowcaseRow({ title, viewAllTo, products, emptyMessage }) {
+  return (
+    <section className="space-y-3 sm:space-y-4 mt-8">
+      <div className="flex items-center justify-between">
+        <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
+          {title}
+        </h2>
+        <Link
+          to={viewAllTo}
+          className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-full"
+        >
+          <span>View All</span>
+          <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+        </Link>
+      </div>
+
+      {products.length > 0 ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
+          {products.slice(0, 5).map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-xs sm:text-sm text-slate-500">
+          {emptyMessage}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function HomePage() {
-  const navigate = useNavigate();
-  const { selectedLocation } = useLocationContext();
+  const { selectedLocation, setIsLocationModalOpen } = useLocationContext();
   const [selectedSalonForBooking, setSelectedSalonForBooking] = React.useState(null);
   const [cms, setCms] = React.useState(null);
   const [appServices, setAppServices] = React.useState(APP_BASE_SERVICES);
   const [catalogProducts, setCatalogProducts] = React.useState(PRODUCTS);
   const [homeStores, setHomeStores] = React.useState(STORES);
-
-  const topPicks = catalogProducts.filter(p => p.tags?.includes('top_pick') || (!p.tags?.length && p.isTopPick));
-  const newProducts = catalogProducts.filter(p => p.tags?.includes('new'));
-  const accessoriesAndToys = catalogProducts.filter(p => p.category === 'accessories');
-  const bestSellers = catalogProducts.slice(3, 7);
-  const trendingProducts = catalogProducts.filter(p => p.tags?.includes('trending'));
-  const storesFromProducts = [...new Map(
-    catalogProducts
-      .filter(product => product.storeName && product.storeName !== 'PAW NEAR Direct')
-      .map(product => [product.storeName, {
-        id: product.vendorId || product.storeName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        name: product.storeName,
-        rating: product.rating || 4.8,
-        reviewsCount: product.reviewsCount || 0,
-        distance: 'Nearby',
-        eta: '15 min',
-        image: product.image || '/images/hero_pets.jpg'
-      }])
-  ).values()];
-  const storesToDisplay = homeStores.length > 0 ? homeStores : storesFromProducts;
-
-  const [homeSearchQuery, setHomeSearchQuery] = React.useState('');
+  const [showNearbyStores, setShowNearbyStores] = React.useState(false);
 
   React.useEffect(() => {
     let ignore = false;
@@ -153,6 +169,7 @@ export default function HomePage() {
         setCms(res.cms);
       }
     }).catch(() => {});
+
     const apiBase = api.getBaseUrl();
     fetch(`${apiBase}/platform/onboarding-config?t=${Date.now()}`, { cache: 'no-store' })
       .then(r => r.json())
@@ -171,6 +188,7 @@ export default function HomePage() {
         }
       })
       .catch(() => {});
+
     api.getVendors().then(res => {
       if (!ignore && res?.success && Array.isArray(res.vendors)) {
         setHomeStores(res.vendors.map(vendor => ({
@@ -178,29 +196,87 @@ export default function HomePage() {
           name: vendor.storeName || vendor.name || 'Local Pet Store',
           rating: vendor.rating || 4.8,
           reviewsCount: vendor.reviewsCount || vendor.totalOrders || 0,
-          distance: vendor.location?.city || 'Nearby',
+          city: vendor.location?.city || 'Hyderabad',
+          lat: vendor.location?.lat ?? null,
+          lng: vendor.location?.lng ?? null,
           eta: vendor.isStoreOpen === false ? 'Closed' : '15 min',
           image: vendor.photos?.storeFront || vendor.photos?.logo || '/images/hero_pets.jpg'
         })));
       }
     }).catch(() => {});
+
     api.getProducts().then(res => {
       if (!ignore && res?.success && Array.isArray(res.products)) {
         setCatalogProducts(res.products.map(product => ({
           ...product,
           id: product._id || product.id,
+          _id: product._id || product.id,
           name: product.title || product.name,
           image: product.primaryImage || product.image || product.images?.[0] || '/images/prod_drools.jpg',
           storeName: product.vendorName || product.storeName || 'PAW NEAR Direct',
           vendorId: product.vendor?._id || product.vendor || product.vendorId || '',
+          inStock: typeof product.stock === 'number' ? product.stock > 0 : product.inStock !== false,
           tags: Array.isArray(product.tags) ? product.tags : []
         })));
       }
     }).catch(() => {});
+
     return () => {
       ignore = true;
     };
   }, []);
+
+  const hasUserPin = selectedLocation?.lat != null && selectedLocation?.lng != null;
+  const storesToDisplay = React.useMemo(() => {
+    const withDist = homeStores.map(store => {
+      if (hasUserPin && store.lat != null && store.lng != null) {
+        const km = haversineKm(Number(selectedLocation.lat), Number(selectedLocation.lng), Number(store.lat), Number(store.lng));
+        return { ...store, distanceKm: km };
+      }
+      return { ...store, distanceKm: null };
+    });
+
+    const filtered = hasUserPin
+      ? withDist.filter(s => s.distanceKm == null || s.distanceKm <= 15)
+      : withDist;
+
+    return filtered.sort((a, b) => {
+      if (a.distanceKm != null && b.distanceKm != null) return a.distanceKm - b.distanceKm;
+      if (a.distanceKm != null) return -1;
+      if (b.distanceKm != null) return 1;
+      return 0;
+    });
+  }, [homeStores, hasUserPin, selectedLocation?.lat, selectedLocation?.lng]);
+
+  const handleNearbyClick = () => {
+    if (!showNearbyStores && !hasUserPin) {
+      setIsLocationModalOpen(true);
+    }
+    setShowNearbyStores(prev => !prev);
+  };
+
+  const nonServiceProducts = React.useMemo(
+    () => catalogProducts.filter(p => p.type !== 'service' && !p.isService),
+    [catalogProducts]
+  );
+
+  const petFoodProducts = React.useMemo(
+    () => nonServiceProducts.filter(p => String(p.category || '').toLowerCase().includes('food')).slice(0, 5),
+    [nonServiceProducts]
+  );
+
+  const petsForSaleProducts = React.useMemo(
+    () => nonServiceProducts.filter(p => {
+      const cat = String(p.category || '').toLowerCase();
+      return cat.includes('pet-sale') || cat.includes('pets for sale') || cat.includes('pet for sale');
+    }).slice(0, 5),
+    [nonServiceProducts]
+  );
+
+  const accessoriesProducts = React.useMemo(
+    () => nonServiceProducts.filter(p => String(p.category || '').toLowerCase().includes('accessor')).slice(0, 5),
+    [nonServiceProducts]
+  );
 
   const activeCoupons = (cms?.coupons || []).filter(c => c.isActive !== false);
   const activeAnnouncement =
@@ -209,21 +285,6 @@ export default function HomePage() {
     activeCoupons.length > 0
       ? cms.topAnnouncement
       : null;
-  const featuredSections = {
-    flashDealsEnabled: true,
-    popularNearYouEnabled: true,
-    homeServicesFeaturedEnabled: true,
-    trendingCategoriesEnabled: true,
-    emergencyVetBannerEnabled: true,
-    ...(cms?.featuredSections || {})
-  };
-
-  const handleMobileSearch = (e) => {
-    e.preventDefault();
-    if (homeSearchQuery.trim()) {
-      navigate(`/products?search=${encodeURIComponent(homeSearchQuery.trim())}`);
-    }
-  };
 
   return (
     <div className="space-y-6 sm:space-y-8 md:space-y-12 pb-16 md:pb-12">
@@ -235,11 +296,9 @@ export default function HomePage() {
           {activeAnnouncement.text}
         </Link>
       )}
-      
-      {/* 1. Hero Promo Banner matching UI Reference ("Everything Your Pet Needs, Near You!") */}
+
+      {/* 1. Hero Section ("Everything Your Pet Needs, Near You!") */}
       <section className="relative overflow-hidden bg-[#FDF8EE] -mx-3.5 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-6 sm:py-10 md:py-12 mb-4">
-        
-        {/* Subtle Top-Right Golden Paw Watermark */}
         <div className="absolute top-2 right-4 sm:top-6 sm:right-6 pointer-events-none opacity-25 text-amber-500 z-0">
           <svg className="w-16 h-16 sm:w-24 sm:h-24 fill-amber-500" viewBox="0 0 24 24">
             <path d="M12 8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zm-4.5.5a2 2 0 100-4 2 2 0 000 4zm9 0a2 2 0 100-4 2 2 0 000 4zM5.5 12a1.8 1.8 0 100-3.6 1.8 1.8 0 000 3.6zm13 0a1.8 1.8 0 100-3.6 1.8 1.8 0 000 3.6zM12 10.5c-3.2 0-6 2.2-6 5.5 0 2.8 2.5 5 6 5s6-2.2 6-5.5c0-3.3-2.8-5.5-6-5.5z" />
@@ -247,23 +306,15 @@ export default function HomePage() {
         </div>
 
         <div className="max-w-7xl mx-auto flex flex-row items-center justify-between relative z-10">
-          
-          {/* Hero Left Content */}
           <div className="w-[55%] sm:w-1/2 flex flex-col justify-center space-y-2 sm:space-y-4 py-2 sm:py-4">
-            
-            {/* Headline matching screenshot */}
             <h1 className="font-heading font-black text-slate-900 text-[22px] leading-[1.15] sm:text-4xl md:text-5xl lg:text-6xl tracking-tight">
               Everything Your <br />
               <span className="text-[#E5A015]">Pet Needs,</span> <br />
               Near You!
             </h1>
-
-            {/* Subtitle matching screenshot */}
             <p className="text-slate-600 text-[11px] sm:text-sm md:text-base max-w-[180px] sm:max-w-md leading-snug font-normal">
-              Shop food, accessories, medicines & more. Care. Love. Paw Near.
+              Shop food, accessories, medicines &amp; more. Care. Love. Paw Near.
             </p>
-
-            {/* Shop Now Button matching screenshot */}
             <div className="pt-2 sm:pt-4">
               <Link
                 to="/products"
@@ -274,12 +325,11 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Hero Right Visual (Dog + Cat Transparent PNG matching reference) */}
           <div className="w-[45%] sm:w-1/2 relative flex justify-end items-end h-[160px] sm:h-[280px] md:h-[360px]">
             <img
               src="/images/hero_pets_transparent.png"
               alt="Golden Retriever Dog and Cat"
-              className="absolute bottom-[-10%] sm:bottom-0 right-[-10%] sm:right-0 h-[115%] sm:h-full w-auto object-contain transform origin-bottom group-hover:scale-[1.03] transition-transform duration-500 max-w-none"
+              className="absolute bottom-[-10%] sm:bottom-0 right-[-10%] sm:right-0 h-[115%] sm:h-full w-auto object-contain transform origin-bottom transition-transform duration-500 max-w-none"
             />
           </div>
         </div>
@@ -300,7 +350,6 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {/* Services Grid matching Mobile App Services exactly */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4">
           {appServices.map((srv) => {
             const IconComponent = srv.Icon || Sparkles;
@@ -327,12 +376,26 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Top Vendors Nearby */}
+      {/* 3. Top Vendors Nearby (only shows 4-5 stores when Nearby button is clicked) */}
       <section className="space-y-3 sm:space-y-4 mt-8">
-        <div className="flex items-center justify-between">
-          <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
-            Top vendors nearby
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
+              Top vendors nearby
+            </h2>
+            <button
+              type="button"
+              onClick={handleNearbyClick}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all border ${
+                showNearbyStores
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 border-amber-400 shadow-xs'
+              }`}
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Nearby</span>
+            </button>
+          </div>
           <Link
             to="/stores"
             className="text-xs sm:text-sm font-medium text-slate-700 hover:text-[#E5A015] flex items-center gap-1 group transition-colors"
@@ -342,121 +405,108 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {/* Vendors Carousel */}
-        <div className="flex overflow-x-auto gap-3 sm:gap-4 pb-2 snap-x hide-scrollbar -mx-2 px-2">
-          {storesToDisplay.slice(0, 4).map((store, i) => {
-            const isFirst = i === 0;
-            const logoBg = isFirst ? 'bg-amber-400' : 'bg-teal-500';
-            const logoText = isFirst ? 'text-slate-900' : 'text-white';
+        {showNearbyStores ? (
+          <div className="flex overflow-x-auto gap-3 sm:gap-4 pb-2 snap-x hide-scrollbar -mx-2 px-2">
+            {storesToDisplay.slice(0, 5).map((store, i) => {
+              const isFirst = i === 0;
+              const logoBg = isFirst ? 'bg-amber-400' : 'bg-teal-500';
+              const logoText = isFirst ? 'text-slate-900' : 'text-white';
 
-            return (
-              <Link 
-                to={`/store/${store.id}`} 
-                key={store.id} 
-                className="w-[280px] sm:w-[320px] snap-start flex-shrink-0 bg-white rounded-[20px] border border-slate-200 p-3 flex gap-3 items-center shadow-sm hover:shadow-md transition-shadow"
-              >
-                {/* Logo Circle */}
-                <div className={`w-14 h-14 rounded-full flex items-center justify-center font-bold text-center text-[10px] leading-tight shrink-0 shadow-inner ${logoBg} ${logoText} overflow-hidden`}>
-                  {isFirst ? (
-                    <div className="flex flex-col items-center">
-                      <div className="flex gap-0.5 mb-0.5">
-                        <span className="text-sm">🐶</span>
-                        <span className="text-sm">🐱</span>
+              return (
+                <Link
+                  to={`/store/${store.id}`}
+                  key={store.id}
+                  className="w-[260px] sm:w-[290px] snap-start flex-shrink-0 bg-white rounded-[20px] border border-slate-200 p-3 flex gap-3 items-center shadow-sm hover:shadow-md transition-shadow"
+                >
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-center text-[10px] leading-tight shrink-0 shadow-inner ${logoBg} ${logoText} overflow-hidden`}>
+                    {isFirst ? (
+                      <div className="flex flex-col items-center">
+                        <div className="flex gap-0.5 mb-0.5">
+                          <span className="text-xs">🐶</span>
+                          <span className="text-xs">🐱</span>
+                        </div>
+                        <span className="font-black tracking-tight leading-none px-1 truncate max-w-[44px]">{store.name.split(' ')[0]}</span>
                       </div>
-                      <span className="font-black tracking-tight leading-none px-1">{store.name.split(' ')[0]}</span>
+                    ) : (
+                      <span className="px-1 text-xs truncate max-w-[44px]">{store.name.split(' ')[0]}</span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 flex flex-col justify-center min-w-0">
+                    <div className="flex items-center gap-1">
+                      <h4 className="font-bold text-slate-900 text-sm truncate">{store.name}</h4>
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 fill-emerald-100 shrink-0" />
                     </div>
-                  ) : (
-                    <span className="px-1 text-xs">{store.name.split(' ')[0]}</span>
-                  )}
-                </div>
-                
-                {/* Content */}
-                <div className="flex-1 flex flex-col justify-center min-w-0">
-                  <div className="flex items-center gap-1">
-                    <h4 className="font-bold text-slate-900 text-sm truncate">{store.name}</h4>
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 fill-emerald-100 shrink-0" />
+                    <div className="flex items-center gap-1 text-[10px] text-slate-500 mt-0.5 whitespace-nowrap">
+                      <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
+                      <span className="font-bold text-slate-700">{store.rating}</span>
+                      <span>({store.reviewsCount > 999 ? '1.2k' : store.reviewsCount})</span>
+                      <span className="w-1 h-1 rounded-full bg-slate-300 mx-0.5"></span>
+                      <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span>{store.distanceKm != null ? `${store.distanceKm.toFixed(1)} km` : store.city}</span>
+                    </div>
+                    <div className="flex items-center gap-1 mt-1.5 text-emerald-600 font-bold text-[10px] bg-emerald-50 w-fit px-1.5 py-0.5 rounded-md">
+                      <Zap className="w-3 h-3 fill-emerald-600" />
+                      <span>{store.eta === 'Closed' ? 'Closed' : `${store.eta} delivery`}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1 text-[10px] text-slate-500 mt-0.5 whitespace-nowrap">
-                    <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
-                    <span className="font-bold text-slate-700">{store.rating}</span>
-                    <span>({store.reviewsCount > 999 ? '1.2k' : store.reviewsCount})</span>
-                    <span className="w-1 h-1 rounded-full bg-slate-300 mx-0.5"></span>
-                    <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span>{store.distance.split(' ')[0]} km</span>
-                  </div>
-                  <div className="flex items-center gap-1 mt-1.5 text-emerald-600 font-bold text-[10px] bg-emerald-50 w-fit px-1.5 py-0.5 rounded-md">
-                    <Zap className="w-3 h-3 fill-emerald-600" />
-                    <span>{store.eta.split(' ')[0]} delivery</span>
-                  </div>
-                </div>
 
-                {/* Right Image */}
-                <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-slate-100 bg-slate-50 p-0.5 flex items-center justify-center">
-                  <img src={store.image} alt={store.name} className="w-full h-full object-contain" />
-                </div>
-              </Link>
-            )
-          })}
-          {storesToDisplay.length === 0 && (
-            <p className="w-full py-6 text-center text-sm text-slate-400">No approved vendors nearby yet.</p>
-          )}
-        </div>
+                  <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-slate-100 bg-slate-50 p-0.5 flex items-center justify-center">
+                    <img src={store.image} alt={store.name} className="w-full h-full object-contain" />
+                  </div>
+                </Link>
+              );
+            })}
+            {storesToDisplay.length === 0 && (
+              <p className="w-full py-6 text-center text-sm text-slate-400">
+                No approved vendors found within 15 km of your pinned location.
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-slate-500 font-medium text-center sm:text-left">
+              Click <strong className="text-slate-800">Nearby</strong> above to load verified pet stores closest to your location.
+            </p>
+            <button
+              type="button"
+              onClick={handleNearbyClick}
+              className="px-4 py-2 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shrink-0"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Show Nearby Stores</span>
+            </button>
+          </div>
+        )}
       </section>
 
-      {/* Popular Near You */}
-      {featuredSections.popularNearYouEnabled && (
-      <section className="space-y-3 sm:space-y-4 mt-8">
-        <div className="flex items-center justify-between">
-          <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
-            Popular near you
-          </h2>
-          <Link
-            to="/products"
-            className="text-xs sm:text-sm font-medium text-slate-700 hover:text-[#E5A015] flex items-center gap-1 group transition-colors"
-          >
-            <span>View all</span>
-            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-          </Link>
-        </div>
+      {/* 4. Pet Food Section (4-5 items + View All to Shop Page) */}
+      <ProductShowcaseRow
+        title="Pet Food"
+        viewAllTo="/products?category=Food"
+        products={petFoodProducts}
+        emptyMessage="No pet food items added yet."
+      />
 
-        {/* Horizontal Products Carousel */}
-        <div className="flex overflow-x-auto gap-3 sm:gap-4 py-1 pb-3 snap-x hide-scrollbar -mx-2 px-2 items-stretch">
-          {catalogProducts.slice(4, 9).map((product) => (
-            <div key={product.id} className="snap-start flex-shrink-0 flex">
-              <ProductCard product={product} layout="horizontal" />
-            </div>
-          ))}
-        </div>
-      </section>
-      )}
+      {/* 5. Pets For Sale Section (4-5 items + View All to Shop Page) */}
+      <ProductShowcaseRow
+        title="Pets For Sale"
+        viewAllTo="/products?category=Pets%20for%20Sale"
+        products={petsForSaleProducts}
+        emptyMessage="No pets listed for sale yet."
+      />
 
-      {/* New Arrivals */}
-      {newProducts.length > 0 && (
-      <section className="space-y-3 sm:space-y-4 mt-8">
-        <div className="flex items-center justify-between">
-          <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
-            New arrivals
-          </h2>
-          <Link
-            to="/products"
-            className="text-xs sm:text-sm font-medium text-slate-700 hover:text-[#E5A015] flex items-center gap-1 group transition-colors"
-          >
-            <span>View all</span>
-            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          {newProducts.slice(0, 4).map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
-      )}
+      {/* 6. Accessories Section (4-5 items + View All to Shop Page) */}
+      <ProductShowcaseRow
+        title="Accessories"
+        viewAllTo="/products?category=Accessories"
+        products={accessoriesProducts}
+        emptyMessage="No accessories added yet."
+      />
 
       {/* Trust Features Banner */}
       <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 py-4 sm:py-5 px-1 shadow-sm overflow-hidden mb-6 sm:mb-8">
         <div className="grid grid-cols-4 divide-x divide-slate-100">
-          
           <div className="flex flex-col items-center justify-center text-center px-1">
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-emerald-50 flex items-center justify-center mb-1.5 sm:mb-2">
               <Truck className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-500" />
@@ -488,99 +538,9 @@ export default function HomePage() {
             <h4 className="font-bold text-slate-900 text-[10px] sm:text-sm leading-tight mb-0.5">Secure Pay</h4>
             <p className="text-slate-400 text-[9px] sm:text-xs font-medium">100% Safe</p>
           </div>
-
         </div>
       </section>
 
-      {/* 4. Top Picks For You (Deals of the Day style) */}
-      {featuredSections.flashDealsEnabled && (
-      <section className="bg-white rounded-[24px] sm:rounded-[32px] border border-slate-200/80 p-4 sm:p-6 shadow-sm mb-4">
-        <div className="flex items-center justify-between mb-4 sm:mb-6">
-          <div className="flex items-center gap-2 sm:gap-4">
-            <h2 className="font-heading font-black text-slate-900 text-[13px] sm:text-lg md:text-xl uppercase tracking-wider">
-              Top Picks for You
-            </h2>
-            {/* Timer Badge */}
-            <div className="flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 bg-rose-50 border border-rose-200 text-rose-500 rounded-full text-[9px] sm:text-xs font-bold whitespace-nowrap">
-              <Clock className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5" />
-              <span>12h 44m 04s</span>
-            </div>
-          </div>
-          <Link
-            to="/products"
-            className="text-[10px] sm:text-xs font-black text-[#1E293B] uppercase tracking-widest flex items-center gap-0.5 group transition-colors hover:text-rose-500 shrink-0 ml-2"
-          >
-            <span>See All</span>
-            <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 group-hover:translate-x-0.5 transition-transform" />
-          </Link>
-        </div>
-
-        <div className="w-full h-px bg-slate-100 mb-4 sm:mb-6"></div>
-
-        {/* Product Grid */}
-        <div className="grid grid-cols-3 gap-3 sm:gap-6">
-          {topPicks.slice(0, 3).map((product) => (
-            <ProductCard key={product.id} product={product} layout="deal" />
-          ))}
-        </div>
-      </section>
-      )}
-
-      {/* 5. Best Sellers */}
-      <section className="bg-gradient-to-br from-[#FFF8F1] to-[#FFF1E5] rounded-[24px] sm:rounded-[32px] p-4 sm:p-6 shadow-sm border border-orange-100">
-        <div className="flex items-center justify-between mb-4 sm:mb-6">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center shadow-inner">
-              <Star className="w-4 h-4 text-orange-600 fill-orange-600" />
-            </div>
-            <h2 className="font-heading font-black text-slate-900 text-lg sm:text-xl md:text-2xl tracking-tight">
-              Best Sellers
-            </h2>
-          </div>
-          <Link
-            to="/products"
-            className="text-xs sm:text-sm font-bold text-orange-600 hover:text-orange-700 flex items-center gap-1 group transition-colors bg-white px-3 py-1.5 rounded-full shadow-sm border border-orange-100"
-          >
-            <span>View All</span>
-            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          {bestSellers.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
-
-      {/* 6. Trending Now */}
-      {featuredSections.trendingCategoriesEnabled && (
-      <section className="bg-gradient-to-br from-[#F5F8FF] to-[#EBF0FF] rounded-[24px] sm:rounded-[32px] p-4 sm:p-6 shadow-sm border border-blue-100">
-        <div className="flex items-center justify-between mb-4 sm:mb-6">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center shadow-inner">
-              <Zap className="w-4 h-4 text-blue-600 fill-blue-600" />
-            </div>
-            <h2 className="font-heading font-black text-slate-900 text-lg sm:text-xl md:text-2xl tracking-tight">
-              Trending Now
-            </h2>
-          </div>
-          <Link
-            to="/products"
-            className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 group transition-colors bg-white px-3 py-1.5 rounded-full shadow-sm border border-blue-100"
-          >
-            <span>View All</span>
-            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          {trendingProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
-      )}
-
-      {/* Interactive Booking Modal */}
       {selectedSalonForBooking && (
         <BookingModal
           salon={selectedSalonForBooking}

@@ -138,11 +138,15 @@ export default function ProductsPage() {
   const filteredProducts = useMemo(() => {
     let list = [...products];
 
-    // Category match (loose: check both id and name)
+    // Category match (loose: check both id and name, including pet-sale alias)
     if (activeCategory && activeCategory !== 'all') {
+      const targetCat = activeCategory.toLowerCase();
       list = list.filter(p => {
         const cat = (p.category || '').toLowerCase();
-        return cat.includes(activeCategory.toLowerCase()) || activeCategory.toLowerCase().includes(cat);
+        if (targetCat === 'pet-sale' || targetCat.includes('pets for sale') || targetCat.includes('pet for sale')) {
+          return cat.includes('pet-sale') || cat.includes('pets for sale') || cat.includes('pet for sale');
+        }
+        return cat.includes(targetCat) || targetCat.includes(cat);
       });
     }
 
