@@ -7,9 +7,9 @@ import {
   TouchableOpacity,
   Image,
   TextInput,
-  ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
@@ -17,6 +17,7 @@ import { haversineDistanceKm } from '../services/geocoding';
 import SafeScreen from '../components/SafeScreen';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+const SERVICES_CACHE_KEY = 'paw_services_cache';
 
 function getCategoryTheme(categoryName) {
   const lower = String(categoryName || '').toLowerCase();
@@ -28,7 +29,7 @@ function getCategoryTheme(categoryName) {
       accent: '#059669',
       accentBg: '#D1FAE5',
       ctaText: 'Book Appointment →',
-      emptyHint: 'Verified veterinary clinics will list their consultation slots & appointment fees here.',
+      emptyHint: 'Veterinary clinics have not added any packages yet. Check back soon.',
     };
   }
   if (lower.includes('groom')) {
@@ -39,18 +40,18 @@ function getCategoryTheme(categoryName) {
       accent: '#7C3AED',
       accentBg: '#EDE9FE',
       ctaText: 'View & Book →',
-      emptyHint: 'Verified pet groomers will list their bath, haircut & spa packages here.',
+      emptyHint: 'Pet groomers have not added any grooming packages yet. Check back soon.',
     };
   }
   if (lower.includes('board') || lower.includes('hostel')) {
     return {
       title: 'Pet Boarding',
-      subtitle: 'Compare verified pet hostels, AC/Non-AC rooms & daily rates',
+      subtitle: 'Compare pet hostels, AC/Non-AC rooms & daily rates',
       icon: 'home',
       accent: '#2563EB',
       accentBg: '#DBEAFE',
       ctaText: 'Check Slots & Book →',
-      emptyHint: 'Verified pet boarding hostels will list their AC/Non-AC slots & rates here.',
+      emptyHint: 'Pet boarding hostels have not added any packages yet. Check back soon.',
     };
   }
   return {
@@ -60,12 +61,12 @@ function getCategoryTheme(categoryName) {
     accent: '#023047',
     accentBg: '#E2E8F0',
     ctaText: 'View & Book →',
-    emptyHint: `Verified partners offering ${categoryName || 'this service'} will list their packages here.`,
+    emptyHint: `No ${categoryName || 'service'} packages listed yet. Check back soon.`,
   };
 }
 
 function matchesServiceCategory(product, filterKey, categoryName) {
-  const hay = `${product.category || ''} ${product.title || ''}`.toLowerCase();
+  const hay = `${product?.serviceCategory || ''} ${product?.category || ''} ${product?.title || ''}`.toLowerCase();
   const target = `${filterKey || ''} ${categoryName || ''}`.toLowerCase();
   if (target.includes('vet') || target.includes('clinic')) {
     return /vet|clinic|doctor|vaccin|consult/i.test(hay);
@@ -80,14 +81,62 @@ function matchesServiceCategory(product, filterKey, categoryName) {
   return cleanKey ? hay.includes(cleanKey) : true;
 }
 
-function matchesVendorBusinessType(vendor, filterKey, categoryName) {
-  const types = Array.isArray(vendor?.businessTypes) ? vendor.businessTypes.join(' ').toLowerCase() : '';
-  const target = `${filterKey || ''} ${categoryName || ''}`.toLowerCase();
-  if (target.includes('vet') || target.includes('clinic')) return types.includes('veterinary') || types.includes('clinic');
-  if (target.includes('groom')) return types.includes('groom');
-  if (target.includes('board') || target.includes('hostel')) return types.includes('board');
-  const cleanKey = String(filterKey || categoryName || '').trim().toLowerCase();
-  return cleanKey ? types.includes(cleanKey) : false;
+function normalizeServiceList(rawList, userLat, userLng, fallbackCategory, filterKey) {
+  const arr = Array.isArray(rawList) ? rawList : [];
+  return arr
+    .filter((p) => p && (p.type === 'service' || (p.category || '').toLowerCase().includes('service') || p.availableSlots || p.boardingConfig))
+    .map((p) => {
+      const vendorObj = typeof p.vendor === 'object' && p.vendor ? p.vendor : null;
+      const loc = p.serviceLocation?.lat
+        ? p.serviceLocation
+        : p.effectiveLocation?.lat
+          ? p.effectiveLocation
+          : p.vendorLocation?.lat
+            ? p.vendorLocation
+            : vendorObj?.location || null;
+
+      const distKm =
+        loc?.lat && loc?.lng
+          ? haversineDistanceKm(userLat, userLng, Number(loc.lat), Number(loc.lng))
+          : null;
+
+      const rawImg = p.image || p.primaryImage || (Array.isArray(p.images) ? p.images[0] : '') || vendorObj?.photos?.storeFront || '';
+      const resolvedImage = !rawImg
+        ? ''
+        : rawImg.startsWith('http://') || rawImg.startsWith('https://') || rawImg.startsWith('data:')
+          ? rawImg
+          : rawImg.startsWith('/')
+            ? `https://pawsnear.com${rawImg}`
+            : `https://pawsnear.com/${rawImg}`;
+
+      return {
+        id: String(p._id || p.id),
+        title: p.title || p.name || fallbackCategory,
+        category: p.serviceCategory || (p.category || '').replace(/^Service\s*-\s*/i, '') || fallbackCategory,
+        provider: p.provider || p.vendorName || vendorObj?.storeName || 'Verified Pet Center',
+        vendorId: String(vendorObj?._id || p.vendorId || p.vendor || ''),
+        price: Number(p.price || 0),
+        mrp: Number(p.mrp || 0),
+        visitingFee: Number(p.visitingFee || 0),
+        deliveryChannel: p.deliveryChannel || 'clinic',
+        petType: p.petType || 'Dogs & Cats',
+        features: Array.isArray(p.features) ? p.features : [],
+        rating: Number(p.rating || vendorObj?.rating || 4.8),
+        image: resolvedImage,
+        description: p.description || '',
+        consultationContact: p.consultationContact || null,
+        availableSlots: Array.isArray(p.availableSlots) ? p.availableSlots : [],
+        boardingConfig: p.boardingConfig || null,
+        serviceLocation: p.serviceLocation || null,
+        vendorLocation: p.vendorLocation || vendorObj?.location || null,
+        distanceKm: distKm,
+      };
+    })
+    .filter((s) => matchesServiceCategory(s, filterKey, fallbackCategory))
+    .sort((a, b) => {
+      if (a.distanceKm != null && b.distanceKm != null) return a.distanceKm - b.distanceKm;
+      return 0;
+    });
 }
 
 export default function ServiceCategoryScreen({ navigation, route }) {
@@ -95,97 +144,49 @@ export default function ServiceCategoryScreen({ navigation, route }) {
   const categoryName = route?.params?.category || 'Veterinary Clinic';
   const filterKey = route?.params?.filterKey || categoryName;
   const theme = useMemo(() => getCategoryTheme(categoryName), [categoryName]);
+  const userLat = selectedLocation?.lat || 17.4156;
+  const userLng = selectedLocation?.lng || 78.435;
 
-  const [services, setServices] = useState([]);
-  const [vendors, setVendors] = useState([]);
+  const [services, setServices] = useState(() => {
+    const pre = route?.params?.preloadedServices;
+    if (Array.isArray(pre)) {
+      return normalizeServiceList(pre, userLat, userLng, categoryName, filterKey);
+    }
+    return [];
+  });
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Instant hydration from AsyncStorage cache if preloadedServices wasn't passed
+  useEffect(() => {
+    if (Array.isArray(route?.params?.preloadedServices)) return;
+    AsyncStorage.getItem(SERVICES_CACHE_KEY)
+      .then((cached) => {
+        if (!cached) return;
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          setServices(normalizeServiceList(parsed, userLat, userLng, categoryName, filterKey));
+        }
+      })
+      .catch(() => {});
+  }, [categoryName, filterKey, route?.params?.preloadedServices, userLat, userLng]);
 
   const loadData = useCallback(async () => {
     try {
       const bust = Date.now();
-      const userLat = selectedLocation?.lat || 17.4156;
-      const userLng = selectedLocation?.lng || 78.435;
-
-      const [prodRes, vendorRes] = await Promise.all([
-        fetch(`${API_URL}/products?t=${bust}`, { cache: 'no-store' }).then((r) => r.json()).catch(() => ({})),
-        fetch(`${API_URL}/vendors?lat=${userLat}&lng=${userLng}&t=${bust}`, { cache: 'no-store' })
-          .then((r) => r.json())
-          .catch(() => ({})),
-      ]);
-
-      const rawVendors = Array.isArray(vendorRes?.vendors) ? vendorRes.vendors : [];
-      setVendors(rawVendors);
-
-      const vendorMap = {};
-      rawVendors.forEach((v) => {
-        if (v?._id) vendorMap[String(v._id)] = v;
-        if (v?.user) vendorMap[String(v.user)] = v;
-      });
-
-      const list = Array.isArray(prodRes?.products) ? prodRes.products : [];
-      const mappedServices = list
-        .filter((p) => p.type === 'service' || (p.category || '').toLowerCase().includes('service'))
-        .map((p) => {
-          const vId = String(p.vendor?._id || p.vendor || p.vendorId || '');
-          const vendorObj = vendorMap[vId] || (typeof p.vendor === 'object' ? p.vendor : null);
-          const loc = p.serviceLocation?.lat
-            ? p.serviceLocation
-            : vendorObj?.location || p.vendor?.location || null;
-
-          const distKm =
-            loc?.lat && loc?.lng
-              ? haversineDistanceKm(userLat, userLng, Number(loc.lat), Number(loc.lng))
-              : vendorObj?.distanceKm ?? null;
-
-          const resolvedImage = (() => {
-            const raw = p.image || p.primaryImage || vendorObj?.photos?.storeFront || '';
-            if (!raw) return '';
-            if (raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('data:')) return raw;
-            return raw.startsWith('/') ? `https://pawsnear.com${raw}` : `https://pawsnear.com/${raw}`;
-          })();
-
-          return {
-            id: String(p._id || p.id),
-            title: p.title || p.name || categoryName,
-            category: p.serviceCategory || (p.category || '').replace(/^Service\s*-\s*/i, '') || categoryName,
-            provider: p.vendorName || vendorObj?.storeName || p.vendor?.storeName || 'Verified Pet Center',
-            vendorId: vId,
-            price: Number(p.price || 0),
-            mrp: Number(p.mrp || 0),
-            visitingFee: Number(p.visitingFee || 0),
-            deliveryChannel: p.deliveryChannel || 'clinic',
-            petType: p.petType || 'Dogs & Cats',
-            features: Array.isArray(p.features) ? p.features : [],
-            rating: Number(p.rating || vendorObj?.rating || 4.8),
-            image: resolvedImage,
-            description: p.description || '',
-            consultationContact: p.consultationContact || null,
-            availableSlots: Array.isArray(p.availableSlots) ? p.availableSlots : [],
-            boardingConfig: p.boardingConfig || null,
-            serviceLocation: p.serviceLocation || null,
-            vendorLocation: vendorObj?.location || p.vendor?.location || null,
-            distanceKm: distKm,
-          };
-        })
-        .filter((s) => matchesServiceCategory(s, filterKey, categoryName))
-        .sort((a, b) => {
-          if (a.distanceKm != null && b.distanceKm != null) return a.distanceKm - b.distanceKm;
-          return 0;
-        });
-
-      setServices(mappedServices);
+      const res = await fetch(`${API_URL}/products?type=service&t=${bust}`, { cache: 'no-store' });
+      const data = await res.json();
+      const list = Array.isArray(data?.products) ? data.products : [];
+      AsyncStorage.setItem(SERVICES_CACHE_KEY, JSON.stringify(list)).catch(() => {});
+      setServices(normalizeServiceList(list, userLat, userLng, categoryName, filterKey));
     } catch (_) {
-      // Keep previous list on transient error
+      // Keep cached/preloaded state on transient network errors
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
-  }, [categoryName, filterKey, selectedLocation?.lat, selectedLocation?.lng]);
+  }, [categoryName, filterKey, userLat, userLng]);
 
   useEffect(() => {
-    setLoading(true);
     loadData();
     const unsub = navigation?.addListener?.('focus', loadData);
     return unsub;
@@ -200,17 +201,6 @@ export default function ServiceCategoryScreen({ navigation, route }) {
         .includes(q)
     );
   }, [services, searchQuery]);
-
-  // Approved vendors offering this service who haven't listed packages yet (for context when list is empty)
-  const matchingRegisteredVendors = useMemo(() => {
-    const withPackages = new Set(services.map((s) => s.vendorId).filter(Boolean));
-    return vendors.filter(
-      (v) =>
-        v.status === 'approved' &&
-        !withPackages.has(String(v._id)) &&
-        matchesVendorBusinessType(v, filterKey, categoryName)
-    );
-  }, [vendors, services, filterKey, categoryName]);
 
   const renderBoardingRates = (item) => {
     const pricing = item.boardingConfig?.pricing;
@@ -329,155 +319,116 @@ export default function ServiceCategoryScreen({ navigation, route }) {
         )}
       </View>
 
-      {loading ? (
-        <ActivityIndicator size="large" color={theme.accent} style={{ marginTop: 48 }} />
-      ) : (
-        <FlatList
-          data={filteredServices}
-          keyExtractor={(item) => String(item.id)}
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                loadData();
-              }}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <View style={styles.emptyBox}>
-                <View style={[styles.emptyIconCircle, { backgroundColor: theme.accentBg }]}>
-                  <Ionicons name={theme.icon} size={28} color={theme.accent} />
-                </View>
-                <Text style={styles.emptyTitle}>No {theme.title} Packages Listed Yet</Text>
-                <Text style={styles.emptySub}>{theme.emptyHint}</Text>
-              </View>
-
-              {matchingRegisteredVendors.length > 0 && (
-                <View style={styles.providersSection}>
-                  <Text style={styles.providersHeading}>
-                    Registered {theme.title} Partners ({matchingRegisteredVendors.length})
-                  </Text>
-                  <Text style={styles.providersSub}>
-                    These verified partners offer {theme.title} and will publish slots/packages soon:
-                  </Text>
-                  {matchingRegisteredVendors.map((v) => (
-                    <View key={v._id} style={styles.providerMiniCard}>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                          <Text style={styles.providerMiniName}>{v.storeName || v.fullName}</Text>
-                          <Ionicons name="checkmark-circle" size={14} color="#0284C7" />
-                        </View>
-                        <Text style={styles.providerMiniAddr} numberOfLines={1}>
-                          {[v.location?.address, v.location?.city].filter(Boolean).join(', ') || 'Hyderabad'}
-                        </Text>
-                      </View>
-                      {v.distanceText && (
-                        <View style={styles.distBadge}>
-                          <Text style={styles.distBadgeText}>{v.distanceText}</Text>
-                        </View>
-                      )}
-                    </View>
-                  ))}
-                </View>
-              )}
+      <FlatList
+        data={filteredServices}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadData();
+            }}
+          />
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <View style={[styles.emptyIconCircle, { backgroundColor: theme.accentBg }]}>
+              <Ionicons name={theme.icon} size={28} color={theme.accent} />
             </View>
-          }
-          renderItem={({ item }) => {
-            const locText =
-              item.serviceLocation?.address ||
-              item.vendorLocation?.address ||
-              item.vendorLocation?.city ||
-              'Hyderabad';
-            const displayPrice =
-              isBoarding && item.boardingConfig?.pricing
-                ? Number(
-                    item.boardingConfig.pricing?.nonAc?.day ||
-                      item.boardingConfig.pricing?.ac?.day ||
-                      item.price ||
-                      0
-                  )
-                : Number(item.price || 0);
+            <Text style={styles.emptyTitle}>No {theme.title} Packages Listed Yet</Text>
+            <Text style={styles.emptySub}>{theme.emptyHint}</Text>
+          </View>
+        }
+        renderItem={({ item }) => {
+          const locText =
+            item.serviceLocation?.address ||
+            item.vendorLocation?.address ||
+            item.vendorLocation?.city ||
+            'Hyderabad';
+          const displayPrice =
+            isBoarding && item.boardingConfig?.pricing
+              ? Number(
+                  item.boardingConfig.pricing?.nonAc?.day ||
+                    item.boardingConfig.pricing?.ac?.day ||
+                    item.price ||
+                    0
+                )
+              : Number(item.price || 0);
 
-            return (
-              <TouchableOpacity
-                style={styles.card}
-                activeOpacity={0.86}
-                onPress={() => navigation.navigate('ServiceDetail', { service: item })}
-              >
-                <View style={styles.cardTop}>
-                  {item.image ? (
-                    <Image source={{ uri: item.image }} style={styles.thumb} />
-                  ) : (
-                    <View style={[styles.thumb, styles.thumbFallback, { backgroundColor: theme.accentBg }]}>
-                      <Ionicons name={theme.icon} size={24} color={theme.accent} />
-                    </View>
-                  )}
-
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.providerLine}>
-                      <Text style={styles.providerBadgeText} numberOfLines={1}>
-                        {item.provider}
-                      </Text>
-                      <Ionicons name="checkmark-circle" size={13} color="#0284C7" />
-                    </View>
-
-                    <Text style={styles.pkgTitle} numberOfLines={2}>
-                      {item.title}
-                    </Text>
-
-                    <View style={styles.locRow}>
-                      <Ionicons name="location-outline" size={12} color="#64748B" />
-                      <Text style={styles.locText} numberOfLines={1}>
-                        {locText}
-                      </Text>
-                      {item.distanceKm != null && (
-                        <Text style={styles.distText}>• {item.distanceKm} km</Text>
-                      )}
-                    </View>
+          return (
+            <TouchableOpacity
+              style={styles.card}
+              activeOpacity={0.86}
+              onPress={() => navigation.navigate('ServiceDetail', { service: item })}
+            >
+              <View style={styles.cardTop}>
+                {item.image ? (
+                  <Image source={{ uri: item.image }} style={styles.thumb} />
+                ) : (
+                  <View style={[styles.thumb, styles.thumbFallback, { backgroundColor: theme.accentBg }]}>
+                    <Ionicons name={theme.icon} size={24} color={theme.accent} />
                   </View>
-
-                  <View style={styles.ratingBadge}>
-                    <Ionicons name="star" size={11} color="#D97706" />
-                    <Text style={styles.ratingText}>{item.rating}</Text>
-                  </View>
-                </View>
-
-                {isBoarding ? renderBoardingRates(item) : isVet ? renderVetMeta(item) : renderGroomingMeta(item)}
-
-                {!!item.description && (
-                  <Text style={styles.descText} numberOfLines={2}>
-                    {item.description}
-                  </Text>
                 )}
 
-                <View style={styles.cardFooter}>
-                  <View>
-                    <Text style={styles.priceLabel}>
-                      {isBoarding ? 'Starting per day' : isVet ? 'Slot / Consultation Fee' : 'Package Price'}
+                <View style={{ flex: 1 }}>
+                  <View style={styles.providerLine}>
+                    <Text style={styles.providerBadgeText} numberOfLines={1}>
+                      {item.provider}
                     </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                      <Text style={[styles.priceValue, { color: theme.accent }]}>₹{displayPrice}</Text>
-                      {item.mrp > displayPrice && (
-                        <Text style={styles.mrpText}>₹{item.mrp}</Text>
-                      )}
-                    </View>
+                    <Ionicons name="checkmark-circle" size={13} color="#0284C7" />
                   </View>
 
-                  <TouchableOpacity
-                    style={[styles.ctaBtn, { backgroundColor: theme.accent }]}
-                    onPress={() => navigation.navigate('ServiceDetail', { service: item })}
-                  >
-                    <Text style={styles.ctaBtnText}>{theme.ctaText}</Text>
-                  </TouchableOpacity>
+                  <Text style={styles.pkgTitle} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+
+                  <View style={styles.locRow}>
+                    <Ionicons name="location-outline" size={12} color="#64748B" />
+                    <Text style={styles.locText} numberOfLines={1}>
+                      {locText}
+                    </Text>
+                    {item.distanceKm != null && <Text style={styles.distText}>• {item.distanceKm} km</Text>}
+                  </View>
                 </View>
-              </TouchableOpacity>
-            );
-          }}
-        />
-      )}
+
+                <View style={styles.ratingBadge}>
+                  <Ionicons name="star" size={11} color="#D97706" />
+                  <Text style={styles.ratingText}>{item.rating}</Text>
+                </View>
+              </View>
+
+              {isBoarding ? renderBoardingRates(item) : isVet ? renderVetMeta(item) : renderGroomingMeta(item)}
+
+              {!!item.description && (
+                <Text style={styles.descText} numberOfLines={2}>
+                  {item.description}
+                </Text>
+              )}
+
+              <View style={styles.cardFooter}>
+                <View>
+                  <Text style={styles.priceLabel}>
+                    {isBoarding ? 'Starting per day' : isVet ? 'Slot / Consultation Fee' : 'Package Price'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                    <Text style={[styles.priceValue, { color: theme.accent }]}>₹{displayPrice}</Text>
+                    {item.mrp > displayPrice && <Text style={styles.mrpText}>₹{item.mrp}</Text>}
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.ctaBtn, { backgroundColor: theme.accent }]}
+                  onPress={() => navigation.navigate('ServiceDetail', { service: item })}
+                >
+                  <Text style={styles.ctaBtnText}>{theme.ctaText}</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          );
+        }}
+      />
     </SafeScreen>
   );
 }
@@ -676,24 +627,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
   },
-  emptyWrap: {
-    gap: 14,
-  },
   emptyBox: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 24,
+    padding: 28,
     alignItems: 'center',
+    marginTop: 12,
   },
   emptyIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
   },
   emptyTitle: {
     fontSize: 16,
@@ -707,54 +656,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 6,
     lineHeight: 18,
-  },
-  providersSection: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 14,
-    gap: 10,
-  },
-  providersHeading: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#0F172A',
-  },
-  providersSub: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: -6,
-  },
-  providerMiniCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 10,
-    gap: 8,
-  },
-  providerMiniName: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  providerMiniAddr: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  distBadge: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  distBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#92400E',
   },
 });

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
@@ -121,6 +122,17 @@ function mapAdminServiceToTile(svc) {
 
 export default function ServicesScreen({ navigation }) {
   const [platformServices, setPlatformServices] = useState(BASE_PLATFORM_SERVICES);
+  const [prefetchedServices, setPrefetchedServices] = useState([]);
+
+  useEffect(() => {
+    AsyncStorage.getItem('paw_services_cache')
+      .then((cached) => {
+        if (!cached) return;
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) setPrefetchedServices(parsed);
+      })
+      .catch(() => {});
+  }, []);
 
   const loadServicesConfig = useCallback(() => {
     const bust = Date.now();
@@ -141,6 +153,15 @@ export default function ServicesScreen({ navigation }) {
         }
       })
       .catch(() => {});
+
+    fetch(`${API_URL}/products?type=service&t=${bust}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        const list = Array.isArray(data?.products) ? data.products : [];
+        setPrefetchedServices(list);
+        AsyncStorage.setItem('paw_services_cache', JSON.stringify(list)).catch(() => {});
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -157,6 +178,7 @@ export default function ServicesScreen({ navigation }) {
     navigation.navigate('ServiceCategory', {
       category: tile.title,
       filterKey: tile.filterKey || tile.title,
+      preloadedServices: prefetchedServices,
     });
   };
 
