@@ -125,14 +125,17 @@ export default function AppRouter() {
           <Route path="/admin/pet-van-services" element={<ProtectedRoute role="admin"><AdminLayout><AdminPetVanServicesPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/pawbot-faqs" element={<ProtectedRoute role="admin"><AdminLayout><AdminPawBotPage /></AdminLayout></ProtectedRoute>} />
 
-          {/* 5. Delivery Partner Module Routes */}
+          {/* 5. Delivery / Rider Partner Module Routes */}
           <Route path="/delivery/login" element={<DeliveryLoginPage />} />
+          <Route path="/rider/login" element={<DeliveryLoginPage />} />
           
           {/* Protected Delivery Operations Routes */}
           <Route path="/delivery" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryDashboardPage /></DeliveryLayout></ProtectedRoute>} />
           <Route path="/delivery/dashboard" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryDashboardPage /></DeliveryLayout></ProtectedRoute>} />
           <Route path="/delivery/navigation" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryLiveMapPage /></DeliveryLayout></ProtectedRoute>} />
           <Route path="/delivery/cod" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryCodPage /></DeliveryLayout></ProtectedRoute>} />
+          <Route path="/rider" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryDashboardPage /></DeliveryLayout></ProtectedRoute>} />
+          <Route path="/rider/dashboard" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryDashboardPage /></DeliveryLayout></ProtectedRoute>} />
 
           {/* 404 Not Found Catch-All Route */}
           <Route path="*" element={<NotFoundPage />} />

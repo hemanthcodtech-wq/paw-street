@@ -59,31 +59,6 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-amber-100/80 shadow-xs">
-      {/* Top micro-bar for Instant Delivery announcement */}
-      <div className="bg-gradient-to-r from-amber-500 via-amber-600 to-orange-500 text-white text-xs py-1.5 px-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2 font-medium tracking-wide">
-            <span className="bg-white/20 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
-              <Zap className="w-3 h-3 text-amber-200 fill-amber-200" /> Instant
-            </span>
-            <span>Superfast 15-20 Min Pet Supplies Delivery in Hyderabad! 🐾</span>
-          </div>
-          <div className="hidden md:flex items-center gap-4 text-[11px] font-medium text-amber-100">
-            <Link to="/vendor/login" className="hover:text-white transition-colors bg-white/10 hover:bg-white/20 px-2 py-0.5 rounded-md text-white font-bold flex items-center gap-1">
-              <span>🏪 Vendor Portal</span>
-            </Link>
-            <span>•</span>
-            <Link to="/delivery/login" className="hover:text-white transition-colors bg-white/10 hover:bg-white/20 px-2 py-0.5 rounded-md text-white font-bold flex items-center gap-1">
-              <span>🛵 Rider Portal</span>
-            </Link>
-            <span>•</span>
-            <Link to="/admin/login" className="hover:text-white transition-colors bg-white/10 hover:bg-white/20 px-2 py-0.5 rounded-md text-white font-bold flex items-center gap-1">
-              <span>👑 Admin</span>
-            </Link>
-          </div>
-        </div>
-      </div>
-
       {/* Main Navigation Header */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16 md:h-18 gap-2 sm:gap-4 md:gap-8">

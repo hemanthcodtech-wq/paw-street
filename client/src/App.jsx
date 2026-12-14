@@ -46,7 +46,7 @@ function AppContent() {
   const location = useLocation();
   const isVendorRoute = location.pathname.startsWith('/vendor');
   const isAdminRoute = location.pathname.startsWith('/admin');
-  const isDeliveryRoute = location.pathname.startsWith('/delivery');
+  const isDeliveryRoute = location.pathname.startsWith('/delivery') || location.pathname.startsWith('/rider');
 
   if (isVendorRoute) {
     return (

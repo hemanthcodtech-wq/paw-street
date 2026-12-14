@@ -107,15 +107,14 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Help & Support & Vendor */}
+          {/* Help & Support */}
           <div>
-            <h5 className="font-heading font-bold text-white text-sm mb-3">Partner & Support</h5>
+            <h5 className="font-heading font-bold text-white text-sm mb-3">Help & Support</h5>
             <ul className="space-y-2 text-xs text-slate-400">
-              <li><Link to="/vendor/login" className="text-amber-400 font-bold hover:text-amber-300 transition-colors">🏪 Vendor Store Portal</Link></li>
-              <li><Link to="/admin/login" className="text-indigo-400 font-bold hover:text-indigo-300 transition-colors">👑 Admin Control Portal</Link></li>
-              <li><Link to="/vendor/onboarding" className="hover:text-amber-400 transition-colors">Apply for Store Onboarding</Link></li>
               <li><Link to="/support" className="hover:text-amber-400 transition-colors">Help Center & Chatbot</Link></li>
               <li><Link to="/support?tab=returns" className="hover:text-amber-400 transition-colors">Returns & Refunds</Link></li>
+              <li><Link to="/terms" className="hover:text-amber-400 transition-colors">Terms & Conditions</Link></li>
+              <li><Link to="/privacy" className="hover:text-amber-400 transition-colors">Privacy Policy</Link></li>
               <li className="flex items-center gap-1.5 pt-2 text-slate-300">
                 <Phone className="w-3.5 h-3.5 text-amber-400" />
                 <span>+91 1800-PAW-NEAR</span>
