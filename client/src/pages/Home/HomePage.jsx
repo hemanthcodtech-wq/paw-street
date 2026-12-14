@@ -453,48 +453,6 @@ export default function HomePage() {
       </section>
       )}
 
-      {/* 3. Secondary Promo Banner: Pamper Your Pet with the Best! (Left side text, Right side image) */}
-      {featuredSections.homeServicesFeaturedEnabled && (
-      <section className="relative rounded-3xl overflow-hidden bg-[#0C1015] text-white p-4 sm:p-6 md:p-8 shadow-xl border border-slate-800 group">
-        
-        {/* Ambient floating bubbles effect */}
-        <div className="absolute top-4 left-1/3 w-3 h-3 bg-white/20 rounded-full blur-[1px] animate-pulse" />
-        <div className="absolute bottom-10 right-1/4 w-4 h-4 bg-amber-400/20 rounded-full blur-[1px] animate-bounce" style={{ animationDuration: '4s' }} />
-        <div className="absolute bottom-6 right-1/3 w-6 h-6 bg-amber-500/10 rounded-full blur-[2px] animate-pulse" />
-
-        <div className="flex flex-row items-center justify-between gap-2 sm:gap-6 relative z-10 h-[140px] sm:h-[220px]">
-          
-          {/* Content Top/Left */}
-          <div className="w-[60%] sm:w-[65%] flex flex-col items-start justify-center">
-            <h2 className="font-heading font-black text-[18px] sm:text-2xl md:text-3xl text-white tracking-tight leading-snug">
-              Pamper Your Pet <br className="hidden sm:inline" />with the Best!
-            </h2>
-            <p className="text-[11px] sm:text-sm text-slate-300 mt-1 mb-2 sm:mt-2 sm:mb-4 max-w-[180px] sm:max-w-sm">
-              Upto 20% OFF on Grooming products
-            </p>
-            <Link
-              to="/services"
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-4 sm:px-6 py-2 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-bold text-[11px] sm:text-sm rounded-lg sm:rounded-[14px] shadow-sm transition-all active:scale-95"
-            >
-              <span>Explore Now</span>
-              <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
-            </Link>
-          </div>
-
-          {/* Image Bottom/Right */}
-          <div className="w-[40%] sm:w-[35%] h-full flex justify-end items-end relative">
-            <div className="relative w-32 h-32 sm:w-48 sm:h-48 md:w-56 md:h-56 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl -mb-4 -mr-2 sm:-mb-6 sm:-mr-4">
-              <img
-                src="/images/promo_puppy.jpg"
-                alt="Cute puppy in bubble bath tub"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-      )}
-
       {/* Trust Features Banner */}
       <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 py-4 sm:py-5 px-1 shadow-sm overflow-hidden mb-6 sm:mb-8">
         <div className="grid grid-cols-4 divide-x divide-slate-100">
