@@ -72,6 +72,14 @@ const userSchema = new mongoose.Schema({
   storeImage: { type: String, default: '' },
   lat: { type: Number, default: 17.4156 },
   lng: { type: Number, default: 78.4350 },
+  pinnedLocation: {
+    area: { type: String, default: '' },
+    city: { type: String, default: '' },
+    pincode: { type: String, default: '' },
+    formattedAddress: { type: String, default: '' },
+    lat: { type: Number, default: null },
+    lng: { type: Number, default: null }
+  },
   operatingHours: { type: String, default: '9:00 AM - 9:00 PM' },
   expoPushToken: { type: String, default: '' },
   // Active OTP verification

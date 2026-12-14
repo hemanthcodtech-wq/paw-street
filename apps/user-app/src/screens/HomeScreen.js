@@ -19,7 +19,8 @@ export default function HomeScreen({ navigation }) {
     hasPinnedLocation,
     isLocationModalOpen,
     openLocationModal,
-    closeLocationModal
+    closeLocationModal,
+    loading: authLoading
   } = useAuth();
   const { addToCart } = useCart();
   const [selectedPetCategory, setSelectedPetCategory] = useState('all');
@@ -187,9 +188,9 @@ export default function HomeScreen({ navigation }) {
 
   return (
     <SafeScreen backgroundColor={colors.background}>
-      {/* Fresh Launch / On-Demand Location Pin Popup */}
+      {/* Fresh Launch / On-Demand Location Pin Popup (only pops up automatically once if never saved) */}
       <LocationPinModal
-        visible={!hasPinnedLocation || isLocationModalOpen}
+        visible={(!authLoading && !hasPinnedLocation) || isLocationModalOpen}
         onClose={closeLocationModal}
       />
 

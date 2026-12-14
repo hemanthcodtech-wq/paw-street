@@ -33,6 +33,38 @@ export function AuthProvider({ children }) {
   });
   const [loading, setLoading] = useState(true);
 
+  const isValidSavedLocation = (loc) =>
+    Boolean(loc && ((loc.lat != null && loc.lng != null) || (loc.area && loc.area !== 'Select Location')));
+
+  const syncLocationToServer = async (loc) => {
+    if (!isValidSavedLocation(loc)) return;
+    try {
+      const authTok =
+        (await AsyncStorage.getItem('paw_user_token')) ||
+        (await AsyncStorage.getItem('paw_token')) ||
+        (await AsyncStorage.getItem('token'));
+      if (!authTok) return;
+      const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+      await fetch(`${baseUrl}/auth/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authTok}`,
+        },
+        body: JSON.stringify({
+          pinnedLocation: {
+            area: loc.area || '',
+            city: loc.city || '',
+            pincode: loc.pincode || '',
+            formattedAddress: loc.formattedAddress || '',
+            lat: loc.lat,
+            lng: loc.lng,
+          },
+        }),
+      }).catch(() => {});
+    } catch (_) {}
+  };
+
   useEffect(() => {
     loadSavedSession();
   }, []);
@@ -97,21 +129,100 @@ export function AuthProvider({ children }) {
 
   const loadSavedSession = async () => {
     try {
-      const savedUser = await AsyncStorage.getItem('paw_user_profile');
+      const [savedUser, savedLocRaw] = await Promise.all([
+        AsyncStorage.getItem('paw_user_profile'),
+        AsyncStorage.getItem('paw_saved_location'),
+      ]);
+
+      let localPinned = null;
+      if (savedLocRaw) {
+        try {
+          const parsedLoc = JSON.parse(savedLocRaw);
+          if (isValidSavedLocation(parsedLoc)) {
+            localPinned = parsedLoc;
+            setSelectedLocation(parsedLoc);
+            setHasPinnedLocation(true);
+          }
+        } catch (_) {}
+      }
+
       if (savedUser) {
         const parsed = JSON.parse(savedUser);
         setUser(parsed);
         setIsLoggedIn(true);
         setPets(Array.isArray(parsed.pets) ? parsed.pets : []);
+        if (!localPinned && isValidSavedLocation(parsed?.pinnedLocation)) {
+          const awsLoc = {
+            ...parsed.pinnedLocation,
+            label: 'Saved Location',
+          };
+          setSelectedLocation(awsLoc);
+          setHasPinnedLocation(true);
+          await AsyncStorage.setItem('paw_saved_location', JSON.stringify(awsLoc)).catch(() => {});
+        }
       } else {
         setUser(USER_SEED);
         setIsLoggedIn(true);
         setPets([]);
       }
+
+      // Refresh AWS profile to sync saved pinnedLocation across devices
+      const authTok =
+        (await AsyncStorage.getItem('paw_user_token')) ||
+        (await AsyncStorage.getItem('paw_token')) ||
+        (await AsyncStorage.getItem('token'));
+      if (authTok) {
+        const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+        fetch(`${baseUrl}/auth/me`, {
+          headers: { Authorization: `Bearer ${authTok}` },
+        })
+          .then((r) => r.json())
+          .then(async (res) => {
+            const remoteUser = res?.user || res?.data;
+            const rp = remoteUser?.pinnedLocation;
+            if (isValidSavedLocation(rp)) {
+              const awsLoc = {
+                label: 'Saved Location',
+                area: rp.area || '',
+                city: rp.city || '',
+                pincode: rp.pincode || '',
+                formattedAddress: rp.formattedAddress || `${rp.area || ''}, ${rp.city || ''}`,
+                lat: Number(rp.lat),
+                lng: Number(rp.lng),
+              };
+              setSelectedLocation(awsLoc);
+              setHasPinnedLocation(true);
+              await AsyncStorage.setItem('paw_saved_location', JSON.stringify(awsLoc)).catch(() => {});
+            } else if (localPinned) {
+              syncLocationToServer(localPinned);
+            }
+          })
+          .catch(() => {});
+      }
     } catch (e) {
       console.warn('Error reading user session:', e);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const applyServerLocationOnAuth = async (userData) => {
+    const rp = userData?.pinnedLocation;
+    if (isValidSavedLocation(rp)) {
+      const awsLoc = {
+        label: 'Saved Location',
+        area: rp.area || '',
+        city: rp.city || '',
+        pincode: rp.pincode || '',
+        formattedAddress: rp.formattedAddress || `${rp.area || ''}, ${rp.city || ''}`,
+        lat: Number(rp.lat),
+        lng: Number(rp.lng),
+      };
+      setSelectedLocation(awsLoc);
+      setHasPinnedLocation(true);
+      await AsyncStorage.setItem('paw_saved_location', JSON.stringify(awsLoc)).catch(() => {});
+    } else if (isValidSavedLocation(selectedLocation)) {
+      syncLocationToServer(selectedLocation);
     }
   };
 
@@ -121,7 +232,9 @@ export function AuthProvider({ children }) {
       setUser(res.user);
       setIsLoggedIn(true);
       setPets(Array.isArray(res.user.pets) ? res.user.pets : []);
+      if (res.token) await AsyncStorage.setItem('paw_user_token', res.token);
       await AsyncStorage.setItem('paw_user_profile', JSON.stringify(res.user));
+      await applyServerLocationOnAuth(res.user);
     }
     return res;
   };
@@ -132,6 +245,7 @@ export function AuthProvider({ children }) {
     setPets(Array.isArray(userData.pets) ? userData.pets : []);
     await AsyncStorage.setItem('paw_user_token', token);
     await AsyncStorage.setItem('paw_user_profile', JSON.stringify(userData));
+    await applyServerLocationOnAuth(userData);
   };
 
   const register = async (userData) => {
@@ -203,10 +317,15 @@ export function AuthProvider({ children }) {
     return { success: true, user: updatedUser };
   };
 
-  const updateLocation = (loc) => {
+  const updateLocation = async (loc) => {
+    if (!loc) return;
     setSelectedLocation(loc);
     setHasPinnedLocation(true);
     setIsLocationModalOpen(false);
+    try {
+      await AsyncStorage.setItem('paw_saved_location', JSON.stringify(loc));
+    } catch (_) {}
+    syncLocationToServer(loc);
   };
 
   const openLocationModal = () => {

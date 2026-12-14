@@ -15,7 +15,7 @@ import { useLocationContext } from '../../context/LocationContext';
 
 function extractCoordsFromMapsLink(rawUrl) {
   const url = String(rawUrl || '').trim();
-  const atMatch = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  const atMatch = url.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
   if (atMatch) return { lat: Number(atMatch[1]), lng: Number(atMatch[2]) };
 
   const dMatch = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
@@ -25,6 +25,10 @@ function extractCoordsFromMapsLink(rawUrl) {
   if (qMatch) return { lat: Number(qMatch[1]), lng: Number(qMatch[2]) };
 
   return null;
+}
+
+function hasPinnedCoords(loc) {
+  return Boolean(loc && loc.lat != null && loc.lng != null && loc.id !== 'unpinned' && loc.id !== 'addr-default');
 }
 
 export default function LocationModal() {
@@ -41,16 +45,89 @@ export default function LocationModal() {
   const [mapsLink, setMapsLink] = useState('');
   const [pinning, setPinning] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [draftLocation, setDraftLocation] = useState(selectedLocation);
+  const [draftLocation, setDraftLocation] = useState(
+    hasPinnedCoords(selectedLocation) ? selectedLocation : null
+  );
 
   useEffect(() => {
     if (isLocationModalOpen) {
-      setDraftLocation(selectedLocation);
+      setDraftLocation(hasPinnedCoords(selectedLocation) ? selectedLocation : null);
+      setMapsLink('');
+      setSearchQuery('');
       setErrorMsg('');
     }
   }, [isLocationModalOpen, selectedLocation]);
 
   if (!isLocationModalOpen) return null;
+
+  const resolveLinkToLocation = async (rawUrl) => {
+    let coords = extractCoordsFromMapsLink(rawUrl);
+    if (!coords) {
+      const res = await fetch('/api/auth/resolve-maps-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: rawUrl }),
+      });
+      const data = await res.json();
+      if (data?.success && data?.lat && data?.lng) {
+        coords = { lat: Number(data.lat), lng: Number(data.lng) };
+      }
+    }
+    if (!coords || isNaN(coords.lat) || isNaN(coords.lng)) return null;
+
+    let geo = null;
+    try {
+      const revRes = await fetch(`/api/platform/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}`);
+      const revData = await revRes.json();
+      if (revData?.success) geo = revData;
+    } catch (_) {}
+
+    const area = geo?.area || 'Pinned Location';
+    const city = geo?.city || 'Hyderabad';
+    const pincode = geo?.pincode || '';
+    const formattedAddress = geo?.formattedAddress || `${area}${city ? ', ' + city : ''}`;
+
+    return {
+      id: `pin-${Date.now()}`,
+      type: 'Pinned Location',
+      tag: 'Maps Link',
+      addressLine1: formattedAddress,
+      area,
+      city,
+      state: 'Telangana',
+      pincode,
+      shortDisplay: area,
+      formattedAddress,
+      lat: Number(coords.lat.toFixed(6)),
+      lng: Number(coords.lng.toFixed(6)),
+    };
+  };
+
+  const resolveSearchToLocation = async (query) => {
+    const res = await fetch(`/api/platform/geocode?q=${encodeURIComponent(query)}`);
+    const data = await res.json();
+    if (!data?.success || !data.lat || !data.lng) return null;
+
+    const area = data.area || query;
+    const city = data.city || 'Hyderabad';
+    const pincode = data.pincode || '';
+    const formattedAddress = data.formattedAddress || `${area}${city ? ', ' + city : ''}`;
+
+    return {
+      id: `search-${Date.now()}`,
+      type: 'Searched Location',
+      tag: 'Pinned Area',
+      addressLine1: formattedAddress,
+      area,
+      city,
+      state: 'Telangana',
+      pincode,
+      shortDisplay: area,
+      formattedAddress,
+      lat: data.lat,
+      lng: data.lng,
+    };
+  };
 
   const handleUseCurrentLocation = async () => {
     setErrorMsg('');
@@ -69,51 +146,12 @@ export default function LocationModal() {
     setErrorMsg('');
     setPinning(true);
     try {
-      let coords = extractCoordsFromMapsLink(raw);
-      if (!coords) {
-        const res = await fetch('/api/auth/resolve-maps-link', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: raw }),
-        });
-        const data = await res.json();
-        if (data?.success && data?.lat && data?.lng) {
-          coords = { lat: Number(data.lat), lng: Number(data.lng) };
-        }
-      }
-
-      if (!coords || isNaN(coords.lat) || isNaN(coords.lng)) {
+      const resolved = await resolveLinkToLocation(raw);
+      if (!resolved) {
         setErrorMsg('Could not extract coordinates from this Google Maps link. Please try copying the full link.');
-        setPinning(false);
         return;
       }
-
-      let geo = null;
-      try {
-        const revRes = await fetch(`/api/platform/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}`);
-        const revData = await revRes.json();
-        if (revData?.success) geo = revData;
-      } catch (_) {}
-
-      const area = geo?.area || 'Pinned Location';
-      const city = geo?.city || 'Hyderabad';
-      const pincode = geo?.pincode || '500034';
-      const formattedAddress = geo?.formattedAddress || `${area}, ${city}`;
-
-      setDraftLocation({
-        id: `pin-${Date.now()}`,
-        type: 'Pinned Location',
-        tag: 'Maps Link',
-        addressLine1: formattedAddress,
-        area,
-        city,
-        state: 'Telangana',
-        pincode,
-        shortDisplay: area,
-        formattedAddress,
-        lat: Number(coords.lat.toFixed(6)),
-        lng: Number(coords.lng.toFixed(6)),
-      });
+      setDraftLocation(resolved);
       setMapsLink('');
     } catch (_) {
       setErrorMsg('Unable to resolve Google Maps link right now.');
@@ -129,27 +167,9 @@ export default function LocationModal() {
     setErrorMsg('');
     setPinning(true);
     try {
-      const res = await fetch(`/api/platform/geocode?q=${encodeURIComponent(q)}`);
-      const data = await res.json();
-      if (data?.success && data.lat && data.lng) {
-        const area = data.area || q;
-        const city = data.city || 'Hyderabad';
-        const pincode = data.pincode || '500034';
-        const formattedAddress = data.formattedAddress || `${area}, ${city}`;
-        setDraftLocation({
-          id: `search-${Date.now()}`,
-          type: 'Searched Location',
-          tag: 'Pinned Area',
-          addressLine1: formattedAddress,
-          area,
-          city,
-          state: 'Telangana',
-          pincode,
-          shortDisplay: area,
-          formattedAddress,
-          lat: data.lat,
-          lng: data.lng,
-        });
+      const resolved = await resolveSearchToLocation(q);
+      if (resolved) {
+        setDraftLocation(resolved);
       } else {
         setErrorMsg(`Could not find "${q}". Try adding city name or paste a Google Maps link.`);
       }
@@ -160,12 +180,57 @@ export default function LocationModal() {
     }
   };
 
-  const handleConfirmLocation = () => {
-    if (!draftLocation) {
-      setIsLocationModalOpen(false);
+  const handleConfirmLocation = async () => {
+    setErrorMsg('');
+    let finalLoc = draftLocation;
+
+    // If user pasted a link without tapping Pin first, auto-pin it on Confirm
+    if (mapsLink.trim()) {
+      const coordsInInput = extractCoordsFromMapsLink(mapsLink.trim());
+      const matchesCurrentDraft =
+        coordsInInput &&
+        finalLoc?.lat != null &&
+        Math.abs(coordsInInput.lat - finalLoc.lat) < 0.0001 &&
+        Math.abs(coordsInInput.lng - finalLoc.lng) < 0.0001;
+
+      if (!matchesCurrentDraft) {
+        setPinning(true);
+        try {
+          const resolved = await resolveLinkToLocation(mapsLink.trim());
+          if (!resolved) {
+            setErrorMsg('Could not extract coordinates from the pasted Google Maps link.');
+            setPinning(false);
+            return;
+          }
+          finalLoc = resolved;
+          setDraftLocation(resolved);
+        } catch (_) {
+          setErrorMsg('Unable to resolve the pasted Google Maps link.');
+          setPinning(false);
+          return;
+        } finally {
+          setPinning(false);
+        }
+      }
+    } else if (!hasPinnedCoords(finalLoc) && searchQuery.trim()) {
+      setPinning(true);
+      try {
+        const resolved = await resolveSearchToLocation(searchQuery.trim());
+        if (resolved) {
+          finalLoc = resolved;
+          setDraftLocation(resolved);
+        }
+      } finally {
+        setPinning(false);
+      }
+    }
+
+    if (!hasPinnedCoords(finalLoc)) {
+      setErrorMsg('Please use Current Device Location, search your colony, or paste a Google Maps link first.');
       return;
     }
-    switchLocation(draftLocation);
+
+    switchLocation(finalLoc);
   };
 
   return createPortal(
@@ -286,7 +351,7 @@ export default function LocationModal() {
             </button>
           </form>
 
-          {/* Selected Location Pin Box (same filled preview card as mobile app) */}
+          {/* Selected Location Pin Box */}
           <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1.5">
             <div className="flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-amber-600" />
@@ -295,26 +360,23 @@ export default function LocationModal() {
               </span>
             </div>
 
-            {draftLocation?.formattedAddress || draftLocation?.addressLine1 ? (
+            {hasPinnedCoords(draftLocation) ? (
               <>
                 <div className="text-sm font-black text-slate-900 leading-snug">
-                  {draftLocation.formattedAddress || draftLocation.addressLine1}
+                  {draftLocation.formattedAddress || draftLocation.addressLine1 || draftLocation.area}
                 </div>
                 {(draftLocation.area || draftLocation.city || draftLocation.pincode) && (
                   <div className="text-xs font-semibold text-slate-600">
                     {[draftLocation.area, draftLocation.city, draftLocation.pincode].filter(Boolean).join(' • ')}
                   </div>
                 )}
+                <div className="text-[11px] font-bold text-slate-500 pt-0.5">
+                  📍 Lat: {draftLocation.lat} | Lng: {draftLocation.lng}
+                </div>
               </>
             ) : (
-              <div className="text-xs text-slate-500">
-                No location pinned yet. Use Current Device Location or paste a Google Maps link above.
-              </div>
-            )}
-
-            {draftLocation?.lat && draftLocation?.lng && (
-              <div className="text-[11px] font-bold text-slate-500 pt-0.5">
-                📍 Lat: {draftLocation.lat} | Lng: {draftLocation.lng}
+              <div className="text-xs text-slate-500 font-medium">
+                No location pinned yet. Use Current Device Location, search your colony, or paste a Google Maps link above.
               </div>
             )}
           </div>
@@ -323,9 +385,10 @@ export default function LocationModal() {
           <button
             type="button"
             onClick={handleConfirmLocation}
-            className="w-full py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-900 font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+            disabled={pinning || isDetectingGPS}
+            className="w-full py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-900 font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-70"
           >
-            <span>Confirm Location</span>
+            <span>{pinning ? 'Saving Location...' : 'Confirm Location'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

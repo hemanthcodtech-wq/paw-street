@@ -45,6 +45,9 @@ const formatUser = (user, vendor = null) => {
     businessTypes: normalizeBusinessTypesList(Array.isArray(vendor?.businessTypes) ? vendor.businessTypes : []),
     lat: vendor?.location?.lat ?? user.lat,
     lng: vendor?.location?.lng ?? user.lng,
+    pinnedLocation: (user.pinnedLocation && user.pinnedLocation.lat != null && user.pinnedLocation.lng != null)
+      ? user.pinnedLocation
+      : null,
     pets: user.pets || [],
     addresses: user.addresses || []
   };
@@ -924,7 +927,7 @@ router.get('/me', protect, async (req, res) => {
 // @desc    Update user addresses and pet profiles
 router.put('/profile', protect, async (req, res) => {
   try {
-    const { name, phone, pets, addresses, avatar, address, city, lat, lng, operatingHours, storeName, storeImage, expoPushToken } = req.body;
+    const { name, phone, pets, addresses, avatar, address, city, lat, lng, pinnedLocation, operatingHours, storeName, storeImage, expoPushToken } = req.body;
     const user = await User.findById(req.user._id);
 
     if (user) {
@@ -932,6 +935,28 @@ router.put('/profile', protect, async (req, res) => {
       user.phone = phone || user.phone;
       if (pets) user.pets = pets;
       if (addresses) user.addresses = addresses;
+      if (pinnedLocation && typeof pinnedLocation === 'object') {
+        const pLat = pinnedLocation.lat !== undefined && pinnedLocation.lat !== null && !isNaN(Number(pinnedLocation.lat)) ? Number(pinnedLocation.lat) : null;
+        const pLng = pinnedLocation.lng !== undefined && pinnedLocation.lng !== null && !isNaN(Number(pinnedLocation.lng)) ? Number(pinnedLocation.lng) : null;
+        user.pinnedLocation = {
+          area: String(pinnedLocation.area || '').trim(),
+          city: String(pinnedLocation.city || '').trim(),
+          pincode: String(pinnedLocation.pincode || '').trim(),
+          formattedAddress: String(pinnedLocation.formattedAddress || '').trim(),
+          lat: pLat,
+          lng: pLng
+        };
+        if (pLat !== null && pLng !== null) {
+          user.lat = pLat;
+          user.lng = pLng;
+        }
+        if (pinnedLocation.formattedAddress || pinnedLocation.area) {
+          user.address = pinnedLocation.formattedAddress || pinnedLocation.area;
+        }
+        if (pinnedLocation.city) {
+          user.city = pinnedLocation.city;
+        }
+      }
       if (avatar !== undefined) {
         user.avatar = avatar;
         const DeliveryPartner = require('../models/DeliveryPartner');

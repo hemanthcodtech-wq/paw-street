@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -31,6 +31,12 @@ export default function LocationPinModal({ visible, onClose }) {
   const [searching, setSearching] = useState(false);
   const [currentDraft, setCurrentDraft] = useState(selectedLocation);
   const [mapsLinkInput, setMapsLinkInput] = useState('');
+
+  useEffect(() => {
+    if (visible) {
+      setCurrentDraft(selectedLocation);
+    }
+  }, [visible, selectedLocation]);
 
   const handleUseGPS = async () => {
     setDetecting(true);
@@ -196,7 +202,23 @@ export default function LocationPinModal({ visible, onClose }) {
     setCurrentDraft(newLoc);
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    if (mapsLinkInput.trim()) {
+      const coords = extractCoordsFromMapsLink(mapsLinkInput.trim());
+      const matchesDraft =
+        coords &&
+        currentDraft?.lat != null &&
+        Math.abs(coords.lat - currentDraft.lat) < 0.0001 &&
+        Math.abs(coords.lng - currentDraft.lng) < 0.0001;
+      if (!matchesDraft) {
+        await handlePasteMapsLink();
+        return;
+      }
+    }
+    if (!currentDraft?.lat && (!currentDraft?.area || currentDraft.area === 'Select Location')) {
+      Alert.alert('Select Location', 'Please tap Use Current Device Location or paste a Google Maps link first.');
+      return;
+    }
     updateLocation(currentDraft);
     if (onClose) onClose();
   };

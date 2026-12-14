@@ -4,19 +4,26 @@ import { api } from '../services/api';
 
 const LocationContext = createContext();
 
-const DEFAULT_LOCATION = {
-  id: 'addr-default',
+const EMPTY_LOCATION = {
+  id: 'unpinned',
   type: 'Location',
-  tag: 'Delivery Area',
-  addressLine1: 'Select your delivery location',
-  area: 'Banjara Hills',
-  city: 'Hyderabad',
-  state: 'Telangana',
-  pincode: '500034',
-  shortDisplay: 'Banjara Hills, Hyderabad',
-  lat: 17.4156,
-  lng: 78.4350
+  tag: '',
+  addressLine1: '',
+  area: '',
+  city: '',
+  state: '',
+  pincode: '',
+  shortDisplay: 'Select Location',
+  formattedAddress: '',
+  lat: null,
+  lng: null
 };
+
+function isValidRealLocation(loc) {
+  if (!loc || typeof loc !== 'object') return false;
+  if (loc.id === 'unpinned' || loc.id === 'addr-default') return false;
+  return Boolean((loc.lat != null && loc.lng != null) || (loc.area && loc.area !== 'Select Location'));
+}
 
 export function LocationProvider({ children }) {
   const { user } = useAuth();
@@ -25,10 +32,11 @@ export function LocationProvider({ children }) {
       const cached = localStorage.getItem('paw_selected_location');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (parsed && parsed.shortDisplay) return parsed;
+        if (isValidRealLocation(parsed)) return parsed;
+        localStorage.removeItem('paw_selected_location');
       }
     } catch (_) {}
-    return DEFAULT_LOCATION;
+    return EMPTY_LOCATION;
   });
 
   const [savedAddresses, setSavedAddresses] = useState(() => {
@@ -66,19 +74,70 @@ export function LocationProvider({ children }) {
     isDefault: Boolean(address.isDefault)
   });
 
+  // Sync saved location & addresses with AWS MongoDB when user signs in
   useEffect(() => {
     if (Array.isArray(user?.addresses) && user.addresses.length > 0) {
       const remoteAddresses = user.addresses.map(toSavedAddress);
       setSavedAddresses(remoteAddresses);
       localStorage.setItem('paw_addresses', JSON.stringify(remoteAddresses));
     }
-  }, [user?.addresses]);
+
+    const remotePin = user?.pinnedLocation;
+    if (remotePin && remotePin.lat != null && remotePin.lng != null) {
+      const synced = {
+        id: 'aws-pinned',
+        type: 'Pinned Location',
+        tag: 'Saved',
+        addressLine1: remotePin.formattedAddress || remotePin.area || '',
+        area: remotePin.area || '',
+        city: remotePin.city || '',
+        state: 'Telangana',
+        pincode: remotePin.pincode || '',
+        shortDisplay: remotePin.area || remotePin.city || 'Pinned Location',
+        formattedAddress: remotePin.formattedAddress || `${remotePin.area || ''}, ${remotePin.city || ''}`,
+        lat: Number(remotePin.lat),
+        lng: Number(remotePin.lng),
+      };
+      setSelectedLocation(synced);
+      try {
+        localStorage.setItem('paw_selected_location', JSON.stringify(synced));
+      } catch (_) {}
+    } else if (user?.isLoggedIn && isValidRealLocation(selectedLocation)) {
+      // Guest pinned before login -> persist to AWS automatically
+      api.updateProfile({
+        pinnedLocation: {
+          area: selectedLocation.area || '',
+          city: selectedLocation.city || '',
+          pincode: selectedLocation.pincode || '',
+          formattedAddress: selectedLocation.formattedAddress || selectedLocation.addressLine1 || '',
+          lat: selectedLocation.lat,
+          lng: selectedLocation.lng,
+        }
+      }).catch(() => {});
+    }
+  }, [user?.id, user?._id, user?.pinnedLocation?.lat, user?.pinnedLocation?.lng]);
 
   const switchLocation = (address) => {
+    if (!address) return;
     setSelectedLocation(address);
     try {
       localStorage.setItem('paw_selected_location', JSON.stringify(address));
     } catch (_) {}
+
+    const token = localStorage.getItem('paw_token');
+    if (token && address.lat != null && address.lng != null) {
+      api.updateProfile({
+        pinnedLocation: {
+          area: address.area || '',
+          city: address.city || '',
+          pincode: address.pincode || '',
+          formattedAddress: address.formattedAddress || address.addressLine1 || '',
+          lat: address.lat,
+          lng: address.lng,
+        }
+      }).catch(() => {});
+    }
+
     setIsLocationModalOpen(false);
   };
 
@@ -94,10 +153,7 @@ export function LocationProvider({ children }) {
       api.updateProfile({ addresses: updated.map(toProfileAddress) }).catch(() => {});
       return updated;
     });
-    setSelectedLocation(created);
-    try {
-      localStorage.setItem('paw_selected_location', JSON.stringify(created));
-    } catch (_) {}
+    switchLocation(created);
     return created;
   };
 
@@ -132,8 +188,8 @@ export function LocationProvider({ children }) {
 
           const area = geo?.area || 'Current Location';
           const city = geo?.city || 'Hyderabad';
-          const pincode = geo?.pincode || '500034';
-          const formattedAddress = geo?.formattedAddress || `${area}, ${city}`;
+          const pincode = geo?.pincode || '';
+          const formattedAddress = geo?.formattedAddress || `${area}${city ? ', ' + city : ''}`;
 
           const detected = {
             id: `addr-gps-${Date.now()}`,
