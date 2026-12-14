@@ -1,4 +1,4 @@
-export const MAPBOX_ACCESS_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || '';
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
 // Popular Delivery / Vendor Hubs in Hyderabad with precise verified coordinates
 export const HYDERABAD_HUBS = [
@@ -31,39 +31,6 @@ export const haversineDistanceKm = (lat1, lon1, lat2, lon2) => {
   return Math.round(R * c * 10) / 10;
 };
 
-function parseMapboxFeatures(features = [], fallbackLabel = '') {
-  if (!Array.isArray(features) || features.length === 0) return null;
-  const primary = features[0];
-  const center = primary?.center;
-  if (!Array.isArray(center) || center.length < 2) return null;
-
-  const findLayer = (prefix) => {
-    const top = features.find((f) => Array.isArray(f.place_type) && f.place_type.includes(prefix));
-    if (top?.text) return top.text;
-    const ctx = (primary.context || []).find((c) => String(c.id || '').startsWith(`${prefix}.`));
-    return ctx?.text || '';
-  };
-
-  const street = Array.isArray(primary.place_type) && primary.place_type.includes('address') ? primary.text : '';
-  const neighborhood = findLayer('neighborhood') || (Array.isArray(primary.place_type) && primary.place_type.includes('neighborhood') ? primary.text : '');
-  const locality = findLayer('locality') || (Array.isArray(primary.place_type) && primary.place_type.includes('locality') ? primary.text : '');
-  const city = findLayer('place') || (Array.isArray(primary.place_type) && primary.place_type.includes('place') ? primary.text : '') || 'Hyderabad';
-  const pincode = findLayer('postcode') || '500034';
-
-  const areaParts = [neighborhood, locality].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-  const area = areaParts.join(', ') || street || fallbackLabel || city;
-  const fullParts = [street, neighborhood, locality, city, pincode].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-
-  return {
-    lat: Number(Number(center[1]).toFixed(6)),
-    lng: Number(Number(center[0]).toFixed(6)),
-    area,
-    city,
-    pincode,
-    formattedAddress: fullParts.join(', ') || primary.place_name || area
-  };
-}
-
 function parseNominatimAddress(item, fallbackLabel = '') {
   if (!item) return null;
   const addr = item.address || {};
@@ -91,48 +58,37 @@ export const geocodeAddress = async (query) => {
   if (!query || !query.trim()) return null;
   const trimmed = query.trim();
 
-  // 1. OpenStreetMap Nominatim (preserves Indian sub-colony & locality accuracy)
+  // 1. Backend Hybrid Geocoding (Nominatim colony accuracy + Mapbox fallback)
+  try {
+    const res = await fetch(`${API_URL}/platform/geocode?q=${encodeURIComponent(trimmed)}`);
+    const data = await res.json();
+    if (data?.success && data.lat && data.lng) {
+      return {
+        lat: data.lat,
+        lng: data.lng,
+        area: data.area || trimmed,
+        city: data.city || 'Hyderabad',
+        pincode: data.pincode || '500034',
+        formattedAddress: data.formattedAddress || `${data.area || trimmed}, ${data.city || 'Hyderabad'}`
+      };
+    }
+  } catch (err) {
+    console.warn('Platform Geocode err:', err);
+  }
+
+  // 2. Direct OpenStreetMap Nominatim Fallback
   try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&countrycodes=in&addressdetails=1&format=json&limit=5`,
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&countrycodes=in&addressdetails=1&format=json&limit=1`,
       { headers: { 'User-Agent': 'PawNear/1.0' } }
     );
     const data = await res.json();
-    if (Array.isArray(data) && data.length > 0) {
-      const lowerQ = trimmed.toLowerCase();
-      const wantsRoad = /\b(road|rd|street|st|lane|marg)\b/i.test(lowerQ);
-      const best =
-        (!wantsRoad &&
-          data.find(
-            (d) =>
-              d.class === 'place' ||
-              d.class === 'boundary' ||
-              ['suburb', 'neighbourhood', 'quarter', 'village', 'town'].includes(d.type)
-          )) ||
-        data[0];
-      const parsed = parseNominatimAddress(best, trimmed);
-      const queryTokens = lowerQ.split(/[\s,]+/).filter((t) => t.length > 2 && t !== 'hyderabad' && t !== 'telangana' && t !== 'india');
-      const areaMatchesQuery =
-        queryTokens.length === 0 ||
-        queryTokens.some((t) => (parsed?.area || '').toLowerCase().includes(t));
-      const isAccurateNomMatch = parsed?.lat && parsed?.lng && (wantsRoad || best?.class !== 'highway' || areaMatchesQuery);
-      if (isAccurateNomMatch) return parsed;
+    if (Array.isArray(data) && data[0]) {
+      const parsed = parseNominatimAddress(data[0], trimmed);
+      if (parsed?.lat && parsed?.lng) return parsed;
     }
   } catch (err) {
     console.warn('Nominatim Geocode err:', err);
-  }
-
-  // 2. Mapbox Geocoding API (fast search with full neighborhood + locality context)
-  if (MAPBOX_ACCESS_TOKEN) {
-    try {
-      const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(trimmed)}.json?country=IN&limit=1&access_token=${MAPBOX_ACCESS_TOKEN}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      const parsed = parseMapboxFeatures(data?.features, trimmed);
-      if (parsed) return parsed;
-    } catch (err) {
-      console.warn('Mapbox Geocode err:', err);
-    }
   }
 
   // 3. Match against known Hyderabad Hubs
@@ -154,7 +110,25 @@ export const reverseGeocodeCoords = async (lat, lng) => {
   const pLat = Number(lat);
   const pLng = Number(lng);
 
-  // 1. OpenStreetMap Nominatim (returns colony/neighbourhood + locality + exact pincode)
+  // 1. Backend Hybrid Reverse Geocoding (Nominatim colony + Mapbox fallback)
+  try {
+    const res = await fetch(`${API_URL}/platform/reverse-geocode?lat=${pLat}&lng=${pLng}`);
+    const data = await res.json();
+    if (data?.success && data.area) {
+      return {
+        lat: pLat,
+        lng: pLng,
+        area: data.area,
+        city: data.city || 'Hyderabad',
+        pincode: data.pincode || '500034',
+        formattedAddress: data.formattedAddress || `${data.area}, ${data.city || 'Hyderabad'}`
+      };
+    }
+  } catch (err) {
+    console.warn('Platform reverseGeocode err:', err);
+  }
+
+  // 2. Direct OpenStreetMap Nominatim Fallback
   try {
     const res = await fetch(
       `https://nominatim.openstreetmap.org/reverse?lat=${pLat}&lon=${pLng}&addressdetails=1&format=json`,
@@ -173,25 +147,6 @@ export const reverseGeocodeCoords = async (lat, lng) => {
     }
   } catch (err) {
     console.warn('Nominatim reverseGeocode err:', err);
-  }
-
-  // 2. Mapbox Reverse Geocoding API (multi-layer hierarchy for neighborhood + locality + postcode)
-  if (MAPBOX_ACCESS_TOKEN) {
-    try {
-      const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${MAPBOX_ACCESS_TOKEN}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      const parsed = parseMapboxFeatures(data?.features, 'Current Location');
-      if (parsed) {
-        return {
-          ...parsed,
-          lat: pLat,
-          lng: pLng
-        };
-      }
-    } catch (err) {
-      console.warn('Mapbox reverseGeocode err:', err);
-    }
   }
 
   // 3. Fallback to nearest hub

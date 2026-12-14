@@ -192,6 +192,163 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async 
   }
 });
 
+// Hybrid Geocoding Endpoints (Nominatim colony accuracy + Mapbox fast fallback)
+function formatNominatimGeo(item, fallbackLabel = '') {
+  if (!item) return null;
+  const addr = item.address || {};
+  const colony = addr.neighbourhood || addr.residential || addr.quarter || '';
+  const suburb = addr.suburb || addr.village || addr.town || addr.city_district || '';
+  const road = addr.road || '';
+  const city = addr.city || addr.state_district || 'Hyderabad';
+  const pincode = addr.postcode || '500034';
+
+  const areaParts = [colony, suburb].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  const area = areaParts.join(', ') || road || fallbackLabel || 'Current Location';
+  const fullParts = [road, colony, suburb, city, pincode].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+
+  return {
+    lat: item.lat !== undefined ? Number(Number(item.lat).toFixed(6)) : undefined,
+    lng: item.lon !== undefined ? Number(Number(item.lon).toFixed(6)) : undefined,
+    area,
+    city,
+    pincode,
+    formattedAddress: fullParts.join(', ') || item.display_name?.split(',').slice(0, 4).join(', ') || `${area}, ${city}`
+  };
+}
+
+function formatMapboxGeo(features = [], fallbackLabel = '') {
+  if (!Array.isArray(features) || features.length === 0) return null;
+  const primary = features[0];
+  const center = primary?.center;
+  if (!Array.isArray(center) || center.length < 2) return null;
+
+  const findLayer = (prefix) => {
+    const top = features.find((f) => Array.isArray(f.place_type) && f.place_type.includes(prefix));
+    if (top?.text) return top.text;
+    const ctx = (primary.context || []).find((c) => String(c.id || '').startsWith(`${prefix}.`));
+    return ctx?.text || '';
+  };
+
+  const street = Array.isArray(primary.place_type) && primary.place_type.includes('address') ? primary.text : '';
+  const neighborhood = findLayer('neighborhood') || (Array.isArray(primary.place_type) && primary.place_type.includes('neighborhood') ? primary.text : '');
+  const locality = findLayer('locality') || (Array.isArray(primary.place_type) && primary.place_type.includes('locality') ? primary.text : '');
+  const city = findLayer('place') || (Array.isArray(primary.place_type) && primary.place_type.includes('place') ? primary.text : '') || 'Hyderabad';
+  const pincode = findLayer('postcode') || '500034';
+
+  const areaParts = [neighborhood, locality].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  const area = areaParts.join(', ') || street || fallbackLabel || city;
+  const fullParts = [street, neighborhood, locality, city, pincode].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+
+  return {
+    lat: Number(Number(center[1]).toFixed(6)),
+    lng: Number(Number(center[0]).toFixed(6)),
+    area,
+    city,
+    pincode,
+    formattedAddress: fullParts.join(', ') || primary.place_name || area
+  };
+}
+
+app.get('/api/platform/geocode', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (!q) return res.status(400).json({ success: false, message: 'Query q is required' });
+
+    // 1. Nominatim (best for Indian sub-colonies)
+    try {
+      const nomRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=in&addressdetails=1&format=json&limit=5`,
+        { headers: { 'User-Agent': 'PawNearServer/1.0' } }
+      );
+      const nomData = await nomRes.json();
+      if (Array.isArray(nomData) && nomData.length > 0) {
+        const lowerQ = q.toLowerCase();
+        const wantsRoad = /\b(road|rd|street|st|lane|marg)\b/i.test(lowerQ);
+        const best =
+          (!wantsRoad &&
+            nomData.find(
+              (d) =>
+                d.class === 'place' ||
+                d.class === 'boundary' ||
+                ['suburb', 'neighbourhood', 'quarter', 'village', 'town'].includes(d.type)
+            )) ||
+          nomData[0];
+        const parsed = formatNominatimGeo(best, q);
+        const queryTokens = lowerQ.split(/[\s,]+/).filter((t) => t.length > 2 && t !== 'hyderabad' && t !== 'telangana' && t !== 'india');
+        const areaMatchesQuery =
+          queryTokens.length === 0 ||
+          queryTokens.some((t) => (parsed?.area || '').toLowerCase().includes(t));
+        if (parsed?.lat && parsed?.lng && (wantsRoad || best?.class !== 'highway' || areaMatchesQuery)) {
+          return res.json({ success: true, provider: 'nominatim', ...parsed });
+        }
+      }
+    } catch (_) {}
+
+    // 2. Mapbox (server MAPBOX_ACCESS_TOKEN)
+    const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN;
+    if (mapboxToken) {
+      try {
+        const mbRes = await fetch(
+          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?country=IN&limit=1&access_token=${mapboxToken}`
+        );
+        const mbData = await mbRes.json();
+        const parsed = formatMapboxGeo(mbData?.features, q);
+        if (parsed) {
+          return res.json({ success: true, provider: 'mapbox', ...parsed });
+        }
+      } catch (_) {}
+    }
+
+    res.status(404).json({ success: false, message: 'Location not found' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.get('/api/platform/reverse-geocode', async (req, res) => {
+  try {
+    const pLat = Number(req.query.lat);
+    const pLng = Number(req.query.lng);
+    if (isNaN(pLat) || isNaN(pLng)) {
+      return res.status(400).json({ success: false, message: 'Valid lat and lng are required' });
+    }
+
+    // 1. Nominatim (returns colony/neighbourhood + locality + pincode)
+    try {
+      const nomRes = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${pLat}&lon=${pLng}&addressdetails=1&format=json`,
+        { headers: { 'User-Agent': 'PawNearServer/1.0' } }
+      );
+      const nomData = await nomRes.json();
+      if (nomData && nomData.address) {
+        const parsed = formatNominatimGeo(nomData, 'Current Location');
+        if (parsed) {
+          return res.json({ success: true, provider: 'nominatim', ...parsed, lat: pLat, lng: pLng });
+        }
+      }
+    } catch (_) {}
+
+    // 2. Mapbox fallback (multi-layer neighborhood + locality + postcode)
+    const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN;
+    if (mapboxToken) {
+      try {
+        const mbRes = await fetch(
+          `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${mapboxToken}`
+        );
+        const mbData = await mbRes.json();
+        const parsed = formatMapboxGeo(mbData?.features, 'Current Location');
+        if (parsed) {
+          return res.json({ success: true, provider: 'mapbox', ...parsed, lat: pLat, lng: pLng });
+        }
+      } catch (_) {}
+    }
+
+    res.status(404).json({ success: false, message: 'Reverse geocoding failed' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Public Stores endpoint (all approved partner stores live from MongoDB Vendor + User coords)
 app.get('/api/stores', async (req, res) => {
   try {
