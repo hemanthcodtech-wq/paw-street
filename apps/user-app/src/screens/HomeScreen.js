@@ -384,7 +384,7 @@ export default function HomeScreen({ navigation }) {
               icon: 'medkit',
               iconBg: '#D1FAE5',
               iconColor: '#059669',
-              onPress: () => navigation.navigate('ServicesTab', { categoryFilter: 'Veterinary' }),
+              onPress: () => navigation.navigate('ServiceCategory', { category: 'Veterinary Clinic', filterKey: 'Veterinary' }),
             },
             {
               key: 'pet-grooming',
@@ -392,7 +392,7 @@ export default function HomeScreen({ navigation }) {
               icon: 'cut',
               iconBg: '#EDE9FE',
               iconColor: '#7C3AED',
-              onPress: () => navigation.navigate('ServicesTab', { categoryFilter: 'Grooming' }),
+              onPress: () => navigation.navigate('ServiceCategory', { category: 'Pet Grooming', filterKey: 'Grooming' }),
             },
             {
               key: 'pet-boarding',
@@ -400,7 +400,7 @@ export default function HomeScreen({ navigation }) {
               icon: 'home',
               iconBg: '#DBEAFE',
               iconColor: '#2563EB',
-              onPress: () => navigation.navigate('ServicesTab', { categoryFilter: 'Boarding' }),
+              onPress: () => navigation.navigate('ServiceCategory', { category: 'Pet Boarding', filterKey: 'Boarding' }),
             },
             {
               key: 'mobile-van',
