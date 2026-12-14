@@ -51,6 +51,7 @@ export default function Header() {
     { name: 'All Products', path: '/products' },
     { name: 'Pet Food', path: '/category/food' },
     { name: 'Pets for Sale', path: '/category/pet-sale' },
+    { name: 'Accessories', path: '/category/accessories' },
     { name: 'Grooming', path: '/services?tab=grooming' },
     { name: 'Veterinary Clinic', path: '/services?tab=clinic' },
     { name: 'Pet Boarding', path: '/services?tab=boarding' },
@@ -267,7 +268,7 @@ export default function Header() {
         </div>
 
         {/* Secondary Category Navigation (Desktop) */}
-        <nav className="hidden lg:flex items-center gap-5 py-2.5 border-t border-slate-100 text-xs font-semibold text-slate-600">
+        <nav className="hidden lg:flex items-center gap-4 xl:gap-5 py-2.5 border-t border-slate-100 text-xs font-semibold text-slate-600 overflow-x-auto">
           {navLinks.map((link) => {
             const isActive = isNavLinkActive(link.path);
             return (

@@ -120,6 +120,7 @@ export default function VendorProductsScreen({ navigation }) {
     'Toys',
     'Beds',
     'Medicine',
+    'Accessories',
     'Pets for Sale',
   ]);
 
@@ -133,6 +134,9 @@ export default function VendorProductsScreen({ navigation }) {
             const lc = String(c || '').trim().toLowerCase();
             return c && lc !== 'all' && !lc.includes('pets for sale');
           });
+          if (!clean.some((c) => String(c).toLowerCase().includes('accessor'))) {
+            clean.push('Accessories');
+          }
           setFilterCategories(['All Categories', ...clean, 'Pets for Sale']);
         }
       })

@@ -256,7 +256,7 @@ export default function VendorProductsPage() {
   const [serviceModeFilter, setServiceModeFilter] = useState('all'); // 'all' | 'home_service' | 'clinic_visit' | 'Grooming' | 'Veterinary' | 'Boarding'
   const [showAddServiceModal, setShowAddServiceModal] = useState(false);
   const [editingService, setEditingService] = useState(null);
-  const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine']);
+  const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']);
   const [customCategoryName, setCustomCategoryName] = useState('');
 
   // Request New Services state
@@ -307,6 +307,9 @@ export default function VendorProductsPage() {
               const lc = String(c || '').trim().toLowerCase();
               return c && lc !== 'all' && !lc.includes('pets for sale');
             });
+            if (!clean.some((c) => String(c).toLowerCase().includes('accessor'))) {
+              clean.push('Accessories');
+            }
             if (clean.length > 0) setAdminCategories(clean);
           }
         })
@@ -940,7 +943,7 @@ export default function VendorProductsPage() {
                 <option value="all">All Categories</option>
                 <option value="food">Pet Food</option>
                 <option value="treats">Treats</option>
-                <option value="accessories">Accessories & Collars</option>
+                <option value="accessories">Accessories</option>
                 <option value="grooming">Grooming & Shampoos</option>
                 <option value="medicine">Medicine & Pharmacy</option>
                 <option value="toys">Toys & Beds</option>

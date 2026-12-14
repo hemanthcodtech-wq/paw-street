@@ -38,9 +38,16 @@ async function ensurePlatformCmsDoc() {
     .filter((s) => s.enabled !== false)
     .map((s) => s.name || s.id);
   const existingCats = Array.isArray(cms.foodCategories) ? cms.foodCategories : ['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds'];
-  const catsChanged = !existingCats.some((c) => String(c).toLowerCase() === 'medicine');
+  let nextFoodCats = [...existingCats];
+  let catsChanged = false;
+  for (const requiredCat of ['Medicine', 'Accessories']) {
+    if (!nextFoodCats.some((c) => String(c).toLowerCase() === requiredCat.toLowerCase())) {
+      nextFoodCats.push(requiredCat);
+      catsChanged = true;
+    }
+  }
   if (catsChanged) {
-    cms.foodCategories = [...existingCats, 'Medicine'];
+    cms.foodCategories = nextFoodCats;
     cms.markModified('foodCategories');
   }
   const needsSync =

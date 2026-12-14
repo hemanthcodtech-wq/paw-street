@@ -77,6 +77,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
     'Toys',
     'Beds',
     'Medicine',
+    'Accessories',
   ]);
   const [category, setCategory] = useState(() => {
     const c = (editingProduct?.category || '').toLowerCase();
@@ -105,6 +106,9 @@ export default function VendorAddProductScreen({ navigation, route }) {
               const lc = String(c || '').trim().toLowerCase();
               return c && lc !== 'all' && !lc.includes('pets for sale');
             });
+            if (!filtered.some((c) => String(c).toLowerCase().includes('accessor'))) {
+              filtered.push('Accessories');
+            }
             if (filtered.length > 0) {
               setAdminCategories(filtered);
               if (!editingProduct?.category && paramMode !== 'pets') {
