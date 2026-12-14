@@ -169,6 +169,14 @@ export default function VendorAddProductScreen({ navigation, route }) {
         }))
       : []
   );
+  const [pricingMode, setPricingMode] = useState(() => {
+    if (editingProduct) {
+      return Array.isArray(editingProduct?.variants) && editingProduct.variants.length > 0
+        ? 'sizes'
+        : 'manual';
+    }
+    return null;
+  });
   const [image, setImage] = useState(editingProduct?.image || '');
 
   // Pet for Sale state
@@ -575,25 +583,35 @@ export default function VendorAddProductScreen({ navigation, route }) {
         Alert.alert('Required', 'Please enter your Custom Category Name.');
         return;
       }
-      const hasSizeVariants = variants.length > 0;
-      if (hasSizeVariants) {
+      if (!pricingMode) {
+        Alert.alert('Required', 'Please select either Manual Price or Pack Sizes / Quantities.');
+        return;
+      }
+      const isSizesMode = pricingMode === 'sizes';
+      if (isSizesMode) {
+        if (variants.length === 0) {
+          Alert.alert('Required', 'Please add at least one Pack Size with Selling Price.');
+          return;
+        }
         const hasInvalidVariant = variants.some((v) => !v.label.trim() || !(Number(v.price) > 0));
         if (hasInvalidVariant) {
           Alert.alert('Required', 'Please enter Size / Qty and Selling Price for all added pack sizes.');
           return;
         }
       } else if (!price.trim() || !(Number(price) > 0)) {
-        Alert.alert('Required', 'Please enter Product Full Title and Selling Price.');
+        Alert.alert('Required', 'Please enter Selling Price.');
         return;
       }
       const isCustom = category === '__custom__';
-      const cleanedVariants = variants
-        .filter((v) => v.label.trim() && Number(v.price) > 0)
-        .map((v) => ({
-          label: v.label.trim(),
-          price: Number(v.price),
-          mrp: Number(v.mrp) || Number(v.price),
-        }));
+      const cleanedVariants = isSizesMode
+        ? variants
+            .filter((v) => v.label.trim() && Number(v.price) > 0)
+            .map((v) => ({
+              label: v.label.trim(),
+              price: Number(v.price),
+              mrp: Number(v.mrp) || Number(v.price),
+            }))
+        : [];
       const baseVariant = cleanedVariants.length > 0
         ? cleanedVariants.reduce((min, v) => (v.price < min.price ? v : min), cleanedVariants[0])
         : null;
@@ -605,7 +623,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         price: baseVariant ? baseVariant.price : Number(price),
         mrp: baseVariant ? baseVariant.mrp : (mrp ? Number(mrp) : Number(price)),
         stock: stock === '' ? 0 : Math.max(0, Number(stock)),
-        petType,
+        petType: editingProduct?.petType || 'All Pets',
         weight: weight.trim(),
         description: description.trim(),
         variants: cleanedVariants,
@@ -1317,7 +1335,49 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 onChangeText={setBrand}
               />
 
-              {variants.length === 0 && (
+              <Text style={styles.label}>Pricing Method *</Text>
+              <View style={styles.channelRow}>
+                <TouchableOpacity
+                  style={[styles.channelCard, pricingMode === 'manual' && styles.channelCardActive]}
+                  activeOpacity={0.85}
+                  onPress={() => setPricingMode('manual')}
+                >
+                  <Ionicons
+                    name="pricetag-outline"
+                    size={18}
+                    color={pricingMode === 'manual' ? '#D97706' : '#6B7280'}
+                    style={{ marginBottom: 4 }}
+                  />
+                  <Text style={[styles.channelTitle, pricingMode === 'manual' && { color: '#111827' }]}>
+                    Manual Price
+                  </Text>
+                  <Text style={styles.channelSub}>Selling Price & MRP</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.channelCard, pricingMode === 'sizes' && styles.channelCardActive]}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setPricingMode('sizes');
+                    if (variants.length === 0) {
+                      setVariants([{ label: '', price: '', mrp: '' }]);
+                    }
+                  }}
+                >
+                  <Ionicons
+                    name="layers-outline"
+                    size={18}
+                    color={pricingMode === 'sizes' ? '#D97706' : '#6B7280'}
+                    style={{ marginBottom: 4 }}
+                  />
+                  <Text style={[styles.channelTitle, pricingMode === 'sizes' && { color: '#111827' }]}>
+                    Pack Sizes / Quantities
+                  </Text>
+                  <Text style={styles.channelSub}>Price by size (Add Size)</Text>
+                </TouchableOpacity>
+              </View>
+
+              {pricingMode === 'manual' && (
                 <View style={styles.row}>
                   <View style={[styles.col, { marginRight: 10 }]}>
                     <Text style={styles.label}>Selling Price (₹) *</Text>
@@ -1344,6 +1404,83 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 </View>
               )}
 
+              {pricingMode === 'sizes' && (
+                <View style={styles.variantsSection}>
+                  <View style={styles.variantsHeader}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={styles.variantsTitle}>Pack Sizes / Quantities *</Text>
+                      <Text style={styles.variantsSub}>
+                        e.g. 1 kg, 2 kg, 200 ml, 1 Piece
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.addVariantBtn}
+                      onPress={() => setVariants((prev) => [...prev, { label: '', price: '', mrp: '' }])}
+                    >
+                      <Ionicons name="add" size={15} color="#FFFFFF" />
+                      <Text style={styles.addVariantText}>Add Size</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {variants.map((v, idx) => (
+                    <View key={idx} style={styles.variantCard}>
+                      <View style={styles.variantTopRow}>
+                        <TextInput
+                          style={[styles.input, { flex: 1, marginRight: 8 }]}
+                          placeholder="Size / Qty (e.g. 1 kg, 200 ml, 1 Piece)"
+                          placeholderTextColor="#9CA3AF"
+                          value={v.label}
+                          onChangeText={(txt) =>
+                            setVariants((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, label: txt } : item))
+                            )
+                          }
+                        />
+                        <TouchableOpacity
+                          style={styles.removeVariantBtn}
+                          onPress={() => {
+                            const next = variants.filter((_, i) => i !== idx);
+                            setVariants(next);
+                          }}
+                        >
+                          <Ionicons name="trash-outline" size={18} color="#DC2626" />
+                        </TouchableOpacity>
+                      </View>
+                      <View style={[styles.row, { marginTop: 8 }]}>
+                        <View style={[styles.col, { marginRight: 8 }]}>
+                          <TextInput
+                            style={styles.input}
+                            placeholder="Selling Price (₹) *"
+                            placeholderTextColor="#9CA3AF"
+                            keyboardType="numeric"
+                            value={v.price}
+                            onChangeText={(txt) =>
+                              setVariants((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, price: txt } : item))
+                              )
+                            }
+                          />
+                        </View>
+                        <View style={styles.col}>
+                          <TextInput
+                            style={styles.input}
+                            placeholder="MRP (₹)"
+                            placeholderTextColor="#9CA3AF"
+                            keyboardType="numeric"
+                            value={v.mrp}
+                            onChangeText={(txt) =>
+                              setVariants((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, mrp: txt } : item))
+                              )
+                            }
+                          />
+                        </View>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
               <Text style={styles.label}>Stock Quantity</Text>
               <TextInput
                 style={styles.input}
@@ -1353,84 +1490,6 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 value={stock}
                 onChangeText={setStock}
               />
-
-              <Text style={styles.label}>Pet Type</Text>
-              <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
-                <Text style={styles.selectText}>{petType}</Text>
-                <Ionicons name="chevron-down" size={18} color="#6B7280" />
-              </TouchableOpacity>
-
-              <View style={styles.variantsSection}>
-                <View style={styles.variantsHeader}>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.variantsTitle}>Pack Sizes / Quantities (Optional)</Text>
-                    <Text style={styles.variantsSub}>
-                      e.g. 1 kg, 2 kg, 200 ml, 1 Piece. Leave empty if not needed.
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.addVariantBtn}
-                    onPress={() => setVariants((prev) => [...prev, { label: '', price: '', mrp: '' }])}
-                  >
-                    <Ionicons name="add" size={15} color="#FFFFFF" />
-                    <Text style={styles.addVariantText}>Add Size</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {variants.map((v, idx) => (
-                  <View key={idx} style={styles.variantCard}>
-                    <View style={styles.variantTopRow}>
-                      <TextInput
-                        style={[styles.input, { flex: 1, marginRight: 8 }]}
-                        placeholder="Size / Qty (e.g. 1 kg, 200 ml, 1 Piece)"
-                        placeholderTextColor="#9CA3AF"
-                        value={v.label}
-                        onChangeText={(txt) =>
-                          setVariants((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, label: txt } : item))
-                          )
-                        }
-                      />
-                      <TouchableOpacity
-                        style={styles.removeVariantBtn}
-                        onPress={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
-                      >
-                        <Ionicons name="trash-outline" size={18} color="#DC2626" />
-                      </TouchableOpacity>
-                    </View>
-                    <View style={[styles.row, { marginTop: 8 }]}>
-                      <View style={[styles.col, { marginRight: 8 }]}>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="Selling Price (₹)"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="numeric"
-                          value={v.price}
-                          onChangeText={(txt) =>
-                            setVariants((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, price: txt } : item))
-                            )
-                          }
-                        />
-                      </View>
-                      <View style={styles.col}>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="MRP (₹)"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="numeric"
-                          value={v.mrp}
-                          onChangeText={(txt) =>
-                            setVariants((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, mrp: txt } : item))
-                            )
-                          }
-                        />
-                      </View>
-                    </View>
-                  </View>
-                ))}
-              </View>
 
               <Text style={styles.label}>Product Description</Text>
               <TextInput

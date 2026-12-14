@@ -478,7 +478,7 @@ export default function VendorProductsPage() {
       name: '',
       shortName: '',
       category: 'food',
-      petType: 'Dog',
+      petType: 'All Pets',
       brand: '',
       price: '',
       mrp: '',
@@ -1562,23 +1562,25 @@ export default function VendorProductsPage() {
                   );
                 })()}
 
-                <div className={isPetSaleForm ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-2 gap-3'}>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Pet Type *
-                    </label>
-                    <select
-                      value={productFormData.petType}
-                      onChange={(e) => setProductFormData({ ...productFormData, petType: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
-                    >
-                      <option value="Dog">Dog</option>
-                      <option value="Cat">Cat</option>
-                      <option value="Puppy">Puppy / Kitten</option>
-                      <option value="All">All Pets</option>
-                    </select>
+                {isPetSaleForm && (
+                  <div className="grid grid-cols-1 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Pet Type *
+                      </label>
+                      <select
+                        value={productFormData.petType}
+                        onChange={(e) => setProductFormData({ ...productFormData, petType: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
+                      >
+                        <option value="Dog">Dog</option>
+                        <option value="Cat">Cat</option>
+                        <option value="Puppy">Puppy / Kitten</option>
+                        <option value="All">All Pets</option>
+                      </select>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {productFormData.category === 'pet-sale' && (
                   <div className="grid grid-cols-2 gap-3 rounded-2xl bg-lime-50 border border-lime-200 p-3">
