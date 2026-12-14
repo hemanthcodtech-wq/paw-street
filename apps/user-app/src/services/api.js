@@ -113,18 +113,27 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify(orderPayload)
     });
-    if (res && res.success) {
+    if (res && res.success && res.order) {
       return res;
     }
-    return {
-      success: true,
-      order: {
-        id: `PAW-${Math.floor(100000 + Math.random() * 900000)}`,
-        status: 'Order Placed',
-        createdAt: new Date().toISOString(),
-        ...orderPayload
-      }
-    };
+    throw new Error(res?.message || 'Unable to place order right now. Please try again.');
+  }
+
+  async getMyOrders() {
+    const res = await this.request('/orders');
+    if (res && res.success && Array.isArray(res.orders)) {
+      return res.orders;
+    }
+    return [];
+  }
+
+  async getOrderById(orderId) {
+    if (!orderId) return null;
+    const res = await this.request(`/orders/${orderId}`);
+    if (res && res.success && res.order) {
+      return res.order;
+    }
+    return null;
   }
 }
 

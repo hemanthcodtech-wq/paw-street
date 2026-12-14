@@ -1,29 +1,106 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useAuth } from './AuthContext';
+import { api } from '../services/api';
 
 const OrderContext = createContext();
 
+export function normalizeOrder(o) {
+  if (!o) return null;
+  const addrObj = typeof o.shippingAddress === 'object' && o.shippingAddress !== null ? o.shippingAddress : null;
+  const addressText = addrObj
+    ? [addrObj.street, addrObj.city, addrObj.pincode].filter(Boolean).join(', ')
+    : (typeof o.deliveryAddress === 'string' ? o.deliveryAddress : '');
+
+  return {
+    ...o,
+    id: o.orderId || o._id || o.id,
+    _id: o._id || o.id,
+    orderId: o.orderId || o._id || o.id,
+    date: o.createdAt
+      ? new Date(o.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+      : (o.date || 'Just Now'),
+    status: o.status || 'placed',
+    otp: o.deliveryOtp || o.otp || '----',
+    deliveryOtp: o.deliveryOtp || o.otp || '----',
+    total: Number(o.pricing?.total ?? o.total ?? 0),
+    deliveryAddress: addressText || 'Delivery address not specified',
+    shippingAddress: addrObj || o.shippingAddress || null,
+    captainName: o.riderName || o.captainName || 'Assigned Captain',
+    captainPhone: o.riderPhone || o.captainPhone || '',
+    captainLat: o.captainLat != null ? Number(o.captainLat) : null,
+    captainLon: o.captainLon != null ? Number(o.captainLon) : null,
+    captainHeading: Number(o.captainHeading || 0),
+    captainSpeed: Number(o.captainSpeed || 0),
+    store: o.store || null
+  };
+}
+
 export function OrderProvider({ children }) {
+  const { user, isLoggedIn } = useAuth();
   const [orders, setOrders] = useState([]);
   const [activeTrackingOrder, setActiveTrackingOrder] = useState(null);
 
-  const placeOrder = (orderDetails) => {
-    const newOrder = {
-      id: `PAW-${Math.floor(100000 + Math.random() * 900000)}`,
-      date: 'Just Now',
-      status: 'Order Confirmed',
-      estimatedDelivery: 'In 35-45 minutes',
-      otp: `${Math.floor(1000 + Math.random() * 9000)}`,
-      rider: {
-        name: 'Ramesh Reddy (Express Delivery)',
-        phone: '+91 97000 88991',
-        vehicle: 'Honda Activa (TS 07 JK 9102)',
-        rating: 4.8
+  const refreshOrders = useCallback(async () => {
+    if (!isLoggedIn) {
+      setOrders([]);
+      return [];
+    }
+    try {
+      const list = await api.getMyOrders();
+      const normalized = list.map(normalizeOrder).filter(Boolean);
+      setOrders(normalized);
+      return normalized;
+    } catch (_) {
+      return [];
+    }
+  }, [isLoggedIn]);
+
+  useEffect(() => {
+    refreshOrders();
+  }, [refreshOrders, user?._id, user?.email]);
+
+  const placeOrder = async (orderDetails) => {
+    const addr = orderDetails.shippingAddress || {};
+    const payload = {
+      customerName: orderDetails.customerName || user?.name || 'Pet Parent',
+      customerEmail: orderDetails.customerEmail || user?.email || '',
+      customerPhone: orderDetails.customerPhone || user?.phone || '',
+      items: (orderDetails.items || []).map(item => ({
+        product: item._id || item.id,
+        name: item.name || item.title || 'Pet Essential',
+        image: item.image || '',
+        price: Number(item.price) || 0,
+        quantity: Number(item.quantity) || 1,
+        vendorId: item.vendorId || item.vendor || '',
+        vendorName: item.storeName || item.vendorName || '',
+        type: item.type || 'product',
+        serviceMode: item.serviceMode || item.selectedSize || ''
+      })),
+      shippingAddress: {
+        label: addr.label || 'Home',
+        street: addr.street || orderDetails.deliveryAddress || 'Hyderabad',
+        city: addr.city || 'Hyderabad',
+        pincode: addr.pincode || '500034',
+        lat: addr.lat != null ? Number(addr.lat) : undefined,
+        lng: addr.lng != null ? Number(addr.lng) : undefined
       },
-      ...orderDetails
+      pricing: {
+        subtotal: Number(orderDetails.subtotal ?? orderDetails.total ?? 0),
+        deliveryFee: Number(orderDetails.deliveryFee ?? 0),
+        tip: Number(orderDetails.tip ?? 0),
+        total: Number(orderDetails.total ?? 0)
+      },
+      payment: {
+        method: orderDetails.paymentMethod === 'COD' ? 'COD' : 'RAZORPAY_ONLINE',
+        status: orderDetails.paymentMethod === 'COD' ? 'pending' : 'paid'
+      }
     };
-    setOrders(prev => [newOrder, ...prev]);
-    setActiveTrackingOrder(newOrder);
-    return newOrder;
+
+    const res = await api.createOrder(payload);
+    const created = normalizeOrder(res.order);
+    setOrders(prev => [created, ...prev]);
+    setActiveTrackingOrder(created);
+    return created;
   };
 
   return (
@@ -32,7 +109,8 @@ export function OrderProvider({ children }) {
         orders,
         activeTrackingOrder,
         setActiveTrackingOrder,
-        placeOrder
+        placeOrder,
+        refreshOrders
       }}
     >
       {children}
@@ -45,4 +123,3 @@ export function useOrder() {
   if (!context) throw new Error('useOrder must be within OrderProvider');
   return context;
 }
-

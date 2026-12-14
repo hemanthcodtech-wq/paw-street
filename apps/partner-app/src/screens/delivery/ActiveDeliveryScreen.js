@@ -2,19 +2,26 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
+import { io } from 'socket.io-client';
 import { useDelivery } from '../../context/DeliveryContext';
 import { colors } from '../../theme/colors';
 import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from '../../services/backgroundLocationService';
+
+const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
 
 export default function ActiveDeliveryScreen({ navigation }) {
   const { activeTask, pickupOrder, deliverOrder } = useDelivery();
   const [otpInput, setOtpInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const trackingOrderId = activeTask?._dbOrderId || activeTask?.orderId;
 
   useEffect(() => {
-    if (!activeTask?.orderId) return;
-    startBackgroundLocationTracking([activeTask.orderId]);
+    if (!trackingOrderId) return;
+    startBackgroundLocationTracking([trackingOrderId]);
 
+    const socket = io(SOCKET_URL, { transports: ['websocket'] });
     let sub;
     (async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -23,15 +30,27 @@ export default function ActiveDeliveryScreen({ navigation }) {
         { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 3000, distanceInterval: 5 },
         (pos) => {
           const { latitude, longitude, heading, speed } = pos.coords;
+          const speedKmh = speed && speed > 0 ? Math.round(speed * 3.6) : 0;
           const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-          fetch(`${baseUrl}/orders/${activeTask.orderId}/location`, {
+
+          if (socket.connected) {
+            socket.emit('captain_location_update', {
+              orderId: trackingOrderId,
+              lat: latitude,
+              lon: longitude,
+              heading: heading || 0,
+              speed: speedKmh
+            });
+          }
+
+          fetch(`${baseUrl}/orders/${trackingOrderId}/location`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               lat: latitude,
               lon: longitude,
               heading: heading || 0,
-              speed: speed && speed > 0 ? Math.round(speed * 3.6) : 0
+              speed: speedKmh
             })
           }).catch(() => {});
         }
@@ -40,17 +59,21 @@ export default function ActiveDeliveryScreen({ navigation }) {
 
     return () => {
       if (sub) sub.remove();
+      socket.disconnect();
     };
-  }, [activeTask?.orderId]);
+  }, [trackingOrderId]);
 
   const openGoogleMaps = () => {
-    const dest = encodeURIComponent(activeTask?.dropAddress || 'Hyderabad');
+    const dest =
+      activeTask?.dropLat && activeTask?.dropLng
+        ? `${activeTask.dropLat},${activeTask.dropLng}`
+        : encodeURIComponent(activeTask?.dropAddress || 'Hyderabad');
     Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}`);
   };
 
   const handleNavigatePress = async () => {
-    if (activeTask?.orderId) {
-      await startBackgroundLocationTracking([activeTask.orderId]);
+    if (trackingOrderId) {
+      await startBackgroundLocationTracking([trackingOrderId]);
     }
     if (Platform.OS === 'android') {
       Alert.alert(
@@ -92,18 +115,23 @@ export default function ActiveDeliveryScreen({ navigation }) {
     );
   }
 
-  const handleDeliver = () => {
-    if (!otpInput) {
+  const handleDeliver = async () => {
+    if (!otpInput.trim()) {
       setErrorMsg('Please enter customer 4-digit OTP');
       return;
     }
-    const res = deliverOrder(otpInput);
-    if (!res.success) {
-      setErrorMsg(res.message);
-    } else {
-      stopBackgroundLocationTracking();
-      Alert.alert('Trip Completed! 🎉', 'Order marked as Delivered. ₹85 credited to your rider wallet.');
-      navigation.navigate('DutyTab');
+    setSubmitting(true);
+    try {
+      const res = await deliverOrder(otpInput);
+      if (!res.success) {
+        setErrorMsg(res.message);
+      } else {
+        stopBackgroundLocationTracking();
+        Alert.alert('Trip Completed! 🎉', 'Order marked as Delivered successfully.');
+        navigation.navigate('DutyTab');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -184,9 +212,14 @@ export default function ActiveDeliveryScreen({ navigation }) {
             <Text style={styles.nameText}>{activeTask.customerName}</Text>
             <Text style={styles.addressText}>{activeTask.dropAddress}</Text>
           </View>
-          <TouchableOpacity style={styles.callBtn}>
-            <Ionicons name="call" size={18} color={colors.white} />
-          </TouchableOpacity>
+          {!!activeTask.customerPhone && (
+            <TouchableOpacity
+              style={styles.callBtn}
+              onPress={() => Linking.openURL(`tel:${activeTask.customerPhone}`)}
+            >
+              <Ionicons name="call" size={18} color={colors.white} />
+            </TouchableOpacity>
+          )}
         </View>
 
         <TouchableOpacity
@@ -224,9 +257,10 @@ export default function ActiveDeliveryScreen({ navigation }) {
           <TouchableOpacity
             style={styles.completeBtn}
             onPress={handleDeliver}
+            disabled={submitting}
           >
             <Ionicons name="checkmark-done" size={18} color={colors.white} />
-            <Text style={styles.completeBtnText}>Verify OTP & Complete Delivery</Text>
+            <Text style={styles.completeBtnText}>{submitting ? 'Completing...' : 'Verify OTP & Complete Delivery'}</Text>
           </TouchableOpacity>
         </View>
       </View>

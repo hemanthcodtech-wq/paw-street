@@ -256,7 +256,30 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Order not found.' });
     }
 
-    res.json({ success: true, order });
+    let storeInfo = null;
+    const vendorId = order.vendor || order.items?.find(i => isMongoObjectId(String(i.vendorId || '')))?.vendorId;
+    if (vendorId && isMongoObjectId(String(vendorId))) {
+      const v = await Vendor.findById(vendorId).select('storeName phone location');
+      if (v) {
+        storeInfo = {
+          id: v._id.toString(),
+          name: v.storeName || order.items?.[0]?.vendorName || 'Pet Store',
+          phone: v.phone || '',
+          address: v.location?.address || '',
+          city: v.location?.city || '',
+          lat: v.location?.lat ?? null,
+          lng: v.location?.lng ?? null
+        };
+      }
+    }
+
+    res.json({
+      success: true,
+      order: {
+        ...order.toObject(),
+        store: storeInfo
+      }
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -266,13 +289,18 @@ router.get('/:id', async (req, res) => {
 // @desc    Get customer orders
 router.get('/', protect, async (req, res) => {
   try {
-    let orders = [];
-    try {
-      orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
-    } catch (e) {
-      // Fallback for mock users where req.user._id is not a valid ObjectId
-      orders = await Order.find().limit(10).sort({ createdAt: -1 });
+    const userId = req.user?._id;
+    const email = req.user?.email ? String(req.user.email).toLowerCase() : '';
+    const queryOr = [];
+    if (userId && isMongoObjectId(String(userId))) {
+      queryOr.push({ user: userId });
     }
+    if (email) {
+      queryOr.push({ customerEmail: new RegExp(`^${escapeRegex(email)}$`, 'i') });
+    }
+    const orders = queryOr.length
+      ? await Order.find({ $or: queryOr }).sort({ createdAt: -1 }).limit(100)
+      : [];
     res.json({ success: true, count: orders.length, orders });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -283,7 +311,7 @@ router.get('/', protect, async (req, res) => {
 // @desc    Update live order pipeline status
 router.put('/:id/status', protect, async (req, res) => {
   try {
-    const { status, notes } = req.body;
+    const { status, notes, otp } = req.body;
     const idQuery = isMongoObjectId(req.params.id)
       ? { $or: [{ orderId: req.params.id }, { _id: req.params.id }] }
       : { orderId: req.params.id };
@@ -291,6 +319,18 @@ router.put('/:id/status', protect, async (req, res) => {
 
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    // Verify customer delivery OTP when rider completes delivery (if OTP provided or rider role)
+    if (status === 'delivered' && req.user?.role === 'delivery') {
+      const providedOtp = String(otp || '').trim();
+      const expectedOtp = String(order.deliveryOtp || '').trim();
+      if (expectedOtp && providedOtp !== expectedOtp) {
+        return res.status(400).json({ success: false, message: 'Invalid customer delivery OTP' });
+      }
+      if (order.payment?.method === 'COD') {
+        order.payment.isCodCollected = true;
+      }
     }
 
     order.status = status;
@@ -311,6 +351,43 @@ router.put('/:id/status', protect, async (req, res) => {
 
     await order.save();
 
+    // Update rider availability/stats when delivered
+    if (status === 'delivered') {
+      if (order.assignedRider) {
+        const DeliveryPartner = require('../models/DeliveryPartner');
+        await DeliveryPartner.findByIdAndUpdate(order.assignedRider, {
+          $inc: {
+            totalDeliveries: 1,
+            ...(order.payment?.method === 'COD' ? { cashInHand: Number(order.pricing?.total || 0) } : {})
+          }
+        }).catch(() => {});
+      }
+      if (order.vendor && order.assignedDeliveryBoyId) {
+        await Vendor.updateOne(
+          { _id: order.vendor, 'deliveryTeam._id': order.assignedDeliveryBoyId },
+          { $set: { 'deliveryTeam.$.status': 'available' } }
+        ).catch(() => {});
+      }
+    }
+
+    const io = req.app.get('io');
+    if (io) {
+      const statusPayload = {
+        orderId: order._id.toString(),
+        code: order.orderId,
+        status: order.status,
+        riderName: order.riderName,
+        riderPhone: order.riderPhone,
+        captainLat: order.captainLat,
+        captainLon: order.captainLon,
+        updatedAt: new Date().toISOString()
+      };
+      io.to(`order_${order._id.toString()}`).emit('order_status_changed', statusPayload);
+      if (order.orderId) {
+        io.to(`order_${order.orderId}`).emit('order_status_changed', statusPayload);
+      }
+    }
+
     res.json({ success: true, message: 'Order status updated successfully!', order });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -328,8 +405,13 @@ router.post('/:id/location', async (req, res) => {
     }
 
     const lastLocationUpdate = new Date();
-    if (isMongoObjectId(id)) {
-      await Order.findByIdAndUpdate(id, {
+    const idQuery = isMongoObjectId(id)
+      ? { $or: [{ orderId: id }, { _id: id }] }
+      : { orderId: id };
+
+    const order = await Order.findOneAndUpdate(
+      idQuery,
+      {
         $set: {
           captainLat: Number(lat),
           captainLon: Number(lon),
@@ -337,22 +419,46 @@ router.post('/:id/location', async (req, res) => {
           captainSpeed: Number(speed) || 0,
           lastLocationUpdate
         }
-      });
+      },
+      { new: true }
+    );
+
+    if (order?.assignedRider) {
+      const DeliveryPartner = require('../models/DeliveryPartner');
+      await DeliveryPartner.findByIdAndUpdate(order.assignedRider, {
+        $set: {
+          currentLocation: {
+            lat: Number(lat),
+            lng: Number(lon),
+            updatedAt: lastLocationUpdate
+          }
+        }
+      }).catch(() => {});
     }
 
     const io = req.app.get('io');
     if (io) {
-      io.to(`order_${id}`).emit('captain_location_changed', {
-        orderId: id,
+      const payload = {
+        orderId: order ? order._id.toString() : id,
+        code: order?.orderId || id,
         lat: Number(lat),
         lon: Number(lon),
         heading: Number(heading) || 0,
         speed: Number(speed) || 0,
         lastLocationUpdate: lastLocationUpdate.toISOString()
-      });
+      };
+      const rooms = new Set([`order_${id}`]);
+      if (order?._id) rooms.add(`order_${order._id.toString()}`);
+      if (order?.orderId) rooms.add(`order_${order.orderId}`);
+      rooms.forEach((room) => io.to(room).emit('captain_location_changed', payload));
     }
 
-    res.json({ success: true, orderId: id, lat: Number(lat), lon: Number(lon) });
+    res.json({
+      success: true,
+      orderId: order ? order._id.toString() : id,
+      lat: Number(lat),
+      lon: Number(lon)
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

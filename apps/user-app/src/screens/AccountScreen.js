@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CommonActions } from '@react-navigation/native';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, Modal, Alert, Platform, KeyboardAvoidingView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,7 +12,15 @@ import SafeScreen from '../components/SafeScreen';
 export default function AccountScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { user, isLoggedIn, logout, pets, addPet, updateUserProfile } = useAuth();
-  const { orders } = useOrder();
+  const { orders, refreshOrders } = useOrder();
+
+  useEffect(() => {
+    refreshOrders?.();
+    const unsub = navigation?.addListener?.('focus', () => {
+      refreshOrders?.();
+    });
+    return unsub;
+  }, [navigation, refreshOrders]);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [petName, setPetName] = useState('');

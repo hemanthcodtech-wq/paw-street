@@ -15,10 +15,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
+import { useDelivery } from '../../context/DeliveryContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from '../../services/backgroundLocationService';
 
 const API_URL = 'https://pawsnear.com/api';
 
@@ -30,6 +33,7 @@ try {
 export default function DeliveryDashboardScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { partnerUser, partnerToken, updatePartnerProfile, logoutPartner } = usePartnerAuth();
+  const { selectOrderForDelivery, refreshDeliveryOrders } = useDelivery();
 
   const [activeView, setActiveView] = useState('orders'); // 'orders' | 'profile'
   const [orderFilter, setOrderFilter] = useState('assigned'); // 'assigned' | 'delivered'
@@ -58,22 +62,48 @@ export default function DeliveryDashboardScreen({ navigation }) {
   };
 
   const fetchOrders = useCallback(async () => {
-    if (!partnerToken) {
+    let tok = partnerToken;
+    if (!tok) {
+      for (const k of ['paw_partner_token', 'partnerToken', 'token']) {
+        tok = await AsyncStorage.getItem(k);
+        if (tok) break;
+      }
+    }
+    if (!tok) {
       setLoading(false);
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/orders/delivery/my-orders`, {
-        headers: { Authorization: `Bearer ${partnerToken}` },
+      const res = await fetch(`${API_URL}/delivery/my-orders`, {
+        headers: { Authorization: `Bearer ${tok}` },
       });
       const data = await res.json();
-      const list = Array.isArray(data?.orders) ? data.orders : Array.isArray(data) ? data : [];
-      setOrders(list);
+      const rawList = Array.isArray(data?.orders) ? data.orders : Array.isArray(data) ? data : [];
+      const assignmentsList = Array.isArray(data?.assignments) ? data.assignments : [];
+      const assignMap = {};
+      assignmentsList.forEach((a) => {
+        assignMap[String(a._dbOrderId || a.orderId)] = a;
+      });
+      const merged = rawList.map((o) => ({
+        ...o,
+        _assignment: assignMap[String(o._id || o.orderId)] || null,
+      }));
+      setOrders(merged);
+
+      // Start background GPS automatically if rider has active in-transit orders
+      const activeIds = merged
+        .filter((o) => ['assigned_rider', 'picked_up', 'out_for_delivery'].includes(String(o.status || '').toLowerCase()))
+        .map((o) => String(o._id || o.orderId));
+      if (activeIds.length > 0) {
+        startBackgroundLocationTracking(activeIds).catch(() => {});
+      } else {
+        stopBackgroundLocationTracking().catch(() => {});
+      }
 
       // Detect newly assigned orders for in-app + status bar notification
-      list.forEach((o) => {
+      merged.forEach((o) => {
         const oid = String(o._id || o.id);
-        if (!seenOrderIds.current.has(oid) && o.status !== 'Delivered') {
+        if (!seenOrderIds.current.has(oid) && String(o.status || '').toLowerCase() !== 'delivered') {
           seenOrderIds.current.add(oid);
           setNotifications((prev) => [
             {
@@ -151,9 +181,10 @@ export default function DeliveryDashboardScreen({ navigation }) {
     ]);
   };
 
-  const filteredOrders = orders.filter((o) =>
-    orderFilter === 'delivered' ? o.status === 'Delivered' : o.status !== 'Delivered'
-  );
+  const filteredOrders = orders.filter((o) => {
+    const isDelivered = String(o.status || '').toLowerCase() === 'delivered';
+    return orderFilter === 'delivered' ? isDelivered : !isDelivered;
+  });
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   return (
@@ -265,18 +296,44 @@ export default function DeliveryDashboardScreen({ navigation }) {
           ) : (
             filteredOrders.map((order) => {
               const oid = String(order._id || order.id);
+              const isDelivered = String(order.status || '').toLowerCase() === 'delivered';
+              const addrText =
+                order.shippingAddress?.street
+                  ? `${order.shippingAddress.street}, ${order.shippingAddress.city || ''}`
+                  : order.shippingAddress?.fullAddress || order.shippingAddress?.area || 'Customer Address';
+              const displayTotal = order.pricing?.total ?? order.totalAmount ?? 0;
               return (
                 <View key={oid} style={styles.orderCard}>
                   <View style={styles.orderTop}>
-                    <Text style={styles.orderId}>Order #{oid.slice(-6)}</Text>
+                    <Text style={styles.orderId}>{order.orderId || `Order #${oid.slice(-6)}`}</Text>
                     <View style={styles.statusChip}>
-                      <Text style={styles.statusChipText}>{order.status || 'Assigned'}</Text>
+                      <Text style={styles.statusChipText}>
+                        {String(order.status || 'Assigned').replace(/_/g, ' ').toUpperCase()}
+                      </Text>
                     </View>
                   </View>
+                  {!!order.customerName && (
+                    <Text style={[styles.orderTotal, { marginBottom: 4 }]}>{order.customerName} • {order.customerPhone || ''}</Text>
+                  )}
                   <Text style={styles.orderAddr} numberOfLines={2}>
-                    {order.shippingAddress?.fullAddress || order.shippingAddress?.area || 'Customer Address'}
+                    {addrText}
                   </Text>
-                  <Text style={styles.orderTotal}>Total: ₹{order.totalAmount || 0}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={styles.orderTotal}>Total: ₹{displayTotal} ({order.payment?.method === 'COD' ? 'COD' : 'Prepaid'})</Text>
+                    {!isDelivered && (
+                      <TouchableOpacity
+                        style={{ backgroundColor: colors.delivery, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                        onPress={() => {
+                          selectOrderForDelivery(order._assignment || order);
+                          refreshDeliveryOrders?.();
+                          navigation.navigate('ActiveDelivery');
+                        }}
+                      >
+                        <Ionicons name="navigate" size={14} color="#FFF" />
+                        <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>Track &amp; Deliver</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
               );
             })

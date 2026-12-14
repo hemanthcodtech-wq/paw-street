@@ -78,9 +78,9 @@ router.get('/profile', protect, authorizeRoles('delivery', 'admin'), async (req,
   }
 });
 
-// @route   GET /api/delivery/my-orders
+// @route   GET /api/delivery/my-orders  (and /api/delivery/orders alias)
 // @desc    Get orders assigned to the logged-in rider (scoped to their vendor store)
-router.get('/my-orders', protect, authorizeRoles('delivery', 'admin'), async (req, res) => {
+const getRiderOrdersHandler = async (req, res) => {
   try {
     const rider = await getAuthenticatedRider(req);
 
@@ -117,10 +117,18 @@ router.get('/my-orders', protect, authorizeRoles('delivery', 'admin'), async (re
       ]
     }).sort({ createdAt: -1 }).limit(50);
 
+    // Enrich store coordinates from Vendor collection
+    const vendorIds = [...new Set(rawOrders.map(o => o.vendor?.toString()).filter(Boolean))];
+    const vendorDocs = vendorIds.length
+      ? await Vendor.find({ _id: { $in: vendorIds } }).select('storeName phone location')
+      : [];
+    const vendorMap = {};
+    vendorDocs.forEach(v => { vendorMap[v._id.toString()] = v; });
+
     // Format orders into delivery assignment shape for the frontend
     const assignments = rawOrders.map(o => {
       const isCod = o.payment?.method === 'COD';
-      const isDelivered = o.status === 'delivered';
+      const vDoc = o.vendor ? vendorMap[o.vendor.toString()] : null;
 
       // Map DB status → rider-facing status
       const statusMap = {
@@ -140,23 +148,22 @@ router.get('/my-orders', protect, authorizeRoles('delivery', 'admin'), async (re
         id: `DEL-${o._id.toString().slice(-6).toUpperCase()}`,
         orderId: o.orderId || o._id.toString(),
         _dbOrderId: o._id.toString(),
+        dbStatus: o.status,
         status: riderStatus,
         paymentType: isCod ? 'COD' : 'PREPAID',
         codAmount: isCod ? (o.pricing?.total || 0) : 0,
         isCodCollected: o.payment?.isCodCollected || false,
-        customerOtp: o.deliveryOtp || '4821',
+        customerOtp: o.deliveryOtp || '',
         estimatedPayout: Number(o.settlement?.riderPayoutAmount || Math.round((o.pricing?.deliveryFee || 49) * 0.6)),
-        distanceKm: 2.5, // placeholder; real GPS distance to be computed client-side
-        durationMins: 10,
         timestamp: new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
         store: {
           id: o.vendor?.toString() || 'VND-000',
-          name: o.items?.[0]?.vendorName || 'Pet Store',
-          address: 'Store Pickup Location',
-          landmark: '',
-          phone: '',
-          lat: 17.4156,
-          lng: 78.4350,
+          name: vDoc?.storeName || o.items?.[0]?.vendorName || 'Pet Store',
+          address: vDoc?.location?.address || 'Store Pickup Location',
+          landmark: vDoc?.location?.landmark || '',
+          phone: vDoc?.phone || '',
+          lat: vDoc?.location?.lat ?? 17.4156,
+          lng: vDoc?.location?.lng ?? 78.4350,
           contactPerson: 'Store Manager'
         },
         customer: {
@@ -166,15 +173,15 @@ router.get('/my-orders', protect, authorizeRoles('delivery', 'admin'), async (re
             ? `${o.shippingAddress.street}, ${o.shippingAddress.city}`
             : 'Delivery Address',
           landmark: o.shippingAddress?.instructions || '',
-          lat: o.shippingAddress?.lat || 17.4319,
-          lng: o.shippingAddress?.lng || 78.4073,
+          lat: o.shippingAddress?.lat ?? 17.4319,
+          lng: o.shippingAddress?.lng ?? 78.4073,
           deliveryInstructions: o.shippingAddress?.instructions || ''
         },
         items: itemNames,
         currentRiderPos: {
-          lat: rider.currentLocation?.lat || 17.4245,
-          lng: rider.currentLocation?.lng || 78.4210,
-          heading: 0
+          lat: o.captainLat ?? rider.currentLocation?.lat ?? 17.4245,
+          lng: o.captainLon ?? rider.currentLocation?.lng ?? 78.4210,
+          heading: o.captainHeading || 0
         },
         navigationSteps: [],
         currentStepIndex: 0
@@ -185,7 +192,10 @@ router.get('/my-orders', protect, authorizeRoles('delivery', 'admin'), async (re
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
-});
+};
+
+router.get('/my-orders', protect, authorizeRoles('delivery', 'admin'), getRiderOrdersHandler);
+router.get('/orders', protect, authorizeRoles('delivery', 'admin'), getRiderOrdersHandler);
 
 // @route   PUT /api/delivery/duty-toggle
 // @desc    Toggle Online / Offline status

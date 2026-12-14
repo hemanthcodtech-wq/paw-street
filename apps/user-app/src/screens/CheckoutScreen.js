@@ -14,27 +14,48 @@ export default function CheckoutScreen({ navigation }) {
   const { placeOrder } = useOrder();
 
   const [paymentMethod, setPaymentMethod] = useState('online'); // online | cod
-  const [addressLine, setAddressLine] = useState('Flat 402, Green Valley Apts, Road 12');
+  const [addressLine, setAddressLine] = useState(
+    selectedLocation?.formattedAddress || selectedLocation?.area || ''
+  );
   const [tipAmount, setTipAmount] = useState(20); // 20 default friendly tip
   const [loading, setLoading] = useState(false);
 
   const finalPayable = total + tipAmount;
 
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
+    if (!addressLine.trim()) {
+      Alert.alert('Delivery Address', 'Please enter your house/flat and street address.');
+      return;
+    }
     setLoading(true);
-    setTimeout(() => {
-      const order = placeOrder({
-        total: finalPayable,
+    try {
+      const order = await placeOrder({
+        customerName: user?.name || 'Pet Parent',
+        customerEmail: user?.email || '',
+        customerPhone: user?.phone || '',
+        subtotal: Math.max(0, total - deliveryFee),
         deliveryFee,
         tip: tipAmount,
+        total: finalPayable,
         items: cartItems,
-        deliveryAddress: `${addressLine}, ${selectedLocation.area}, ${selectedLocation.city}`,
-        paymentMethod: paymentMethod === 'online' ? 'Prepaid (Razorpay / UPI)' : 'Cash on Delivery (COD)'
+        deliveryAddress: `${addressLine.trim()}, ${selectedLocation?.area || ''}, ${selectedLocation?.city || 'Hyderabad'}`,
+        shippingAddress: {
+          label: selectedLocation?.label || 'Home',
+          street: addressLine.trim(),
+          city: selectedLocation?.city || 'Hyderabad',
+          pincode: selectedLocation?.pincode || '500034',
+          lat: selectedLocation?.lat ?? undefined,
+          lng: selectedLocation?.lng ?? undefined
+        },
+        paymentMethod: paymentMethod === 'online' ? 'RAZORPAY_ONLINE' : 'COD'
       });
       clearCart();
-      setLoading(false);
       navigation.replace('OrderSuccess', { order });
-    }, 1200);
+    } catch (e) {
+      Alert.alert('Order Failed', e.message || 'Could not place your order. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

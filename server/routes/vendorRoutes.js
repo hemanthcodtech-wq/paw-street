@@ -1216,6 +1216,22 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
       await vendor.save();
     }
 
+    const io = req.app.get('io');
+    if (io) {
+      const statusPayload = {
+        orderId: order._id.toString(),
+        code: order.orderId,
+        status: order.status,
+        riderName: order.riderName,
+        riderPhone: order.riderPhone,
+        updatedAt: new Date().toISOString()
+      };
+      io.to(`order_${order._id.toString()}`).emit('order_status_changed', statusPayload);
+      if (order.orderId) {
+        io.to(`order_${order.orderId}`).emit('order_status_changed', statusPayload);
+      }
+    }
+
     res.json({
       success: true,
       message: `Order assigned to ${riderSubdoc ? riderSubdoc.name : 'delivery partner'} successfully!`,

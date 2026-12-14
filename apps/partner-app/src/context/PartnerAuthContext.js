@@ -8,6 +8,7 @@ const PartnerAuthContext = createContext();
 export function PartnerAuthProvider({ children }) {
   const [partnerRole, setPartnerRole] = useState('vendor'); // 'vendor' | 'delivery'
   const [partnerUser, setPartnerUser] = useState(null);
+  const [partnerToken, setPartnerToken] = useState(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -29,14 +30,17 @@ export function PartnerAuthProvider({ children }) {
 
       if (savedUser && savedToken) {
         setPartnerUser(JSON.parse(savedUser));
+        setPartnerToken(savedToken);
         setIsLoggedIn(true);
       } else {
         setPartnerUser(null);
+        setPartnerToken(null);
         setIsLoggedIn(false);
       }
     } catch (e) {
       console.warn('Error reading partner session:', e);
       setPartnerUser(null);
+      setPartnerToken(null);
       setIsLoggedIn(false);
     } finally {
       setLoading(false);
@@ -51,8 +55,10 @@ export function PartnerAuthProvider({ children }) {
   const loginPartner = async (email, password, role) => {
     const res = await partnerApi.partnerLogin(email, password, role);
     if (res.success && res.user) {
+      const tok = await AsyncStorage.getItem('paw_partner_token');
       setPartnerRole(role);
       setPartnerUser(res.user);
+      setPartnerToken(tok);
       setIsLoggedIn(true);
       await AsyncStorage.setItem('paw_partner_role', role);
       await AsyncStorage.setItem('paw_partner_user', JSON.stringify(res.user));
@@ -64,6 +70,7 @@ export function PartnerAuthProvider({ children }) {
     const targetRole = role || 'vendor';
     setPartnerRole(targetRole);
     setPartnerUser(user);
+    setPartnerToken(token);
     setIsLoggedIn(true);
     await AsyncStorage.setItem('paw_partner_token', token);
     await AsyncStorage.setItem('paw_partner_role', targetRole);
@@ -102,10 +109,29 @@ export function PartnerAuthProvider({ children }) {
 
     setPartnerRole(role);
     setPartnerUser(newUser);
+    if (res.token) setPartnerToken(res.token);
     setIsLoggedIn(true);
     await AsyncStorage.setItem('paw_partner_role', role);
     await AsyncStorage.setItem('paw_partner_user', JSON.stringify(newUser));
     return { success: true, user: newUser };
+  };
+
+  const updatePartnerProfile = async (updatedFields) => {
+    const updatedUser = { ...(partnerUser || {}), ...updatedFields };
+    setPartnerUser(updatedUser);
+    await AsyncStorage.setItem('paw_partner_user', JSON.stringify(updatedUser));
+    try {
+      const tok = partnerToken || (await AsyncStorage.getItem('paw_partner_token'));
+      if (tok) {
+        const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+        await fetch(`${baseUrl}/auth/profile`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+          body: JSON.stringify(updatedFields)
+        });
+      }
+    } catch (_) {}
+    return { success: true, user: updatedUser };
   };
 
   const logoutPartner = async () => {
@@ -127,6 +153,7 @@ export function PartnerAuthProvider({ children }) {
       ]);
     } catch (e) {}
     setPartnerUser(null);
+    setPartnerToken(null);
     setIsLoggedIn(false);
   };
 
@@ -135,12 +162,14 @@ export function PartnerAuthProvider({ children }) {
       value={{
         partnerRole,
         partnerUser,
+        partnerToken,
         isLoggedIn,
         loading,
         switchRole,
         loginPartner,
         loginPartnerWithTokenAndUser,
         registerPartner,
+        updatePartnerProfile,
         logoutPartner
       }}
     >

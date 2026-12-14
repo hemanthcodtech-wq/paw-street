@@ -1,147 +1,178 @@
-import React, { useState, useEffect } from 'react';
-import { Store, Home, Navigation, Sparkles, Shield, Compass, PhoneCall } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Navigation, Radio } from 'lucide-react';
 
 export default function LiveTrackerMap({ order }) {
-  const [progress, setProgress] = useState(0.65); // 0 to 1 along path
+  const mapContainerRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const markersRef = useRef({});
 
-  // Animate rider along the route
+  const captainLat = order?.captainLat != null ? Number(order.captainLat) : null;
+  const captainLon = order?.captainLon != null ? Number(order.captainLon) : null;
+  const hasCaptainGps = Number.isFinite(captainLat) && Number.isFinite(captainLon);
+
+  const custLat = order?.shippingAddress?.lat != null ? Number(order.shippingAddress.lat) : null;
+  const custLng = order?.shippingAddress?.lng != null ? Number(order.shippingAddress.lng) : null;
+  const hasCustCoords = Number.isFinite(custLat) && Number.isFinite(custLng);
+
+  const storeLat = order?.store?.lat != null ? Number(order.store.lat) : null;
+  const storeLng = order?.store?.lng != null ? Number(order.store.lng) : null;
+  const hasStoreCoords = Number.isFinite(storeLat) && Number.isFinite(storeLng);
+
+  const captainSpeed = Number(order?.captainSpeed || 0);
+  const lastUpdated = order?.lastLocationUpdate
+    ? new Date(order.lastLocationUpdate).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : '';
+  const statusLower = String(order?.status || 'placed').toLowerCase();
+
   useEffect(() => {
-    const interval = setInterval(() => {
-      setProgress(p => {
-        if (p >= 0.95) return 0.95;
-        return p + 0.01;
-      });
-    }, 2000);
-    return () => clearInterval(interval);
+    if (!mapContainerRef.current || mapInstanceRef.current) return;
+
+    const initialCenter = hasCaptainGps
+      ? [captainLat, captainLon]
+      : hasCustCoords
+      ? [custLat, custLng]
+      : hasStoreCoords
+      ? [storeLat, storeLng]
+      : [17.4156, 78.435];
+
+    const map = L.map(mapContainerRef.current, {
+      center: initialCenter,
+      zoom: 14,
+      zoomControl: true,
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap',
+    }).addTo(map);
+
+    mapInstanceRef.current = map;
+
+    return () => {
+      map.remove();
+      mapInstanceRef.current = null;
+      markersRef.current = {};
+    };
   }, []);
 
-  // Compute rider position on SVG path
-  // SVG coordinates: Store at (70, 70), Waypoint 1 (180, 110), Waypoint 2 (280, 80), Customer at (380, 220)
-  const riderX = 70 + (380 - 70) * progress + Math.sin(progress * Math.PI * 2) * 20;
-  const riderY = 70 + (220 - 70) * progress + Math.cos(progress * Math.PI) * 15;
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    const makeIcon = (bg, emoji, label) =>
+      L.divIcon({
+        className: 'paw-custom-map-pin',
+        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);">
+          <div style="background:#0f172a;color:#fff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;white-space:nowrap;margin-bottom:3px;box-shadow:0 2px 6px rgba(0,0,0,0.35);">${label}</div>
+          <div style="width:34px;height:34px;border-radius:50%;background:${bg};border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 4px 12px rgba(0,0,0,0.35);">${emoji}</div>
+        </div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+
+    const points = [];
+
+    if (hasStoreCoords) {
+      points.push([storeLat, storeLng]);
+      if (!markersRef.current.store) {
+        markersRef.current.store = L.marker([storeLat, storeLng], {
+          icon: makeIcon('#10B981', '🏪', order?.store?.name || 'Pet Store'),
+        }).addTo(map);
+      } else {
+        markersRef.current.store.setLatLng([storeLat, storeLng]);
+      }
+    }
+
+    if (hasCustCoords) {
+      points.push([custLat, custLng]);
+      if (!markersRef.current.customer) {
+        markersRef.current.customer = L.marker([custLat, custLng], {
+          icon: makeIcon('#EF4444', '🏡', 'Your Pin'),
+        }).addTo(map);
+      } else {
+        markersRef.current.customer.setLatLng([custLat, custLng]);
+      }
+    }
+
+    if (hasCaptainGps) {
+      points.push([captainLat, captainLon]);
+      if (!markersRef.current.captain) {
+        markersRef.current.captain = L.marker([captainLat, captainLon], {
+          icon: makeIcon('#F59E0B', '🛵', order?.riderName || order?.captainName || 'Captain'),
+        }).addTo(map);
+      } else {
+        markersRef.current.captain.setLatLng([captainLat, captainLon]);
+      }
+
+      if (hasCustCoords) {
+        if (!markersRef.current.line) {
+          markersRef.current.line = L.polyline([[captainLat, captainLon], [custLat, custLng]], {
+            color: '#F59E0B',
+            weight: 4,
+            dashArray: '8, 6',
+          }).addTo(map);
+        } else {
+          markersRef.current.line.setLatLngs([[captainLat, captainLon], [custLat, custLng]]);
+        }
+      }
+    }
+
+    if (points.length === 1) {
+      map.setView(points[0], 15, { animate: true });
+    } else if (points.length > 1) {
+      map.fitBounds(L.latLngBounds(points), { padding: [55, 55], maxZoom: 16 });
+    }
+  }, [hasCaptainGps, captainLat, captainLon, hasCustCoords, custLat, custLng, hasStoreCoords, storeLat, storeLng, order?.store?.name, order?.riderName, order?.captainName]);
 
   return (
     <div className="relative w-full h-80 sm:h-96 rounded-3xl bg-slate-900 overflow-hidden shadow-xl border border-slate-800 select-none">
-      
-      {/* Map Grid Pattern & Roads */}
-      <svg className="absolute inset-0 w-full h-full" viewBox="0 0 450 300" preserveAspectRatio="xMidYMid slice">
-        <defs>
-          {/* Map Grid Pattern */}
-          <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
-            <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#1e293b" strokeWidth="1" />
-          </pattern>
-          
-          {/* Glowing Line Gradients */}
-          <linearGradient id="routeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#10B981" />
-            <stop offset="50%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#F43F5E" />
-          </linearGradient>
+      <div ref={mapContainerRef} className="absolute inset-0 w-full h-full z-0" />
 
-          <linearGradient id="pulseGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#F59E0B" stopOpacity="0" />
-            <stop offset="50%" stopColor="#FBBF24" stopOpacity="1" />
-            <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        {/* Base Map Dark Theme Background */}
-        <rect width="100%" height="100%" fill="#0f172a" />
-        <rect width="100%" height="100%" fill="url(#grid)" opacity="0.6" />
-
-        {/* Secondary Simulated City Streets */}
-        <path d="M 0 50 Q 200 70 450 40" stroke="#1e293b" strokeWidth="6" fill="none" />
-        <path d="M 0 160 Q 220 180 450 140" stroke="#1e293b" strokeWidth="8" fill="none" />
-        <path d="M 0 250 L 450 270" stroke="#1e293b" strokeWidth="6" fill="none" />
-        <path d="M 120 0 L 100 300" stroke="#1e293b" strokeWidth="6" fill="none" />
-        <path d="M 260 0 Q 240 150 250 300" stroke="#1e293b" strokeWidth="8" fill="none" />
-        <path d="M 360 0 L 370 300" stroke="#1e293b" strokeWidth="6" fill="none" />
-
-        {/* Active Delivery Route Polyline */}
-        <path
-          id="deliveryPath"
-          d="M 70 70 C 140 60, 160 140, 240 120 C 310 100, 320 200, 380 220"
-          stroke="#334155"
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeDasharray="6 6"
-          fill="none"
-        />
-
-        {/* Traveled Glow Route */}
-        <path
-          d="M 70 70 C 140 60, 160 140, 240 120 C 310 100, 320 200, 380 220"
-          stroke="url(#routeGradient)"
-          strokeWidth="4"
-          strokeLinecap="round"
-          fill="none"
-          opacity="0.9"
-        />
-
-        {/* Store Location Marker (Start) */}
-        <g transform="translate(70, 70)">
-          <circle r="18" fill="#10B981" fillOpacity="0.2" className="animate-ping" />
-          <circle r="14" fill="#065F46" stroke="#10B981" strokeWidth="2" />
-          <text x="0" y="4" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="bold">🏪</text>
-          <rect x="-45" y="-30" width="90" height="20" rx="6" fill="#1e293b" stroke="#334155" />
-          <text x="0" y="-17" textAnchor="middle" fill="#10B981" fontSize="9" fontWeight="bold">Local Pet Store</text>
-        </g>
-
-        {/* Customer Location Marker (End) */}
-        <g transform="translate(380, 220)">
-          <circle r="18" fill="#F43F5E" fillOpacity="0.2" className="animate-ping" />
-          <circle r="14" fill="#881337" stroke="#F43F5E" strokeWidth="2" />
-          <text x="0" y="4" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="bold">🏡</text>
-          <rect x="-40" y="20" width="80" height="20" rx="6" fill="#1e293b" stroke="#334155" />
-          <text x="0" y="33" textAnchor="middle" fill="#F43F5E" fontSize="9" fontWeight="bold">Your Address</text>
-        </g>
-
-        {/* Animated Moving Delivery Rider */}
-        <g transform={`translate(${riderX}, ${riderY})`}>
-          {/* Radar ripple */}
-          <circle r="22" fill="#F59E0B" fillOpacity="0.25" className="animate-radar" />
-          <circle r="16" fill="#D97706" stroke="#FEF3C7" strokeWidth="2.5" className="shadow-lg" />
-          <text x="0" y="4" textAnchor="middle" fill="#FFFFFF" fontSize="12" fontWeight="black">🛵</text>
-          
-          {/* Rider Label Badge */}
-          <rect x="-35" y="-28" width="70" height="18" rx="6" fill="#D97706" />
-          <text x="0" y="-16" textAnchor="middle" fill="#FFFFFF" fontSize="8" fontWeight="bold">Rider on way</text>
-        </g>
-      </svg>
-
-      {/* Top Floating ETA Overlay Badge */}
-      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2.5 sm:p-3 shadow-xl flex items-center gap-2.5 sm:gap-3 max-w-[200px] sm:max-w-xs">
-        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-black text-xs sm:text-sm shadow-md animate-pulse shrink-0">
-          ⚡
+      {/* Top Floating Status Overlay */}
+      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-[400] bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2.5 sm:p-3 shadow-xl flex items-center gap-2.5 max-w-[240px] sm:max-w-xs">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-black text-xs shadow-md shrink-0">
+          🛵
         </div>
         <div className="truncate min-w-0">
-          <div className="text-[9px] sm:text-[10px] uppercase font-extrabold tracking-wider text-amber-400 truncate">Swiggy Live Map</div>
-          <div className="text-xs sm:text-sm font-extrabold text-white truncate">~8 mins ETA</div>
+          <div className="text-[10px] uppercase font-extrabold tracking-wider text-amber-400 truncate">
+            {statusLower === 'delivered' ? 'Order Delivered' : hasCaptainGps ? 'Live Captain GPS' : 'Awaiting GPS Dispatch'}
+          </div>
+          <div className="text-xs sm:text-sm font-extrabold text-white truncate">
+            {hasCaptainGps ? `${captainSpeed} km/h • ${lastUpdated || 'Live'}` : 'Waiting for rider GPS signal...'}
+          </div>
         </div>
       </div>
 
-      {/* Top Right Live GPS Status */}
-      <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 bg-slate-900/90 backdrop-blur-md px-2.5 py-1 rounded-full border border-slate-700 text-[10px] sm:text-[11px] text-emerald-400 font-semibold">
-        <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-ping" />
-        <span className="hidden xs:inline">Live GPS</span>
+      {/* Top Right Live Pill */}
+      <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-[400] flex items-center gap-1.5 bg-slate-900/90 backdrop-blur-md px-2.5 py-1 rounded-full border border-slate-700 text-[10px] sm:text-[11px] text-emerald-400 font-semibold">
+        <Radio className="w-3.5 h-3.5 animate-pulse" />
+        <span>{hasCaptainGps ? 'LIVE GPS' : 'SYNCING'}</span>
       </div>
 
-      {/* Bottom Floating Navigation Speed Bar */}
-      <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 z-20 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2.5 sm:p-4 flex items-center justify-between gap-2 sm:gap-4">
+      {/* Bottom Floating Speed / OTP Bar */}
+      <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 z-[400] bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2.5 sm:p-4 flex items-center justify-between gap-2 sm:gap-4">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-amber-400 shrink-0">
-            <Navigation className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" style={{ animationDuration: '8s' }} />
+            <Navigation className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="truncate min-w-0">
-            <div className="text-[11px] sm:text-xs font-bold text-white truncate">Speed: 28 km/h • Road 36</div>
-            <div className="text-[9px] sm:text-[11px] text-slate-400 truncate">Next turn 400m</div>
+            <div className="text-[11px] sm:text-xs font-bold text-white truncate">
+              {hasCaptainGps
+                ? `GPS: ${captainLat.toFixed(5)}, ${captainLon.toFixed(5)}`
+                : 'Captain location will stream once trip starts'}
+            </div>
+            <div className="text-[9px] sm:text-[11px] text-slate-400 truncate">
+              Status: {String(order?.status || 'placed').replace(/_/g, ' ').toUpperCase()}
+            </div>
           </div>
         </div>
 
         <div className="text-right shrink-0">
           <div className="text-[9px] sm:text-[10px] text-slate-400 uppercase font-semibold">OTP</div>
           <div className="font-mono text-xs sm:text-base font-black text-amber-400 tracking-wider">
-            {order?.deliveryOtp || '4829'}
+            {order?.deliveryOtp || order?.otp || '----'}
           </div>
         </div>
       </div>

@@ -138,8 +138,13 @@ const orderSchema = new mongoose.Schema({
     ref: 'DeliveryPartner',
     required: false
   },
-  riderName: { type: String, default: 'Raju Kumar' },
-  riderPhone: { type: String, default: '+91 98451 22334' },
+  riderName: { type: String, default: 'Assigned Captain' },
+  riderPhone: { type: String, default: '' },
+  captainLat: { type: Number, default: null },
+  captainLon: { type: Number, default: null },
+  captainHeading: { type: Number, default: 0 },
+  captainSpeed: { type: Number, default: 0 },
+  lastLocationUpdate: { type: Date, default: null },
   statusTimeline: [{
     status: { type: String },
     timestamp: { type: Date, default: Date.now },
