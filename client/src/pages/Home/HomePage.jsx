@@ -161,58 +161,95 @@ export default function HomePage() {
 
       {appBanners.length > 0 && (() => {
         const currentBanner = appBanners[activeBannerIdx % appBanners.length] || appBanners[0];
+        const mobileImg = currentBanner?.imageUrl || currentBanner?.desktopImageUrl;
+        const desktopImg = currentBanner?.desktopImageUrl || currentBanner?.imageUrl;
         return (
           <section className="max-w-7xl mx-auto">
+            {/* Hidden preload container for instant 1s slide swaps */}
+            <div className="hidden" aria-hidden="true">
+              {appBanners.map((b, i) => (
+                <React.Fragment key={b.id || i}>
+                  {b?.imageUrl && <img src={b.imageUrl} alt="" />}
+                  {b?.desktopImageUrl && <img src={b.desktopImageUrl} alt="" />}
+                </React.Fragment>
+              ))}
+            </div>
+
+            {/* Mobile / Tablet View (< md): uses Mobile / App Image */}
             <Link
               to="/products"
-              className="relative block overflow-hidden rounded-2xl sm:rounded-3xl h-[200px] sm:h-[280px] md:h-[360px] lg:h-[420px] xl:h-[460px] w-full shadow-lg bg-slate-900"
+              className="md:hidden relative block overflow-hidden rounded-2xl h-[200px] sm:h-[260px] w-full shadow-lg"
             >
-              {appBanners.map((b, idx) => {
-                if (!b?.imageUrl) return null;
-                const isActive = idx === (activeBannerIdx % appBanners.length);
-                return (
-                  <div
-                    key={b.id || idx}
-                    className={`absolute inset-0 transition-opacity duration-300 ${
-                      isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                    }`}
-                  >
-                    <img
-                      src={b.imageUrl}
-                      alt=""
-                      aria-hidden="true"
-                      className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 brightness-90"
-                    />
-                    <img
-                      src={b.imageUrl}
-                      alt={b.title || 'Promo Banner'}
-                      className="relative z-[1] w-full h-full object-contain"
-                    />
-                  </div>
-                );
-              })}
-              <div className="relative z-10 h-full p-5 sm:p-7 flex flex-col justify-between text-white">
+              {mobileImg && (
+                <img
+                  src={mobileImg}
+                  alt={currentBanner?.title || 'Promo Banner'}
+                  className="w-full h-full object-cover"
+                />
+              )}
+              <div className="absolute inset-0 z-10 p-5 flex flex-col justify-between text-white">
                 <div>
                   {!!currentBanner?.badge && (
-                    <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] sm:text-xs font-black px-3 py-1 rounded-full uppercase">
+                    <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] font-black px-3 py-1 rounded-full uppercase">
                       {currentBanner.badge}
                     </span>
                   )}
                 </div>
-                <div className="max-w-2xl">
+                <div className="max-w-xl">
                   {!!currentBanner?.title && (
-                    <h2 className="font-heading font-black text-xl sm:text-3xl leading-tight drop-shadow">
+                    <h2 className="font-heading font-black text-xl leading-tight drop-shadow">
                       {currentBanner.title}
                     </h2>
                   )}
                   {!!currentBanner?.subtitle && (
-                    <p className="text-xs sm:text-sm text-slate-100 mt-1 line-clamp-2 drop-shadow">
+                    <p className="text-xs text-slate-100 mt-1 line-clamp-2 drop-shadow">
                       {currentBanner.subtitle}
                     </p>
                   )}
                 </div>
               </div>
             </Link>
+
+            {/* Desktop View (md+): centered cleanly on the image itself with zero side pillars */}
+            <div className="hidden md:flex items-center justify-center w-full min-h-[380px] lg:min-h-[420px]">
+              <Link
+                to="/products"
+                className="relative inline-block overflow-hidden rounded-3xl shadow-lg max-w-full"
+              >
+                {desktopImg && (
+                  <img
+                    src={desktopImg}
+                    alt={currentBanner?.title || 'Promo Banner'}
+                    className={
+                      currentBanner?.desktopImageUrl
+                        ? 'w-full max-h-[440px] object-contain block'
+                        : 'max-h-[420px] w-auto max-w-full block'
+                    }
+                  />
+                )}
+                <div className="absolute inset-0 z-10 p-6 lg:p-8 flex flex-col justify-between text-white">
+                  <div>
+                    {!!currentBanner?.badge && (
+                      <span className="inline-flex bg-amber-400 text-slate-950 text-xs font-black px-3 py-1 rounded-full uppercase shadow-xs">
+                        {currentBanner.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="max-w-2xl">
+                    {!!currentBanner?.title && (
+                      <h2 className="font-heading font-black text-2xl lg:text-3xl leading-tight drop-shadow">
+                        {currentBanner.title}
+                      </h2>
+                    )}
+                    {!!currentBanner?.subtitle && (
+                      <p className="text-sm text-slate-100 mt-1 line-clamp-2 drop-shadow">
+                        {currentBanner.subtitle}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </Link>
+            </div>
             {appBanners.length > 1 && (
               <div className="flex justify-center items-center gap-1.5 mt-2.5">
                 {appBanners.map((b, i) => (
