@@ -271,11 +271,6 @@ export default function HomePage() {
     [nonServiceProducts]
   );
 
-  const accessoriesProducts = React.useMemo(
-    () => nonServiceProducts.filter(p => String(p.category || '').toLowerCase().includes('accessor')).slice(0, 5),
-    [nonServiceProducts]
-  );
-
   const activeCoupons = (cms?.coupons || []).filter(c => c.isActive !== false);
   const activeAnnouncement =
     cms?.topAnnouncement?.isActive === true &&
@@ -492,14 +487,6 @@ export default function HomePage() {
         viewAllTo="/products?category=Pets%20for%20Sale"
         products={petsForSaleProducts}
         emptyMessage="No pets listed for sale yet."
-      />
-
-      {/* 6. Accessories Section (4-5 items + View All to Shop Page) */}
-      <ProductShowcaseRow
-        title="Accessories"
-        viewAllTo="/products?category=Accessories"
-        products={accessoriesProducts}
-        emptyMessage="No accessories added yet."
       />
 
       {selectedSalonForBooking && (
