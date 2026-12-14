@@ -567,12 +567,23 @@ export default function VendorAddProductScreen({ navigation, route }) {
           : {}),
       };
     } else {
-      if (!name.trim() || !price.trim()) {
-        Alert.alert('Required', 'Please enter Product Full Title and Selling Price.');
+      if (!name.trim()) {
+        Alert.alert('Required', 'Please enter Product Full Title.');
         return;
       }
       if (category === '__custom__' && !customCategory.trim()) {
         Alert.alert('Required', 'Please enter your Custom Category Name.');
+        return;
+      }
+      const hasSizeVariants = variants.length > 0;
+      if (hasSizeVariants) {
+        const hasInvalidVariant = variants.some((v) => !v.label.trim() || !(Number(v.price) > 0));
+        if (hasInvalidVariant) {
+          Alert.alert('Required', 'Please enter Size / Qty and Selling Price for all added pack sizes.');
+          return;
+        }
+      } else if (!price.trim() || !(Number(price) > 0)) {
+        Alert.alert('Required', 'Please enter Product Full Title and Selling Price.');
         return;
       }
       const isCustom = category === '__custom__';
@@ -583,13 +594,16 @@ export default function VendorAddProductScreen({ navigation, route }) {
           price: Number(v.price),
           mrp: Number(v.mrp) || Number(v.price),
         }));
+      const baseVariant = cleanedVariants.length > 0
+        ? cleanedVariants.reduce((min, v) => (v.price < min.price ? v : min), cleanedVariants[0])
+        : null;
       payload = {
         name: name.trim(),
         brand: brand.trim(),
         category: isCustom ? customCategory.trim() : category,
         isCustomCategory: isCustom,
-        price: Number(price),
-        mrp: mrp ? Number(mrp) : Number(price),
+        price: baseVariant ? baseVariant.price : Number(price),
+        mrp: baseVariant ? baseVariant.mrp : (mrp ? Number(mrp) : Number(price)),
         stock: stock === '' ? 0 : Math.max(0, Number(stock)),
         petType,
         weight: weight.trim(),
@@ -1303,30 +1317,32 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 onChangeText={setBrand}
               />
 
-              <View style={styles.row}>
-                <View style={[styles.col, { marginRight: 10 }]}>
-                  <Text style={styles.label}>Selling Price (₹) *</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="849"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    value={price}
-                    onChangeText={setPrice}
-                  />
+              {variants.length === 0 && (
+                <View style={styles.row}>
+                  <View style={[styles.col, { marginRight: 10 }]}>
+                    <Text style={styles.label}>Selling Price (₹) *</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="849"
+                      placeholderTextColor="#9CA3AF"
+                      keyboardType="numeric"
+                      value={price}
+                      onChangeText={setPrice}
+                    />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>MRP (₹)</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="999"
+                      placeholderTextColor="#9CA3AF"
+                      keyboardType="numeric"
+                      value={mrp}
+                      onChangeText={setMrp}
+                    />
+                  </View>
                 </View>
-                <View style={styles.col}>
-                  <Text style={styles.label}>MRP (₹)</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="999"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    value={mrp}
-                    onChangeText={setMrp}
-                  />
-                </View>
-              </View>
+              )}
 
               <Text style={styles.label}>Stock Quantity</Text>
               <TextInput

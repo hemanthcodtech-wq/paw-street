@@ -67,6 +67,9 @@ export default function HomeScreen({ navigation }) {
             const lc = String(c || '').trim().toLowerCase();
             return c && lc !== 'all' && !lc.includes('pets for sale');
           });
+          if (!cleanProdCats.some((c) => String(c).toLowerCase().includes('accessor'))) {
+            cleanProdCats.push('Accessories');
+          }
           setProductCategories(cleanProdCats);
         }
         if (Array.isArray(data.banners)) {
@@ -102,6 +105,15 @@ export default function HomeScreen({ navigation }) {
               vendorLocation: p.vendor?.location || null,
             });
           } else {
+            const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
+            const minVar = hasVars
+              ? p.variants.reduce(
+                  (min, v) => (Number(v.price) > 0 && (!(Number(min.price) > 0) || Number(v.price) < Number(min.price)) ? v : min),
+                  p.variants[0]
+                )
+              : null;
+            const resolvedPrice = minVar ? (Number(minVar.price) || 0) : (p.price || 0);
+            const resolvedMrp = minVar ? (Number(minVar.mrp) || resolvedPrice) : (p.mrp || resolvedPrice);
             retail.push({
               ...p,
               id: p._id || p.id,
@@ -111,7 +123,9 @@ export default function HomeScreen({ navigation }) {
               petType: (p.petType || 'all').toLowerCase(),
               category: p.category || 'Food',
               weight: p.weight || p.packSize || '',
-              originalPrice: p.mrp && p.mrp > p.price ? p.mrp : null,
+              price: resolvedPrice,
+              mrp: resolvedMrp,
+              originalPrice: resolvedMrp > resolvedPrice ? resolvedMrp : null,
             });
           }
         });
@@ -292,44 +306,6 @@ export default function HomeScreen({ navigation }) {
                   />
                 ) : null
               )}
-
-              <View
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  padding: 16,
-                  justifyContent: 'space-between',
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {!!currentBanner?.badge && (
-                    <View style={[styles.saleBadge, { marginBottom: 0, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }]}>
-                      <Text style={[styles.saleBadgeText, { fontSize: 10, letterSpacing: 0.4 }]}>
-                        {currentBanner.badge}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                <View>
-                  {!!currentBanner?.title && (
-                    <Text style={[styles.bannerTitle, { fontSize: 22, lineHeight: 26 }]} numberOfLines={2}>
-                      {currentBanner.title}
-                    </Text>
-                  )}
-                  {!!currentBanner?.subtitle && (
-                    <Text
-                      style={[styles.bannerSubtitle, { color: currentBanner?.imageUrl ? '#F1F5F9' : '#CBD5E1', marginTop: 2 }]}
-                      numberOfLines={2}
-                    >
-                      {currentBanner.subtitle}
-                    </Text>
-                  )}
-                </View>
-              </View>
             </TouchableOpacity>
 
             {banners.length > 1 && (
@@ -515,8 +491,10 @@ export default function HomeScreen({ navigation }) {
           {essentialCategoryRows.map(({ catName, items }) => (
             <View key={catName} style={{ marginTop: 14 }}>
               <View style={[styles.sectionHeaderRow, { marginBottom: 8 }]}>
-                <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{catName}</Text>
-                <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName })}>
+                <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName, navTs: Date.now() })}>
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{catName}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName, navTs: Date.now() })}>
                   <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primaryDark }}>View More →</Text>
                 </TouchableOpacity>
               </View>
@@ -554,7 +532,13 @@ export default function HomeScreen({ navigation }) {
                       </View>
                       <TouchableOpacity
                         style={styles.addCartBtn}
-                        onPress={() => addToCart(prod)}
+                        onPress={() => {
+                          if (Array.isArray(prod.variants) && prod.variants.length > 0) {
+                            navigation.navigate('ProductDetail', { product: prod });
+                            return;
+                          }
+                          addToCart(prod);
+                        }}
                       >
                         <Text style={styles.addCartText}>+ ADD</Text>
                       </TouchableOpacity>
@@ -564,7 +548,7 @@ export default function HomeScreen({ navigation }) {
 
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName })}
+                  onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName, navTs: Date.now() })}
                   style={{
                     width: 118,
                     backgroundColor: '#FFFBEB',

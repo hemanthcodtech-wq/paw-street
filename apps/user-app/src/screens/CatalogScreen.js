@@ -50,19 +50,36 @@ export default function CatalogScreen({ navigation, route }) {
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds', 'Accessories']);
   const [liveProducts, setLiveProducts] = useState([]);
   const [variantProduct, setVariantProduct] = useState(null);
+  const [selectedStore, setSelectedStore] = useState(() =>
+    route?.params?.storeId
+      ? { id: String(route.params.storeId), name: route?.params?.storeName || 'Store' }
+      : null
+  );
 
   useEffect(() => {
+    const sid = route?.params?.storeId;
+    const sname = route?.params?.storeName;
     const cf = route?.params?.categoryFilter;
-    if (!cf) return;
-    const lower = String(cf).toLowerCase();
-    if (lower.includes('pets for sale') || lower.includes('pet-sale')) {
-      setShopTab('pets');
-      setSelectedPet('all');
-    } else {
+
+    if (sid) {
+      setSelectedStore({ id: String(sid), name: sname || 'Store' });
       setShopTab('essentials');
-      setSelectedCategory(cf);
+      setSelectedCategory(cf || 'All');
+      return;
     }
-  }, [route?.params?.categoryFilter]);
+
+    if (cf) {
+      setSelectedStore(null);
+      const lower = String(cf).toLowerCase();
+      if (lower.includes('pets for sale') || lower.includes('pet-sale')) {
+        setShopTab('pets');
+        setSelectedPet('all');
+      } else {
+        setShopTab('essentials');
+        setSelectedCategory(cf);
+      }
+    }
+  }, [route?.params?.categoryFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.navTs]);
 
   useEffect(() => {
     AsyncStorage.getItem('paw_catalog_cache')
@@ -72,7 +89,7 @@ export default function CatalogScreen({ navigation, route }) {
           if (Array.isArray(parsed) && parsed.length > 0) setLiveProducts(parsed);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const handleQuickAdd = (item) => {
@@ -115,14 +132,18 @@ export default function CatalogScreen({ navigation, route }) {
               const lc = String(c || '').trim().toLowerCase();
               return c && lc !== 'all' && !lc.includes('pets for sale');
             });
+            if (!clean.some((c) => String(c).toLowerCase().includes('accessor'))) {
+              clean.push('Accessories');
+            }
             const nextCats = ['All', ...clean];
             setCategories(nextCats);
-            setSelectedCategory((prev) =>
-              nextCats.some((c) => c.toLowerCase() === String(prev || '').toLowerCase()) ? prev : 'All'
-            );
+            setSelectedCategory((prev) => {
+              const match = nextCats.find((c) => c.toLowerCase() === String(prev || '').toLowerCase());
+              return match || (String(prev || '').toLowerCase().includes('accessor') ? 'Accessories' : 'All');
+            });
           }
         })
-        .catch(() => {});
+        .catch(() => { });
 
       fetch(`${API_URL}/products?t=${bust}`, { cache: 'no-store' })
         .then((res) => res.json())
@@ -132,20 +153,35 @@ export default function CatalogScreen({ navigation, route }) {
           const onlyRetailProducts = list.filter(
             (p) => p.type !== 'service' && !(p.category || '').toLowerCase().includes('service')
           );
-          const mapped = onlyRetailProducts.map((p) => ({
-            ...p,
-            id: p._id || p.id,
-            name: p.name || p.title || 'Pet Product',
-            image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
-            brand: p.brand || p.vendorName || 'PAW NEAR',
-            petType: (p.petType || 'all').toLowerCase(),
-            category: p.category || 'Food',
-            weight: p.weight || p.packSize || '',
-          }));
+          const mapped = onlyRetailProducts.map((p) => {
+            const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
+            const minVar = hasVars
+              ? p.variants.reduce(
+                (min, v) => (Number(v.price) > 0 && (!(Number(min.price) > 0) || Number(v.price) < Number(min.price)) ? v : min),
+                p.variants[0]
+              )
+              : null;
+            const resolvedPrice = minVar ? (Number(minVar.price) || 0) : (p.price || 0);
+            const resolvedMrp = minVar ? (Number(minVar.mrp) || resolvedPrice) : (p.mrp || resolvedPrice);
+            return {
+              ...p,
+              id: p._id || p.id,
+              name: p.name || p.title || 'Pet Product',
+              image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
+              brand: p.brand || p.vendorName || 'PAW NEAR',
+              vendorId: String(p.vendor?._id || p.vendor || p.vendorId || ''),
+              storeName: p.vendor?.storeName || p.vendorName || p.storeName || '',
+              petType: (p.petType || 'all').toLowerCase(),
+              category: p.category || 'Food',
+              weight: p.weight || p.packSize || '',
+              price: resolvedPrice,
+              mrp: resolvedMrp,
+            };
+          });
           setLiveProducts(mapped);
-          AsyncStorage.setItem('paw_catalog_cache', JSON.stringify(mapped)).catch(() => {});
+          AsyncStorage.setItem('paw_catalog_cache', JSON.stringify(mapped)).catch(() => { });
         })
-        .catch(() => {});
+        .catch(() => { });
     };
 
     loadCatalogData();
@@ -174,6 +210,15 @@ export default function CatalogScreen({ navigation, route }) {
 
   const filtered = liveProducts
     .filter((p) => {
+      if (selectedStore?.id) {
+        const pVendorId = String(p.vendorId || p.vendor?._id || p.vendor || '');
+        const matchId = pVendorId && pVendorId === String(selectedStore.id);
+        const matchName =
+          selectedStore.name &&
+          String(p.storeName || '').trim().toLowerCase() === String(selectedStore.name).trim().toLowerCase();
+        if (!matchId && !matchName) return false;
+      }
+
       const petItem = isPetSaleItem(p);
       if (shopTab === 'pets' && !petItem) return false;
       if (shopTab === 'essentials' && petItem) return false;
@@ -252,6 +297,47 @@ export default function CatalogScreen({ navigation, route }) {
           )}
         </View>
 
+        {/* Active Store Filter Banner (when navigated from Stores page) */}
+        {!!selectedStore && (
+          <View
+            style={{
+              marginHorizontal: 16,
+              marginBottom: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 12,
+              backgroundColor: '#FFFBEB',
+              borderWidth: 1,
+              borderColor: '#FDE68A',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <Ionicons name="storefront" size={14} color="#D97706" />
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', flex: 1 }} numberOfLines={1}>
+                {selectedStore.name} Products
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setSelectedStore(null)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                backgroundColor: '#FEF3C7',
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderRadius: 8,
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400E' }}>Show All</Text>
+              <Ionicons name="close" size={12} color="#92400E" />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Top 2 Main Mode Tabs: Pet Essentials | Pets for Sale */}
         <View style={styles.mainTabsRow}>
           <TouchableOpacity
@@ -297,57 +383,57 @@ export default function CatalogScreen({ navigation, route }) {
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
               {shopTab === 'essentials'
                 ? categories.map((cat) => {
-                    const active = selectedCategory.toLowerCase() === cat.toLowerCase();
-                    return (
-                      <TouchableOpacity
-                        key={cat}
-                        activeOpacity={0.8}
-                        onPress={() => setSelectedCategory(cat)}
-                        style={[styles.sidebarItem, active && styles.sidebarItemActive]}
+                  const active = selectedCategory.toLowerCase() === cat.toLowerCase();
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      activeOpacity={0.8}
+                      onPress={() => setSelectedCategory(cat)}
+                      style={[styles.sidebarItem, active && styles.sidebarItemActive]}
+                    >
+                      {active && <View style={styles.sidebarActiveBar} />}
+                      <View style={[styles.sidebarIconCircle, active && styles.sidebarIconCircleActive]}>
+                        <Ionicons
+                          name={getEssentialIcon(cat)}
+                          size={16}
+                          color={active ? colors.primaryDark : '#64748B'}
+                        />
+                      </View>
+                      <Text
+                        numberOfLines={2}
+                        style={[styles.sidebarLabel, active && styles.sidebarLabelActive]}
                       >
-                        {active && <View style={styles.sidebarActiveBar} />}
-                        <View style={[styles.sidebarIconCircle, active && styles.sidebarIconCircleActive]}>
-                          <Ionicons
-                            name={getEssentialIcon(cat)}
-                            size={16}
-                            color={active ? colors.primaryDark : '#64748B'}
-                          />
-                        </View>
-                        <Text
-                          numberOfLines={2}
-                          style={[styles.sidebarLabel, active && styles.sidebarLabelActive]}
-                        >
-                          {cat}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })
+                        {cat}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
                 : petCategories.map((petCat) => {
-                    const active = selectedPet === petCat.id;
-                    return (
-                      <TouchableOpacity
-                        key={petCat.id}
-                        activeOpacity={0.8}
-                        onPress={() => setSelectedPet(petCat.id)}
-                        style={[styles.sidebarItem, active && styles.sidebarItemActive]}
+                  const active = selectedPet === petCat.id;
+                  return (
+                    <TouchableOpacity
+                      key={petCat.id}
+                      activeOpacity={0.8}
+                      onPress={() => setSelectedPet(petCat.id)}
+                      style={[styles.sidebarItem, active && styles.sidebarItemActive]}
+                    >
+                      {active && <View style={styles.sidebarActiveBar} />}
+                      <View style={[styles.sidebarIconCircle, active && styles.sidebarIconCircleActive]}>
+                        <Ionicons
+                          name={getPetTypeIcon(petCat.id || petCat.name)}
+                          size={16}
+                          color={active ? colors.primaryDark : '#64748B'}
+                        />
+                      </View>
+                      <Text
+                        numberOfLines={2}
+                        style={[styles.sidebarLabel, active && styles.sidebarLabelActive]}
                       >
-                        {active && <View style={styles.sidebarActiveBar} />}
-                        <View style={[styles.sidebarIconCircle, active && styles.sidebarIconCircleActive]}>
-                          <Ionicons
-                            name={getPetTypeIcon(petCat.id || petCat.name)}
-                            size={16}
-                            color={active ? colors.primaryDark : '#64748B'}
-                          />
-                        </View>
-                        <Text
-                          numberOfLines={2}
-                          style={[styles.sidebarLabel, active && styles.sidebarLabelActive]}
-                        >
-                          {petCat.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+                        {petCat.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
             </ScrollView>
           </View>
 

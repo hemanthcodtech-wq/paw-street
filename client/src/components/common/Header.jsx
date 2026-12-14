@@ -98,7 +98,7 @@ export default function Header() {
               <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center text-amber-600 shrink-0 group-hover:scale-105 transition-transform">
                 <MapPin className="w-4 h-4 fill-amber-500/20" />
               </div>
-              <div className="truncate">
+              <div className="min-w-0 flex-1 truncate">
                 <div className="flex items-center gap-1 text-[11px] font-bold text-amber-700 uppercase tracking-wider">
                   <span>Deliver to</span>
                   <ChevronDown className="w-3 h-3 text-amber-600 group-hover:translate-y-0.5 transition-transform" />
@@ -254,15 +254,15 @@ export default function Header() {
         <div className="md:hidden py-1.5 border-t border-slate-100/80 flex items-center">
           <button
             onClick={() => setIsLocationModalOpen(true)}
-            className="flex items-center gap-2 text-left group w-full"
+            className="flex items-center gap-2 text-left group w-full min-w-0 overflow-hidden"
           >
             <div className="w-6 h-6 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 shrink-0">
               <MapPin className="w-3.5 h-3.5 fill-amber-500 text-amber-600" />
             </div>
-            <div className="flex items-center gap-1 text-xs text-slate-700">
-              <span className="text-slate-400 font-normal">Deliver to</span>
-              <span className="font-bold text-slate-900">{selectedLocation.shortDisplay || 'Hyderabad, Telangana'}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-600 ml-0.5" />
+            <div className="flex items-center gap-1 text-xs text-slate-700 min-w-0 flex-1">
+              <span className="text-slate-400 font-normal shrink-0">Deliver to</span>
+              <span className="font-bold text-slate-900 truncate">{selectedLocation.shortDisplay || 'Hyderabad, Telangana'}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-600 ml-0.5 shrink-0" />
             </div>
           </button>
         </div>

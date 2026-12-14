@@ -23,7 +23,7 @@ export default function StoresScreen({ navigation }) {
           setLiveStores(data.stores);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -59,21 +59,19 @@ export default function StoresScreen({ navigation }) {
       <View style={styles.container}>
         <View style={styles.header}>
           <View style={styles.headerTop}>
-            <View style={styles.headerTitleWrap}>
-              <Text style={styles.headerTitle}>Pet Stores</Text>
-              <Text style={styles.headerSubtitle} numberOfLines={1}>
-                {filterNearbyOnly
-                  ? `Showing stores within ${NEARBY_RADIUS_KM} km of ${selectedLocation?.area || 'your location'}`
-                  : `All partner stores • ${storesWithDistance.length} listed`}
-              </Text>
-            </View>
+            <Text style={styles.headerTitle}>Pet Stores</Text>
             <TouchableOpacity style={styles.changeLocBtn} onPress={openLocationModal} activeOpacity={0.8}>
-              <Ionicons name="location" size={13} color="#D97706" />
-              <Text style={styles.changeLocBtnText} numberOfLines={1}>
+              <Ionicons name="location" size={13} color="#D97706" style={{ flexShrink: 0 }} />
+              <Text style={styles.changeLocBtnText} numberOfLines={1} ellipsizeMode="tail">
                 {selectedLocation?.area || 'Change Pin'}
               </Text>
             </TouchableOpacity>
           </View>
+          <Text style={styles.headerSubtitle} numberOfLines={2}>
+            {filterNearbyOnly
+              ? `Showing stores within ${NEARBY_RADIUS_KM} km of ${selectedLocation?.area || 'your location'}`
+              : `All partner stores • ${storesWithDistance.length} listed`}
+          </Text>
 
           {/* All Stores vs Nearby Filter Bar */}
           <View style={styles.filterTabsRow}>
@@ -131,7 +129,13 @@ export default function StoresScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.storeCard}
                 activeOpacity={0.85}
-                onPress={() => navigation.navigate('CatalogTab')}
+                onPress={() =>
+                  navigation.navigate('CatalogTab', {
+                    storeId: String(item.id || item._id || ''),
+                    storeName: item.name || item.storeName || 'Store',
+                    navTs: Date.now(),
+                  })
+                }
               >
                 <View style={styles.imgWrap}>
                   {item.image ? (
@@ -210,20 +214,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
-  },
-  headerTitleWrap: {
-    flex: 1,
+    gap: 10,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: '900',
     color: colors.textPrimary,
+    flexShrink: 0,
   },
   headerSubtitle: {
     fontSize: 12,
     color: colors.textSecondary,
-    marginTop: 2,
+    marginTop: 4,
+    lineHeight: 16,
   },
   changeLocBtn: {
     flexDirection: 'row',
@@ -232,15 +235,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF3C7',
     borderWidth: 1,
     borderColor: '#FDE68A',
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
-    maxWidth: 145,
+    maxWidth: '58%',
+    flexShrink: 1,
+    overflow: 'hidden',
   },
   changeLocBtnText: {
     fontSize: 11,
     fontWeight: '800',
     color: '#D97706',
+    flexShrink: 1,
   },
   filterTabsRow: {
     flexDirection: 'row',

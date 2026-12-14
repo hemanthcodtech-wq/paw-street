@@ -379,7 +379,12 @@ export default function VendorProductsScreen({ navigation }) {
       </View>
 
       {/* Section Tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 0, marginBottom: 10 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 4, alignItems: 'center', gap: 8 }}
+      >
         {[
           ...(showRetailTab ? [{ id: 'retail', label: `📦 Pet Store (${products.filter(isRetailItem).length})` }] : []),
           ...(showVetTab ? [{ id: 'veterinary', label: `🩺 Vet Clinic (${products.filter((p) => isServiceCategoryMatch(p, 'veterinary')).length})` }] : []),
@@ -408,6 +413,9 @@ export default function VendorProductsScreen({ navigation }) {
               setActiveSection(tab.id);
             }}
             style={{
+              minHeight: 36,
+              justifyContent: 'center',
+              alignItems: 'center',
               paddingHorizontal: 12,
               paddingVertical: 8,
               borderRadius: 12,
@@ -426,7 +434,7 @@ export default function VendorProductsScreen({ navigation }) {
                     : colors.surfaceBorder,
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: '800', color: tab.id === 'request-new' || activeSection === tab.id ? '#FFF' : colors.textSecondary }}>
+            <Text style={{ fontSize: 12, lineHeight: 16, includeFontPadding: false, fontWeight: '800', color: tab.id === 'request-new' || activeSection === tab.id ? '#FFF' : colors.textSecondary }}>
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -490,12 +498,19 @@ export default function VendorProductsScreen({ navigation }) {
             </TouchableOpacity>
           </View>
         }
-        renderItem={({ item }) => (
+        renderItem={({ item }) => {
+          const validVarPrices = Array.isArray(item.variants)
+            ? item.variants.map((v) => Number(v.price) || 0).filter((n) => n > 0)
+            : [];
+          const displayPrice = validVarPrices.length > 0 ? Math.min(...validVarPrices) : item.price;
+          return (
           <View style={styles.productCard}>
             <Image source={{ uri: item.image }} style={styles.productImg} />
             <Text style={styles.productCategory}>{item.category}</Text>
             <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
-            <Text style={styles.productPrice}>₹{item.price}</Text>
+            <Text style={styles.productPrice}>
+              {validVarPrices.length > 0 ? `From ₹${displayPrice}` : `₹${displayPrice}`}
+            </Text>
             {!isServiceItem(item) && (
               <Text style={styles.stockCount}>Stock: {item.stock}</Text>
             )}
@@ -525,7 +540,8 @@ export default function VendorProductsScreen({ navigation }) {
               />
             </View>
           </View>
-        )}
+          );
+        }}
       />
 
       {/* Add Product Modal */}

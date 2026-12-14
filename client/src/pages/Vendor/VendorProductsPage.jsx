@@ -543,18 +543,60 @@ export default function VendorProductsPage() {
       productFormData.category === '__custom__' ? customCategoryName.trim() : productFormData.category;
     const isCustom = productFormData.category === '__custom__';
 
-    const payload = productFormData.category === 'pet-sale'
-      ? {
-          ...productFormData,
-          name: `${productFormData.petType} - ${productFormData.breed}`,
-          mrp: productFormData.price,
-          stockCount: editingProduct ? productFormData.stockCount : 1
+    let payload;
+    if (productFormData.category === 'pet-sale') {
+      if (!(Number(productFormData.price) > 0)) {
+        alert('Please enter a valid Amount.');
+        return;
+      }
+      payload = {
+        ...productFormData,
+        name: `${productFormData.petType} - ${productFormData.breed}`,
+        mrp: productFormData.price,
+        stockCount: editingProduct ? productFormData.stockCount : 1
+      };
+    } else {
+      const rawVariants = Array.isArray(productFormData.variants) ? productFormData.variants : [];
+      if (rawVariants.length > 0) {
+        const hasInvalidVariant = rawVariants.some(
+          (v) => !String(v.label || '').trim() || !(Number(v.price) > 0)
+        );
+        if (hasInvalidVariant) {
+          alert('Please enter Size / Qty and Price for each added pack size.');
+          return;
         }
-      : {
+        const cleanedVariants = rawVariants.map((v) => ({
+          label: String(v.label).trim(),
+          price: Number(v.price),
+          mrp: Number(v.mrp) || Number(v.price)
+        }));
+        const baseVar = cleanedVariants.reduce(
+          (min, v) => (v.price < min.price ? v : min),
+          cleanedVariants[0]
+        );
+        payload = {
           ...productFormData,
           category: resolvedCategory,
-          isCustomCategory: isCustom
+          isCustomCategory: isCustom,
+          variants: cleanedVariants,
+          price: baseVar.price,
+          mrp: baseVar.mrp
         };
+      } else {
+        if (!(Number(productFormData.price) > 0)) {
+          alert('Please enter a valid Selling Price.');
+          return;
+        }
+        payload = {
+          ...productFormData,
+          category: resolvedCategory,
+          isCustomCategory: isCustom,
+          variants: [],
+          price: Number(productFormData.price),
+          mrp: Number(productFormData.mrp) || Number(productFormData.price)
+        };
+      }
+    }
     if (editingProduct) {
       updateProduct(editingProduct.id, payload);
     } else {
@@ -1025,12 +1067,28 @@ export default function VendorProductsPage() {
                       </td>
 
                       <td className="py-3 px-4">
-                        <div>
-                          <p className="font-black text-slate-900">₹{product.price}</p>
-                          {product.mrp && product.mrp > product.price && (
-                            <p className="text-[10px] text-slate-400 line-through">₹{product.mrp}</p>
-                          )}
-                        </div>
+                        {(() => {
+                          const hasVars = Array.isArray(product.variants) && product.variants.length > 0;
+                          const minVar = hasVars
+                            ? product.variants.reduce((min, v) => (Number(v.price) < Number(min.price) ? v : min), product.variants[0])
+                            : null;
+                          const shownPrice = minVar ? Number(minVar.price) : product.price;
+                          const shownMrp = minVar ? Number(minVar.mrp) : product.mrp;
+                          return (
+                            <div>
+                              <p className="font-black text-slate-900">
+                                {hasVars ? `From ₹${shownPrice}` : `₹${shownPrice}`}
+                              </p>
+                              {hasVars ? (
+                                <p className="text-[10px] text-amber-700 font-bold">{product.variants.length} pack sizes</p>
+                              ) : (
+                                shownMrp && shownMrp > shownPrice && (
+                                  <p className="text-[10px] text-slate-400 line-through">₹{shownMrp}</p>
+                                )
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       <td className="py-3 px-4">
@@ -1428,70 +1486,81 @@ export default function VendorProductsPage() {
                   </div>
                 </div>
 
-                <div className={isPetSaleForm ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-3 gap-3'}>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      {isPetSaleForm ? 'Amount (₹) *' : 'Selling Price (₹) *'}
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min="1"
-                      value={productFormData.price}
-                      onChange={(e) => setProductFormData({ ...productFormData, price: e.target.value })}
-                      placeholder="849"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
-                    />
-                  </div>
+                {(() => {
+                  const hasSizeVariants = !isPetSaleForm && (productFormData.variants || []).length > 0;
+                  return (
+                    <div className={isPetSaleForm ? 'grid grid-cols-2 gap-3' : hasSizeVariants ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-3 gap-3'}>
+                      {!hasSizeVariants && (
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            {isPetSaleForm ? 'Amount (₹) *' : 'Selling Price (₹) *'}
+                          </label>
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            value={productFormData.price}
+                            onChange={(e) => setProductFormData({ ...productFormData, price: e.target.value })}
+                            placeholder="849"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
+                          />
+                        </div>
+                      )}
 
-                  {isPetSaleForm && (
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Stock Quantity *
-                      </label>
-                      <input
-                        type="number"
-                        required
-                        min="0"
-                        value={productFormData.stockCount ?? 1}
-                        onChange={(e) => setProductFormData({ ...productFormData, stockCount: Number(e.target.value) })}
-                        placeholder="1"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
-                      />
+                      {isPetSaleForm && (
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Stock Quantity *
+                          </label>
+                          <input
+                            type="number"
+                            required
+                            min="0"
+                            value={productFormData.stockCount ?? 1}
+                            onChange={(e) => setProductFormData({ ...productFormData, stockCount: Number(e.target.value) })}
+                            placeholder="1"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
+                          />
+                        </div>
+                      )}
+
+                      {!isPetSaleForm && (
+                        <>
+                          {!hasSizeVariants && (
+                            <div>
+                              <label className="block font-bold text-slate-700 mb-1">
+                                MRP / Strike Price
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                value={productFormData.mrp || ''}
+                                onChange={(e) => setProductFormData({ ...productFormData, mrp: e.target.value })}
+                                placeholder="999"
+                                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                              />
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="block font-bold text-slate-700 mb-1">
+                              Initial Stock *
+                            </label>
+                            <input
+                              type="number"
+                              required
+                              min="0"
+                              value={productFormData.stockCount || ''}
+                              onChange={(e) => setProductFormData({ ...productFormData, stockCount: e.target.value })}
+                              placeholder="25"
+                              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
-                  )}
-
-                  {!isPetSaleForm && <>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      MRP / Strike Price
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={productFormData.mrp || ''}
-                      onChange={(e) => setProductFormData({ ...productFormData, mrp: e.target.value })}
-                      placeholder="999"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Initial Stock *
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min="0"
-                      value={productFormData.stockCount || ''}
-                      onChange={(e) => setProductFormData({ ...productFormData, stockCount: e.target.value })}
-                      placeholder="25"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                    />
-                  </div>
-                  </>}
-                </div>
+                  );
+                })()}
 
                 <div className={isPetSaleForm ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-2 gap-3'}>
                   <div>

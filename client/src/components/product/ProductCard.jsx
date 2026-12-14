@@ -16,9 +16,23 @@ export default function ProductCard({ product, layout = 'grid' }) {
   const cartItem = items.find(item => item.id === product.id);
   const inCartQty = cartItem ? cartItem.quantity : 0;
 
-  const defaultSize = product.selectedSize || (product.sizes && product.sizes[0]?.size) || 'Standard';
-  const displayPrice = product.sizes ? (product.sizes.find(s => s.isDefault)?.price || product.price) : product.price;
-  const displayMrp = product.sizes ? (product.sizes.find(s => s.isDefault)?.mrp || product.mrp) : product.mrp;
+  const normalizedVariants = Array.isArray(product.variants) && product.variants.length > 0
+    ? product.variants.map((v, idx) => ({
+        size: v.label || v.size || 'Standard',
+        price: Number(v.price) || 0,
+        mrp: Number(v.mrp) || Number(v.price) || 0,
+        isDefault: idx === 0
+      }))
+    : (Array.isArray(product.sizes) ? product.sizes : []);
+  const minVariant = normalizedVariants.length > 0
+    ? normalizedVariants.reduce(
+        (min, v) => (v.price > 0 && (min.price <= 0 || v.price < min.price) ? v : min),
+        normalizedVariants[0]
+      )
+    : null;
+  const defaultSize = product.selectedSize || (normalizedVariants[0]?.size) || 'Standard';
+  const displayPrice = minVariant ? minVariant.price : product.price;
+  const displayMrp = minVariant ? minVariant.mrp : product.mrp;
 
   const serviceSalon = isServiceCard ? {
     id: product.vendorId || product.storeId || product.id,

@@ -221,18 +221,18 @@ export default function StoresPage() {
                   alt={store.name}
                   className="w-20 h-20 rounded-2xl object-contain bg-slate-50 p-1 border border-slate-100 shrink-0 group-hover:scale-105 transition-transform"
                 />
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-heading font-bold text-slate-900 text-base group-hover:text-amber-600 transition-colors">
+                <div className="space-y-1 flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-heading font-bold text-slate-900 text-base group-hover:text-amber-600 transition-colors truncate">
                       {store.name}
                     </h3>
-                    <span className="flex items-center gap-1 bg-amber-50 text-amber-800 px-2 py-0.5 rounded-lg text-xs font-bold">
+                    <span className="flex items-center gap-1 bg-amber-50 text-amber-800 px-2 py-0.5 rounded-lg text-xs font-bold shrink-0">
                       <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                       {store.rating}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500">{store.category}</p>
-                  <p className="text-[11px] text-slate-400">{store.address}</p>
+                  <p className="text-xs text-slate-500 truncate">{store.category}</p>
+                  <p className="text-[11px] text-slate-400 truncate">{store.address}</p>
                   <div className="flex items-center gap-3 pt-1 text-xs font-semibold">
                     <span className="text-slate-600 flex items-center gap-1">
                       <MapPin className="w-3 h-3 text-amber-500" /> {store.distance}
@@ -256,7 +256,7 @@ export default function StoresPage() {
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
               <span className="text-xs text-slate-500">Free delivery on ₹{store.freeDeliveryAbove}+</span>
               <Link
-                to={`/store/${store.id}`}
+                to={`/products?vendorId=${store.id}&storeName=${encodeURIComponent(store.name)}`}
                 className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1 group-hover:gap-1.5"
               >
                 <span>View Store Catalog</span>

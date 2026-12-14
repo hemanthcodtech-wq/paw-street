@@ -50,6 +50,7 @@ function normalizeProduct(p) {
     description: p.description || '',
     inStock: (p.stock || 0) > 0,
     stockCount: p.stock || 0,
+    variants: Array.isArray(p.variants) ? p.variants : [],
     isFlashDeal: p.isFlashDeal || false,
     // These two fields are critical for vendor order tracking
     vendor: vendorId,
@@ -75,6 +76,8 @@ export default function ProductsPage() {
 
   const searchQuery = searchParams.get('search') || '';
   const activeCategory = categoryId || searchParams.get('category') || '';
+  const activeVendorId = searchParams.get('vendorId') || '';
+  const activeStoreName = searchParams.get('storeName') || '';
 
   const [products, setProducts] = useState([]);
   const [liveAdminCategories, setLiveAdminCategories] = useState([]);
@@ -98,6 +101,7 @@ export default function ProductsPage() {
       const params = new URLSearchParams();
       if (searchQuery) params.set('search', searchQuery);
       if (selectedType !== 'all') params.set('type', selectedType);
+      if (activeVendorId) params.set('vendorId', activeVendorId);
 
       const res = await api.getProducts(params.toString());
       if (res?.success && Array.isArray(res.products)) {
@@ -110,7 +114,7 @@ export default function ProductsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery, selectedType]);
+  }, [searchQuery, selectedType, activeVendorId]);
 
   useEffect(() => {
     fetchProducts();
@@ -137,6 +141,10 @@ export default function ProductsPage() {
   // Client-side filter + sort
   const filteredProducts = useMemo(() => {
     let list = [...products];
+
+    if (activeVendorId) {
+      list = list.filter(p => String(p.vendorId || p.vendor || '') === String(activeVendorId));
+    }
 
     // Category match (loose: check both id and name, including pet-sale alias)
     if (activeCategory && activeCategory !== 'all') {
@@ -188,7 +196,9 @@ export default function ProductsPage() {
   }, [products, activeCategory, activeSubcategory, selectedPetType, priceMax, instantDeliveryOnly, selectedSort]);
 
   const currentCategoryObj = CATEGORIES.find(c => c.id === activeCategory);
-  const pageTitle = searchQuery
+  const pageTitle = activeVendorId && activeStoreName
+    ? `${activeStoreName} Catalog`
+    : searchQuery
     ? `Results for "${searchQuery}"`
     : currentCategoryObj
     ? currentCategoryObj.name
@@ -205,7 +215,7 @@ export default function ProductsPage() {
   return (
     <div className="space-y-6 pb-12">
       
-      {/* Page Title */}
+        {/* Page Title */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="font-heading font-black text-slate-900 text-xl sm:text-2xl md:text-3xl">
@@ -217,6 +227,23 @@ export default function ProductsPage() {
             </p>
           )}
         </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {activeVendorId && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = new URLSearchParams(searchParams);
+                next.delete('vendorId');
+                next.delete('storeName');
+                setSearchParams(next);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-1.5 transition-colors"
+            >
+              <span>Store: {activeStoreName || 'Selected Store'}</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
 
         {/* Type Switcher: Products vs Services */}
         <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
@@ -234,9 +261,10 @@ export default function ProductsPage() {
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              {t.label}
+              <span>{t.label}</span>
             </button>
           ))}
+        </div>
         </div>
       </div>
 
@@ -248,9 +276,12 @@ export default function ProductsPage() {
             type="text"
             placeholder="Search products, brands, categories..."
             value={searchQuery}
-            onChange={(e) =>
-              setSearchParams(e.target.value ? { search: e.target.value } : {})
-            }
+            onChange={(e) => {
+              const next = new URLSearchParams(searchParams);
+              if (e.target.value) next.set('search', e.target.value);
+              else next.delete('search');
+              setSearchParams(next);
+            }}
             className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:border-[#E5A015] focus:bg-white shadow-2xs transition-colors"
           />
         </div>

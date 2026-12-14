@@ -54,7 +54,15 @@ function normalizeProduct(p) {
     description: p.description || '',
     inStock: (p.stock || 0) > 0,
     stockCount: p.stock || 0,
-    sizes: p.sizes || [], 
+    variants: Array.isArray(p.variants) ? p.variants : [],
+    sizes: Array.isArray(p.variants) && p.variants.length > 0
+      ? p.variants.map((v, idx) => ({
+          size: v.label || v.size || 'Option',
+          price: Number(v.price) || 0,
+          mrp: Number(v.mrp) || Number(v.price) || 0,
+          isDefault: idx === 0
+        }))
+      : (p.sizes || []),
     features: p.features || [],
     feedingGuide: p.feedingGuide || '',
     composition: p.composition || ''
