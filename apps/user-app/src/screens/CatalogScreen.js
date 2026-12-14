@@ -392,13 +392,13 @@ export default function CatalogScreen({ navigation, route }) {
                     activeOpacity={0.85}
                     onPress={() => navigation.navigate('ProductDetail', { product: item })}
                   >
-                    {item.image ? (
-                      <Image source={{ uri: item.image }} style={styles.cardImg} />
-                    ) : (
-                      <View style={[styles.cardImg, { backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center' }]}>
+                    <View style={styles.cardImgBox}>
+                      {item.image ? (
+                        <Image source={{ uri: item.image }} style={styles.cardImg} />
+                      ) : (
                         <Ionicons name="paw-outline" size={28} color="#CBD5E1" />
-                      </View>
-                    )}
+                      )}
+                    </View>
                     <Text style={styles.cardBrand} numberOfLines={1}>
                       {shopTab === 'pets' ? (item.breed || item.petType || item.brand) : item.brand}
                     </Text>
@@ -711,12 +711,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
+  cardImgBox: {
+    width: '100%',
+    height: 102,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    padding: 6,
+    marginBottom: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
   cardImg: {
     width: '100%',
-    height: 92,
-    borderRadius: 10,
-    marginBottom: 6,
-    resizeMode: 'cover',
+    height: '100%',
+    resizeMode: 'contain',
   },
   cardBrand: {
     fontSize: 9,

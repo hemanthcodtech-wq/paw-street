@@ -234,7 +234,8 @@ const styles = StyleSheet.create({
   productImage: {
     width: '100%',
     height: 300,
-    resizeMode: 'cover',
+    backgroundColor: '#FFFFFF',
+    resizeMode: 'contain',
   },
   detailsCard: {
     backgroundColor: colors.surface,

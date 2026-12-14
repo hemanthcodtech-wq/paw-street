@@ -1053,7 +1053,8 @@ const styles = StyleSheet.create({
     height: 120,
     borderRadius: 12,
     marginBottom: 8,
-    resizeMode: 'cover',
+    backgroundColor: '#F8FAFC',
+    resizeMode: 'contain',
   },
   productBrand: {
     fontSize: 10,

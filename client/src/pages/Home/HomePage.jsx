@@ -414,8 +414,8 @@ export default function HomePage() {
                 </div>
 
                 {/* Right Image */}
-                <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-slate-100">
-                  <img src={store.image} alt={store.name} className="w-full h-full object-cover" />
+                <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-slate-100 bg-slate-50 p-0.5 flex items-center justify-center">
+                  <img src={store.image} alt={store.name} className="w-full h-full object-contain" />
                 </div>
               </Link>
             )

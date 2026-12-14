@@ -515,7 +515,8 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 12,
-    resizeMode: 'cover',
+    backgroundColor: '#F8FAFC',
+    resizeMode: 'contain',
   },
   thumbFallback: {
     alignItems: 'center',

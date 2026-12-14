@@ -294,11 +294,19 @@ const styles = StyleSheet.create({
   },
   imgWrap: {
     position: 'relative',
+    width: '100%',
+    height: 112,
+    backgroundColor: '#F8FAFC',
+    padding: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
   storeImg: {
     width: '100%',
-    height: 94,
-    resizeMode: 'cover',
+    height: '100%',
+    resizeMode: 'contain',
   },
   statusBadge: {
     position: 'absolute',

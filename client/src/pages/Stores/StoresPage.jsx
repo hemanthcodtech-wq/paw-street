@@ -109,7 +109,7 @@ export default function StoresPage() {
               <img
                 src={store.image}
                 alt={store.name}
-                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border border-amber-200 shrink-0"
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-contain bg-slate-50 p-1 border border-amber-200 shrink-0"
               />
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
@@ -219,7 +219,7 @@ export default function StoresPage() {
                 <img
                   src={store.image}
                   alt={store.name}
-                  className="w-20 h-20 rounded-2xl object-cover border border-slate-100 shrink-0 group-hover:scale-105 transition-transform"
+                  className="w-20 h-20 rounded-2xl object-contain bg-slate-50 p-1 border border-slate-100 shrink-0 group-hover:scale-105 transition-transform"
                 />
                 <div className="space-y-1 flex-1">
                   <div className="flex items-center justify-between">

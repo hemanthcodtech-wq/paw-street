@@ -221,7 +221,8 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 8,
-    resizeMode: 'cover',
+    backgroundColor: '#F8FAFC',
+    resizeMode: 'contain',
   },
   itemInfo: {
     flex: 1,
