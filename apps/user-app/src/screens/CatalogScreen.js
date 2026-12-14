@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput, Modal } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput, Modal, ScrollView } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { PET_CATEGORIES } from '../data/mockData';
@@ -9,19 +9,58 @@ import SafeScreen from '../components/SafeScreen';
 
 const API_URL = 'https://pawsnear.com/api';
 
+function getEssentialIcon(catName) {
+  const c = String(catName || '').toLowerCase();
+  if (c === 'all') return 'apps';
+  if (c.includes('food')) return 'restaurant';
+  if (c.includes('treat')) return 'nutrition';
+  if (c.includes('groom')) return 'cut';
+  if (c.includes('toy')) return 'football';
+  if (c.includes('bed')) return 'bed';
+  if (c.includes('med')) return 'medkit';
+  if (c.includes('accessor')) return 'bag-handle';
+  return 'pricetag';
+}
+
+function getPetTypeIcon(idOrName) {
+  const s = String(idOrName || '').toLowerCase();
+  if (s.includes('all')) return 'paw';
+  if (s.includes('dog')) return 'paw';
+  if (s.includes('cat')) return 'heart';
+  if (s.includes('bird')) return 'paper-plane';
+  if (s.includes('fish')) return 'water';
+  return 'happy';
+}
+
 export default function CatalogScreen({ navigation, route }) {
   const { addToCart } = useCart();
+  const [shopTab, setShopTab] = useState(() => {
+    const cf = String(route?.params?.categoryFilter || '').toLowerCase();
+    return cf.includes('pets for sale') || cf.includes('pet-sale') ? 'pets' : 'essentials';
+  });
   const [selectedPet, setSelectedPet] = useState('all');
-  const [selectedCategory, setSelectedCategory] = useState(route?.params?.categoryFilter || 'All');
+  const [selectedCategory, setSelectedCategory] = useState(() => {
+    const cf = String(route?.params?.categoryFilter || '');
+    if (!cf || cf.toLowerCase().includes('pets for sale') || cf.toLowerCase().includes('pet-sale')) return 'All';
+    return cf;
+  });
+  const [sortBy, setSortBy] = useState('popular'); // 'popular' | 'price_asc' | 'price_desc'
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
-  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds', 'Accessories', 'Pets for Sale']);
+  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds', 'Accessories']);
   const [liveProducts, setLiveProducts] = useState([]);
   const [variantProduct, setVariantProduct] = useState(null);
 
   useEffect(() => {
-    if (route?.params?.categoryFilter) {
-      setSelectedCategory(route.params.categoryFilter);
+    const cf = route?.params?.categoryFilter;
+    if (!cf) return;
+    const lower = String(cf).toLowerCase();
+    if (lower.includes('pets for sale') || lower.includes('pet-sale')) {
+      setShopTab('pets');
+      setSelectedPet('all');
+    } else {
+      setShopTab('essentials');
+      setSelectedCategory(cf);
     }
   }, [route?.params?.categoryFilter]);
 
@@ -66,14 +105,17 @@ export default function CatalogScreen({ navigation, route }) {
         .then((data) => {
           if (!mounted || !data?.success) return;
           if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
-            setPetCategories(data.petCategories);
+            const hasAll = data.petCategories.some((p) => String(p.id).toLowerCase() === 'all');
+            setPetCategories(
+              hasAll ? data.petCategories : [{ id: 'all', name: 'All Pets', icon: 'paw' }, ...data.petCategories]
+            );
           }
           if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
             const clean = data.productCategories.filter((c) => {
               const lc = String(c || '').trim().toLowerCase();
               return c && lc !== 'all' && !lc.includes('pets for sale');
             });
-            const nextCats = ['All', ...clean, 'Pets for Sale'];
+            const nextCats = ['All', ...clean];
             setCategories(nextCats);
             setSelectedCategory((prev) =>
               nextCats.some((c) => c.toLowerCase() === String(prev || '').toLowerCase()) ? prev : 'All'
@@ -98,6 +140,7 @@ export default function CatalogScreen({ navigation, route }) {
             brand: p.brand || p.vendorName || 'PAW NEAR',
             petType: (p.petType || 'all').toLowerCase(),
             category: p.category || 'Food',
+            weight: p.weight || p.packSize || '',
           }));
           setLiveProducts(mapped);
           AsyncStorage.setItem('paw_catalog_cache', JSON.stringify(mapped)).catch(() => {});
@@ -124,201 +167,335 @@ export default function CatalogScreen({ navigation, route }) {
     return s;
   };
 
-  const filtered = liveProducts.filter(p => {
-    const selPet = normalizePet(selectedPet);
-    const prodPet = normalizePet(p.petType);
-    const matchPet = selPet === 'all' || prodPet === selPet || prodPet === 'all';
-    const prodCat = String(p.category || '').toLowerCase();
-    const selCat = String(selectedCategory || 'All').toLowerCase();
-    const matchCat =
-      selCat === 'all' ||
-      prodCat === selCat ||
-      (selCat === 'pets for sale' && (prodCat.includes('pets for sale') || prodCat.includes('pet-sale'))) ||
-      (selCat !== 'all' && prodCat.includes(selCat));
-    const matchQuery = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                       p.brand.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchPet && matchCat && matchQuery;
-  });
+  const isPetSaleItem = (p) => {
+    const c = String(p?.category || '').toLowerCase();
+    return c.includes('pets for sale') || c.includes('pet-sale');
+  };
+
+  const filtered = liveProducts
+    .filter((p) => {
+      const petItem = isPetSaleItem(p);
+      if (shopTab === 'pets' && !petItem) return false;
+      if (shopTab === 'essentials' && petItem) return false;
+
+      if (shopTab === 'pets') {
+        const selPet = normalizePet(selectedPet);
+        const prodPet = normalizePet(p.petType);
+        const matchPet = selPet === 'all' || prodPet === selPet || prodPet === 'all';
+        if (!matchPet) return false;
+      } else {
+        const prodCat = String(p.category || '').toLowerCase();
+        const selCat = String(selectedCategory || 'All').toLowerCase();
+        const matchCat =
+          selCat === 'all' ||
+          prodCat === selCat ||
+          (selCat !== 'all' && prodCat.includes(selCat)) ||
+          (selCat === 'accessories' && prodCat.includes('accessor'));
+        if (!matchCat) return false;
+      }
+
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        String(p.name || '').toLowerCase().includes(q) ||
+        String(p.brand || '').toLowerCase().includes(q) ||
+        String(p.breed || '').toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      if (sortBy === 'price_asc') return Number(a.price || 0) - Number(b.price || 0);
+      if (sortBy === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);
+      return 0;
+    });
+
+  const cycleSort = () => {
+    setSortBy((prev) => (prev === 'popular' ? 'price_asc' : prev === 'price_asc' ? 'price_desc' : 'popular'));
+  };
+
+  const sortLabel = sortBy === 'price_asc' ? 'Low-High' : sortBy === 'price_desc' ? 'High-Low' : 'Sort';
+  const activePetObj = petCategories.find((p) => p.id === selectedPet);
+  const rightHeading =
+    shopTab === 'pets'
+      ? activePetObj?.name || 'All Pets'
+      : selectedCategory === 'All'
+        ? 'All Essentials'
+        : `${selectedCategory} Products`;
 
   return (
     <SafeScreen backgroundColor={colors.background}>
       <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Pet Store & Supplies</Text>
-        <TouchableOpacity
-          style={styles.cartIconWrapper}
-          onPress={() => navigation.navigate('CartTab')}
-        >
-          <Ionicons name="bag-handle-outline" size={22} color={colors.textPrimary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Search Input */}
-      <View style={styles.searchContainer}>
-        <Ionicons name="search" size={18} color={colors.textSecondary} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search by brand, item, health benefit..."
-          placeholderTextColor={colors.textMuted}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Pet filter row */}
-      <View style={styles.filterRow}>
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          data={petCategories}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[
-                styles.petFilterBtn,
-                selectedPet === item.id && styles.petFilterBtnActive
-              ]}
-              onPress={() => setSelectedPet(item.id)}
-            >
-              <Text style={[
-                styles.petFilterText,
-                selectedPet === item.id && styles.petFilterTextActive
-              ]}>
-                {item.name}
-              </Text>
-            </TouchableOpacity>
-          )}
-        />
-      </View>
-
-      {/* Product category tags */}
-      <View style={styles.catTagsRow}>
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          data={categories}
-          keyExtractor={item => item}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[
-                styles.catTag,
-                selectedCategory === item && styles.catTagActive
-              ]}
-              onPress={() => setSelectedCategory(item)}
-            >
-              <Text style={[
-                styles.catTagText,
-                selectedCategory === item && styles.catTagTextActive
-              ]}>
-                {item}
-              </Text>
-            </TouchableOpacity>
-          )}
-        />
-      </View>
-
-      {/* Products list */}
-      <FlatList
-        data={filtered}
-        keyExtractor={item => item.id}
-        numColumns={2}
-        contentContainerStyle={styles.listContent}
-        columnWrapperStyle={styles.columnWrapper}
-        renderItem={({ item }) => (
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Pet Store & Supplies</Text>
           <TouchableOpacity
-            style={styles.card}
-            activeOpacity={0.8}
-            onPress={() => navigation.navigate('ProductDetail', { product: item })}
+            style={styles.cartIconWrapper}
+            onPress={() => navigation.navigate('CartTab')}
           >
-            {item.image ? (
-              <Image source={{ uri: item.image }} style={styles.cardImg} />
-            ) : (
-              <View style={[styles.cardImg, { backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center' }]}>
-                <Ionicons name="paw-outline" size={30} color="#CBD5E1" />
-              </View>
-            )}
-            <Text style={styles.cardBrand}>{item.brand}</Text>
-            <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
-            <View style={styles.ratingBox}>
-              <Ionicons name="star" size={12} color={colors.star} />
-              <Text style={styles.ratingVal}>{item.rating}</Text>
-              <Text style={styles.weightVal}>• {item.weight}</Text>
+            <Ionicons name="bag-handle-outline" size={20} color={colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Search Input */}
+        <View style={styles.searchContainer}>
+          <Ionicons name="search" size={18} color={colors.textSecondary} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder={shopTab === 'pets' ? 'Search pets, breeds...' : 'Search food, treats, meds, toys...'}
+            placeholderTextColor={colors.textMuted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Top 2 Main Mode Tabs: Pet Essentials | Pets for Sale */}
+        <View style={styles.mainTabsRow}>
+          <TouchableOpacity
+            style={[styles.mainTabBtn, shopTab === 'essentials' && styles.mainTabBtnActive]}
+            activeOpacity={0.85}
+            onPress={() => setShopTab('essentials')}
+          >
+            <Ionicons
+              name="bag-handle"
+              size={16}
+              color={shopTab === 'essentials' ? '#0F172A' : '#64748B'}
+            />
+            <Text style={[styles.mainTabText, shopTab === 'essentials' && styles.mainTabTextActive]}>
+              Pet Essentials
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.mainTabBtn, shopTab === 'pets' && styles.mainTabBtnActive]}
+            activeOpacity={0.85}
+            onPress={() => setShopTab('pets')}
+          >
+            <Ionicons
+              name="paw"
+              size={16}
+              color={shopTab === 'pets' ? '#0F172A' : '#64748B'}
+            />
+            <Text style={[styles.mainTabText, shopTab === 'pets' && styles.mainTabTextActive]}>
+              Pets for Sale
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Split Layout: Left Vertical Categories Sidebar + Right 2-Column Product Grid (Option 2) */}
+        <View style={styles.splitBody}>
+          {/* Left Vertical Categories Sidebar */}
+          <View style={styles.leftSidebar}>
+            <View style={styles.sidebarHeaderBox}>
+              <Ionicons name="grid" size={16} color="#FFFFFF" />
+              <Text style={styles.sidebarHeaderText}>Categories</Text>
             </View>
-            <View style={styles.bottomRow}>
-              <Text style={styles.cardPrice}>₹{item.price}</Text>
-              {(item.stock !== undefined && Number(item.stock) <= 0) ? (
-                <View style={[styles.quickAddBtn, { backgroundColor: '#FEE2E2' }]}>
-                  <Text style={[styles.quickAddText, { color: '#DC2626' }]}>OUT OF STOCK</Text>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
+              {shopTab === 'essentials'
+                ? categories.map((cat) => {
+                    const active = selectedCategory.toLowerCase() === cat.toLowerCase();
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        activeOpacity={0.8}
+                        onPress={() => setSelectedCategory(cat)}
+                        style={[styles.sidebarItem, active && styles.sidebarItemActive]}
+                      >
+                        {active && <View style={styles.sidebarActiveBar} />}
+                        <View style={[styles.sidebarIconCircle, active && styles.sidebarIconCircleActive]}>
+                          <Ionicons
+                            name={getEssentialIcon(cat)}
+                            size={16}
+                            color={active ? colors.primaryDark : '#64748B'}
+                          />
+                        </View>
+                        <Text
+                          numberOfLines={2}
+                          style={[styles.sidebarLabel, active && styles.sidebarLabelActive]}
+                        >
+                          {cat}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })
+                : petCategories.map((petCat) => {
+                    const active = selectedPet === petCat.id;
+                    return (
+                      <TouchableOpacity
+                        key={petCat.id}
+                        activeOpacity={0.8}
+                        onPress={() => setSelectedPet(petCat.id)}
+                        style={[styles.sidebarItem, active && styles.sidebarItemActive]}
+                      >
+                        {active && <View style={styles.sidebarActiveBar} />}
+                        <View style={[styles.sidebarIconCircle, active && styles.sidebarIconCircleActive]}>
+                          <Ionicons
+                            name={getPetTypeIcon(petCat.id || petCat.name)}
+                            size={16}
+                            color={active ? colors.primaryDark : '#64748B'}
+                          />
+                        </View>
+                        <Text
+                          numberOfLines={2}
+                          style={[styles.sidebarLabel, active && styles.sidebarLabelActive]}
+                        >
+                          {petCat.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+            </ScrollView>
+          </View>
+
+          {/* Right Product Grid Area (2 Products per Row) */}
+          <View style={styles.rightContent}>
+            <View style={styles.rightHeaderRow}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.rightTitle} numberOfLines={1}>{rightHeading}</Text>
+                <Text style={styles.rightSub}>
+                  {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'}
+                </Text>
+              </View>
+              <TouchableOpacity style={styles.sortPill} onPress={cycleSort} activeOpacity={0.8}>
+                <Ionicons name="swap-vertical" size={13} color="#0F172A" />
+                <Text style={styles.sortPillText}>{sortLabel}</Text>
+              </TouchableOpacity>
+            </View>
+
+            {filtered.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Ionicons name={shopTab === 'pets' ? 'paw-outline' : 'cube-outline'} size={38} color="#CBD5E1" />
+                <Text style={styles.emptyTitle}>
+                  {shopTab === 'pets' ? 'No pets listed here yet' : 'No products available yet'}
+                </Text>
+                <Text style={styles.emptySub}>
+                  {shopTab === 'pets'
+                    ? 'Switch pet type on the left or check back soon.'
+                    : 'Try selecting another category on the left sidebar.'}
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                data={filtered}
+                keyExtractor={(item) => item.id}
+                numColumns={2}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.listContent}
+                columnWrapperStyle={styles.columnWrapper}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={styles.card}
+                    activeOpacity={0.85}
+                    onPress={() => navigation.navigate('ProductDetail', { product: item })}
+                  >
+                    {item.image ? (
+                      <Image source={{ uri: item.image }} style={styles.cardImg} />
+                    ) : (
+                      <View style={[styles.cardImg, { backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center' }]}>
+                        <Ionicons name="paw-outline" size={28} color="#CBD5E1" />
+                      </View>
+                    )}
+                    <Text style={styles.cardBrand} numberOfLines={1}>
+                      {shopTab === 'pets' ? (item.breed || item.petType || item.brand) : item.brand}
+                    </Text>
+                    <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
+                    <View style={styles.ratingBox}>
+                      <Ionicons name="star" size={11} color={colors.star} />
+                      <Text style={styles.ratingVal}>{item.rating || '4.8'}</Text>
+                      {!!(shopTab === 'pets' ? item.age : item.weight) && (
+                        <Text style={styles.weightVal} numberOfLines={1}>
+                          • {shopTab === 'pets' ? `Age: ${item.age}` : item.weight}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={styles.priceLine}>
+                      <Text style={styles.cardPrice}>₹{item.price}</Text>
+                      {item.mrp && Number(item.mrp) > Number(item.price) ? (
+                        <Text style={styles.cardMrp}>₹{item.mrp}</Text>
+                      ) : null}
+                    </View>
+                    {(item.stock !== undefined && Number(item.stock) <= 0) ? (
+                      <View style={[styles.fullAddBtn, { backgroundColor: '#FEE2E2' }]}>
+                        <Text style={[styles.fullAddText, { color: '#DC2626' }]}>OUT OF STOCK</Text>
+                      </View>
+                    ) : shopTab === 'pets' ? (
+                      <TouchableOpacity
+                        style={styles.fullAddBtn}
+                        onPress={() => navigation.navigate('ProductDetail', { product: item })}
+                      >
+                        <Ionicons name="paw" size={12} color="#FFF" />
+                        <Text style={styles.fullAddText}>View & Adopt</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity
+                        style={styles.fullAddBtn}
+                        onPress={() => handleQuickAdd(item)}
+                      >
+                        <Ionicons name="cart-outline" size={13} color="#FFF" />
+                        <Text style={styles.fullAddText}>Add to Cart</Text>
+                      </TouchableOpacity>
+                    )}
+                  </TouchableOpacity>
+                )}
+              />
+            )}
+          </View>
+        </View>
+
+        {/* Variant / Pack Size Picker Modal */}
+        <Modal
+          visible={!!variantProduct}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setVariantProduct(null)}
+        >
+          <TouchableOpacity
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={() => setVariantProduct(null)}
+          >
+            <View style={styles.variantSheet} onStartShouldSetResponder={() => true}>
+              <View style={styles.sheetHeader}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={styles.sheetTitle} numberOfLines={1}>
+                    {variantProduct?.name}
+                  </Text>
+                  <Text style={styles.sheetSub}>Select pack size / quantity</Text>
                 </View>
-              ) : (
-                <TouchableOpacity
-                  style={styles.quickAddBtn}
-                  onPress={() => handleQuickAdd(item)}
-                >
-                  <Text style={styles.quickAddText}>ADD</Text>
+                <TouchableOpacity onPress={() => setVariantProduct(null)}>
+                  <Ionicons name="close" size={22} color="#64748B" />
                 </TouchableOpacity>
-              )}
+              </View>
+
+              {(variantProduct?.variants || []).map((v, idx) => (
+                <TouchableOpacity
+                  key={`${v.label}-${idx}`}
+                  style={styles.variantOptionRow}
+                  onPress={() => handleSelectVariant(v)}
+                  activeOpacity={0.8}
+                >
+                  <View>
+                    <Text style={styles.variantLabel}>{v.label}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                      <Text style={styles.variantPrice}>₹{v.price}</Text>
+                      {v.mrp && Number(v.mrp) > Number(v.price) ? (
+                        <Text style={styles.variantMrp}>₹{v.mrp}</Text>
+                      ) : null}
+                    </View>
+                  </View>
+                  <View style={styles.variantAddPill}>
+                    <Text style={styles.variantAddText}>ADD</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
             </View>
           </TouchableOpacity>
-        )}
-      />
-
-      {/* Variant / Pack Size Picker Modal */}
-      <Modal
-        visible={!!variantProduct}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setVariantProduct(null)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setVariantProduct(null)}
-        >
-          <View style={styles.variantSheet} onStartShouldSetResponder={() => true}>
-            <View style={styles.sheetHeader}>
-              <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={styles.sheetTitle} numberOfLines={1}>
-                  {variantProduct?.name}
-                </Text>
-                <Text style={styles.sheetSub}>Select pack size / quantity</Text>
-              </View>
-              <TouchableOpacity onPress={() => setVariantProduct(null)}>
-                <Ionicons name="close" size={22} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-
-            {(variantProduct?.variants || []).map((v, idx) => (
-              <TouchableOpacity
-                key={`${v.label}-${idx}`}
-                style={styles.variantOptionRow}
-                onPress={() => handleSelectVariant(v)}
-                activeOpacity={0.8}
-              >
-                <View>
-                  <Text style={styles.variantLabel}>{v.label}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                    <Text style={styles.variantPrice}>₹{v.price}</Text>
-                    {v.mrp && Number(v.mrp) > Number(v.price) ? (
-                      <Text style={styles.variantMrp}>₹{v.mrp}</Text>
-                    ) : null}
-                  </View>
-                </View>
-                <View style={styles.variantAddPill}>
-                  <Text style={styles.variantAddText}>ADD</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </TouchableOpacity>
-      </Modal>
-    </View>
+        </Modal>
+      </View>
     </SafeScreen>
   );
 }
@@ -332,19 +509,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 6,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '900',
     color: colors.textPrimary,
   },
   cartIconWrapper: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -355,88 +532,190 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    marginHorizontal: 16,
+    marginHorizontal: 14,
     marginBottom: 8,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderRadius: 12,
     gap: 8,
     borderWidth: 1,
-    borderColor: colors.borderLight,
+    borderColor: colors.border,
   },
   searchInput: {
     flex: 1,
     fontSize: 13,
     color: colors.textPrimary,
+    paddingVertical: 0,
   },
-  filterRow: {
-    paddingHorizontal: 16,
+  mainTabsRow: {
+    flexDirection: 'row',
+    marginHorizontal: 14,
     marginBottom: 8,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 3,
+    gap: 4,
   },
-  petFilterBtn: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 18,
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
+  mainTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 10,
   },
-  petFilterBtnActive: {
-    backgroundColor: colors.textPrimary,
-    borderColor: colors.textPrimary,
+  mainTabBtnActive: {
+    backgroundColor: '#FFB703',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
   },
-  petFilterText: {
+  mainTabText: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.textPrimary,
+    color: '#475569',
   },
-  petFilterTextActive: {
-    color: '#FFF',
+  mainTabTextActive: {
+    fontWeight: '900',
+    color: '#0F172A',
   },
-  catTagsRow: {
-    paddingHorizontal: 16,
-    marginBottom: 10,
+  splitBody: {
+    flex: 1,
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
   },
-  catTag: {
-    backgroundColor: colors.surfaceSecondary,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 12,
-    marginRight: 6,
+  leftSidebar: {
+    width: 86,
+    backgroundColor: '#F8FAFC',
+    borderRightWidth: 1,
+    borderRightColor: '#E2E8F0',
   },
-  catTagActive: {
-    backgroundColor: '#FED7AA',
+  sidebarHeaderBox: {
+    margin: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+    backgroundColor: '#023047',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
   },
-  catTagText: {
+  sidebarHeaderText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  sidebarItem: {
+    position: 'relative',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    gap: 4,
+  },
+  sidebarItemActive: {
+    backgroundColor: '#FFFBEB',
+  },
+  sidebarActiveBar: {
+    position: 'absolute',
+    left: 0,
+    top: 8,
+    bottom: 8,
+    width: 3.5,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+    backgroundColor: colors.primaryDark,
+  },
+  sidebarIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  sidebarIconCircleActive: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  sidebarLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#475569',
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+  sidebarLabelActive: {
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  rightContent: {
+    flex: 1,
+    backgroundColor: '#FAF7F2',
+  },
+  rightHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  rightTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  rightSub: {
+    fontSize: 10,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  sortPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  sortPillText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  catTagTextActive: {
-    color: colors.primaryDark,
+    fontWeight: '800',
+    color: '#0F172A',
   },
   listContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingBottom: 110,
   },
   columnWrapper: {
     justifyContent: 'space-between',
   },
   card: {
-    width: '48%',
+    width: '48.6%',
     backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 12,
-    marginBottom: 14,
+    borderRadius: 14,
+    padding: 8,
+    marginBottom: 10,
     borderWidth: 1,
-    borderColor: colors.borderLight,
+    borderColor: '#E2E8F0',
   },
   cardImg: {
     width: '100%',
-    height: 110,
+    height: 92,
     borderRadius: 10,
-    marginBottom: 8,
+    marginBottom: 6,
     resizeMode: 'cover',
   },
   cardBrand: {
@@ -446,47 +725,79 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   cardName: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 11,
+    fontWeight: '800',
     color: colors.textPrimary,
-    marginVertical: 4,
-    minHeight: 32,
+    marginTop: 2,
+    marginBottom: 4,
+    minHeight: 28,
+    lineHeight: 14,
   },
   ratingBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginBottom: 8,
+    gap: 3,
+    marginBottom: 4,
   },
   ratingVal: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
     color: colors.textPrimary,
   },
   weightVal: {
-    fontSize: 10,
+    fontSize: 9,
     color: colors.textMuted,
+    flex: 1,
   },
-  bottomRow: {
+  priceLine: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 5,
+    marginBottom: 7,
   },
   cardPrice: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '900',
     color: colors.textPrimary,
   },
-  quickAddBtn: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  cardMrp: {
+    fontSize: 10,
+    color: '#94A3B8',
+    textDecorationLine: 'line-through',
   },
-  quickAddText: {
+  fullAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: '#023047',
+    borderRadius: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+  },
+  fullAddText: {
     color: '#FFF',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
+  },
+  emptyBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  emptyTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#334155',
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  emptySub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 4,
+    textAlign: 'center',
   },
   modalOverlay: {
     flex: 1,
