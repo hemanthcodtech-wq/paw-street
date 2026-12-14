@@ -98,6 +98,15 @@ export default function ServicesPage() {
     initialTab === 'clinic' ? 'clinic' : initialTab === 'boarding' ? 'boarding' : 'grooming'
   );
 
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'clinic' || tab === 'boarding' || tab === 'grooming') {
+      setActiveCategoryTab(tab);
+    } else if (!tab) {
+      setActiveCategoryTab('grooming');
+    }
+  }, [searchParams]);
+
   // Delivery Channel Filter: 'all' | 'home' | 'clinic'
   const [locationChannelFilter, setLocationChannelFilter] = useState('all');
 
