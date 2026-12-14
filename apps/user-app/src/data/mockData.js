@@ -13,12 +13,3 @@ export const SERVICES = [];
 
 export const COUPONS = [];
 
-export const USER_SEED = {
-  id: 'guest',
-  name: 'Guest User',
-  email: '',
-  phone: '',
-  role: 'customer',
-  pets: []
-};
-

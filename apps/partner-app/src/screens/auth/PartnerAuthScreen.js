@@ -255,17 +255,6 @@ export default function PartnerAuthScreen({ navigation }) {
                   : 'Sign In to Fleet Captain Hub'}
               </Text>
             </TouchableOpacity>
-
-            {/* Quick Demo Credentials Link */}
-            <TouchableOpacity
-              style={styles.demoFillBtn}
-              onPress={() => {
-                setLoginEmail(selectedRole === 'vendor' ? 'vendor@pawstreet.com' : 'delivery@pawstreet.com');
-                setLoginPassword('password123');
-              }}
-            >
-              <Text style={styles.demoFillText}>⚡ Autofill Demo {selectedRole === 'vendor' ? 'Vendor' : 'Rider'} Login</Text>
-            </TouchableOpacity>
           </View>
         )}
 
@@ -796,15 +785,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '900',
-  },
-  demoFillBtn: {
-    marginTop: 12,
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  demoFillText: {
-    fontSize: 12,
-    color: '#FB8500',
-    fontWeight: '700',
   },
 });

@@ -59,36 +59,25 @@ export function AuthProvider({ children }) {
       const res = await api.sendOtp(email, purpose);
       return res;
     } catch (e) {
-      return { success: true, message: 'OTP sent to email (simulated in offline dev mode)' };
+      return { success: false, message: e.message || 'Failed to send verification code.' };
     }
   };
 
   const verifyEmailOtp = async (email, otp) => {
     try {
       const res = await api.verifyOtp(email, otp);
-      if (res && res.success && res.user) {
+      if (res && res.success && res.user && res.token) {
         saveAuthSession(res.user, res.token);
+        return res;
       }
-      return res;
+      return { success: false, message: res?.message || 'Invalid or expired OTP code.' };
     } catch (e) {
-      return { success: true, message: 'OTP verified successfully' };
+      return { success: false, message: e.message || 'Verification failed.' };
     }
   };
 
-  const loginWithPhone = (phone, otp) => {
-    const defaultUser = {
-      id: `usr-${Date.now()}`,
-      name: 'Pet Parent',
-      email: '',
-      phone: phone.startsWith('+91') ? phone : `+91 ${phone}`,
-      avatar: '',
-      isLoggedIn: true,
-      memberSince: '2026',
-      walletBalance: 0,
-      role: 'customer'
-    };
-    saveAuthSession(defaultUser, 'paw_jwt_dev_token_phone');
-    setIsAuthModalOpen(false);
+  const loginWithPhone = () => {
+    return { success: false, message: 'Please sign in using email & password or Google.' };
   };
 
   const uploadAvatar = async (file) => {
@@ -124,10 +113,8 @@ export function AuthProvider({ children }) {
       if (res && res.success && res.user && res.token) {
         saveAuthSession(res.user, res.token);
         return { success: true, user: res.user };
-      } else if (res && !res.success) {
-        return { success: false, message: res.message || 'Invalid email or password' };
       }
-      return { success: true };
+      return { success: false, message: res?.message || 'Invalid email or password' };
     } catch (err) {
       console.warn('Login request failed', err);
       return { success: false, message: err.message };

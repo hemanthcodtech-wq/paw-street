@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SEED_VENDOR, SEED_DELIVERY_RIDER, VENDOR_ORDERS, VENDOR_PRODUCTS } from '../data/mockPartnerData';
 
 const DEFAULT_API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -100,7 +99,7 @@ class PartnerApiService {
     if (res && res.success && res.rider) {
       return res.rider;
     }
-    return SEED_DELIVERY_RIDER;
+    return null;
   }
 }
 

@@ -19,7 +19,7 @@ export default function VendorDashboardScreen({ navigation }) {
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.storeInfo}>
-          <Text style={styles.storeName}>{partnerUser?.storeName || 'Paw Street Central'}</Text>
+          <Text style={styles.storeName}>{partnerUser?.storeName || 'Pet Store'}</Text>
           <Text style={styles.ownerSubtitle}>Logged in as {partnerUser?.ownerName || partnerUser?.name || 'Vendor'}</Text>
         </View>
 

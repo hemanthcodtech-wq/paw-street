@@ -81,8 +81,8 @@ export default function AccountScreen({ navigation }) {
 
   const openEditProfile = () => {
     setEditName(user?.name || 'Pet Parent');
-    setEditEmail(user?.email || 'customer@thepawstreet.com');
-    setEditPhone(user?.phone || '+91 98450 11223');
+    setEditEmail(user?.email || '');
+    setEditPhone(user?.phone || '');
     setEditModalVisible(true);
   };
 
@@ -145,8 +145,8 @@ export default function AccountScreen({ navigation }) {
         </TouchableOpacity>
         <View style={styles.profileInfo}>
           <Text style={styles.userName}>{user?.name || 'Pet Parent'}</Text>
-          <Text style={styles.userEmail}>{user?.email || 'customer@thepawstreet.com'}</Text>
-          <Text style={styles.userPhone}>{user?.phone || '+91 98450 11223'}</Text>
+          {!!user?.email && <Text style={styles.userEmail}>{user.email}</Text>}
+          {!!user?.phone && <Text style={styles.userPhone}>{user.phone}</Text>}
           {saveSuccessNotice && (
             <View style={styles.savedPill}>
               <Ionicons name="checkmark-circle" size={12} color="#15803D" />

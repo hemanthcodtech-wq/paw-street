@@ -22,7 +22,7 @@ import { api } from '../../services/api';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { user, loginWithPhone, loginWithEmail, loginWithGoogle, startGoogleAuthBridge, sendEmailOtp, verifyEmailOtp } = useAuth();
+  const { user, loginWithEmail, loginWithGoogle, startGoogleAuthBridge, sendEmailOtp, verifyEmailOtp } = useAuth();
 
   const [authMethod, setAuthMethod] = useState('email'); // 'email' | 'phone'
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -96,8 +96,7 @@ export default function LoginPage() {
     const target = `${phoneNumber}@sms.pawnear.com`;
     const res = await verifyEmailOtp(target, otp);
     setIsLoading(false);
-    if (res && res.success) {
-      loginWithPhone(phoneNumber, otp);
+    if (res && res.success && res.token) {
       navigate('/');
     } else {
       setErrorMessage(res?.message || 'Invalid or expired OTP code.');

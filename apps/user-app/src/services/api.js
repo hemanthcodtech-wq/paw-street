@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PRODUCTS, STORES, SERVICES, COUPONS, USER_SEED } from '../data/mockData';
 
 const DEFAULT_API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -102,19 +101,11 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify({ email: emailOrPhone, password })
     });
-    if (res && res.token) {
+    if (res && res.success && res.token && res.user) {
       await AsyncStorage.setItem('paw_user_token', res.token);
-      return { success: true, user: res.user || USER_SEED };
+      return { success: true, token: res.token, user: res.user };
     }
-    // Offline / Demo fallback
-    return {
-      success: true,
-      user: {
-        ...USER_SEED,
-        email: emailOrPhone.includes('@') ? emailOrPhone : 'customer@thepawstreet.com',
-        phone: !emailOrPhone.includes('@') ? emailOrPhone : '+91 98450 11223'
-      }
-    };
+    throw new Error(res?.message || 'Invalid email or password');
   }
 
   async createOrder(orderPayload) {

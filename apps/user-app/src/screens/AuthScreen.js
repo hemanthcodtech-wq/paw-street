@@ -291,7 +291,7 @@ export default function AuthScreen({ navigation }) {
               <Ionicons name="mail-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
               <TextInput
                 style={styles.textInput}
-                placeholder="e.g. customer@thepawstreet.com"
+                placeholder="e.g. priya@example.com"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="email-address"
                 autoCapitalize="none"
@@ -360,14 +360,6 @@ export default function AuthScreen({ navigation }) {
           <Text style={styles.toggleTextAction}>
             {isSignUp ? ' Customer Login' : ' Sign Up'}
           </Text>
-        </TouchableOpacity>
-
-        {/* Continue as Guest */}
-        <TouchableOpacity
-          style={styles.guestBtn}
-          onPress={() => navigation.replace('MainTabs')}
-        >
-          <Text style={styles.guestText}>Continue as Guest →</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -531,14 +523,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#FB8500',
-  },
-  guestBtn: {
-    marginTop: 14,
-    alignItems: 'center',
-  },
-  guestText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#94A3B8',
   },
 });

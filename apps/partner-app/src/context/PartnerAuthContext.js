@@ -1,15 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { SEED_VENDOR, SEED_DELIVERY_RIDER } from '../data/mockPartnerData';
 import { partnerApi } from '../services/api';
 
 const PartnerAuthContext = createContext();
 
 export function PartnerAuthProvider({ children }) {
   const [partnerRole, setPartnerRole] = useState('vendor'); // 'vendor' | 'delivery'
-  const [partnerUser, setPartnerUser] = useState(SEED_VENDOR);
-  const [isLoggedIn, setIsLoggedIn] = useState(true);
+  const [partnerUser, setPartnerUser] = useState(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -18,23 +17,27 @@ export function PartnerAuthProvider({ children }) {
 
   const loadSavedSession = async () => {
     try {
-      const savedRole = await AsyncStorage.getItem('paw_partner_role');
-      const savedUser = await AsyncStorage.getItem('paw_partner_user');
+      const [savedRole, savedUser, savedToken] = await Promise.all([
+        AsyncStorage.getItem('paw_partner_role'),
+        AsyncStorage.getItem('paw_partner_user'),
+        AsyncStorage.getItem('paw_partner_token'),
+      ]);
 
       if (savedRole) {
         setPartnerRole(savedRole);
       }
 
-      if (savedUser) {
+      if (savedUser && savedToken) {
         setPartnerUser(JSON.parse(savedUser));
         setIsLoggedIn(true);
       } else {
-        const defaultUser = (savedRole || 'vendor') === 'vendor' ? SEED_VENDOR : SEED_DELIVERY_RIDER;
-        setPartnerUser(defaultUser);
-        setIsLoggedIn(true);
+        setPartnerUser(null);
+        setIsLoggedIn(false);
       }
     } catch (e) {
       console.warn('Error reading partner session:', e);
+      setPartnerUser(null);
+      setIsLoggedIn(false);
     } finally {
       setLoading(false);
     }
@@ -42,10 +45,7 @@ export function PartnerAuthProvider({ children }) {
 
   const switchRole = async (role) => {
     setPartnerRole(role);
-    const targetUser = role === 'vendor' ? SEED_VENDOR : SEED_DELIVERY_RIDER;
-    setPartnerUser(targetUser);
     await AsyncStorage.setItem('paw_partner_role', role);
-    await AsyncStorage.setItem('paw_partner_user', JSON.stringify(targetUser));
   };
 
   const loginPartner = async (email, password, role) => {

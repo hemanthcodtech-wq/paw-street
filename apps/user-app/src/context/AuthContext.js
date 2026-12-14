@@ -4,7 +4,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import * as Location from 'expo-location';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { USER_SEED } from '../data/mockData';
 import { api } from '../services/api';
 
 Notifications.setNotificationHandler({
@@ -18,8 +17,8 @@ Notifications.setNotificationHandler({
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(USER_SEED);
-  const [isLoggedIn, setIsLoggedIn] = useState(true);
+  const [user, setUser] = useState(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [pets, setPets] = useState([]);
   const [hasPinnedLocation, setHasPinnedLocation] = useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
@@ -129,10 +128,14 @@ export function AuthProvider({ children }) {
 
   const loadSavedSession = async () => {
     try {
-      const [savedUser, savedLocRaw] = await Promise.all([
+      const [savedUser, savedLocRaw, tok1, tok2, tok3] = await Promise.all([
         AsyncStorage.getItem('paw_user_profile'),
         AsyncStorage.getItem('paw_saved_location'),
+        AsyncStorage.getItem('paw_user_token'),
+        AsyncStorage.getItem('paw_token'),
+        AsyncStorage.getItem('token'),
       ]);
+      const authTok = tok1 || tok2 || tok3;
 
       let localPinned = null;
       if (savedLocRaw) {
@@ -146,7 +149,7 @@ export function AuthProvider({ children }) {
         } catch (_) {}
       }
 
-      if (savedUser) {
+      if (savedUser && authTok) {
         const parsed = JSON.parse(savedUser);
         setUser(parsed);
         setIsLoggedIn(true);
@@ -161,16 +164,12 @@ export function AuthProvider({ children }) {
           await AsyncStorage.setItem('paw_saved_location', JSON.stringify(awsLoc)).catch(() => {});
         }
       } else {
-        setUser(USER_SEED);
-        setIsLoggedIn(true);
+        setUser(null);
+        setIsLoggedIn(false);
         setPets([]);
       }
 
       // Refresh AWS profile to sync saved pinnedLocation across devices
-      const authTok =
-        (await AsyncStorage.getItem('paw_user_token')) ||
-        (await AsyncStorage.getItem('paw_token')) ||
-        (await AsyncStorage.getItem('token'));
       if (authTok) {
         const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
         fetch(`${baseUrl}/auth/me`, {
@@ -265,6 +264,9 @@ export function AuthProvider({ children }) {
     setUser(savedUser);
     setIsLoggedIn(true);
     setPets(savedUser.pets);
+    if (res.token) {
+      await AsyncStorage.setItem('paw_user_token', res.token);
+    }
     await AsyncStorage.setItem('paw_user_profile', JSON.stringify(savedUser));
     return { success: true, user: savedUser };
   };

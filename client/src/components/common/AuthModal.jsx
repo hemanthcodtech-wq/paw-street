@@ -1,79 +1,58 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  X, 
-  Smartphone, 
-  Mail, 
-  ArrowRight, 
-  CheckCircle2, 
-  ShieldCheck, 
-  Sparkles,
+import { Link } from 'react-router-dom';
+import {
+  X,
+  Mail,
+  ArrowRight,
   Lock,
-  RefreshCw
+  Eye,
+  EyeOff,
+  AlertCircle
 } from 'lucide-react';
 import Logo from './Logo';
 import { useAuth } from '../../context/AuthContext';
 
 export default function AuthModal() {
-  const { isAuthModalOpen, setIsAuthModalOpen, loginWithPhone, loginWithGoogle, startGoogleAuthBridge } = useAuth();
-  
-  const [authMethod, setAuthMethod] = useState('email'); // 'email' | 'phone'
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const { isAuthModalOpen, setIsAuthModalOpen, loginWithEmail, startGoogleAuthBridge } = useAuth();
+
   const [emailAddress, setEmailAddress] = useState('');
   const [password, setPassword] = useState('');
-  const [step, setStep] = useState('input'); // 'input' | 'otp'
-  const [otpValues, setOtpValues] = useState(['', '', '', '']);
-  const [timer, setTimer] = useState(30);
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  useEffect(() => {
-    let interval = null;
-    if (step === 'otp' && timer > 0) {
-      interval = setInterval(() => setTimer(t => t - 1), 1000);
-    }
-    return () => clearInterval(interval);
-  }, [step, timer]);
-
   if (!isAuthModalOpen) return null;
 
-  const handleSendOtp = (e) => {
-    e.preventDefault();
-    setStep('otp');
-    setTimer(30);
+  const handleClose = () => {
+    setIsAuthModalOpen(false);
+    setErrorMessage('');
   };
 
-  const handleVerifyOtp = (e) => {
+  const handleEmailLogin = async (e) => {
     e.preventDefault();
-    loginWithPhone(phoneNumber, otpValues.join(''));
-  };
-
-  const handleOtpChange = (index, value) => {
-    if (value.length <= 1) {
-      const newOtp = [...otpValues];
-      newOtp[index] = value;
-      setOtpValues(newOtp);
-      // Auto focus next input
-      if (value && index < 3) {
-        const nextInput = document.getElementById(`otp-input-${index + 1}`);
-        if (nextInput) nextInput.focus();
-      }
+    if (!emailAddress.trim() || !password) {
+      setErrorMessage('Please enter both your email address and password.');
+      return;
+    }
+    setIsLoading(true);
+    setErrorMessage('');
+    const res = await loginWithEmail(emailAddress.trim(), password);
+    setIsLoading(false);
+    if (!res || !res.success) {
+      setErrorMessage(res?.message || 'Invalid email address or password.');
     }
   };
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md shadow-2xl border border-slate-100 overflow-hidden relative max-h-[92vh] sm:max-h-[85vh] flex flex-col animate-in slide-in-from-bottom duration-300">
-        
         {/* Mobile Grab Bar */}
         <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto my-2 sm:hidden shrink-0" />
 
         {/* Close Button */}
         <button
-          onClick={() => {
-            setIsAuthModalOpen(false);
-            setStep('input');
-          }}
+          onClick={handleClose}
           className="absolute right-4 top-4 z-10 w-8 h-8 rounded-full bg-white/80 hover:bg-white text-slate-600 flex items-center justify-center transition-colors shadow-xs"
           aria-label="Close"
         >
@@ -88,127 +67,104 @@ export default function AuthModal() {
               <Logo size="md" showText={false} to="" />
             </div>
           </div>
-          <h3 className="font-heading font-extrabold text-lg sm:text-xl text-white">Welcome to PAW NEAR</h3>
-          <p className="text-xs text-amber-100 mt-1">India's Fastest 15-Min Pet Food & Care Platform</p>
+          <h3 className="font-heading font-extrabold text-lg sm:text-xl text-white">Sign In to PAW NEAR</h3>
+          <p className="text-xs text-amber-100 mt-1">Sign in or create an account to continue</p>
         </div>
 
         {/* Modal Form */}
-        <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain flex-1">
-          {step === 'input' ? (
-            <div className="space-y-4">
-              
-              {/* Input Form */}
-              <form onSubmit={handleSendOtp} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Enter Email Address
-                  </label>
-                  <div className="flex items-center rounded-xl border border-slate-200 focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-200 overflow-hidden bg-slate-50 px-3 py-2.5">
-                    <Mail className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
-                    <input
-                      type="email"
-                      value={emailAddress}
-                      onChange={(e) => setEmailAddress(e.target.value)}
-                      placeholder="alex.pawlover@gmail.com"
-                      className="w-full text-sm bg-transparent outline-none font-medium text-slate-900"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full py-3 bg-amber-500 hover:bg-amber-600 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
-                >
-                  <span>{isLoading ? 'Sending Verification...' : 'Get Instant OTP'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </form>
-
-              {/* Social Login Separator */}
-              <div className="relative py-2 flex items-center justify-center">
-                <div className="border-t border-slate-200 w-full" />
-                <span className="bg-white px-3 text-[11px] text-slate-400 uppercase font-semibold absolute">
-                  Or continue with
-                </span>
-              </div>
-
-              {/* Google Social Login */}
-              <button
-                type="button"
-                onClick={() => startGoogleAuthBridge('customer')}
-                className="w-full py-2.5 px-4 border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-2xs"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                </svg>
-                <span>Continue with Google</span>
-              </button>
+        <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain flex-1 space-y-4">
+          {errorMessage && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-800 px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+              <span>{errorMessage}</span>
             </div>
-          ) : (
-            /* OTP Verification Step */
-            <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <div className="text-center">
-                <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-2">
-                  <Lock className="w-6 h-6" />
-                </div>
-                <h4 className="font-bold text-slate-900 text-sm">Enter 4-Digit Security Code</h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Code sent to <span className="font-bold text-slate-700">{authMethod === 'phone' ? `+91 ${phoneNumber}` : emailAddress}</span>
-                </p>
+          )}
+
+          <form onSubmit={handleEmailLogin} className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Email Address
+              </label>
+              <div className="flex items-center rounded-xl border border-slate-200 focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-200 overflow-hidden bg-slate-50 px-3 py-2.5">
+                <Mail className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+                <input
+                  type="email"
+                  value={emailAddress}
+                  onChange={(e) => setEmailAddress(e.target.value)}
+                  placeholder="priya@example.com"
+                  className="w-full text-sm bg-transparent outline-none font-medium text-slate-900"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Password
+              </label>
+              <div className="flex items-center rounded-xl border border-slate-200 focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-200 overflow-hidden bg-slate-50 px-3 py-2.5">
+                <Lock className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full text-sm bg-transparent outline-none font-medium text-slate-900"
+                  required
+                />
                 <button
                   type="button"
-                  onClick={() => setStep('input')}
-                  className="text-[11px] text-amber-600 font-bold hover:underline mt-1"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="text-slate-400 hover:text-slate-600 p-1"
                 >
-                  Change {authMethod === 'phone' ? 'number' : 'email'}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+            </div>
 
-              {/* 4 Boxes OTP Input */}
-              <div className="flex justify-center gap-3 py-2">
-                {otpValues.map((digit, index) => (
-                  <input
-                    key={index}
-                    id={`otp-input-${index}`}
-                    type="text"
-                    inputMode="numeric"
-                    maxLength="1"
-                    value={digit}
-                    onChange={(e) => handleOtpChange(index, e.target.value)}
-                    className="w-12 h-12 text-center text-lg font-black bg-slate-50 border-2 border-slate-200 focus:border-amber-500 focus:bg-white rounded-2xl outline-none transition-all shadow-inner"
-                    required
-                  />
-                ))}
-              </div>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3 bg-amber-500 hover:bg-amber-600 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
+            >
+              <span>{isLoading ? 'Signing In...' : 'Sign In'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
 
-              <button
-                type="submit"
-                className="w-full py-3 bg-amber-500 hover:bg-amber-600 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
-              >
-                <span>Verify & Proceed</span>
-                <CheckCircle2 className="w-4 h-4" />
-              </button>
+          {/* Social Login Separator */}
+          <div className="relative py-1 flex items-center justify-center">
+            <div className="border-t border-slate-200 w-full" />
+            <span className="bg-white px-3 text-[11px] text-slate-400 uppercase font-semibold absolute">
+              Or continue with
+            </span>
+          </div>
 
-              <div className="text-xs text-slate-500 flex items-center justify-center gap-2 pt-2">
-                {timer > 0 ? (
-                  <span>Resend code in <strong className="text-amber-600">{timer}s</strong></span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setTimer(30)}
-                    className="text-amber-600 font-bold hover:underline flex items-center gap-1"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" /> Resend OTP
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
+          {/* Google Social Login */}
+          <button
+            type="button"
+            onClick={() => startGoogleAuthBridge('customer')}
+            className="w-full py-2.5 px-4 border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-2xs"
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+
+          <div className="pt-2 text-center text-xs text-slate-500 border-t border-slate-100">
+            Don't have an account?{' '}
+            <Link
+              to="/register"
+              onClick={handleClose}
+              className="font-extrabold text-amber-600 hover:text-amber-700 hover:underline"
+            >
+              Sign Up
+            </Link>
+          </div>
         </div>
       </div>
     </div>,

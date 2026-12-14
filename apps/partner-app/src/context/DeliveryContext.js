@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
-import { DELIVERY_ACTIVE_TASK, DELIVERY_ORDER_POOL, SEED_DELIVERY_RIDER } from '../data/mockPartnerData';
+import { DELIVERY_ACTIVE_TASK, DELIVERY_ORDER_POOL } from '../data/mockPartnerData';
 
 const DeliveryContext = createContext();
 
@@ -7,10 +7,10 @@ export function DeliveryProvider({ children }) {
   const [isDutyOnline, setIsDutyOnline] = useState(true);
   const [activeTask, setActiveTask] = useState(DELIVERY_ACTIVE_TASK);
   const [orderPool, setOrderPool] = useState(DELIVERY_ORDER_POOL);
-  const [todayTrips, setTodayTrips] = useState(SEED_DELIVERY_RIDER.todayTrips);
-  const [todayEarnings, setTodayEarnings] = useState(SEED_DELIVERY_RIDER.todayEarnings);
-  const [cashInHand, setCashInHand] = useState(SEED_DELIVERY_RIDER.cashInHand);
-  const [walletBalance, setWalletBalance] = useState(SEED_DELIVERY_RIDER.walletBalance);
+  const [todayTrips, setTodayTrips] = useState(0);
+  const [todayEarnings, setTodayEarnings] = useState(0);
+  const [cashInHand, setCashInHand] = useState(0);
+  const [walletBalance, setWalletBalance] = useState(0);
 
   const toggleDuty = () => {
     setIsDutyOnline(prev => !prev);

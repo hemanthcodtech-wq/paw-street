@@ -498,16 +498,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '900',
   },
-  demoFillBtn: {
-    marginTop: 12,
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  demoFillText: {
-    fontSize: 12,
-    color: '#059669',
-    fontWeight: '700',
-  },
   switchModeFooter: {
     flexDirection: 'row',
     justifyContent: 'center',
