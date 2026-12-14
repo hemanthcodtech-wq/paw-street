@@ -1,17 +1,127 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Modal, Alert, ScrollView, Platform } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
+const BASE_PLATFORM_SERVICES = [
+  {
+    key: 'Pet Store',
+    title: 'Pet Store',
+    description: 'Food, accessories, meds & pets',
+    icon: 'storefront',
+    bg: '#FEF3C7',
+    border: '#FDE68A',
+    iconBg: '#D97706',
+    titleColor: '#78350F',
+    badgeText: 'Visit Shop →',
+    actionType: 'route',
+    routeName: 'CatalogTab',
+  },
+  {
+    key: 'Veterinary Clinic',
+    filterKey: 'Veterinary',
+    title: 'Veterinary Clinic',
+    description: 'Doctor consult & medical care',
+    icon: 'medkit',
+    bg: '#D1FAE5',
+    border: '#A7F3D0',
+    iconBg: '#059669',
+    titleColor: '#064E3B',
+    badgeText: 'Clinics →',
+    actionType: 'filter',
+  },
+  {
+    key: 'Pet Grooming',
+    filterKey: 'Grooming',
+    title: 'Pet Grooming',
+    description: 'Wash, haircut, bath & spa',
+    icon: 'cut',
+    bg: '#EDE9FE',
+    border: '#DDD6FE',
+    iconBg: '#7C3AED',
+    titleColor: '#4C1D95',
+    badgeText: 'Grooming →',
+    actionType: 'filter',
+  },
+  {
+    key: 'Pet Boarding',
+    filterKey: 'Boarding',
+    title: 'Pet Boarding',
+    description: 'AC/Non-AC hostel & sitting',
+    icon: 'home',
+    bg: '#DBEAFE',
+    border: '#BFDBFE',
+    iconBg: '#2563EB',
+    titleColor: '#1E3A8A',
+    badgeText: 'Boarding →',
+    actionType: 'filter',
+  },
+  {
+    key: 'Mobile Pet Van Services',
+    title: 'Mobile Pet Van',
+    description: 'Doorstep AC spa & vet van',
+    icon: 'bus',
+    bg: '#FFEDD5',
+    border: '#FED7AA',
+    iconBg: '#EA580C',
+    titleColor: '#7C2D12',
+    badgeText: 'Book Slot →',
+    actionType: 'route',
+    routeName: 'MobilePetVanStores',
+  },
+  {
+    key: 'Lost Pet Alert',
+    title: 'Lost Pet Alert',
+    description: '10km radius community SOS',
+    icon: 'megaphone',
+    bg: '#FEE2E2',
+    border: '#FECACA',
+    iconBg: '#DC2626',
+    titleColor: '#991B1B',
+    badgeText: 'SOS Alert →',
+    actionType: 'route',
+    routeName: 'LostPet',
+  },
+];
+
+function mapAdminServiceToTile(svc) {
+  const rawName = String(svc?.name || svc?.id || '').trim();
+  const lower = rawName.toLowerCase();
+  const preset = BASE_PLATFORM_SERVICES.find(
+    (b) =>
+      b.key.toLowerCase() === lower ||
+      b.title.toLowerCase() === lower ||
+      (b.filterKey && lower.includes(b.filterKey.toLowerCase())) ||
+      (b.key === 'Mobile Pet Van Services' && lower.includes('van'))
+  );
+  if (preset) {
+    return {
+      ...preset,
+      title: rawName || preset.title,
+      description: svc?.description ? String(svc.description) : preset.description,
+    };
+  }
+  return {
+    key: rawName || 'Service',
+    filterKey: rawName,
+    title: rawName,
+    description: svc?.description ? String(svc.description) : 'Specialized pet care service',
+    icon: 'paw',
+    bg: '#F1F5F9',
+    border: '#CBD5E1',
+    iconBg: '#023047',
+    titleColor: '#0F172A',
+    badgeText: 'Explore →',
+    actionType: 'filter',
+  };
+}
+
 export default function ServicesScreen({ navigation, route }) {
-  const insets = useSafeAreaInsets();
-  const [selectedService, setSelectedService] = useState(null);
-  const [modalVisible, setModalVisible] = useState(false);
   const [liveServices, setLiveServices] = useState([]);
+  const [platformServices, setPlatformServices] = useState(BASE_PLATFORM_SERVICES);
   const [categoryFilter, setCategoryFilter] = useState(route?.params?.categoryFilter || 'All');
 
   useEffect(() => {
@@ -20,12 +130,30 @@ export default function ServicesScreen({ navigation, route }) {
     }
   }, [route?.params?.categoryFilter]);
 
-  useEffect(() => {
-    let mounted = true;
-    fetch(`${API_URL}/products`)
+  const loadServicesData = useCallback(() => {
+    const bust = Date.now();
+
+    fetch(`${API_URL}/platform/onboarding-config?t=${bust}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
-        if (!mounted) return;
+        const remote = data?.config?.services;
+        if (Array.isArray(remote) && remote.length > 0) {
+          const enabledTiles = remote
+            .filter((s) => s && s.enabled !== false)
+            .map(mapAdminServiceToTile);
+          const hasLostPet = enabledTiles.some((t) => t.routeName === 'LostPet');
+          if (!hasLostPet) {
+            const lostPetTile = BASE_PLATFORM_SERVICES.find((b) => b.routeName === 'LostPet');
+            if (lostPetTile) enabledTiles.push(lostPetTile);
+          }
+          setPlatformServices(enabledTiles);
+        }
+      })
+      .catch(() => {});
+
+    fetch(`${API_URL}/products?t=${bust}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
         const list = Array.isArray(data?.products) ? data.products : [];
         const onlyServices = list
           .filter((p) => p.type === 'service' || (p.category || '').toLowerCase().includes('service'))
@@ -53,142 +181,190 @@ export default function ServicesScreen({ navigation, route }) {
         setLiveServices(onlyServices);
       })
       .catch(() => {});
-    return () => { mounted = false; };
   }, []);
 
-  const handleBook = (srv) => {
-    setSelectedService(srv);
-    setModalVisible(true);
+  useEffect(() => {
+    loadServicesData();
+    const unsub = navigation?.addListener?.('focus', loadServicesData);
+    return unsub;
+  }, [navigation, loadServicesData]);
+
+  const filterChips = ['All', ...platformServices.filter((s) => s.actionType === 'filter').map((s) => s.filterKey || s.title)];
+  const uniqueFilterChips = Array.from(new Set(filterChips));
+
+  const filteredServices =
+    categoryFilter === 'All'
+      ? liveServices
+      : liveServices.filter((s) =>
+          `${s.category || ''} ${s.title || ''}`.toLowerCase().includes(String(categoryFilter).toLowerCase())
+        );
+
+  const handleTilePress = (tile) => {
+    if (tile.actionType === 'route' && tile.routeName) {
+      navigation.navigate(tile.routeName);
+      return;
+    }
+    const nextFilter = tile.filterKey || tile.title;
+    setCategoryFilter((prev) => (prev === nextFilter ? 'All' : nextFilter));
   };
 
-  const confirmBooking = () => {
-    setModalVisible(false);
-    Alert.alert('Booking Confirmed! 🎉', `Your appointment for ${selectedService.title} has been placed. Our specialist will contact you shortly.`);
-  };
+  const renderHeader = () => (
+    <View>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Our Services</Text>
+        <Text style={styles.headerSubtitle}>All pet care, clinics, grooming vans & boarding services</Text>
+      </View>
+
+      {/* All Platform Services — 2 per row */}
+      <View style={styles.gridWrap}>
+        {platformServices.map((tile) => {
+          const isSelected =
+            tile.actionType === 'filter' &&
+            categoryFilter !== 'All' &&
+            String(categoryFilter).toLowerCase() === String(tile.filterKey || tile.title).toLowerCase();
+
+          return (
+            <TouchableOpacity
+              key={tile.key}
+              style={[
+                styles.serviceTile,
+                {
+                  backgroundColor: tile.bg,
+                  borderColor: isSelected ? tile.iconBg : tile.border,
+                  borderWidth: isSelected ? 2.2 : 1.5,
+                },
+              ]}
+              onPress={() => handleTilePress(tile)}
+              activeOpacity={0.86}
+            >
+              <View style={styles.tileTopRow}>
+                <View style={[styles.tileIconCircle, { backgroundColor: tile.iconBg }]}>
+                  <Ionicons name={tile.icon} size={18} color="#FFF" />
+                </View>
+                {isSelected && (
+                  <View style={[styles.selectedTag, { backgroundColor: tile.iconBg }]}>
+                    <Text style={styles.selectedTagText}>Selected</Text>
+                  </View>
+                )}
+              </View>
+
+              <View>
+                <Text style={[styles.tileTitle, { color: tile.titleColor }]} numberOfLines={2}>
+                  {tile.title}
+                </Text>
+                <Text style={styles.tileDesc} numberOfLines={2}>
+                  {tile.description}
+                </Text>
+              </View>
+
+              <View style={[styles.tileBadge, { backgroundColor: tile.iconBg }]}>
+                <Text style={styles.tileBadgeText}>{tile.badgeText}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <View style={styles.regularHeaderRow}>
+        <Text style={styles.sectionHeaderTitle}>In-Home & Clinic Packages</Text>
+        <Text style={styles.countText}>{filteredServices.length} available</Text>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipsScroll}
+        contentContainerStyle={styles.chipsContent}
+      >
+        {uniqueFilterChips.map((cat) => {
+          const active = String(categoryFilter).toLowerCase() === String(cat).toLowerCase();
+          return (
+            <TouchableOpacity
+              key={cat}
+              onPress={() => setCategoryFilter(cat)}
+              style={[styles.filterPill, active && styles.filterPillActive]}
+            >
+              <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+                {cat === 'All' ? 'All Services' : cat}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
 
   return (
     <SafeScreen backgroundColor={colors.background}>
       <View style={styles.container}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Pet Wellness & Care</Text>
-          <Text style={styles.headerSubtitle}>Doorstep Pet Van, Community SOS & Clinic Care</Text>
-        </View>
-
-        {/* Flagship Specialty Cards Row */}
-        <View style={styles.flagshipContainer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.flagshipScroll}>
-            {/* 1. Pet Van */}
-            <TouchableOpacity
-              style={[styles.flagshipCard, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}
-              onPress={() => navigation.navigate('MobilePetVanStores')}
-              activeOpacity={0.85}
-            >
-              <View style={[styles.flagshipIconCircle, { backgroundColor: '#D97706' }]}>
-                <Ionicons name="bus" size={20} color="#FFF" />
-              </View>
-              <Text style={styles.flagshipCardTitle}>Doorstep Pet Van</Text>
-              <Text style={styles.flagshipCardSub}>Luxury Spa & Vet inside AC van at your gate</Text>
-              <View style={styles.flagshipBadge}>
-                <Text style={styles.flagshipBadgeText}>Book Slot 🚐</Text>
-              </View>
-            </TouchableOpacity>
-
-            {/* 2. Lost Pet SOS */}
-            <TouchableOpacity
-              style={[styles.flagshipCard, { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}
-              onPress={() => navigation.navigate('LostPet')}
-              activeOpacity={0.85}
-            >
-              <View style={[styles.flagshipIconCircle, { backgroundColor: '#DC2626' }]}>
-                <Ionicons name="megaphone" size={20} color="#FFF" />
-              </View>
-              <Text style={[styles.flagshipCardTitle, { color: '#991B1B' }]}>Lost Pet Alert</Text>
-              <Text style={styles.flagshipCardSub}>Broadcast lost pet to 10km radius fleet</Text>
-              <View style={[styles.flagshipBadge, { backgroundColor: '#DC2626' }]}>
-                <Text style={styles.flagshipBadgeText}>Community SOS 🚨</Text>
-              </View>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-
-        <View style={styles.regularHeaderRow}>
-          <Text style={styles.sectionHeaderTitle}>In-Home & Clinic Services</Text>
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 10 }}
-        >
-          {['All', 'Veterinary', 'Grooming', 'Boarding'].map((cat) => {
-            const active = categoryFilter === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                onPress={() => setCategoryFilter(cat)}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 7,
-                  borderRadius: 20,
-                  backgroundColor: active ? '#0F172A' : '#FFFFFF',
-                  borderWidth: 1,
-                  borderColor: active ? '#0F172A' : '#E2E8F0',
-                }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFFFFF' : '#475569' }}>
-                  {cat === 'All' ? 'All Services' : cat}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
         <FlatList
-          data={
-            categoryFilter === 'All'
-              ? liveServices
-              : liveServices.filter((s) =>
-                  `${s.category || ''} ${s.title || ''}`.toLowerCase().includes(categoryFilter.toLowerCase())
-                )
+          data={filteredServices}
+          keyExtractor={(item) => String(item.id)}
+          numColumns={2}
+          ListHeaderComponent={renderHeader}
+          columnWrapperStyle={styles.gridRow}
+          contentContainerStyle={styles.listContainer}
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Ionicons name="medkit-outline" size={30} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No vendor packages listed yet</Text>
+              <Text style={styles.emptySub}>
+                {categoryFilter === 'All'
+                  ? 'Tap any service card above like Pet Store, Mobile Pet Van or Lost Pet Alert, or check back as partners add packages.'
+                  : `No packages currently listed under ${categoryFilter}.`}
+              </Text>
+              {categoryFilter !== 'All' && (
+                <TouchableOpacity style={styles.resetFilterBtn} onPress={() => setCategoryFilter('All')}>
+                  <Text style={styles.resetFilterText}>Show All Packages</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           }
-          keyExtractor={item => item.id}
-          contentContainerStyle={[styles.listContainer, { paddingBottom: 110 }]}
           renderItem={({ item }) => (
             <TouchableOpacity
               style={styles.serviceCard}
               activeOpacity={0.85}
               onPress={() => navigation.navigate('ServiceDetail', { service: item })}
             >
-              {item.image ? (
-                <Image source={{ uri: item.image }} style={styles.serviceImage} />
-              ) : (
-                <View style={[styles.serviceImage, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
-                  <Ionicons name="paw-outline" size={34} color="#CBD5E1" />
-                </View>
-              )}
-              <View style={styles.cardContent}>
-                <View style={styles.titleRow}>
-                  <Text style={styles.title}>{item.title}</Text>
-                  <View style={styles.ratingBadge}>
-                    <Ionicons name="star" size={12} color={colors.star} />
-                    <Text style={styles.ratingText}>{item.rating}</Text>
+              <View style={styles.cardImageWrap}>
+                {item.image ? (
+                  <Image source={{ uri: item.image }} style={styles.serviceImage} />
+                ) : (
+                  <View style={[styles.serviceImage, styles.serviceImageFallback]}>
+                    <Ionicons name="paw-outline" size={28} color="#CBD5E1" />
                   </View>
+                )}
+                <View style={styles.ratingBadge}>
+                  <Ionicons name="star" size={10} color="#F59E0B" />
+                  <Text style={styles.ratingText}>{item.rating}</Text>
                 </View>
-                <Text style={styles.desc} numberOfLines={2}>{item.description || item.category}</Text>
+              </View>
+
+              <View style={styles.cardContent}>
+                <Text style={styles.categoryTag} numberOfLines={1}>
+                  {item.category}
+                </Text>
+                <Text style={styles.title} numberOfLines={2}>
+                  {item.title}
+                </Text>
+                <Text style={styles.providerText} numberOfLines={1}>
+                  {item.provider}
+                </Text>
+
                 <View style={styles.bottomRow}>
                   <Text style={styles.price}>₹{item.price}</Text>
                   <TouchableOpacity
                     style={styles.bookButton}
                     onPress={() => navigation.navigate('ServiceDetail', { service: item })}
                   >
-                    <Text style={styles.bookButtonText}>View & Book</Text>
+                    <Text style={styles.bookButtonText}>Book</Text>
                   </TouchableOpacity>
                 </View>
               </View>
             </TouchableOpacity>
           )}
         />
-    </View>
+      </View>
     </SafeScreen>
   );
 }
@@ -201,7 +377,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 10,
   },
   headerTitle: {
     fontSize: 22,
@@ -213,56 +389,179 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
   },
+  gridWrap: {
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+  },
+  serviceTile: {
+    width: '48.3%',
+    borderRadius: 16,
+    padding: 13,
+    minHeight: 148,
+    justifyContent: 'space-between',
+  },
+  tileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  tileIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectedTag: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  selectedTagText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  tileTitle: {
+    fontSize: 14,
+    fontWeight: '900',
+    marginBottom: 3,
+  },
+  tileDesc: {
+    fontSize: 11,
+    color: '#475569',
+    lineHeight: 15,
+    marginBottom: 10,
+  },
+  tileBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  tileBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFF',
+  },
+  regularHeaderRow: {
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionHeaderTitle: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: colors.textPrimary,
+  },
+  countText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  chipsScroll: {
+    flexGrow: 0,
+    marginBottom: 12,
+  },
+  chipsContent: {
+    paddingHorizontal: 16,
+    gap: 8,
+    alignItems: 'center',
+  },
+  filterPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  filterPillActive: {
+    backgroundColor: '#0F172A',
+    borderColor: '#0F172A',
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  filterPillTextActive: {
+    color: '#FFFFFF',
+  },
   listContainer: {
-    padding: 16,
-    gap: 16,
+    paddingBottom: 110,
+  },
+  gridRow: {
+    paddingHorizontal: 16,
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
   serviceCard: {
+    width: '48.3%',
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.borderLight,
   },
+  cardImageWrap: {
+    position: 'relative',
+  },
   serviceImage: {
     width: '100%',
-    height: 140,
+    height: 102,
     resizeMode: 'cover',
   },
-  cardContent: {
-    padding: 14,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  serviceImageFallback: {
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
-    marginBottom: 6,
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    flex: 1,
+    justifyContent: 'center',
   },
   ratingBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF3C7',
+    backgroundColor: 'rgba(255,255,255,0.94)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
     gap: 3,
   },
   ratingText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
-    color: '#B45309',
+    color: '#0F172A',
   },
-  desc: {
-    fontSize: 12,
-    lineHeight: 18,
+  cardContent: {
+    padding: 10,
+  },
+  categoryTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#D97706',
+    marginBottom: 2,
+    textTransform: 'uppercase',
+  },
+  title: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    minHeight: 34,
+    marginBottom: 2,
+  },
+  providerText: {
+    fontSize: 10,
     color: colors.textSecondary,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   bottomRow: {
     flexDirection: 'row',
@@ -270,148 +569,58 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
-    paddingTop: 10,
-  },
-  duration: {
-    fontSize: 11,
-    color: colors.textMuted,
+    paddingTop: 8,
   },
   price: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '900',
     color: colors.accent,
   },
   bookButton: {
     backgroundColor: colors.secondary,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 8,
   },
   bookButtonText: {
     color: '#FFF',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: colors.textPrimary,
-  },
-  modalSubtitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.primaryDark,
-    marginTop: 4,
-  },
-  modalPrice: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.accent,
-    marginVertical: 10,
-  },
-  modalHint: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginBottom: 20,
-  },
-  modalBtnRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  cancelBtn: {
-    flex: 1,
-    backgroundColor: colors.surfaceSecondary,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  cancelText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  confirmBtn: {
-    flex: 2,
-    backgroundColor: colors.primaryDark,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  confirmText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FFF',
-  },
-  flagshipContainer: {
-    paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
-  flagshipScroll: {
-    paddingHorizontal: 16,
-    gap: 12,
-  },
-  flagshipCard: {
-    width: 175,
+  emptyBox: {
+    marginHorizontal: 16,
+    marginTop: 6,
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 14,
-    borderWidth: 1.5,
-    justifyContent: 'space-between',
-    minHeight: 140,
-  },
-  flagshipIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 20,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
   },
-  flagshipCardTitle: {
+  emptyTitle: {
     fontSize: 14,
-    fontWeight: '900',
-    color: colors.textPrimary,
-    marginBottom: 4,
-  },
-  flagshipCardSub: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    lineHeight: 15,
-    marginBottom: 10,
-  },
-  flagshipBadge: {
-    backgroundColor: '#D97706',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  flagshipBadgeText: {
-    fontSize: 11,
     fontWeight: '800',
-    color: '#FFF',
+    color: '#0F172A',
+    marginTop: 8,
   },
-  regularHeaderRow: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 4,
+  emptySub: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 17,
   },
-  sectionHeaderTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: colors.textPrimary,
+  resetFilterBtn: {
+    marginTop: 12,
+    backgroundColor: '#023047',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  resetFilterText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
 });
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { STORES } from '../data/mockData';
@@ -7,143 +7,191 @@ import SafeScreen from '../components/SafeScreen';
 import { useAuth } from '../context/AuthContext';
 import { haversineDistanceKm } from '../services/geocoding';
 
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+const NEARBY_RADIUS_KM = 10;
+
 export default function StoresScreen({ navigation }) {
   const { selectedLocation, openLocationModal } = useAuth();
   const [filterNearbyOnly, setFilterNearbyOnly] = useState(false);
   const [liveStores, setLiveStores] = useState(STORES);
 
-  useEffect(() => {
-    let mounted = true;
-    fetch('https://pawsnear.com/api/stores')
-      .then(res => res.json())
-      .then(data => {
-        if (mounted && data?.success && Array.isArray(data.stores) && data.stores.length > 0) {
+  const loadStores = useCallback(() => {
+    fetch(`${API_URL}/stores?t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success && Array.isArray(data.stores)) {
           setLiveStores(data.stores);
         }
       })
       .catch(() => {});
-    return () => { mounted = false; };
   }, []);
 
-  // Compute dynamic distance from user's current pinned location
-  const storesWithDistance = liveStores.map(item => {
-    const dist = haversineDistanceKm(
-      selectedLocation?.lat || 17.4156,
-      selectedLocation?.lng || 78.4350,
-      item.lat || 17.4156,
-      item.lng || 78.4350
-    );
-    const eta = Math.max(15, Math.round(15 + dist * 3));
-    return {
-      ...item,
-      calculatedDistance: dist,
-      dynamicDistance: `${dist} km away`,
-      dynamicEta: `${eta}-${eta + 5} min`
-    };
-  }).sort((a, b) => a.calculatedDistance - b.calculatedDistance);
+  useEffect(() => {
+    loadStores();
+    const unsub = navigation?.addListener?.('focus', loadStores);
+    return unsub;
+  }, [navigation, loadStores]);
 
-  const displayStores = filterNearbyOnly
-    ? storesWithDistance.filter(s => s.calculatedDistance <= 5)
-    : storesWithDistance;
+  // Compute dynamic distance from user's current pinned location
+  const storesWithDistance = liveStores
+    .map((item) => {
+      const dist = haversineDistanceKm(
+        selectedLocation?.lat || 17.4156,
+        selectedLocation?.lng || 78.4350,
+        item.lat || 17.4156,
+        item.lng || 78.4350
+      );
+      const eta = Math.max(15, Math.round(15 + dist * 3));
+      return {
+        ...item,
+        calculatedDistance: dist,
+        dynamicDistance: `${dist} km`,
+        dynamicEta: `${eta}-${eta + 5} min`,
+      };
+    })
+    .sort((a, b) => a.calculatedDistance - b.calculatedDistance);
+
+  const nearbyStores = storesWithDistance.filter((s) => s.calculatedDistance <= NEARBY_RADIUS_KM);
+  const displayStores = filterNearbyOnly ? nearbyStores : storesWithDistance;
 
   return (
     <SafeScreen backgroundColor={colors.background}>
       <View style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitle}>Local Pet Stores</Text>
-            <Text style={styles.headerSubtitle} numberOfLines={1}>Verified shops • 15-min delivery</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.changeLocBtn}
-            onPress={openLocationModal}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="location" size={13} color="#D97706" />
-            <Text style={styles.changeLocBtnText}>Change Pin</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Location Banner & Nearby Filter Pill */}
-        <View style={styles.locFilterRow}>
-          <View style={styles.locIndicator}>
-            <Ionicons name="pin" size={12} color="#059669" />
-            <Text style={styles.locIndicatorText} numberOfLines={1}>
-              Near: {selectedLocation?.area || 'Banjara Hills'}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={[styles.nearbyFilterToggle, filterNearbyOnly && styles.nearbyFilterToggleActive]}
-            onPress={() => setFilterNearbyOnly(!filterNearbyOnly)}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name={filterNearbyOnly ? 'radio-button-on' : 'radio-button-off'}
-              size={13}
-              color={filterNearbyOnly ? '#FFF' : '#D97706'}
-            />
-            <Text style={[styles.nearbyFilterToggleText, filterNearbyOnly && styles.nearbyFilterToggleTextActive]}>
-              {filterNearbyOnly ? 'Nearby (<5km)' : 'Sort: Nearest'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <FlatList
-        data={displayStores}
-        keyExtractor={item => item.id}
-        contentContainerStyle={[styles.listContainer, { paddingBottom: 110 }]}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.storeCard}
-            activeOpacity={0.85}
-            onPress={() => navigation.navigate('CatalogTab')}
-          >
-            <Image source={{ uri: item.image }} style={styles.storeImg} />
-            <View style={styles.storeInfo}>
-              <View style={styles.titleRow}>
-                <Text style={styles.storeName}>{item.name}</Text>
-                {item.verified && (
-                  <Ionicons name="checkmark-circle" size={18} color="#0284C7" />
-                )}
-              </View>
-
-              <Text style={styles.address}>{item.address}</Text>
-
-              <View style={styles.metaRow}>
-                <View style={styles.ratingBadge}>
-                  <Ionicons name="star" size={12} color="#FFF" />
-                  <Text style={styles.ratingText}>{item.rating}</Text>
-                </View>
-                <View style={styles.distPill}>
-                  <Ionicons name="navigate" size={11} color="#D97706" />
-                  <Text style={styles.distPillText}>{item.dynamicDistance}</Text>
-                </View>
-                <View style={styles.etaPill}>
-                  <Ionicons name="flash" size={11} color="#059669" />
-                  <Text style={styles.etaPillText}>{item.dynamicEta}</Text>
-                </View>
-              </View>
-
-              <View style={styles.tagsRow}>
-                {(item.categories || ['Pet Food', 'Supplies']).map((cat, idx) => (
-                  <View key={idx} style={styles.tag}>
-                    <Text style={styles.tagText}>{cat}</Text>
-                  </View>
-                ))}
-              </View>
-
-              <View style={styles.bottomRow}>
-                <Text style={styles.openStatus}>{item.openStatus || (item.isOnline !== false ? 'Open Now' : 'Closed')}</Text>
-                <Text style={styles.viewShopText}>Visit Shop →</Text>
-              </View>
+        <View style={styles.header}>
+          <View style={styles.headerTop}>
+            <View style={styles.headerTitleWrap}>
+              <Text style={styles.headerTitle}>Pet Stores</Text>
+              <Text style={styles.headerSubtitle} numberOfLines={1}>
+                {filterNearbyOnly
+                  ? `Showing stores within ${NEARBY_RADIUS_KM} km of ${selectedLocation?.area || 'your location'}`
+                  : `All partner stores • ${storesWithDistance.length} listed`}
+              </Text>
             </View>
-          </TouchableOpacity>
-        )}
-      />
-    </View>
+            <TouchableOpacity style={styles.changeLocBtn} onPress={openLocationModal} activeOpacity={0.8}>
+              <Ionicons name="location" size={13} color="#D97706" />
+              <Text style={styles.changeLocBtnText} numberOfLines={1}>
+                {selectedLocation?.area || 'Change Pin'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* All Stores vs Nearby Filter Bar */}
+          <View style={styles.filterTabsRow}>
+            <TouchableOpacity
+              style={[styles.modeTab, !filterNearbyOnly && styles.modeTabActive]}
+              onPress={() => setFilterNearbyOnly(false)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="storefront-outline" size={14} color={!filterNearbyOnly ? '#FFF' : '#475569'} />
+              <Text style={[styles.modeTabText, !filterNearbyOnly && styles.modeTabTextActive]}>
+                All Stores ({storesWithDistance.length})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.modeTab, filterNearbyOnly && styles.modeTabActiveNearby]}
+              onPress={() => setFilterNearbyOnly(true)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="navigate" size={13} color={filterNearbyOnly ? '#FFF' : '#D97706'} />
+              <Text style={[styles.modeTabText, filterNearbyOnly && styles.modeTabTextActive]}>
+                Nearby ({nearbyStores.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <FlatList
+          data={displayStores}
+          keyExtractor={(item) => String(item.id)}
+          numColumns={2}
+          columnWrapperStyle={styles.gridRow}
+          contentContainerStyle={[styles.listContainer, { paddingBottom: 110 }]}
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Ionicons name="storefront-outline" size={32} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>
+                {filterNearbyOnly ? `No nearby stores within ${NEARBY_RADIUS_KM} km` : 'No pet stores found'}
+              </Text>
+              <Text style={styles.emptySub}>
+                {filterNearbyOnly
+                  ? `No stores matched within ${NEARBY_RADIUS_KM} km of ${selectedLocation?.area || 'your pinned area'}. View All Stores to browse all partner shops.`
+                  : 'Partner stores will appear here once approved.'}
+              </Text>
+              {filterNearbyOnly && (
+                <TouchableOpacity style={styles.showAllBtn} onPress={() => setFilterNearbyOnly(false)}>
+                  <Text style={styles.showAllBtnText}>Show All Stores</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          }
+          renderItem={({ item }) => {
+            const isOpen = item.isOnline !== false;
+            return (
+              <TouchableOpacity
+                style={styles.storeCard}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('CatalogTab')}
+              >
+                <View style={styles.imgWrap}>
+                  {item.image ? (
+                    <Image
+                      source={{
+                        uri: String(item.image).startsWith('/')
+                          ? `https://pawsnear.com${item.image}`
+                          : item.image,
+                      }}
+                      style={styles.storeImg}
+                    />
+                  ) : (
+                    <View style={[styles.storeImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
+                      <Ionicons name="storefront-outline" size={28} color="#94A3B8" />
+                    </View>
+                  )}
+                  <View style={[styles.statusBadge, { backgroundColor: isOpen ? '#15803D' : '#64748B' }]}>
+                    <Text style={styles.statusBadgeText}>{item.openStatus || (isOpen ? 'Open' : 'Closed')}</Text>
+                  </View>
+                  <View style={styles.ratingOverlay}>
+                    <Ionicons name="star" size={10} color="#F59E0B" />
+                    <Text style={styles.ratingText}>{item.rating || 4.8}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.storeInfo}>
+                  <View style={styles.titleRow}>
+                    <Text style={styles.storeName} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    {item.verified !== false && <Ionicons name="checkmark-circle" size={14} color="#0284C7" />}
+                  </View>
+
+                  <Text style={styles.address} numberOfLines={1}>
+                    {item.address}
+                  </Text>
+
+                  <View style={styles.metaRow}>
+                    <View style={styles.distPill}>
+                      <Ionicons name="navigate" size={10} color="#D97706" />
+                      <Text style={styles.distPillText}>{item.dynamicDistance}</Text>
+                    </View>
+                    <View style={styles.etaPill}>
+                      <Ionicons name="flash" size={10} color="#059669" />
+                      <Text style={styles.etaPillText}>{item.dynamicEta}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.bottomRow}>
+                    <Text style={styles.tagText} numberOfLines={1}>
+                      {(item.categories || ['Food & Care']).slice(0, 2).join(' • ')}
+                    </Text>
+                    <Text style={styles.viewShopText}>Visit →</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          }}
+        />
+      </View>
     </SafeScreen>
   );
 }
@@ -154,9 +202,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   header: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 10,
   },
   headerTop: {
     flexDirection: 'row',
@@ -166,68 +214,6 @@ const styles = StyleSheet.create({
   },
   headerTitleWrap: {
     flex: 1,
-  },
-  changeLocBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-    flexShrink: 0,
-  },
-  changeLocBtnText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#D97706',
-  },
-  locFilterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginTop: 10,
-  },
-  locIndicator: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  locIndicatorText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#334155',
-  },
-  nearbyFilterToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FFF7ED',
-    borderWidth: 1,
-    borderColor: '#FED7AA',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  nearbyFilterToggleActive: {
-    backgroundColor: '#D97706',
-    borderColor: '#B45309',
-  },
-  nearbyFilterToggleText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#D97706',
-  },
-  nearbyFilterToggleTextActive: {
-    color: '#FFFFFF',
   },
   headerTitle: {
     fontSize: 22,
@@ -239,105 +225,165 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
   },
+  changeLocBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 10,
+    maxWidth: 145,
+  },
+  changeLocBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#D97706',
+  },
+  filterTabsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  modeTab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  modeTabActive: {
+    backgroundColor: '#023047',
+    borderColor: '#023047',
+  },
+  modeTabActiveNearby: {
+    backgroundColor: '#D97706',
+    borderColor: '#B45309',
+  },
+  modeTabText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  modeTabTextActive: {
+    color: '#FFFFFF',
+  },
   listContainer: {
-    padding: 16,
-    gap: 16,
+    paddingTop: 4,
+  },
+  gridRow: {
+    paddingHorizontal: 14,
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
   storeCard: {
+    width: '48.3%',
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.borderLight,
   },
+  imgWrap: {
+    position: 'relative',
+  },
   storeImg: {
     width: '100%',
-    height: 130,
+    height: 94,
     resizeMode: 'cover',
   },
+  statusBadge: {
+    position: 'absolute',
+    top: 7,
+    left: 7,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  statusBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  ratingOverlay: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  ratingText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
   storeInfo: {
-    padding: 14,
+    padding: 10,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
+    gap: 4,
+    marginBottom: 2,
   },
   storeName: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '800',
     color: colors.textPrimary,
+    flexShrink: 1,
   },
   address: {
     fontSize: 11,
     color: colors.textSecondary,
-    marginBottom: 8,
+    marginBottom: 7,
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-  ratingBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#059669',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    gap: 3,
-  },
-  ratingText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#FFF',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginBottom: 8,
   },
   distPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
     backgroundColor: '#FEF3C7',
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 5,
   },
   distPillText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
     color: '#92400E',
   },
   etaPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
     backgroundColor: '#ECFDF5',
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 5,
   },
   etaPillText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
     color: '#065F46',
-  },
-  tagsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 12,
-  },
-  tag: {
-    backgroundColor: colors.surfaceSecondary,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  tagText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.textSecondary,
   },
   bottomRow: {
     flexDirection: 'row',
@@ -345,17 +391,54 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
-    paddingTop: 10,
+    paddingTop: 7,
+    gap: 4,
   },
-  openStatus: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#15803D',
+  tagText: {
+    flex: 1,
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
   viewShopText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.primaryDark,
+  },
+  emptyBox: {
+    marginHorizontal: 14,
+    marginTop: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 22,
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 8,
+  },
+  emptySub: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 17,
+  },
+  showAllBtn: {
+    marginTop: 12,
+    backgroundColor: '#023047',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  showAllBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
 });
 

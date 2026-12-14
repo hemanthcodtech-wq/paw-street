@@ -192,25 +192,98 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async 
   }
 });
 
-// Public Nearby Stores endpoint (live from MongoDB vendors)
+// Public Stores endpoint (all approved partner stores live from MongoDB Vendor + User coords)
 app.get('/api/stores', async (req, res) => {
   try {
+    const Vendor = require('./models/Vendor');
     const User = require('./models/User');
-    const vendors = await User.find({ role: 'vendor' }).select(
-      'name storeName storeImage avatar address city lat lng isOnline isApproved'
+
+    const resolveMediaUrl = (raw) => {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('data:')) return s;
+      const host = req.get('host') || 'pawsnear.com';
+      const proto = host.includes('pawsnear.com') ? 'https' : (req.get('x-forwarded-proto') || req.protocol || 'https');
+      const base = `${proto}://${host}`;
+      return s.startsWith('/') ? `${base}${s}` : `${base}/${s}`;
+    };
+
+    const vendorDocs = await Vendor.find({ status: 'approved' })
+      .populate('user', 'name storeName storeImage avatar address city lat lng isOnline isApproved')
+      .lean();
+
+    const mappedVendorUserIds = new Set(
+      vendorDocs.map((v) => v.user?._id?.toString()).filter(Boolean)
     );
-    const stores = vendors.map((v) => ({
-      id: v._id.toString(),
-      name: v.storeName || v.name || 'Pet Store',
-      image: v.storeImage || v.avatar || 'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=400&q=80',
-      address: v.address || v.city || 'Hyderabad',
-      lat: typeof v.lat === 'number' ? v.lat : 17.4156,
-      lng: typeof v.lng === 'number' ? v.lng : 78.4350,
-      isOnline: v.isOnline !== false,
-      rating: 4.8,
-      reviews: 120,
-      badge: v.isOnline !== false ? 'Open Now' : 'Closed',
-    }));
+
+    const stores = vendorDocs.map((v) => {
+      const hasCustomVendorCoords =
+        typeof v.location?.lat === 'number' &&
+        typeof v.location?.lng === 'number' &&
+        !(Math.abs(v.location.lat - 17.4156) < 0.0005 && Math.abs(v.location.lng - 78.435) < 0.0005);
+
+      const lat = hasCustomVendorCoords
+        ? Number(v.location.lat)
+        : Number(v.user?.lat || v.location?.lat || 17.4156);
+      const lng = hasCustomVendorCoords
+        ? Number(v.location.lng)
+        : Number(v.user?.lng || v.location?.lng || 78.4350);
+
+      const rawImg =
+        v.photos?.storeFront ||
+        v.photos?.interior ||
+        v.photos?.profilePic ||
+        v.photos?.logo ||
+        v.user?.storeImage ||
+        v.user?.avatar ||
+        '';
+
+      const isOpen = typeof v.isStoreOpen === 'boolean' ? v.isStoreOpen : (v.user?.isOnline !== false);
+      const addressParts = [v.location?.address, v.location?.city].filter(Boolean);
+
+      return {
+        id: v._id.toString(),
+        vendorId: v._id.toString(),
+        userId: v.user?._id?.toString() || '',
+        name: v.storeName || v.fullName || v.user?.storeName || v.user?.name || 'Pet Store',
+        image: resolveMediaUrl(rawImg),
+        address: addressParts.join(', ') || v.user?.address || v.user?.city || 'Hyderabad',
+        lat,
+        lng,
+        isOnline: isOpen,
+        verified: true,
+        categories: Array.isArray(v.businessTypes) && v.businessTypes.length > 0 ? v.businessTypes : ['Pet Store'],
+        rating: v.rating || 4.8,
+        reviews: 120,
+        badge: isOpen ? 'Open Now' : 'Closed',
+      };
+    });
+
+    // Include any approved legacy vendor accounts that do not yet have a Vendor doc
+    const extraUsers = await User.find({
+      role: 'vendor',
+      isApproved: true,
+    }).select('name storeName storeImage avatar address city lat lng isOnline');
+
+    for (const u of extraUsers) {
+      if (mappedVendorUserIds.has(u._id.toString())) continue;
+      stores.push({
+        id: u._id.toString(),
+        userId: u._id.toString(),
+        name: u.storeName || u.name || 'Pet Store',
+        image: resolveMediaUrl(u.storeImage || u.avatar || ''),
+        address: u.address || u.city || 'Hyderabad',
+        lat: typeof u.lat === 'number' ? u.lat : 17.4156,
+        lng: typeof u.lng === 'number' ? u.lng : 78.4350,
+        isOnline: u.isOnline !== false,
+        verified: true,
+        categories: ['Pet Store'],
+        rating: 4.8,
+        reviews: 120,
+        badge: u.isOnline !== false ? 'Open Now' : 'Closed',
+      });
+    }
+
     res.json({ success: true, stores });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
