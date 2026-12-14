@@ -165,20 +165,32 @@ export default function HomePage() {
           <section className="max-w-7xl mx-auto">
             <Link
               to="/products"
-              className="relative block overflow-hidden rounded-3xl h-[200px] sm:h-[240px] w-full shadow-lg bg-slate-900"
+              className="relative block overflow-hidden rounded-2xl sm:rounded-3xl h-[200px] sm:h-[280px] md:h-[360px] lg:h-[420px] xl:h-[460px] w-full shadow-lg bg-slate-900"
             >
-              {appBanners.map((b, idx) =>
-                b?.imageUrl ? (
-                  <img
+              {appBanners.map((b, idx) => {
+                if (!b?.imageUrl) return null;
+                const isActive = idx === (activeBannerIdx % appBanners.length);
+                return (
+                  <div
                     key={b.id || idx}
-                    src={b.imageUrl}
-                    alt={b.title || 'Promo Banner'}
-                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
-                      idx === (activeBannerIdx % appBanners.length) ? 'opacity-100' : 'opacity-0'
+                    className={`absolute inset-0 transition-opacity duration-300 ${
+                      isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
                     }`}
-                  />
-                ) : null
-              )}
+                  >
+                    <img
+                      src={b.imageUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 brightness-90"
+                    />
+                    <img
+                      src={b.imageUrl}
+                      alt={b.title || 'Promo Banner'}
+                      className="relative z-[1] w-full h-full object-contain"
+                    />
+                  </div>
+                );
+              })}
               <div className="relative z-10 h-full p-5 sm:p-7 flex flex-col justify-between text-white">
                 <div>
                   {!!currentBanner?.badge && (
@@ -222,27 +234,39 @@ export default function HomePage() {
 
       {activeHeroBanners.length > 0 && (
         <section className="hidden md:grid md:grid-cols-3 gap-3 sm:gap-4">
-          {activeHeroBanners.slice(0, 3).map((banner) => (
-            <Link
-              key={banner.id}
-              to={banner.link || '/products'}
-              className={`relative overflow-hidden rounded-3xl min-h-[180px] p-5 text-white shadow-lg bg-gradient-to-br ${banner.bgColor || 'from-slate-900 to-slate-700'} flex flex-col justify-between`}
-            >
-              {!!banner.image && (
-                <img src={banner.image} alt={banner.title || 'Banner'} className="absolute inset-0 w-full h-full object-cover" />
-              )}
-              <div className="relative z-10 space-y-2 max-w-[72%]">
-                <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">
-                  {banner.tag || 'Featured'}
+          {activeHeroBanners.slice(0, 3).map((banner) => {
+            const safeImg = banner.image === '/images/promo_banner_main.jpg'
+              ? '/images/cat_grooming.jpg'
+              : banner.image === '/images/store_vet.jpg'
+                ? '/images/cat_clinic.jpg'
+                : banner.image;
+            return (
+              <Link
+                key={banner.id}
+                to={banner.link || '/products'}
+                className={`relative overflow-hidden rounded-3xl h-[220px] lg:h-[240px] p-5 text-white shadow-lg bg-gradient-to-br ${banner.bgColor || 'from-slate-900 to-slate-700'} flex flex-col justify-between`}
+              >
+                {!!safeImg && (
+                  <img
+                    src={safeImg}
+                    alt={banner.title || 'Banner'}
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                    className="absolute inset-0 w-full h-full object-cover object-[50%_22%]"
+                  />
+                )}
+                <div className="relative z-10 space-y-2 max-w-[72%]">
+                  <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">
+                    {banner.tag || 'Featured'}
+                  </span>
+                  <h2 className="font-heading font-black text-xl leading-tight">{banner.title}</h2>
+                  <p className="text-xs text-white/85 line-clamp-2">{banner.subTitle}</p>
+                </div>
+                <span className="relative z-10 text-xs font-black text-amber-200">
+                  {banner.ctaText || 'Explore'} →
                 </span>
-                <h2 className="font-heading font-black text-xl leading-tight">{banner.title}</h2>
-                <p className="text-xs text-white/85 line-clamp-2">{banner.subTitle}</p>
-              </div>
-              <span className="relative z-10 text-xs font-black text-amber-200">
-                {banner.ctaText || 'Explore'} →
-              </span>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </section>
       )}
       
