@@ -1,131 +1,198 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  MapPin, 
-  Navigation, 
-  Search, 
-  X, 
-  Check, 
-  Plus, 
-  Building2, 
-  Home, 
-  Compass, 
-  Loader2 
+import {
+  MapPin,
+  Navigation,
+  Search,
+  X,
+  Link2,
+  ArrowRight,
+  ChevronRight,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import { useLocationContext } from '../../context/LocationContext';
 
+function extractCoordsFromMapsLink(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  const atMatch = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (atMatch) return { lat: Number(atMatch[1]), lng: Number(atMatch[2]) };
+
+  const dMatch = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  if (dMatch) return { lat: Number(dMatch[1]), lng: Number(dMatch[2]) };
+
+  const qMatch = url.match(/[?&](?:q|ll|query|center)=(-?\d+\.\d+)[,%2C]+(-?\d+\.\d+)/i);
+  if (qMatch) return { lat: Number(qMatch[1]), lng: Number(qMatch[2]) };
+
+  return null;
+}
+
 export default function LocationModal() {
-  const { 
-    selectedLocation, 
-    savedAddresses, 
-    isLocationModalOpen, 
-    isDetectingGPS, 
-    setIsLocationModalOpen, 
-    switchLocation, 
-    addAddress, 
-    detectCurrentLocation 
+  const {
+    selectedLocation,
+    isLocationModalOpen,
+    isDetectingGPS,
+    setIsLocationModalOpen,
+    switchLocation,
+    detectCurrentLocation
   } = useLocationContext();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [mapsLink, setMapsLink] = useState('');
-  const [pinningLink, setPinningLink] = useState(false);
+  const [pinning, setPinning] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [draftLocation, setDraftLocation] = useState(selectedLocation);
+
+  useEffect(() => {
+    if (isLocationModalOpen) {
+      setDraftLocation(selectedLocation);
+      setErrorMsg('');
+    }
+  }, [isLocationModalOpen, selectedLocation]);
+
+  if (!isLocationModalOpen) return null;
+
+  const handleUseCurrentLocation = async () => {
+    setErrorMsg('');
+    const result = await detectCurrentLocation({ autoConfirm: false });
+    if (result?.success && result.location) {
+      setDraftLocation(result.location);
+      setMapsLink(`https://www.google.com/maps?q=${result.location.lat},${result.location.lng}`);
+    } else if (result?.error) {
+      setErrorMsg(result.error);
+    }
+  };
 
   const handlePinMapsLink = async () => {
     const raw = mapsLink.trim();
     if (!raw) return;
-    setPinningLink(true);
+    setErrorMsg('');
+    setPinning(true);
     try {
-      const m = raw.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
-      let lat, lng;
-      if (m) {
-        lat = parseFloat(m[1]);
-        lng = parseFloat(m[2]);
-      } else {
-        const res = await fetch('/api/geocode/parse-link', {
+      let coords = extractCoordsFromMapsLink(raw);
+      if (!coords) {
+        const res = await fetch('/api/auth/resolve-maps-link', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: raw }),
         });
         const data = await res.json();
-        if (data?.lat && data?.lng) {
-          lat = data.lat;
-          lng = data.lng;
+        if (data?.success && data?.lat && data?.lng) {
+          coords = { lat: Number(data.lat), lng: Number(data.lng) };
         }
       }
-      if (lat && lng) {
-        switchLocation({
-          id: `pin-${Date.now()}`,
-          type: 'Pinned',
-          tag: 'Pinned Location',
-          addressLine1: `Pinned (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
-          shortDisplay: `Pinned (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
-          area: 'Pinned Location',
-          city: 'Hyderabad',
-          lat,
-          lng,
+
+      if (!coords || isNaN(coords.lat) || isNaN(coords.lng)) {
+        setErrorMsg('Could not extract coordinates from this Google Maps link. Please try copying the full link.');
+        setPinning(false);
+        return;
+      }
+
+      let geo = null;
+      try {
+        const revRes = await fetch(`/api/platform/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}`);
+        const revData = await revRes.json();
+        if (revData?.success) geo = revData;
+      } catch (_) {}
+
+      const area = geo?.area || 'Pinned Location';
+      const city = geo?.city || 'Hyderabad';
+      const pincode = geo?.pincode || '500034';
+      const formattedAddress = geo?.formattedAddress || `${area}, ${city}`;
+
+      setDraftLocation({
+        id: `pin-${Date.now()}`,
+        type: 'Pinned Location',
+        tag: 'Maps Link',
+        addressLine1: formattedAddress,
+        area,
+        city,
+        state: 'Telangana',
+        pincode,
+        shortDisplay: area,
+        formattedAddress,
+        lat: Number(coords.lat.toFixed(6)),
+        lng: Number(coords.lng.toFixed(6)),
+      });
+      setMapsLink('');
+    } catch (_) {
+      setErrorMsg('Unable to resolve Google Maps link right now.');
+    } finally {
+      setPinning(false);
+    }
+  };
+
+  const handleSearchArea = async (e) => {
+    if (e) e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    setErrorMsg('');
+    setPinning(true);
+    try {
+      const res = await fetch(`/api/platform/geocode?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      if (data?.success && data.lat && data.lng) {
+        const area = data.area || q;
+        const city = data.city || 'Hyderabad';
+        const pincode = data.pincode || '500034';
+        const formattedAddress = data.formattedAddress || `${area}, ${city}`;
+        setDraftLocation({
+          id: `search-${Date.now()}`,
+          type: 'Searched Location',
+          tag: 'Pinned Area',
+          addressLine1: formattedAddress,
+          area,
+          city,
+          state: 'Telangana',
+          pincode,
+          shortDisplay: area,
+          formattedAddress,
+          lat: data.lat,
+          lng: data.lng,
         });
-        setMapsLink('');
-        setIsLocationModalOpen(false);
+      } else {
+        setErrorMsg(`Could not find "${q}". Try adding city name or paste a Google Maps link.`);
       }
     } catch (_) {
+      setErrorMsg('Location search failed. Please check your connection and try again.');
     } finally {
-      setPinningLink(false);
-    }
-  };
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newAddr, setNewAddr] = useState({
-    type: 'Home',
-    tag: '',
-    addressLine1: '',
-    area: '',
-    city: 'Hyderabad',
-    pincode: '500081'
-  });
-
-  if (!isLocationModalOpen) return null;
-
-  const handleAddNew = (e) => {
-    e.preventDefault();
-    if (newAddr.addressLine1 && newAddr.area) {
-      addAddress({
-        ...newAddr,
-        name: 'Aarav Sharma',
-        phone: '+91 98765 43210',
-        state: 'Telangana',
-        lat: 17.4200,
-        lng: 78.4300
-      });
-      setShowAddForm(false);
+      setPinning(false);
     }
   };
 
-  const filteredAddresses = savedAddresses.filter(addr =>
-    addr.shortDisplay.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    addr.addressLine1.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    addr.type.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleConfirmLocation = () => {
+    if (!draftLocation) {
+      setIsLocationModalOpen(false);
+      return;
+    }
+    switchLocation(draftLocation);
+  };
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-lg shadow-2xl border border-slate-100 overflow-hidden max-h-[92vh] sm:max-h-[85vh] flex flex-col animate-in slide-in-from-bottom duration-300">
-        
+      <div className="bg-[#FAF7F2] rounded-t-3xl sm:rounded-3xl w-full sm:max-w-lg shadow-2xl border border-amber-100 overflow-hidden max-h-[92vh] sm:max-h-[88vh] flex flex-col animate-in slide-in-from-bottom duration-300">
         {/* Mobile Grab Bar */}
         <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto my-2 sm:hidden shrink-0" />
 
         {/* Modal Header */}
-        <div className="px-5 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-amber-500/10 to-orange-500/10 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-md">
+        <div className="px-5 sm:px-6 py-4 border-b border-amber-100 flex items-center justify-between bg-gradient-to-r from-amber-500/10 to-orange-500/10 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-amber-400 text-slate-900 flex items-center justify-center shadow-sm shrink-0">
               <MapPin className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-heading font-black text-slate-900 text-sm sm:text-base">Select Delivery Location</h3>
-              <p className="text-[10px] sm:text-xs text-slate-500">Find nearest pet stores & 15-min instant delivery</p>
+              <h3 className="font-heading font-black text-slate-900 text-base sm:text-lg leading-tight">
+                Pin Delivery Location
+              </h3>
+              <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5">
+                Pin your exact delivery address using GPS or a Google Maps link
+              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setIsLocationModalOpen(false)}
-            className="w-8 h-8 rounded-full bg-white/80 hover:bg-white text-slate-600 flex items-center justify-center transition-colors shadow-2xs"
+            className="w-8 h-8 rounded-full bg-white hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors shadow-xs"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -133,203 +200,134 @@ export default function LocationModal() {
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-5">
-          
-          {/* Live GPS Detection Button */}
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
+          {/* GPS 1-Tap Auto Detect */}
           <button
-            onClick={detectCurrentLocation}
-            disabled={isDetectingGPS}
-            className="w-full flex items-center justify-between p-4 rounded-2xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200 text-amber-900 transition-all group"
+            type="button"
+            onClick={handleUseCurrentLocation}
+            disabled={isDetectingGPS || pinning}
+            className="w-full flex items-center justify-between p-4 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-900 transition-all shadow-sm disabled:opacity-70"
           >
             <div className="flex items-center gap-3 text-left">
-              <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+              <div className="w-9 h-9 rounded-xl bg-white/40 text-slate-900 flex items-center justify-center shrink-0">
                 {isDetectingGPS ? <Loader2 className="w-4 h-4 animate-spin" /> : <Navigation className="w-4 h-4" />}
               </div>
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-700">
-                  {isDetectingGPS ? 'Detecting via GPS...' : 'Use Current Location'}
+                <div className="text-sm font-black text-slate-900">
+                  {isDetectingGPS ? 'Detecting Your GPS Location...' : 'Use Current Device Location'}
                 </div>
-                <div className="text-xs text-amber-900/70 font-medium">Using Google Maps Location API</div>
+                <div className="text-[11px] text-slate-800 font-semibold">
+                  Fastest • Auto-detects colony, pincode & nearby stores
+                </div>
               </div>
             </div>
-            <span className="text-xs font-bold text-amber-700 underline">Detect</span>
+            <ChevronRight className="w-5 h-5 text-slate-900 shrink-0" />
           </button>
 
-          {/* Paste Google Maps Link */}
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={mapsLink}
-              onChange={(e) => setMapsLink(e.target.value)}
-              placeholder="Paste Google Maps link to pin location..."
-              className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 text-slate-800"
-            />
-            <button
-              type="button"
-              onClick={handlePinMapsLink}
-              disabled={pinningLink}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold disabled:opacity-60"
-            >
-              {pinningLink ? 'Pinning...' : 'Pin'}
-            </button>
+          {errorMsg && (
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {/* Divider */}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-slate-200" />
+            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
+              OR PASTE GOOGLE MAPS LINK
+            </span>
+            <div className="flex-1 h-px bg-slate-200" />
           </div>
 
-          {/* Search Area */}
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search area, apartment, street or landmark..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-slate-50 text-sm rounded-xl border border-slate-200 focus:outline-amber-500 focus:bg-white transition-all"
-            />
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          </div>
-
-          {/* Saved Addresses List */}
+          {/* Google Maps Link Paste Section */}
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Saved Addresses</h4>
+            <label className="block text-xs font-extrabold text-slate-800 mb-1.5">
+              Or Paste Google Maps Link 🔗
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={mapsLink}
+                onChange={(e) => setMapsLink(e.target.value)}
+                placeholder="https://maps.app.goo.gl/xyz or https://goo.gl/maps/abc"
+                className="flex-1 px-3.5 py-2.5 text-xs bg-white rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 text-slate-800"
+              />
               <button
-                onClick={() => setShowAddForm(!showAddForm)}
-                className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1"
+                type="button"
+                onClick={handlePinMapsLink}
+                disabled={pinning || !mapsLink.trim()}
+                className="px-4 py-2.5 rounded-xl bg-[#023047] hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-50 shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" /> Add New
+                <Link2 className="w-3.5 h-3.5" />
+                <span>{pinning ? 'Pinning...' : 'Pin'}</span>
               </button>
             </div>
+          </div>
 
-            {/* Add Address Form */}
-            {showAddForm && (
-              <form onSubmit={handleAddNew} className="p-4 mb-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-                <div className="text-xs font-bold text-slate-700">Add Delivery Address</div>
-                <div className="flex gap-2">
-                  {['Home', 'Work', 'Other'].map(type => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => setNewAddr({ ...newAddr, type })}
-                      className={`px-3 py-1 text-xs rounded-lg font-semibold border ${
-                        newAddr.type === type ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-200'
-                      }`}
-                    >
-                      {type}
-                    </button>
-                  ))}
+          {/* Search Colony / Area */}
+          <form onSubmit={handleSearchArea} className="flex gap-2">
+            <div className="relative flex-1">
+              <input
+                type="text"
+                placeholder="Search colony, area or landmark (e.g. Almasguda)..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-3 py-2.5 bg-white text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 text-slate-800"
+              />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            </div>
+            <button
+              type="submit"
+              disabled={pinning || !searchQuery.trim()}
+              className="px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-extrabold disabled:opacity-50 shrink-0"
+            >
+              Search
+            </button>
+          </form>
+
+          {/* Selected Location Pin Box (same filled preview card as mobile app) */}
+          <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-amber-600" />
+              <span className="text-[11px] font-black text-amber-700 uppercase tracking-wider">
+                Selected Location Pin
+              </span>
+            </div>
+
+            {draftLocation?.formattedAddress || draftLocation?.addressLine1 ? (
+              <>
+                <div className="text-sm font-black text-slate-900 leading-snug">
+                  {draftLocation.formattedAddress || draftLocation.addressLine1}
                 </div>
-                <input
-                  type="text"
-                  placeholder="Flat / House / Building Details"
-                  value={newAddr.addressLine1}
-                  onChange={(e) => setNewAddr({ ...newAddr, addressLine1: e.target.value })}
-                  className="w-full px-3 py-2 text-xs bg-white rounded-lg border border-slate-200 focus:outline-amber-500"
-                  required
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Area / Locality (e.g. Jubilee Hills)"
-                    value={newAddr.area}
-                    onChange={(e) => setNewAddr({ ...newAddr, area: e.target.value })}
-                    className="px-3 py-2 text-xs bg-white rounded-lg border border-slate-200 focus:outline-amber-500"
-                    required
-                  />
-                  <input
-                    type="text"
-                    placeholder="Pincode"
-                    value={newAddr.pincode}
-                    onChange={(e) => setNewAddr({ ...newAddr, pincode: e.target.value })}
-                    className="px-3 py-2 text-xs bg-white rounded-lg border border-slate-200 focus:outline-amber-500"
-                    required
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowAddForm(false)}
-                    className="px-3 py-1 text-xs text-slate-500 font-semibold"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg"
-                  >
-                    Save & Deliver Here
-                  </button>
-                </div>
-              </form>
+                {(draftLocation.area || draftLocation.city || draftLocation.pincode) && (
+                  <div className="text-xs font-semibold text-slate-600">
+                    {[draftLocation.area, draftLocation.city, draftLocation.pincode].filter(Boolean).join(' • ')}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-xs text-slate-500">
+                No location pinned yet. Use Current Device Location or paste a Google Maps link above.
+              </div>
             )}
 
-            <div className="space-y-2.5">
-              {filteredAddresses.map((addr) => {
-                const isSelected = selectedLocation.id === addr.id;
-                return (
-                  <div
-                    key={addr.id}
-                    onClick={() => switchLocation(addr)}
-                    className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between ${
-                      isSelected
-                        ? 'border-amber-500 bg-amber-50/50 shadow-xs'
-                        : 'border-slate-200 hover:border-amber-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                        isSelected ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600'
-                      }`}>
-                        {addr.type === 'Home' ? <Home className="w-4 h-4" /> : addr.type === 'Work' ? <Building2 className="w-4 h-4" /> : <MapPin className="w-4 h-4" />}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-800">{addr.type}</span>
-                          {addr.tag && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
-                              {addr.tag}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">{addr.addressLine1}</p>
-                        <p className="text-[11px] text-slate-400 font-medium">{addr.shortDisplay}</p>
-                      </div>
-                    </div>
-                    {isSelected && (
-                      <div className="w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            {draftLocation?.lat && draftLocation?.lng && (
+              <div className="text-[11px] font-bold text-slate-500 pt-0.5">
+                📍 Lat: {draftLocation.lat} | Lng: {draftLocation.lng}
+              </div>
+            )}
           </div>
 
-          {/* Popular Cities in Coverage */}
-          <div className="pt-2 border-t border-slate-100">
-            <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Available Delivery Zones</h4>
-            <div className="flex flex-wrap gap-1.5">
-              {['Banjara Hills', 'Jubilee Hills', 'Madhapur', 'Gachibowli', 'Hitec City', 'Kondapur', 'Kukatpally', 'Secunderabad'].map(zone => (
-                <button
-                  key={zone}
-                  onClick={() => {
-                    switchLocation({
-                      id: `zone-${zone}`,
-                      type: 'Locality',
-                      tag: 'Area',
-                      addressLine1: `${zone} Main Road`,
-                      area: zone,
-                      city: 'Hyderabad',
-                      state: 'Telangana',
-                      pincode: '500081',
-                      shortDisplay: `${zone}, Hyderabad`
-                    });
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 hover:text-amber-800 text-[11px] font-semibold text-slate-600 transition-colors"
-                >
-                  {zone}
-                </button>
-              ))}
-            </div>
-          </div>
+          {/* Confirm Button */}
+          <button
+            type="button"
+            onClick={handleConfirmLocation}
+            className="w-full py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-900 font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+          >
+            <span>Confirm Location</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </div>,
