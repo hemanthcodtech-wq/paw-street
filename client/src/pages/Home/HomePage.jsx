@@ -8,8 +8,6 @@ import {
   MapPin,
   ChevronRight,
   Truck,
-  Award,
-  RotateCcw,
   Store,
   Stethoscope,
   Scissors,
@@ -503,43 +501,6 @@ export default function HomePage() {
         products={accessoriesProducts}
         emptyMessage="No accessories added yet."
       />
-
-      {/* Trust Features Banner */}
-      <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 py-4 sm:py-5 px-1 shadow-sm overflow-hidden mb-6 sm:mb-8">
-        <div className="grid grid-cols-4 divide-x divide-slate-100">
-          <div className="flex flex-col items-center justify-center text-center px-1">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-emerald-50 flex items-center justify-center mb-1.5 sm:mb-2">
-              <Truck className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-500" />
-            </div>
-            <h4 className="font-bold text-slate-900 text-[10px] sm:text-sm leading-tight mb-0.5">Free Delivery</h4>
-            <p className="text-slate-400 text-[9px] sm:text-xs font-medium">Above ₹199</p>
-          </div>
-
-          <div className="flex flex-col items-center justify-center text-center px-1">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-blue-50 flex items-center justify-center mb-1.5 sm:mb-2">
-              <Award className="w-5 h-5 sm:w-6 sm:h-6 text-blue-500" />
-            </div>
-            <h4 className="font-bold text-slate-900 text-[10px] sm:text-sm leading-tight mb-0.5">Best Quality</h4>
-            <p className="text-slate-400 text-[9px] sm:text-xs font-medium">100% Premium</p>
-          </div>
-
-          <div className="flex flex-col items-center justify-center text-center px-1">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-orange-50 flex items-center justify-center mb-1.5 sm:mb-2">
-              <RotateCcw className="w-5 h-5 sm:w-6 sm:h-6 text-orange-500" />
-            </div>
-            <h4 className="font-bold text-slate-900 text-[10px] sm:text-sm leading-tight mb-0.5">Easy Returns</h4>
-            <p className="text-slate-400 text-[9px] sm:text-xs font-medium">Within 7 Days</p>
-          </div>
-
-          <div className="flex flex-col items-center justify-center text-center px-1">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-indigo-50 flex items-center justify-center mb-1.5 sm:mb-2">
-              <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500" />
-            </div>
-            <h4 className="font-bold text-slate-900 text-[10px] sm:text-sm leading-tight mb-0.5">Secure Pay</h4>
-            <p className="text-slate-400 text-[9px] sm:text-xs font-medium">100% Safe</p>
-          </div>
-        </div>
-      </section>
 
       {selectedSalonForBooking && (
         <BookingModal
