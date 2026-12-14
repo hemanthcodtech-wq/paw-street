@@ -6,12 +6,12 @@ const AdminContext = createContext();
 const cmsToPlatformContent = (cms, fallback) => ({
   ...fallback,
   announcementBar: {
-    enabled: cms?.topAnnouncement?.isActive !== false,
-    text: cms?.topAnnouncement?.text || fallback.announcementBar.text,
-    linkText: cms?.topAnnouncement?.linkText || cms?.topAnnouncement?.badge || fallback.announcementBar.linkText,
-    linkUrl: cms?.topAnnouncement?.link || fallback.announcementBar.linkUrl
+    enabled: Boolean(cms?.topAnnouncement?.isActive && cms?.topAnnouncement?.text),
+    text: cms?.topAnnouncement?.text ?? '',
+    linkText: cms?.topAnnouncement?.linkText || cms?.topAnnouncement?.badge || '',
+    linkUrl: cms?.topAnnouncement?.link || '/products'
   },
-  heroBanners: Array.isArray(cms?.heroBanners) && cms.heroBanners.length > 0
+  heroBanners: Array.isArray(cms?.heroBanners)
     ? cms.heroBanners.map((b, index) => ({
         id: b.id || `BNR-${String(index + 1).padStart(2, '0')}`,
         title: b.title || '',
@@ -40,7 +40,7 @@ const cmsToPlatformContent = (cms, fallback) => ({
         description: c.description || `${c.discountPercent || 0}% off on eligible orders`,
         isActive: c.isActive !== false
       }))
-    : fallback.promoCoupons
+    : []
 });
 
 const platformContentToCmsPayload = (content) => ({
@@ -194,9 +194,9 @@ export function AdminProvider({ children }) {
   // ----------------------------------------------------
   const [platformContent, setPlatformContent] = useState({
     announcementBar: {
-      enabled: true,
-      text: '🎉 PAW FEST 2026: Flat 20% OFF on all Pet Food & Free Vet Consultation on orders above ₹999! Code: PAWFEST20',
-      linkText: 'Claim Offer',
+      enabled: false,
+      text: '',
+      linkText: '',
       linkUrl: '/products'
     },
     heroBanners: [
@@ -247,35 +247,7 @@ export function AdminProvider({ children }) {
       trendingCategoriesEnabled: true,
       emergencyVetBannerEnabled: true
     },
-    promoCoupons: [
-      {
-        id: 'CPN-01',
-        code: 'PAWNEAR50',
-        discountPercent: 50,
-        maxDiscount: 150,
-        minOrderValue: 299,
-        description: '50% off on your first order with PAW NEAR',
-        isActive: true
-      },
-      {
-        id: 'CPN-02',
-        code: 'PAWFEST20',
-        discountPercent: 20,
-        maxDiscount: 300,
-        minOrderValue: 799,
-        description: '20% off on all pet food and wellness products',
-        isActive: true
-      },
-      {
-        id: 'CPN-03',
-        code: 'FREEVET',
-        discountPercent: 100,
-        maxDiscount: 299,
-        minOrderValue: 999,
-        description: 'Free home visit doctor booking on bulk supplies',
-        isActive: true
-      }
-    ]
+    promoCoupons: []
   });
 
   // ====================================================
@@ -353,40 +325,6 @@ export function AdminProvider({ children }) {
       const productsRes = await api.getAdminProducts();
       if (productsRes && productsRes.success && Array.isArray(productsRes.products)) {
         setProductsGovernance(productsRes.products);
-      }
-
-      // 4. Fetch Platform CMS from DB
-      const cmsRes = await api.getAdminCms();
-      if (cmsRes && cmsRes.success && cmsRes.cms) {
-        const cms = cmsRes.cms;
-        if (cms.topAnnouncement) {
-          setPlatformContent(prev => ({
-            ...prev,
-            announcementBar: {
-              enabled: cms.topAnnouncement.isActive !== false,
-              text: cms.topAnnouncement.text || prev.announcementBar.text,
-              linkText: 'Claim Offer',
-              linkUrl: cms.topAnnouncement.link || '/products'
-            }
-          }));
-        }
-        if (Array.isArray(cms.heroBanners) && cms.heroBanners.length > 0) {
-          setPlatformContent(prev => ({
-            ...prev,
-            heroBanners: cms.heroBanners.map(b => ({
-              id: b.id,
-              title: b.title,
-              subtitle: b.subTitle || '',
-              badge: b.tag || '⚡ FEATURED',
-              tagline: 'PAW QUICK',
-              ctaText: 'Explore',
-              ctaLink: b.link || '/products',
-              bgGradient: b.bgColor || 'from-amber-500 via-amber-600 to-orange-600',
-              image: b.image || '/images/hero_pets.jpg',
-              isActive: b.isActive !== false
-            }))
-          }));
-        }
       }
 
       if (cmsRes && cmsRes.success && cmsRes.cms) {
@@ -712,7 +650,7 @@ export function AdminProvider({ children }) {
   };
 
   const addPromoCoupon = (coupon) => {
-    const newId = `CPN-${String(platformContent.promoCoupons.length + 1).padStart(2, '0')}`;
+    const newId = `CPN-${Date.now()}`;
     setPlatformContent(prev => {
       const updated = {
         ...prev,
@@ -720,6 +658,34 @@ export function AdminProvider({ children }) {
       };
       api.updateAdminCms(platformContentToCmsPayload(updated)).catch(err => {
         console.warn('Add coupon sync notice:', err.message);
+      });
+      return updated;
+    });
+  };
+
+  const editPromoCoupon = (couponId, updatedFields) => {
+    setPlatformContent(prev => {
+      const updated = {
+        ...prev,
+        promoCoupons: prev.promoCoupons.map(c =>
+          c.id === couponId ? { ...c, ...updatedFields, code: String(updatedFields.code || c.code).toUpperCase() } : c
+        )
+      };
+      api.updateAdminCms(platformContentToCmsPayload(updated)).catch(err => {
+        console.warn('Edit coupon sync notice:', err.message);
+      });
+      return updated;
+    });
+  };
+
+  const deletePromoCoupon = (couponId) => {
+    setPlatformContent(prev => {
+      const updated = {
+        ...prev,
+        promoCoupons: prev.promoCoupons.filter(c => c.id !== couponId)
+      };
+      api.updateAdminCms(platformContentToCmsPayload(updated)).catch(err => {
+        console.warn('Delete coupon sync notice:', err.message);
       });
       return updated;
     });
@@ -789,6 +755,8 @@ export function AdminProvider({ children }) {
         toggleHeroBannerStatus,
         deleteHeroBanner,
         addPromoCoupon,
+        editPromoCoupon,
+        deletePromoCoupon,
         toggleCouponStatus
       }}
     >

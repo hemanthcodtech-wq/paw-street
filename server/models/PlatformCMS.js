@@ -3,11 +3,11 @@ const mongoose = require('mongoose');
 const platformCmsSchema = new mongoose.Schema({
   // Announcement Top Bar
   topAnnouncement: {
-    text: { type: String, default: '⚡ Lightning 30-Min Delivery on all pet essentials in your neighborhood!' },
-    badge: { type: String, default: 'INSTANT' },
-    linkText: { type: String, default: 'Shop Now' },
+    text: { type: String, default: '' },
+    badge: { type: String, default: '' },
+    linkText: { type: String, default: '' },
     link: { type: String, default: '/products' },
-    isActive: { type: Boolean, default: true }
+    isActive: { type: Boolean, default: false }
   },
   // Promotional Hero Banners
   heroBanners: [{
@@ -54,15 +54,18 @@ const platformCmsSchema = new mongoose.Schema({
     verificationFee: { type: Number, default: 499 },
     waiveForFirstMonth: { type: Boolean, default: false }
   },
-  // Active Coupons
-  coupons: [{
-    code: { type: String, required: true, uppercase: true },
-    discountPercent: { type: Number, required: true },
-    minOrderValue: { type: Number, default: 299 },
-    maxDiscount: { type: Number, default: 150 },
-    description: { type: String, default: '' },
-    isActive: { type: Boolean, default: true }
-  }],
+  // Active Coupons (managed by Admin)
+  coupons: {
+    type: [{
+      code: { type: String, required: true, uppercase: true },
+      discountPercent: { type: Number, required: true },
+      minOrderValue: { type: Number, default: 299 },
+      maxDiscount: { type: Number, default: 150 },
+      description: { type: String, default: '' },
+      isActive: { type: Boolean, default: true }
+    }],
+    default: []
+  },
   petVanSubServices: [{
     name: { type: String, required: true, trim: true },
     category: { type: String, default: 'Baths' },

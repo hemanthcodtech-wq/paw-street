@@ -34,6 +34,7 @@ export default function CartPage() {
     totalSavings, 
     finalTotal, 
     appliedCoupon, 
+    liveCoupons = [],
     applyCoupon, 
     removeCoupon,
     showToast
@@ -196,55 +197,75 @@ export default function CartPage() {
         {/* Right Column: Bill Details, Coupons, Savings Banner & Checkout CTA */}
         <div className="lg:col-span-5 space-y-4">
           
-          {/* Apply Coupon Box */}
-          <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
-            <h4 className="font-heading font-extrabold text-xs text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <Tag className="w-4 h-4 text-amber-500" />
-              Apply Coupons & Offers
-            </h4>
+          {/* Apply Coupon Box — hidden completely unless Admin created active coupons */}
+          {(liveCoupons.length > 0 || appliedCoupon) && (
+            <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
+              <h4 className="font-heading font-extrabold text-xs text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                <Tag className="w-4 h-4 text-amber-500" />
+                Apply Coupons & Offers
+              </h4>
 
-            {appliedCoupon ? (
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-emerald-600" />
-                  <div>
-                    <span className="font-extrabold text-xs">{appliedCoupon.code}</span>
-                    <span className="text-[11px] block text-emerald-700 font-medium">{appliedCoupon.label}</span>
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-600" />
+                    <div>
+                      <span className="font-extrabold text-xs">{appliedCoupon.code}</span>
+                      <span className="text-[11px] block text-emerald-700 font-medium">{appliedCoupon.label}</span>
+                    </div>
                   </div>
-                </div>
-                <button
-                  onClick={removeCoupon}
-                  className="text-xs font-bold text-rose-600 hover:underline p-1"
-                >
-                  Remove
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleApplyCoupon} className="space-y-2">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Enter Coupon (e.g. PAWFIRST)"
-                    value={couponInput}
-                    onChange={(e) => {
-                      setCouponInput(e.target.value);
-                      setCouponError('');
-                    }}
-                    className="flex-1 bg-slate-50 border border-slate-200 text-xs px-3.5 py-2.5 rounded-xl uppercase font-bold text-slate-800 outline-none focus:border-amber-500"
-                  />
                   <button
-                    type="submit"
-                    className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition-colors"
+                    onClick={removeCoupon}
+                    className="text-xs font-bold text-rose-600 hover:underline p-1"
                   >
-                    Apply
+                    Remove
                   </button>
                 </div>
-                {couponError && (
-                  <p className="text-[11px] text-rose-600 font-semibold">{couponError}</p>
-                )}
-              </form>
-            )}
-          </div>
+              ) : (
+                <form onSubmit={handleApplyCoupon} className="space-y-2.5">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder={liveCoupons[0]?.code ? `Enter Coupon (e.g. ${liveCoupons[0].code})` : 'Enter Coupon Code'}
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value);
+                        setCouponError('');
+                      }}
+                      className="flex-1 bg-slate-50 border border-slate-200 text-xs px-3.5 py-2.5 rounded-xl uppercase font-bold text-slate-800 outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition-colors"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                  {liveCoupons.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {liveCoupons.map(c => (
+                        <button
+                          key={c.id || c.code}
+                          type="button"
+                          onClick={() => {
+                            const res = applyCoupon(c.code);
+                            if (!res.success) setCouponError(res.message);
+                            else setCouponError('');
+                          }}
+                          className="text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-lg transition-colors"
+                        >
+                          {c.code} • {c.discountPercent}% OFF
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {couponError && (
+                    <p className="text-[11px] text-rose-600 font-semibold">{couponError}</p>
+                  )}
+                </form>
+              )}
+            </div>
+          )}
 
           {/* Bill Summary */}
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">

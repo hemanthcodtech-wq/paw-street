@@ -1,13 +1,44 @@
-import React, { createContext, useContext, useState, useMemo } from 'react';
+import React, { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
 import { COUPONS } from '../data/mockData';
+
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
 const CartContext = createContext();
 
 export function CartProvider({ children }) {
   const [cartItems, setCartItems] = useState([]);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [liveCoupons, setLiveCoupons] = useState(COUPONS);
   const [deliverySpeed, setDeliverySpeed] = useState('standard'); // standard | express
   const [toastMessage, setToastMessage] = useState(null);
+
+  const refreshCoupons = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/platform/cms?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const cms = await res.json();
+      const raw = Array.isArray(cms?.coupons) ? cms.coupons : [];
+      const active = raw
+        .filter(c => c && c.isActive !== false && String(c.code || '').trim())
+        .map(c => ({
+          id: c.id || c._id || c.code,
+          code: String(c.code).trim().toUpperCase(),
+          discount: Number(c.discountPercent ?? c.discount ?? 0),
+          discountPercent: Number(c.discountPercent ?? c.discount ?? 0),
+          maxDiscount: Number(c.maxDiscount || 9999),
+          minOrderValue: Number(c.minOrderValue || 0),
+          label: c.description || `${Number(c.discountPercent ?? c.discount ?? 0)}% OFF`,
+        }));
+      setLiveCoupons(active);
+      setAppliedCoupon(prev => (prev ? active.find(a => a.code === prev.code) || null : null));
+    } catch {
+      // Leave empty on network failure so fake coupons never appear
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshCoupons();
+  }, [refreshCoupons]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -52,24 +83,28 @@ export function CartProvider({ children }) {
     setAppliedCoupon(null);
   };
 
+  const subtotal = useMemo(() => {
+    return cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  }, [cartItems]);
+
   const applyCoupon = (code) => {
-    const found = COUPONS.find(c => c.code.toUpperCase() === code.trim().toUpperCase());
-    if (found) {
-      setAppliedCoupon(found);
-      showToast(`Coupon ${found.code} applied!`);
-      return { success: true, coupon: found };
+    const clean = String(code || '').trim().toUpperCase();
+    const found = liveCoupons.find(c => c.code.toUpperCase() === clean);
+    if (!found) {
+      return { success: false, message: 'Invalid or expired coupon' };
     }
-    return { success: false, message: 'Invalid or expired coupon' };
+    if (found.minOrderValue > 0 && subtotal < found.minOrderValue) {
+      return { success: false, message: `Minimum order of ₹${found.minOrderValue} required` };
+    }
+    setAppliedCoupon(found);
+    showToast(`Coupon ${found.code} applied!`);
+    return { success: true, coupon: found };
   };
 
   const removeCoupon = () => {
     setAppliedCoupon(null);
     showToast('Coupon removed');
   };
-
-  const subtotal = useMemo(() => {
-    return cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
-  }, [cartItems]);
 
   const discountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
@@ -100,6 +135,8 @@ export function CartProvider({ children }) {
         updateQuantity,
         clearCart,
         appliedCoupon,
+        liveCoupons,
+        refreshCoupons,
         applyCoupon,
         removeCoupon,
         subtotal,

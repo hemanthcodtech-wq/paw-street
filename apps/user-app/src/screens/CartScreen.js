@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../context/CartContext';
@@ -15,9 +15,19 @@ export default function CartScreen({ navigation }) {
     deliveryFee,
     total,
     appliedCoupon,
+    liveCoupons = [],
+    refreshCoupons,
     applyCoupon,
     removeCoupon
   } = useCart();
+
+  useEffect(() => {
+    refreshCoupons?.();
+    const unsub = navigation?.addListener?.('focus', () => {
+      refreshCoupons?.();
+    });
+    return unsub;
+  }, [navigation, refreshCoupons]);
 
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -70,35 +80,54 @@ export default function CartScreen({ navigation }) {
         contentContainerStyle={styles.listContent}
         ListFooterComponent={
           <>
-            {/* Coupon Code Section */}
-            <View style={styles.couponCard}>
-              <View style={styles.couponInputRow}>
-                <Ionicons name="pricetag-outline" size={18} color={colors.primaryDark} />
-                <TextInput
-                  style={styles.couponInput}
-                  placeholder="Enter Coupon (e.g. PAWFIRST)"
-                  placeholderTextColor={colors.textMuted}
-                  value={couponInput}
-                  onChangeText={(val) => {
-                    setCouponInput(val);
-                    setCouponError('');
-                  }}
-                  autoCapitalize="characters"
-                />
-                <TouchableOpacity style={styles.applyBtn} onPress={handleApplyCoupon}>
-                  <Text style={styles.applyBtnText}>Apply</Text>
-                </TouchableOpacity>
-              </View>
-              {appliedCoupon && (
-                <View style={styles.appliedBanner}>
-                  <Text style={styles.appliedText}>✅ Code {appliedCoupon.code} applied (-₹{discountAmount})</Text>
-                  <TouchableOpacity onPress={removeCoupon}>
-                    <Text style={styles.removeCouponText}>Remove</Text>
+            {/* Coupon Code Section — hidden completely when Admin hasn't created any active coupons */}
+            {(liveCoupons.length > 0 || appliedCoupon) && (
+              <View style={styles.couponCard}>
+                <View style={styles.couponInputRow}>
+                  <Ionicons name="pricetag-outline" size={18} color={colors.primaryDark} />
+                  <TextInput
+                    style={styles.couponInput}
+                    placeholder={liveCoupons[0]?.code ? `Enter Coupon (e.g. ${liveCoupons[0].code})` : 'Enter Coupon Code'}
+                    placeholderTextColor={colors.textMuted}
+                    value={couponInput}
+                    onChangeText={(val) => {
+                      setCouponInput(val);
+                      setCouponError('');
+                    }}
+                    autoCapitalize="characters"
+                  />
+                  <TouchableOpacity style={styles.applyBtn} onPress={handleApplyCoupon}>
+                    <Text style={styles.applyBtnText}>Apply</Text>
                   </TouchableOpacity>
                 </View>
-              )}
-              {couponError ? <Text style={styles.errorText}>{couponError}</Text> : null}
-            </View>
+                {liveCoupons.length > 0 && !appliedCoupon && (
+                  <View style={styles.couponChipsRow}>
+                    {liveCoupons.map(c => (
+                      <TouchableOpacity
+                        key={c.id || c.code}
+                        style={styles.couponChip}
+                        onPress={() => {
+                          const res = applyCoupon(c.code);
+                          if (!res.success) setCouponError(res.message);
+                          else setCouponError('');
+                        }}
+                      >
+                        <Text style={styles.couponChipText}>{c.code} • {c.discountPercent}% OFF</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+                {appliedCoupon && (
+                  <View style={styles.appliedBanner}>
+                    <Text style={styles.appliedText}>✅ Code {appliedCoupon.code} applied (-₹{discountAmount})</Text>
+                    <TouchableOpacity onPress={removeCoupon}>
+                      <Text style={styles.removeCouponText}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {couponError ? <Text style={styles.errorText}>{couponError}</Text> : null}
+              </View>
+            )}
 
             {/* Bill Details */}
             <View style={styles.billCard}>
@@ -276,6 +305,25 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     color: colors.textPrimary,
+  },
+  couponChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  couponChip: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  couponChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
   },
   applyBtn: {
     backgroundColor: colors.primaryDark,

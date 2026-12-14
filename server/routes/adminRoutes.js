@@ -1018,11 +1018,11 @@ router.get('/cms', async (req, res) => {
     if (!cms) {
       cms = await PlatformCMS.create({
         topAnnouncement: {
-          text: '🎉 PAW FEST 2026: Flat 20% OFF on all Pet Food & Free Vet Consultation on orders above ₹999! Code: PAWFEST20',
-          badge: '⚡ FLASH SALE',
-          linkText: 'Claim Offer',
+          text: '',
+          badge: '',
+          linkText: '',
           link: '/products',
-          isActive: true
+          isActive: false
         },
         heroBanners: [
           {
@@ -1085,32 +1085,7 @@ router.get('/cms', async (req, res) => {
           verificationFee: 4999,
           waiveForFirstMonth: false
         },
-        coupons: [
-          {
-            code: 'PAWNEAR50',
-            discountPercent: 50,
-            maxDiscount: 150,
-            minOrderValue: 299,
-            description: '50% off on your first order with PAW NEAR',
-            isActive: true
-          },
-          {
-            code: 'PAWFEST20',
-            discountPercent: 20,
-            maxDiscount: 300,
-            minOrderValue: 799,
-            description: '20% off on all pet food and wellness products',
-            isActive: true
-          },
-          {
-            code: 'FREEVET',
-            discountPercent: 100,
-            maxDiscount: 299,
-            minOrderValue: 999,
-            description: 'Free home visit doctor booking on bulk supplies',
-            isActive: true
-          }
-        ]
+        coupons: []
       });
     }
 

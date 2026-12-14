@@ -11,25 +11,13 @@ const DEFAULT_BUSINESS_SERVICES = DEFAULT_SERVICES.map((s) => s.id);
 
 const defaultCms = {
   topAnnouncement: {
-    text: 'PAW FEST 2026: Flat 20% OFF on pet food and services!',
-    badge: 'OFFER',
-    linkText: 'Claim Offer',
+    text: '',
+    badge: '',
+    linkText: '',
     link: '/products',
-    isActive: true
+    isActive: false
   },
-  heroBanners: [
-    {
-      id: 'BNR-01',
-      title: 'Everything Your Pet Needs, Near You!',
-      subTitle: 'Food, accessories, medicines and services delivered fast.',
-      tag: 'FLASH DELIVERY',
-      image: '/images/hero_pets.jpg',
-      link: '/products',
-      ctaText: 'Explore',
-      bgColor: 'from-amber-400 to-amber-500',
-      isActive: true
-    }
-  ],
+  heroBanners: [],
   featuredSections: {
     flashDealsEnabled: true,
     popularNearYouEnabled: true,
@@ -37,16 +25,7 @@ const defaultCms = {
     trendingCategoriesEnabled: true,
     emergencyVetBannerEnabled: true
   },
-  coupons: [
-    {
-      code: 'PAWFEST20',
-      discountPercent: 20,
-      minOrderValue: 799,
-      maxDiscount: 300,
-      description: '20% off on pet food and services',
-      isActive: true
-    }
-  ]
+  coupons: []
 };
 
 async function ensurePlatformCmsDoc() {

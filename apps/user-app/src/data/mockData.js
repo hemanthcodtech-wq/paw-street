@@ -11,10 +11,7 @@ export const PRODUCTS = [];
 export const STORES = [];
 export const SERVICES = [];
 
-export const COUPONS = [
-  { code: 'PAWFIRST', discount: 15, maxDiscount: 200, label: '15% OFF on first order' },
-  { code: 'SUPERPET', discount: 20, maxDiscount: 350, label: '20% OFF above ₹1499' }
-];
+export const COUPONS = [];
 
 export const USER_SEED = {
   id: 'guest',

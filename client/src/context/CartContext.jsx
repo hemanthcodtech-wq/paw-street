@@ -25,7 +25,7 @@ export function CartProvider({ children }) {
     return [];
   });
 
-  const [appliedCoupon, setAppliedCoupon] = useState({ code: 'PAWFIRST', discount: 200, label: 'First Order Discount' });
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [liveCoupons, setLiveCoupons] = useState([]);
   const [toastMessage, setToastMessage] = useState(null);
 
@@ -177,21 +177,10 @@ export function CartProvider({ children }) {
       return { success: true, message: 'Coupon applied successfully!' };
     }
 
-    if (cleanCode === 'PAWFIRST') {
-      setAppliedCoupon({ code: 'PAWFIRST', discount: 200, label: 'First Order Special (₹200 OFF)' });
-      showToast('Coupon PAWFIRST applied! Saved ₹200');
-      return { success: true, message: 'Coupon applied successfully!' };
-    } else if (cleanCode === 'PAWFEST50') {
-      setAppliedCoupon({ code: 'PAWFEST50', discount: 150, label: 'Pet Festival (₹150 OFF)' });
-      showToast('Coupon PAWFEST50 applied! Saved ₹150');
-      return { success: true, message: 'Coupon applied successfully!' };
-    } else if (cleanCode === 'FREEDELIVERY') {
-      setAppliedCoupon({ code: 'FREEDELIVERY', discount: 49, label: 'Free Express Delivery' });
-      showToast('Free delivery coupon applied!');
-      return { success: true, message: 'Free Delivery applied!' };
-    } else {
-      return { success: false, message: 'Invalid or expired coupon code' };
+    if (!cleanCode) {
+      return { success: false, message: 'Please enter a coupon code' };
     }
+    return { success: false, message: 'Invalid or expired coupon code' };
   };
 
   const removeCoupon = () => {
@@ -226,6 +215,7 @@ export function CartProvider({ children }) {
         totalSavings,
         finalTotal,
         appliedCoupon,
+        liveCoupons,
         toastMessage,
         addToCart,
         updateQuantity,

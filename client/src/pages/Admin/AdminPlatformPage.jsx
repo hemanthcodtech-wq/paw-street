@@ -16,7 +16,8 @@ import {
   Check, 
   X,
   Zap,
-  Flame
+  Flame,
+  Pencil
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 
@@ -31,7 +32,9 @@ export default function AdminPlatformPage() {
     toggleHeroBannerStatus, 
     deleteHeroBanner,
     addPromoCoupon,
-    toggleCouponStatus
+    editPromoCoupon,
+    toggleCouponStatus,
+    deletePromoCoupon
   } = useAdmin();
 
   // Announcement Bar Form State
@@ -61,8 +64,9 @@ export default function AdminPlatformPage() {
     image: '/images/promo_puppy.jpg'
   });
 
-  // New Coupon Modal State
+  // New / Edit Coupon Modal State
   const [showAddCouponModal, setShowAddCouponModal] = useState(false);
+  const [editingCouponId, setEditingCouponId] = useState(null);
   const [couponForm, setCouponForm] = useState({
     code: '',
     discountPercent: 25,
@@ -70,6 +74,30 @@ export default function AdminPlatformPage() {
     minOrderValue: 499,
     description: ''
   });
+
+  const openCreateCouponModal = () => {
+    setEditingCouponId(null);
+    setCouponForm({
+      code: '',
+      discountPercent: 25,
+      maxDiscount: 200,
+      minOrderValue: 499,
+      description: ''
+    });
+    setShowAddCouponModal(true);
+  };
+
+  const openEditCouponModal = (coupon) => {
+    setEditingCouponId(coupon.id);
+    setCouponForm({
+      code: coupon.code || '',
+      discountPercent: Number(coupon.discountPercent ?? 25),
+      maxDiscount: Number(coupon.maxDiscount ?? 200),
+      minOrderValue: Number(coupon.minOrderValue ?? 0),
+      description: coupon.description || ''
+    });
+    setShowAddCouponModal(true);
+  };
 
   const handleSaveAnnouncement = (e) => {
     e.preventDefault();
@@ -96,8 +124,13 @@ export default function AdminPlatformPage() {
 
   const handleCreateCoupon = (e) => {
     e.preventDefault();
-    addPromoCoupon(couponForm);
+    if (editingCouponId) {
+      editPromoCoupon(editingCouponId, couponForm);
+    } else {
+      addPromoCoupon(couponForm);
+    }
     setShowAddCouponModal(false);
+    setEditingCouponId(null);
     setCouponForm({
       code: '',
       discountPercent: 25,
@@ -353,7 +386,7 @@ export default function AdminPlatformPage() {
             </div>
 
             <button
-              onClick={() => setShowAddCouponModal(true)}
+              onClick={openCreateCouponModal}
               className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl flex items-center gap-1 shadow-2xs"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -362,32 +395,58 @@ export default function AdminPlatformPage() {
           </div>
 
           <div className="space-y-2.5 pt-1 text-xs">
-            {platformContent.promoCoupons.map(coupon => (
-              <div key={coupon.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-black text-amber-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-lg text-xs">
-                      {coupon.code}
-                    </span>
-                    <span className="font-bold text-emerald-700">{coupon.discountPercent}% OFF</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    {coupon.description} (Min order ₹{coupon.minOrderValue})
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => toggleCouponStatus(coupon.id)}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 transition-colors ${
-                    coupon.isActive
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-200 text-slate-600'
-                  }`}
-                >
-                  {coupon.isActive ? 'Active' : 'Inactive'}
-                </button>
+            {platformContent.promoCoupons.length === 0 ? (
+              <div className="p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-center text-slate-500">
+                No coupons created yet. Header &amp; cart offer sections remain hidden until you add an active coupon.
               </div>
-            ))}
+            ) : (
+              platformContent.promoCoupons.map(coupon => (
+                <div key={coupon.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-black text-amber-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-lg text-xs">
+                        {coupon.code}
+                      </span>
+                      <span className="font-bold text-emerald-700">{coupon.discountPercent}% OFF</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1 truncate">
+                      {coupon.description || `${coupon.discountPercent}% OFF`} (Min order ₹{coupon.minOrderValue})
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => toggleCouponStatus(coupon.id)}
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-colors ${
+                        coupon.isActive
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {coupon.isActive ? 'Active' : 'Inactive'}
+                    </button>
+                    <button
+                      onClick={() => openEditCouponModal(coupon)}
+                      className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-amber-600 hover:border-amber-300 transition-colors"
+                      title="Edit coupon"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (window.confirm(`Delete coupon ${coupon.code}?`)) {
+                          deletePromoCoupon(coupon.id);
+                        }
+                      }}
+                      className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 transition-colors"
+                      title="Delete coupon"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -546,7 +605,7 @@ export default function AdminPlatformPage() {
             
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-900 text-white">
               <h3 className="font-heading font-black text-sm text-white">
-                Create Discount Coupon Code
+                {editingCouponId ? 'Edit Discount Coupon' : 'Create Discount Coupon Code'}
               </h3>
               <button onClick={() => setShowAddCouponModal(false)} className="p-1 text-slate-400 hover:text-white rounded-xl">
                 <X className="w-5 h-5" />
@@ -623,7 +682,7 @@ export default function AdminPlatformPage() {
                   type="submit"
                   className="px-6 py-2 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black rounded-xl shadow-xs text-xs"
                 >
-                  Activate Code
+                  {editingCouponId ? 'Save Changes' : 'Activate Code'}
                 </button>
               </div>
             </form>

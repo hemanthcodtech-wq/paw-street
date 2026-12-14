@@ -125,7 +125,13 @@ export default function HomePage() {
   }, [appBanners.length]);
 
   const activeHeroBanners = (cms?.heroBanners || []).filter(b => b.isActive !== false);
-  const activeAnnouncement = cms?.topAnnouncement?.isActive !== false ? cms?.topAnnouncement : null;
+  const activeCoupons = (cms?.coupons || []).filter(c => c.isActive !== false);
+  const activeAnnouncement =
+    cms?.topAnnouncement?.isActive === true &&
+    String(cms?.topAnnouncement?.text || '').trim() &&
+    activeCoupons.length > 0
+      ? cms.topAnnouncement
+      : null;
   const featuredSections = {
     flashDealsEnabled: true,
     popularNearYouEnabled: true,

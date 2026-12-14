@@ -25,7 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 export default function Header() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { itemCount, wishlist } = useCart();
+  const { itemCount, wishlist, liveCoupons = [] } = useCart();
   const { selectedLocation, setIsLocationModalOpen } = useLocationContext();
   const { user, logout, setIsAuthModalOpen } = useAuth();
   
@@ -280,12 +280,17 @@ export default function Header() {
               </Link>
             );
           })}
-          <div className="ml-auto flex items-center gap-3 text-slate-500">
-            <span className="flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-bold">
-              <Sparkles className="w-3 h-3 text-amber-500" />
-              Special Offer: Code PAWFIRST for ₹200 OFF
-            </span>
-          </div>
+          {liveCoupons.length > 0 && (
+            <div className="ml-auto flex items-center gap-3 text-slate-500">
+              <Link
+                to="/cart"
+                className="flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 hover:bg-amber-100 px-2.5 py-0.5 rounded-md font-bold transition-colors"
+              >
+                <Sparkles className="w-3 h-3 text-amber-500" />
+                Special Offer: Code {liveCoupons[0].code} for {liveCoupons[0].discountPercent}% OFF
+              </Link>
+            </div>
+          )}
         </nav>
       </div>
 
