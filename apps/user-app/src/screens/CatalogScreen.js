@@ -47,7 +47,7 @@ export default function CatalogScreen({ navigation, route }) {
   const [sortBy, setSortBy] = useState('popular'); // 'popular' | 'price_asc' | 'price_desc'
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
-  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Grooming', 'Toys', 'Beds', 'Accessories']);
+  const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
   const [liveProducts, setLiveProducts] = useState([]);
   const [variantProduct, setVariantProduct] = useState(null);
   const [selectedStore, setSelectedStore] = useState(() =>
@@ -130,7 +130,7 @@ export default function CatalogScreen({ navigation, route }) {
           if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
             const clean = data.productCategories.filter((c) => {
               const lc = String(c || '').trim().toLowerCase();
-              return c && lc !== 'all' && !lc.includes('pets for sale');
+              return c && lc !== 'all' && lc !== 'grooming' && !lc.includes('pets for sale');
             });
             if (!clean.some((c) => String(c).toLowerCase().includes('accessor'))) {
               clean.push('Accessories');
