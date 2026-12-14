@@ -12,9 +12,13 @@ import {
   Truck,
   Heart,
   Award,
-  RotateCcw
+  RotateCcw,
+  Store,
+  Stethoscope,
+  Scissors,
+  Home,
+  Megaphone
 } from 'lucide-react';
-import { CATEGORIES } from '../../data/categories';
 import { PRODUCTS } from '../../data/products';
 import { STORES } from '../../data/stores';
 import { SALONS } from '../../data/services';
@@ -24,14 +28,99 @@ import BookingModal from '../../components/service/BookingModal';
 import { useLocationContext } from '../../context/LocationContext';
 import { api } from '../../services/api';
 
+const APP_BASE_SERVICES = [
+  {
+    key: 'Pet Store',
+    name: 'Pet Store',
+    subtitle: 'Food, accessories, meds & pets',
+    to: '/products',
+    Icon: Store,
+    iconBg: 'bg-amber-100 text-amber-700',
+    cardBg: 'hover:border-amber-300'
+  },
+  {
+    key: 'Veterinary Clinic',
+    name: 'Veterinary Clinic',
+    subtitle: 'Doctor consult & medical care',
+    to: '/services?tab=clinic',
+    Icon: Stethoscope,
+    iconBg: 'bg-emerald-100 text-emerald-700',
+    cardBg: 'hover:border-emerald-300'
+  },
+  {
+    key: 'Pet Grooming',
+    name: 'Pet Grooming',
+    subtitle: 'Wash, haircut, bath & spa',
+    to: '/services?tab=grooming',
+    Icon: Scissors,
+    iconBg: 'bg-violet-100 text-violet-700',
+    cardBg: 'hover:border-violet-300'
+  },
+  {
+    key: 'Pet Boarding',
+    name: 'Pet Boarding',
+    subtitle: 'AC/Non-AC hostel & sitting',
+    to: '/services?tab=boarding',
+    Icon: Home,
+    iconBg: 'bg-blue-100 text-blue-700',
+    cardBg: 'hover:border-blue-300'
+  },
+  {
+    key: 'Mobile Pet Van Services',
+    name: 'Mobile Pet Van Services',
+    subtitle: 'Doorstep AC spa & vet van',
+    to: '/mobile-pet-van',
+    Icon: Truck,
+    iconBg: 'bg-orange-100 text-orange-700',
+    cardBg: 'hover:border-orange-300'
+  },
+  {
+    key: 'Lost Pet Alert',
+    name: 'Lost Pet Alert',
+    subtitle: '10km radius community SOS',
+    to: '/services?sos=1',
+    Icon: Megaphone,
+    iconBg: 'bg-rose-100 text-rose-700',
+    cardBg: 'hover:border-rose-300'
+  }
+];
+
+function mapServiceToWebCard(svc) {
+  const rawName = String(svc?.name || svc?.id || '').trim();
+  const lower = rawName.toLowerCase();
+  const preset = APP_BASE_SERVICES.find(
+    (b) =>
+      b.key.toLowerCase() === lower ||
+      b.name.toLowerCase() === lower ||
+      (b.key === 'Veterinary Clinic' && lower.includes('vet')) ||
+      (b.key === 'Pet Grooming' && lower.includes('groom')) ||
+      (b.key === 'Pet Boarding' && lower.includes('board')) ||
+      (b.key === 'Mobile Pet Van Services' && lower.includes('van'))
+  );
+  if (preset) {
+    return {
+      ...preset,
+      name: rawName || preset.name,
+      subtitle: svc?.description ? String(svc.description) : preset.subtitle
+    };
+  }
+  return {
+    key: rawName || 'Service',
+    name: rawName,
+    subtitle: svc?.description ? String(svc.description) : 'Specialized pet care service',
+    to: '/services',
+    Icon: Sparkles,
+    iconBg: 'bg-slate-100 text-slate-700',
+    cardBg: 'hover:border-slate-300'
+  };
+}
+
 export default function HomePage() {
   const navigate = useNavigate();
   const { selectedLocation } = useLocationContext();
   const [selectedSalonForBooking, setSelectedSalonForBooking] = React.useState(null);
   const [cms, setCms] = React.useState(null);
-  const [appBanners, setAppBanners] = React.useState([]);
-  const [appProductCategories, setAppProductCategories] = React.useState([]);
-  const [activeBannerIdx, setActiveBannerIdx] = React.useState(0);
+  const [appServices, setAppServices] = React.useState(APP_BASE_SERVICES);
   const [catalogProducts, setCatalogProducts] = React.useState(PRODUCTS);
   const [homeStores, setHomeStores] = React.useState(STORES);
 
@@ -64,22 +153,24 @@ export default function HomePage() {
         setCms(res.cms);
       }
     }).catch(() => {});
-    const fetchBanners = () => {
-      const apiBase = api.getBaseUrl();
-      fetch(`${apiBase}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
-        .then(r => r.json())
-        .then(d => {
-          if (!ignore && d?.success) {
-            if (Array.isArray(d.banners)) setAppBanners(d.banners);
-            if (Array.isArray(d.productCategories)) {
-              setAppProductCategories(d.productCategories.filter(c => c && String(c).toLowerCase() !== 'all'));
-            }
+    const apiBase = api.getBaseUrl();
+    fetch(`${apiBase}/platform/onboarding-config?t=${Date.now()}`, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(d => {
+        const remote = d?.config?.services;
+        if (!ignore && Array.isArray(remote) && remote.length > 0) {
+          const tiles = remote
+            .filter(s => s && s.enabled !== false)
+            .map(mapServiceToWebCard);
+          const hasLostPet = tiles.some(t => t.key === 'Lost Pet Alert');
+          if (!hasLostPet) {
+            const lostTile = APP_BASE_SERVICES.find(b => b.key === 'Lost Pet Alert');
+            if (lostTile) tiles.push(lostTile);
           }
-        })
-        .catch(() => {});
-    };
-    fetchBanners();
-    const bannerPoll = setInterval(fetchBanners, 10000);
+          setAppServices(tiles);
+        }
+      })
+      .catch(() => {});
     api.getVendors().then(res => {
       if (!ignore && res?.success && Array.isArray(res.vendors)) {
         setHomeStores(res.vendors.map(vendor => ({
@@ -108,23 +199,9 @@ export default function HomePage() {
     }).catch(() => {});
     return () => {
       ignore = true;
-      clearInterval(bannerPoll);
     };
   }, []);
 
-  React.useEffect(() => {
-    if (appBanners.length <= 1) {
-      setActiveBannerIdx(0);
-      return;
-    }
-    setActiveBannerIdx(prev => (prev >= appBanners.length ? 0 : prev));
-    const slideTimer = setInterval(() => {
-      setActiveBannerIdx(prev => (prev + 1) % appBanners.length);
-    }, 1000);
-    return () => clearInterval(slideTimer);
-  }, [appBanners.length]);
-
-  const activeHeroBanners = (cms?.heroBanners || []).filter(b => b.isActive !== false);
   const activeCoupons = (cms?.coupons || []).filter(c => c.isActive !== false);
   const activeAnnouncement =
     cms?.topAnnouncement?.isActive === true &&
@@ -157,154 +234,6 @@ export default function HomePage() {
         >
           {activeAnnouncement.text}
         </Link>
-      )}
-
-      {appBanners.length > 0 && (() => {
-        const currentBanner = appBanners[activeBannerIdx % appBanners.length] || appBanners[0];
-        const mobileImg = currentBanner?.imageUrl || currentBanner?.desktopImageUrl;
-        const desktopImg = currentBanner?.desktopImageUrl || currentBanner?.imageUrl;
-        return (
-          <section className="max-w-7xl mx-auto">
-            {/* Hidden preload container for instant 1s slide swaps */}
-            <div className="hidden" aria-hidden="true">
-              {appBanners.map((b, i) => (
-                <React.Fragment key={b.id || i}>
-                  {b?.imageUrl && <img src={b.imageUrl} alt="" />}
-                  {b?.desktopImageUrl && <img src={b.desktopImageUrl} alt="" />}
-                </React.Fragment>
-              ))}
-            </div>
-
-            {/* Mobile / Tablet View (< md): uses Mobile / App Image */}
-            <Link
-              to="/products"
-              className="md:hidden relative block overflow-hidden rounded-2xl h-[200px] sm:h-[260px] w-full shadow-lg"
-            >
-              {mobileImg && (
-                <img
-                  src={mobileImg}
-                  alt={currentBanner?.title || 'Promo Banner'}
-                  className="w-full h-full object-cover"
-                />
-              )}
-              <div className="absolute inset-0 z-10 p-5 flex flex-col justify-between text-white">
-                <div>
-                  {!!currentBanner?.badge && (
-                    <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] font-black px-3 py-1 rounded-full uppercase">
-                      {currentBanner.badge}
-                    </span>
-                  )}
-                </div>
-                <div className="max-w-xl">
-                  {!!currentBanner?.title && (
-                    <h2 className="font-heading font-black text-xl leading-tight drop-shadow">
-                      {currentBanner.title}
-                    </h2>
-                  )}
-                  {!!currentBanner?.subtitle && (
-                    <p className="text-xs text-slate-100 mt-1 line-clamp-2 drop-shadow">
-                      {currentBanner.subtitle}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </Link>
-
-            {/* Desktop View (md+): centered cleanly on the image itself with zero side pillars */}
-            <div className="hidden md:flex items-center justify-center w-full min-h-[380px] lg:min-h-[420px]">
-              <Link
-                to="/products"
-                className="relative inline-block overflow-hidden rounded-3xl shadow-lg max-w-full"
-              >
-                {desktopImg && (
-                  <img
-                    src={desktopImg}
-                    alt={currentBanner?.title || 'Promo Banner'}
-                    className={
-                      currentBanner?.desktopImageUrl
-                        ? 'w-full max-h-[440px] object-contain block'
-                        : 'max-h-[420px] w-auto max-w-full block'
-                    }
-                  />
-                )}
-                <div className="absolute inset-0 z-10 p-6 lg:p-8 flex flex-col justify-between text-white">
-                  <div>
-                    {!!currentBanner?.badge && (
-                      <span className="inline-flex bg-amber-400 text-slate-950 text-xs font-black px-3 py-1 rounded-full uppercase shadow-xs">
-                        {currentBanner.badge}
-                      </span>
-                    )}
-                  </div>
-                  <div className="max-w-2xl">
-                    {!!currentBanner?.title && (
-                      <h2 className="font-heading font-black text-2xl lg:text-3xl leading-tight drop-shadow">
-                        {currentBanner.title}
-                      </h2>
-                    )}
-                    {!!currentBanner?.subtitle && (
-                      <p className="text-sm text-slate-100 mt-1 line-clamp-2 drop-shadow">
-                        {currentBanner.subtitle}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </Link>
-            </div>
-            {appBanners.length > 1 && (
-              <div className="flex justify-center items-center gap-1.5 mt-2.5">
-                {appBanners.map((b, i) => (
-                  <button
-                    key={b.id || i}
-                    type="button"
-                    onClick={() => setActiveBannerIdx(i)}
-                    className={`h-1.5 rounded-full transition-all ${
-                      (activeBannerIdx % appBanners.length) === i ? 'w-5 bg-slate-900' : 'w-1.5 bg-slate-300'
-                    }`}
-                    aria-label={`Banner ${i + 1}`}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        );
-      })()}
-
-      {activeHeroBanners.length > 0 && (
-        <section className="hidden md:grid md:grid-cols-3 gap-3 sm:gap-4">
-          {activeHeroBanners.slice(0, 3).map((banner) => {
-            const safeImg = banner.image === '/images/promo_banner_main.jpg'
-              ? '/images/cat_grooming.jpg'
-              : banner.image === '/images/store_vet.jpg'
-                ? '/images/cat_clinic.jpg'
-                : banner.image;
-            return (
-              <Link
-                key={banner.id}
-                to={banner.link || '/products'}
-                className={`relative overflow-hidden rounded-3xl h-[220px] lg:h-[240px] p-5 text-white shadow-lg bg-gradient-to-br ${banner.bgColor || 'from-slate-900 to-slate-700'} flex flex-col justify-between`}
-              >
-                {!!safeImg && (
-                  <img
-                    src={safeImg}
-                    alt={banner.title || 'Banner'}
-                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                    className="absolute inset-0 w-full h-full object-cover object-[50%_22%]"
-                  />
-                )}
-                <div className="relative z-10 space-y-2 max-w-[72%]">
-                  <span className="inline-flex bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">
-                    {banner.tag || 'Featured'}
-                  </span>
-                  <h2 className="font-heading font-black text-xl leading-tight">{banner.title}</h2>
-                  <p className="text-xs text-white/85 line-clamp-2">{banner.subTitle}</p>
-                </div>
-                <span className="relative z-10 text-xs font-black text-amber-200">
-                  {banner.ctaText || 'Explore'} →
-                </span>
-              </Link>
-            );
-          })}
-        </section>
       )}
       
       {/* 1. Hero Promo Banner matching UI Reference ("Everything Your Pet Needs, Near You!") */}
@@ -356,64 +285,45 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2. Shop By Category (Matching UI Template: Grooming, Accessories, Food, Clinic, Medicine, Boarding) */}
+      {/* 2. Platform Services matching App Services ("What does your pet need?") */}
       <section className="space-y-3 sm:space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
             What does your pet need?
           </h2>
+          <Link
+            to="/services"
+            className="text-xs sm:text-sm font-medium text-slate-700 hover:text-[#E5A015] flex items-center gap-1 group transition-colors"
+          >
+            <span>Explore Services</span>
+            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+          </Link>
         </div>
 
-        {/* Categories Grid (synced live with Admin Categories) */}
-        <div className="grid grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-4">
-          {(() => {
-            const serviceIds = new Set(['grooming', 'clinic', 'boarding', 'pet-sale']);
-            const baseList = appProductCategories.length > 0
-              ? [
-                  ...appProductCategories.map((catName) => {
-                    const matched = CATEGORIES.find(
-                      c => c.name.toLowerCase() === catName.toLowerCase() || c.id.toLowerCase() === catName.toLowerCase()
-                    );
-                    return matched || {
-                      id: catName.toLowerCase().replace(/\s+/g, '-'),
-                      name: catName,
-                      to: `/products?category=${encodeURIComponent(catName)}`,
-                      emoji: '🛍️',
-                    };
-                  }),
-                  ...CATEGORIES.filter(c => serviceIds.has(c.id)),
-                ]
-              : CATEGORIES;
-
-            return baseList.map((category) => (
+        {/* Services Grid matching Mobile App Services exactly */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4">
+          {appServices.map((srv) => {
+            const IconComponent = srv.Icon || Sparkles;
+            return (
               <Link
-                key={category.id}
-                to={
-                  category.to ||
-                  (category.id === 'grooming' || category.id === 'clinic' || category.id === 'boarding'
-                    ? `/services?tab=${category.id}`
-                    : `/category/${category.id}`)
-                }
-                className="group bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 hover:bg-slate-50 border border-slate-100 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col items-center text-center relative overflow-hidden"
+                key={srv.key}
+                to={srv.to}
+                className={`group bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-100 ${srv.cardBg || 'hover:border-amber-300'} shadow-sm hover:shadow-md transition-all duration-300 flex flex-col items-center text-center`}
               >
-                <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 mb-1.5 sm:mb-2 overflow-hidden flex items-center justify-center">
-                  {category.image ? (
-                    <img
-                      src={category.image}
-                      alt={category.name}
-                      className="w-full h-full object-contain mix-blend-multiply group-hover:scale-110 transition-transform duration-300 drop-shadow-sm"
-                    />
-                  ) : (
-                    <span className="text-3xl">{category.emoji || '🛍️'}</span>
-                  )}
+                <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl ${srv.iconBg || 'bg-amber-100 text-amber-700'} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform duration-300`}>
+                  <IconComponent className="w-6 h-6 sm:w-7 sm:h-7" />
                 </div>
-
-                <h3 className="font-heading font-medium text-[11px] sm:text-xs md:text-sm text-slate-900 group-hover:text-[#E5A015] transition-colors line-clamp-1 mt-1">
-                  {category.name}
+                <h3 className="font-heading font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#E5A015] transition-colors line-clamp-1">
+                  {srv.name}
                 </h3>
+                {!!srv.subtitle && (
+                  <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-snug">
+                    {srv.subtitle}
+                  </p>
+                )}
               </Link>
-            ));
-          })()}
+            );
+          })}
         </div>
       </section>
 

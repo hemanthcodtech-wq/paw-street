@@ -110,7 +110,7 @@ export default function ServicesPage() {
   // Flagship services state
   const [showVanModal, setShowVanModal] = useState(false);
   const [showRelocationModal, setShowRelocationModal] = useState(false);
-  const [showLostPetModal, setShowLostPetModal] = useState(false);
+  const [showLostPetModal, setShowLostPetModal] = useState(searchParams.get('sos') === '1');
   const [relocType, setRelocType] = useState('domestic');
   const [relocOrigin, setRelocOrigin] = useState('Hyderabad');
   const [relocDest, setRelocDest] = useState('Bangalore');
