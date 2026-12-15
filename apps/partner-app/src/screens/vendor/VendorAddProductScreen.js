@@ -367,7 +367,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [slotFromTime, setSlotFromTime] = useState('');
   const [slotToTime, setSlotToTime] = useState('');
 
-  // Pet Boarding AC / Non-AC Pricing & Slots
+  // Pet Boarding AC / Non-AC Pricing & Capacity Slots
   const [boardingPricing, setBoardingPricing] = useState({
     nonAc: {
       hour: editingProduct?.boardingConfig?.pricing?.nonAc?.hour ? String(editingProduct.boardingConfig.pricing.nonAc.hour) : '',
@@ -380,16 +380,36 @@ export default function VendorAddProductScreen({ navigation, route }) {
       month: editingProduct?.boardingConfig?.pricing?.ac?.month ? String(editingProduct.boardingConfig.pricing.ac.month) : '',
     },
   });
-  const [boardingSlots, setBoardingSlots] = useState(
-    Array.isArray(editingProduct?.boardingConfig?.slots) && editingProduct.boardingConfig.slots.length > 0
-      ? editingProduct.boardingConfig.slots
-      : [
-          { id: 'bslot-1', name: 'Non-AC Kennel #1', roomType: 'Non-AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' },
-          { id: 'bslot-2', name: 'AC Suite #1', roomType: 'AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' },
-        ]
-  );
-  const [newBoardingSlotName, setNewBoardingSlotName] = useState('');
-  const [newBoardingSlotType, setNewBoardingSlotType] = useState('Non-AC');
+  const [nonAcSlotsCount, setNonAcSlotsCount] = useState(() => {
+    const cap = editingProduct?.boardingConfig?.capacity?.nonAc;
+    if (cap !== undefined && cap !== null) return Number(cap) > 0 ? String(Number(cap)) : '';
+    const legacy = Array.isArray(editingProduct?.boardingConfig?.slots)
+      ? editingProduct.boardingConfig.slots.filter((s) => s.roomType !== 'AC').length
+      : 0;
+    return legacy > 0 ? String(legacy) : '';
+  });
+  const [acSlotsCount, setAcSlotsCount] = useState(() => {
+    const cap = editingProduct?.boardingConfig?.capacity?.ac;
+    if (cap !== undefined && cap !== null) return Number(cap) > 0 ? String(Number(cap)) : '';
+    const legacy = Array.isArray(editingProduct?.boardingConfig?.slots)
+      ? editingProduct.boardingConfig.slots.filter((s) => s.roomType === 'AC').length
+      : 0;
+    return legacy > 0 ? String(legacy) : '';
+  });
+  const [nonAcOccupied, setNonAcOccupied] = useState(() => {
+    const occ = editingProduct?.boardingConfig?.occupied?.nonAc;
+    if (occ !== undefined && occ !== null) return Math.max(0, Number(occ) || 0);
+    return Array.isArray(editingProduct?.boardingConfig?.slots)
+      ? editingProduct.boardingConfig.slots.filter((s) => s.roomType !== 'AC' && s.isOccupied).length
+      : 0;
+  });
+  const [acOccupied, setAcOccupied] = useState(() => {
+    const occ = editingProduct?.boardingConfig?.occupied?.ac;
+    if (occ !== undefined && occ !== null) return Math.max(0, Number(occ) || 0);
+    return Array.isArray(editingProduct?.boardingConfig?.slots)
+      ? editingProduct.boardingConfig.slots.filter((s) => s.roomType === 'AC' && s.isOccupied).length
+      : 0;
+  });
 
   // Separate Location for Veterinary Clinic & Pet Boarding Hostel
   const [serviceLocAddress, setServiceLocAddress] = useState(
@@ -617,8 +637,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
           Alert.alert('Required', 'Please enter at least one AC or Non-AC hourly/daily/monthly rate.');
           return;
         }
-        if (boardingSlots.length === 0) {
-          Alert.alert('Required', 'Please add at least one AC or Non-AC boarding slot.');
+        const nonAcCapNum = Math.max(0, Math.floor(Number(nonAcSlotsCount) || 0));
+        const acCapNum = Math.max(0, Math.floor(Number(acSlotsCount) || 0));
+        if (nonAcCapNum + acCapNum <= 0) {
+          Alert.alert('Required', 'Please enter Non-AC or AC total slots (e.g. 20).');
           return;
         }
       } else if (isGroomingService) {
@@ -718,7 +740,15 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     month: Number(boardingPricing.ac.month) || 0,
                   },
                 },
-                slots: boardingSlots,
+                capacity: {
+                  nonAc: Math.max(0, Math.floor(Number(nonAcSlotsCount) || 0)),
+                  ac: Math.max(0, Math.floor(Number(acSlotsCount) || 0)),
+                },
+                occupied: {
+                  nonAc: Math.max(0, Math.floor(Number(nonAcOccupied) || 0)),
+                  ac: Math.max(0, Math.floor(Number(acOccupied) || 0)),
+                },
+                slots: [],
               },
             }
           : {}),
@@ -1243,86 +1273,84 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     </View>
                   </View>
 
-                  {/* Boarding Slots Manager */}
+                  {/* Boarding Slots Capacity Manager */}
                   <View style={styles.variantsSection}>
                     <Text style={styles.variantsTitle}>Hostel Kennels / Boarding Slots</Text>
                     <Text style={styles.variantsSub}>
-                      Create AC or Non-AC slots. Booking occupies a slot until you Check Out the pet.
+                      Enter total available slots (like stock e.g. 20 or 25). When all slots are booked it shows "Booking Filled" until you Check Out pets in Orders.
                     </Text>
 
-                    <View style={[styles.row, { marginTop: 8, gap: 6 }]}>
-                      {['Non-AC', 'AC'].map((rt) => (
-                        <TouchableOpacity
-                          key={rt}
-                          onPress={() => setNewBoardingSlotType(rt)}
-                          style={{
-                            flex: 1,
-                            paddingVertical: 8,
-                            borderRadius: 10,
-                            alignItems: 'center',
-                            borderWidth: 1,
-                            borderColor: newBoardingSlotType === rt ? '#D97706' : '#E5E7EB',
-                            backgroundColor: newBoardingSlotType === rt ? '#FEF3C7' : '#FFFFFF',
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#111827' }}>{rt}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-
-                    <View style={[styles.row, { marginTop: 8, alignItems: 'center' }]}>
-                      <TextInput
-                        style={[styles.input, { flex: 1, marginRight: 8 }]}
-                        placeholder={`Slot Name (e.g. ${newBoardingSlotType} Kennel #1)`}
-                        placeholderTextColor="#9CA3AF"
-                        value={newBoardingSlotName}
-                        onChangeText={setNewBoardingSlotName}
-                      />
-                      <TouchableOpacity
-                        style={styles.addVariantBtn}
-                        onPress={() => {
-                          const sName = newBoardingSlotName.trim() || `${newBoardingSlotType} Slot #${boardingSlots.length + 1}`;
-                          setBoardingSlots((prev) => [
-                            ...prev,
-                            { id: `bslot-${Date.now()}`, name: sName, roomType: newBoardingSlotType, isOccupied: false, activeOrderId: '', occupiedByPet: '' },
-                          ]);
-                          setNewBoardingSlotName('');
-                        }}
-                      >
-                        <Ionicons name="add" size={16} color="#FFFFFF" />
-                        <Text style={styles.addVariantText}>Add Slot</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    {boardingSlots.map((sl) => (
-                      <View key={sl.id} style={[styles.variantCard, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#111827' }}>
-                            {sl.name} ({sl.roomType})
-                          </Text>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: sl.isOccupied ? '#DC2626' : '#059669' }}>
-                            {sl.isOccupied ? `Occupied${sl.occupiedByPet ? ` · ${sl.occupiedByPet}` : ''}` : 'Available · Free'}
-                          </Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          {sl.isOccupied && (
-                            <TouchableOpacity
-                              style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 }}
-                              onPress={() =>
-                                setBoardingSlots((prev) =>
-                                  prev.map((x) => (x.id === sl.id ? { ...x, isOccupied: false, activeOrderId: '', occupiedByPet: '' } : x))
-                                )
-                              }
+                    <View style={[styles.row, { marginTop: 10, gap: 10 }]}>
+                      <View style={styles.col}>
+                        <Text style={[styles.label, { marginTop: 2, fontSize: 12 }]}>Non-AC Total Slots</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="e.g. 20"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="number-pad"
+                          value={nonAcSlotsCount}
+                          onChangeText={(v) => setNonAcSlotsCount(v.replace(/[^0-9]/g, ''))}
+                        />
+                        {Number(nonAcSlotsCount) > 0 && (
+                          <View style={{ marginTop: 6 }}>
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontWeight: '800',
+                                color: nonAcOccupied >= Number(nonAcSlotsCount) ? '#DC2626' : '#059669',
+                              }}
                             >
-                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>Free Slot</Text>
-                            </TouchableOpacity>
-                          )}
-                          <TouchableOpacity onPress={() => setBoardingSlots((prev) => prev.filter((x) => x.id !== sl.id))}>
-                            <Ionicons name="trash-outline" size={17} color="#DC2626" />
-                          </TouchableOpacity>
-                        </View>
+                              {nonAcOccupied >= Number(nonAcSlotsCount)
+                                ? `Booking Filled (${nonAcOccupied}/${Number(nonAcSlotsCount)})`
+                                : `${Math.max(0, Number(nonAcSlotsCount) - nonAcOccupied)} of ${Number(nonAcSlotsCount)} Available`}
+                            </Text>
+                            {nonAcOccupied > 0 && (
+                              <TouchableOpacity
+                                onPress={() => setNonAcOccupied((o) => Math.max(0, o - 1))}
+                                style={{ marginTop: 4, backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignSelf: 'flex-start' }}
+                              >
+                                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#15803D' }}>Check Out 1 (-1 Booked)</Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        )}
                       </View>
-                    ))}
+
+                      <View style={styles.col}>
+                        <Text style={[styles.label, { marginTop: 2, fontSize: 12 }]}>AC Total Slots</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="e.g. 25"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="number-pad"
+                          value={acSlotsCount}
+                          onChangeText={(v) => setAcSlotsCount(v.replace(/[^0-9]/g, ''))}
+                        />
+                        {Number(acSlotsCount) > 0 && (
+                          <View style={{ marginTop: 6 }}>
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontWeight: '800',
+                                color: acOccupied >= Number(acSlotsCount) ? '#DC2626' : '#059669',
+                              }}
+                            >
+                              {acOccupied >= Number(acSlotsCount)
+                                ? `Booking Filled (${acOccupied}/${Number(acSlotsCount)})`
+                                : `${Math.max(0, Number(acSlotsCount) - acOccupied)} of ${Number(acSlotsCount)} Available`}
+                            </Text>
+                            {acOccupied > 0 && (
+                              <TouchableOpacity
+                                onPress={() => setAcOccupied((o) => Math.max(0, o - 1))}
+                                style={{ marginTop: 4, backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignSelf: 'flex-start' }}
+                              >
+                                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#15803D' }}>Check Out 1 (-1 Booked)</Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    </View>
                   </View>
                 </>
               ) : (

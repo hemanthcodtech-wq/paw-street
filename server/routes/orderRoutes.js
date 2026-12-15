@@ -266,20 +266,56 @@ router.post('/', protect, async (req, res) => {
       }
     }
 
-    // Check & lock Pet Boarding slot if selected
+    // Check & lock Pet Boarding slot / capacity if booking boarding
+    const isBoardingOrder = appointmentMode === 'pet_boarding' || Boolean(bDetails);
+    const boardingServiceId = bDetails?.serviceId || (isBoardingOrder ? serviceItem?.product?.toString() : '');
     let lockedBoardingProduct = null;
     let lockedSlotIdx = -1;
-    if (bDetails?.serviceId && isMongoObjectId(String(bDetails.serviceId)) && bDetails?.slotId) {
-      lockedBoardingProduct = await Product.findById(bDetails.serviceId);
-      if (lockedBoardingProduct?.boardingConfig?.slots) {
-        lockedSlotIdx = lockedBoardingProduct.boardingConfig.slots.findIndex(
-          (s) => s.id === bDetails.slotId || String(s._id) === String(bDetails.slotId)
-        );
-        if (lockedSlotIdx >= 0 && lockedBoardingProduct.boardingConfig.slots[lockedSlotIdx].isOccupied) {
-          return res.status(409).json({
-            success: false,
-            message: `Boarding slot "${lockedBoardingProduct.boardingConfig.slots[lockedSlotIdx].name}" is currently occupied. Please choose another free slot.`
-          });
+    let boardingOccField = '';
+    if (boardingServiceId && isMongoObjectId(String(boardingServiceId))) {
+      lockedBoardingProduct = await Product.findById(boardingServiceId);
+      const bCfg = lockedBoardingProduct?.boardingConfig;
+      if (bCfg) {
+        const rtKey = String(bDetails?.roomType || '').toLowerCase() === 'ac' ? 'ac' : 'nonAc';
+        const capVal = Math.max(0, Math.floor(Number(bCfg.capacity?.[rtKey]) || 0));
+        const occVal = Math.max(0, Math.floor(Number(bCfg.occupied?.[rtKey]) || 0));
+
+        if (capVal > 0 || (bCfg.capacity && (Number(bCfg.capacity.nonAc) > 0 || Number(bCfg.capacity.ac) > 0))) {
+          if (capVal <= 0 || occVal >= capVal) {
+            return res.status(409).json({
+              success: false,
+              message: `Booking Filled! All ${bDetails?.roomType || 'selected'} hostel slots are currently full.`
+            });
+          }
+          const occPath = `boardingConfig.occupied.${rtKey}`;
+          const reservedProd = await Product.findOneAndUpdate(
+            {
+              _id: lockedBoardingProduct._id,
+              $or: [
+                { [occPath]: { $lt: capVal } },
+                { [occPath]: { $exists: false } }
+              ]
+            },
+            { $inc: { [occPath]: 1 } },
+            { new: true }
+          );
+          if (!reservedProd) {
+            return res.status(409).json({
+              success: false,
+              message: `Booking Filled! All ${bDetails?.roomType || 'selected'} hostel slots are currently full.`
+            });
+          }
+          boardingOccField = occPath;
+        } else if (Array.isArray(bCfg.slots) && bCfg.slots.length > 0 && bDetails?.slotId) {
+          lockedSlotIdx = bCfg.slots.findIndex(
+            (s) => s.id === bDetails.slotId || String(s._id) === String(bDetails.slotId)
+          );
+          if (lockedSlotIdx >= 0 && bCfg.slots[lockedSlotIdx].isOccupied) {
+            return res.status(409).json({
+              success: false,
+              message: `Boarding slot "${bCfg.slots[lockedSlotIdx].name}" is currently occupied. Please choose another free slot.`
+            });
+          }
         }
       }
     }
@@ -317,10 +353,10 @@ router.post('/', protect, async (req, res) => {
         notes: appointment?.notes || '',
         serviceLocation: appointment?.serviceLocation || lockedBoardingProduct?.serviceLocation || undefined,
         boardingDetails: bDetails ? {
-          serviceId: String(bDetails.serviceId || ''),
+          serviceId: String(boardingServiceId || bDetails.serviceId || ''),
           slotId: String(bDetails.slotId || ''),
-          slotName: bDetails.slotName || '',
-          roomType: bDetails.roomType || '',
+          slotName: bDetails.slotName || (bDetails.roomType ? `${bDetails.roomType} Slot` : ''),
+          roomType: bDetails.roomType || 'Non-AC',
           durationUnit: bDetails.durationUnit || 'day',
           durationCount: Math.max(1, Number(bDetails.durationCount) || 1),
           checkedOut: false

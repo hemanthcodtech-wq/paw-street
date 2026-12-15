@@ -157,7 +157,7 @@ const productSchema = new mongoose.Schema({
     toTime: { type: String, default: '' },
     label: { type: String, default: '' }
   }],
-  // Pet Boarding AC / Non-AC Pricing & Hostel Slots
+  // Pet Boarding AC / Non-AC Pricing & Capacity/Slots
   boardingConfig: {
     pricing: {
       ac: {
@@ -170,6 +170,14 @@ const productSchema = new mongoose.Schema({
         day: { type: Number, default: 0 },
         month: { type: Number, default: 0 }
       }
+    },
+    capacity: {
+      nonAc: { type: Number, default: 0 },
+      ac: { type: Number, default: 0 }
+    },
+    occupied: {
+      nonAc: { type: Number, default: 0 },
+      ac: { type: Number, default: 0 }
     },
     slots: [{
       id: { type: String },

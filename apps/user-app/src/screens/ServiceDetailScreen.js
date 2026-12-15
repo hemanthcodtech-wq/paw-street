@@ -155,14 +155,47 @@ export default function ServiceDetailScreen({ navigation, route }) {
     Number(boardingPricing?.nonAc?.hour) > 0 ||
     Number(boardingPricing?.nonAc?.day) > 0 ||
     Number(boardingPricing?.nonAc?.month) > 0;
-  const [roomType, setRoomType] = useState(!hasNonAcRates && hasAcRates ? 'AC' : 'Non-AC');
+  const getRoomSlotStats = useCallback((rt) => {
+    const bCfg = service.boardingConfig || {};
+    const rtKey = rt === 'AC' ? 'ac' : 'nonAc';
+    const rawSlots = Array.isArray(bCfg.slots)
+      ? bCfg.slots.filter((s) => (rt === 'AC' ? s.roomType === 'AC' : s.roomType !== 'AC'))
+      : [];
+    const capVal = bCfg.capacity?.[rtKey];
+    const occVal = bCfg.occupied?.[rtKey];
+    const hasCapField = bCfg.capacity && (Number(bCfg.capacity.nonAc) > 0 || Number(bCfg.capacity.ac) > 0);
+    const total = hasCapField ? Math.max(0, Math.floor(Number(capVal) || 0)) : rawSlots.length;
+    const occupied = hasCapField
+      ? Math.max(0, Math.floor(Number(occVal) || 0))
+      : rawSlots.filter((s) => s.isOccupied).length;
+    const available = Math.max(0, total - occupied);
+    return {
+      total,
+      occupied,
+      available,
+      isFilled: total > 0 && available <= 0,
+      hasCapField,
+      rawSlots,
+    };
+  }, [service.boardingConfig]);
+
+  const nonAcStats = useMemo(() => getRoomSlotStats('Non-AC'), [getRoomSlotStats]);
+  const acStats = useMemo(() => getRoomSlotStats('AC'), [getRoomSlotStats]);
+  const hasAnyBoardingCap = nonAcStats.total + acStats.total > 0;
+  const activeStats = roomType === 'AC' ? acStats : nonAcStats;
+  const boardingSlots = activeStats.rawSlots;
+  const isSelectedRoomFilled = isBoardingService && hasAnyBoardingCap && activeStats.available <= 0;
+
+  const [roomType, setRoomType] = useState(() => {
+    const bCfg = service.boardingConfig || {};
+    const nCap = Number(bCfg.capacity?.nonAc || 0);
+    const aCap = Number(bCfg.capacity?.ac || 0);
+    if (nCap > 0) return 'Non-AC';
+    if (aCap > 0) return 'AC';
+    return !hasNonAcRates && hasAcRates ? 'AC' : 'Non-AC';
+  });
   const [durationUnit, setDurationUnit] = useState('day'); // 'hour' | 'day' | 'month'
   const [durationCount, setDurationCount] = useState(1);
-
-  const boardingSlots = useMemo(() => {
-    const raw = Array.isArray(service.boardingConfig?.slots) ? service.boardingConfig.slots : [];
-    return raw.filter((s) => !s.roomType || s.roomType === roomType);
-  }, [service.boardingConfig, roomType]);
 
   const [selectedBoardingSlot, setSelectedBoardingSlot] = useState(null);
 
@@ -282,15 +315,21 @@ export default function ServiceDetailScreen({ navigation, route }) {
       Alert.alert('Select Package', 'Please select at least one Breed / Size package.');
       return;
     }
-    if (isBoardingService && boardingSlots.length > 0) {
-      const chosen = selectedBoardingSlot || boardingSlots.find((s) => !s.isOccupied);
-      if (!chosen) {
-        Alert.alert('All Slots Occupied', `All ${roomType} hostel slots are currently occupied. Try ${roomType === 'AC' ? 'Non-AC' : 'AC'} or check back soon.`);
+    if (isBoardingService && hasAnyBoardingCap) {
+      if (activeStats.total <= 0) {
+        Alert.alert('Room Unavailable', `${roomType} hostel slots are not available. Please select ${roomType === 'AC' ? 'Non-AC' : 'AC'}.`);
         return;
       }
-      if (chosen.isOccupied) {
-        Alert.alert('Slot Occupied', 'Please select a Free / Available slot.');
+      if (activeStats.available <= 0) {
+        Alert.alert('Booking Filled', `All ${activeStats.total} ${roomType} hostel slots are currently filled. Please try ${roomType === 'AC' ? 'Non-AC' : 'AC'} or check back after Check Out.`);
         return;
+      }
+      if (!activeStats.hasCapField && boardingSlots.length > 0) {
+        const chosen = selectedBoardingSlot || boardingSlots.find((s) => !s.isOccupied);
+        if (!chosen || chosen.isOccupied) {
+          Alert.alert('Booking Filled', `All ${roomType} hostel slots are currently occupied.`);
+          return;
+        }
       }
     }
 
@@ -365,12 +404,11 @@ export default function ServiceDetailScreen({ navigation, route }) {
               serviceCategory: service.category || '',
               serviceName: service.title || '',
               serviceLocation: resolvedLocation || undefined,
-              ...(isBoardingService && chosenSlot
+              ...(isBoardingService
                 ? {
                     boardingDetails: {
                       serviceId: service.id,
-                      slotId: chosenSlot.id,
-                      slotName: chosenSlot.name,
+                      ...(chosenSlot ? { slotId: chosenSlot.id, slotName: chosenSlot.name } : { slotName: `${roomType} Hostel Slot` }),
                       roomType,
                       durationUnit,
                       durationCount,
@@ -394,7 +432,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
       Alert.alert(
         isBoardingService ? 'Hostel Slot Booked! 🏨' : 'Appointment Booked! 🎉',
         isBoardingService
-          ? `Slot "${selectedBoardingSlot?.name || boardingSlots.find((s) => !s.isOccupied)?.name || roomType}" reserved for ${durationCount} ${durationUnit}${durationCount > 1 ? 's' : ''} (₹${totalPrice}). Please drop off your pet at the Hostel Location.`
+          ? `${roomType} hostel slot reserved for ${durationCount} ${durationUnit}${durationCount > 1 ? 's' : ''} (₹${totalPrice}). Please drop off your pet at the Hostel Location.`
           : `${service.title} with ${service.provider || 'Verified Pet Center'} is scheduled for ${selectedDate} (${effectiveSelectedSlot}).`,
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
@@ -660,18 +698,30 @@ export default function ServiceDetailScreen({ navigation, route }) {
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>1. Select Room Type</Text>
                 <View style={styles.chipRow}>
-                  {['Non-AC', 'AC'].map((rt) => (
-                    <TouchableOpacity
-                      key={rt}
-                      style={[styles.chip, roomType === rt && styles.chipActive]}
-                      onPress={() => {
-                        setRoomType(rt);
-                        setSelectedBoardingSlot(null);
-                      }}
-                    >
-                      <Text style={[styles.chipText, roomType === rt && { color: '#FFFFFF' }]}>{rt} Hostel</Text>
-                    </TouchableOpacity>
-                  ))}
+                  {['Non-AC', 'AC'].map((rt) => {
+                    const stats = rt === 'AC' ? acStats : nonAcStats;
+                    const rtFilled = hasAnyBoardingCap && stats.total > 0 && stats.available <= 0;
+                    const rtNone = hasAnyBoardingCap && stats.total <= 0;
+                    return (
+                      <TouchableOpacity
+                        key={rt}
+                        style={[
+                          styles.chip,
+                          roomType === rt && styles.chipActive,
+                          rtFilled && { borderColor: '#FCA5A5', backgroundColor: roomType === rt ? '#DC2626' : '#FEF2F2' },
+                          rtNone && { opacity: 0.5 },
+                        ]}
+                        onPress={() => {
+                          setRoomType(rt);
+                          setSelectedBoardingSlot(null);
+                        }}
+                      >
+                        <Text style={[styles.chipText, roomType === rt && { color: '#FFFFFF' }, rtFilled && roomType !== rt && { color: '#DC2626' }]}>
+                          {rt} Hostel {rtFilled ? '· Booking Filled' : stats.total > 0 ? `(${stats.available} left)` : ''}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
                 <Text style={[styles.sectionTitle, { marginTop: 14 }]}>2. Duration Unit & Stay Length</Text>
@@ -714,7 +764,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
                   </View>
                 </View>
 
-                <Text style={[styles.sectionTitle, { marginTop: 14 }]}>3. Select Check-In Date & Hostel Slot</Text>
+                <Text style={[styles.sectionTitle, { marginTop: 14 }]}>3. Select Check-In Date</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                   {dateOptions.map((d) => (
                     <TouchableOpacity
@@ -726,7 +776,37 @@ export default function ServiceDetailScreen({ navigation, route }) {
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
-                {boardingSlots.length > 0 && (
+                {hasAnyBoardingCap && (
+                  <View
+                    style={{
+                      marginTop: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: isSelectedRoomFilled || activeStats.total <= 0 ? '#FECACA' : '#A7F3D0',
+                      backgroundColor: isSelectedRoomFilled || activeStats.total <= 0 ? '#FEF2F2' : '#ECFDF5',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: '800',
+                        color: isSelectedRoomFilled || activeStats.total <= 0 ? '#DC2626' : '#047857',
+                      }}
+                    >
+                      {activeStats.total <= 0
+                        ? `No ${roomType} slots configured`
+                        : isSelectedRoomFilled
+                          ? `Booking Filled · All ${activeStats.total} ${roomType} slots are full`
+                          : `${activeStats.available} of ${activeStats.total} ${roomType} slots available`}
+                    </Text>
+                  </View>
+                )}
+                {!activeStats.hasCapField && boardingSlots.length > 0 && (
                   <View style={[styles.chipRow, { marginTop: 10 }]}>
                     {boardingSlots.map((sl) => {
                       const isSel = (selectedBoardingSlot?.id || boardingSlots.find((x) => !x.isOccupied)?.id) === sl.id;
@@ -803,9 +883,9 @@ export default function ServiceDetailScreen({ navigation, route }) {
             <Text style={styles.footerPrice}>₹{totalPrice}</Text>
           </View>
           <TouchableOpacity
-            style={[styles.bookBtn, (isServicePaused || (!isBoardingService && availableSlots.length === 0)) && { opacity: 0.55, backgroundColor: '#94A3B8' }]}
+            style={[styles.bookBtn, (isServicePaused || isSelectedRoomFilled || (!isBoardingService && availableSlots.length === 0)) && { opacity: 0.55, backgroundColor: isSelectedRoomFilled ? '#DC2626' : '#94A3B8' }]}
             onPress={handleBookAppointment}
-            disabled={submitting || isServicePaused || (!isBoardingService && availableSlots.length === 0)}
+            disabled={submitting || isServicePaused || isSelectedRoomFilled || (!isBoardingService && availableSlots.length === 0)}
           >
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" />
@@ -813,7 +893,13 @@ export default function ServiceDetailScreen({ navigation, route }) {
               <>
                 <Ionicons name="calendar-outline" size={18} color="#FFFFFF" />
                 <Text style={styles.bookBtnText}>
-                  {isServicePaused ? 'Not Available' : isBoardingService ? 'Book Boarding Slot' : 'Book Appointment'}
+                  {isServicePaused
+                    ? 'Not Available'
+                    : isSelectedRoomFilled
+                      ? 'Booking Filled'
+                      : isBoardingService
+                        ? 'Book Boarding Slot'
+                        : 'Book Appointment'}
                 </Text>
               </>
             )}

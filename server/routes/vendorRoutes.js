@@ -601,6 +601,58 @@ router.get('/dashboard-stats', protect, authorizeRoles('vendor', 'admin'), async
 // 3. VENDOR PRODUCTS & SERVICES (STRICTLY ISOLATED)
 // =========================================================
 
+const normalizeBoardingConfig = (rawCfg, existingCfg = null) => {
+  if (!rawCfg || typeof rawCfg !== 'object') return undefined;
+  const legacySlots = Array.isArray(rawCfg.slots)
+    ? rawCfg.slots.map((s, idx) => ({
+        id: s.id || `bslot-${Date.now()}-${idx}`,
+        name: String(s.name || `Slot #${idx + 1}`).trim(),
+        roomType: s.roomType === 'AC' ? 'AC' : 'Non-AC',
+        isOccupied: Boolean(s.isOccupied),
+        activeOrderId: s.activeOrderId || '',
+        occupiedByPet: s.occupiedByPet || ''
+      }))
+    : [];
+
+  const nonAcCap = rawCfg.capacity?.nonAc !== undefined
+    ? Math.max(0, Math.floor(Number(rawCfg.capacity.nonAc) || 0))
+    : (existingCfg?.capacity?.nonAc !== undefined ? Math.max(0, Math.floor(Number(existingCfg.capacity.nonAc) || 0)) : legacySlots.filter((s) => s.roomType !== 'AC').length);
+  const acCap = rawCfg.capacity?.ac !== undefined
+    ? Math.max(0, Math.floor(Number(rawCfg.capacity.ac) || 0))
+    : (existingCfg?.capacity?.ac !== undefined ? Math.max(0, Math.floor(Number(existingCfg.capacity.ac) || 0)) : legacySlots.filter((s) => s.roomType === 'AC').length);
+
+  const nonAcOcc = rawCfg.occupied?.nonAc !== undefined
+    ? Math.max(0, Math.floor(Number(rawCfg.occupied.nonAc) || 0))
+    : (existingCfg?.occupied?.nonAc !== undefined ? Math.max(0, Math.floor(Number(existingCfg.occupied.nonAc) || 0)) : legacySlots.filter((s) => s.roomType !== 'AC' && s.isOccupied).length);
+  const acOcc = rawCfg.occupied?.ac !== undefined
+    ? Math.max(0, Math.floor(Number(rawCfg.occupied.ac) || 0))
+    : (existingCfg?.occupied?.ac !== undefined ? Math.max(0, Math.floor(Number(existingCfg.occupied.ac) || 0)) : legacySlots.filter((s) => s.roomType === 'AC' && s.isOccupied).length);
+
+  return {
+    pricing: {
+      ac: {
+        hour: Number(rawCfg?.pricing?.ac?.hour) || 0,
+        day: Number(rawCfg?.pricing?.ac?.day) || 0,
+        month: Number(rawCfg?.pricing?.ac?.month) || 0
+      },
+      nonAc: {
+        hour: Number(rawCfg?.pricing?.nonAc?.hour) || 0,
+        day: Number(rawCfg?.pricing?.nonAc?.day) || 0,
+        month: Number(rawCfg?.pricing?.nonAc?.month) || 0
+      }
+    },
+    capacity: {
+      nonAc: nonAcCap,
+      ac: acCap
+    },
+    occupied: {
+      nonAc: nonAcOcc,
+      ac: acOcc
+    },
+    slots: legacySlots
+  };
+};
+
 // @route   GET /api/vendors/products
 // @desc    Get all products and services belonging ONLY to this vendor
 router.get('/products', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
@@ -773,32 +825,7 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
             label: s.label || `${s.fromTime || ''} - ${s.toTime || ''}`.trim()
           })).filter((s) => s.fromTime || s.label)
         : [],
-      boardingConfig: req.body.boardingConfig && typeof req.body.boardingConfig === 'object'
-        ? {
-            pricing: {
-              ac: {
-                hour: Number(req.body.boardingConfig?.pricing?.ac?.hour) || 0,
-                day: Number(req.body.boardingConfig?.pricing?.ac?.day) || 0,
-                month: Number(req.body.boardingConfig?.pricing?.ac?.month) || 0
-              },
-              nonAc: {
-                hour: Number(req.body.boardingConfig?.pricing?.nonAc?.hour) || 0,
-                day: Number(req.body.boardingConfig?.pricing?.nonAc?.day) || 0,
-                month: Number(req.body.boardingConfig?.pricing?.nonAc?.month) || 0
-              }
-            },
-            slots: Array.isArray(req.body.boardingConfig.slots)
-              ? req.body.boardingConfig.slots.map((s, idx) => ({
-                  id: s.id || `bslot-${Date.now()}-${idx}`,
-                  name: String(s.name || `Slot #${idx + 1}`).trim(),
-                  roomType: s.roomType === 'AC' ? 'AC' : 'Non-AC',
-                  isOccupied: Boolean(s.isOccupied),
-                  activeOrderId: s.activeOrderId || '',
-                  occupiedByPet: s.occupiedByPet || ''
-                }))
-              : []
-          }
-        : undefined,
+      boardingConfig: normalizeBoardingConfig(req.body.boardingConfig),
       serviceLocation: req.body.serviceLocation && typeof req.body.serviceLocation === 'object'
         ? {
             address: String(req.body.serviceLocation.address || '').trim(),
@@ -870,6 +897,9 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
       }
     }
     if (updates.image && !updates.primaryImage) updates.primaryImage = updates.image;
+    if (updates.boardingConfig && typeof updates.boardingConfig === 'object') {
+      updates.boardingConfig = normalizeBoardingConfig(updates.boardingConfig, product.boardingConfig);
+    }
     const updDelivery = updates.deliveryMode || updates.deliveryChannel;
     if (product.type === 'service' && updDelivery) {
       updates.serviceModes = updDelivery === 'both'
@@ -1052,6 +1082,15 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
         paymentMethod: o.payment?.method || 'UPI Prepaid',
         paymentStatus: o.payment?.status === 'paid' ? 'Paid' : 'Pending Payment',
         orderStatus: mappedStatus,
+        status: mappedStatus === 'delivered'
+          ? 'Delivered'
+          : mappedStatus === 'ready'
+            ? 'Ready for Pickup'
+            : mappedStatus === 'out_for_delivery'
+              ? 'Out for Delivery'
+              : mappedStatus === 'cancelled'
+                ? 'Cancelled'
+                : 'Preparing',
         stockDeducted: !!o.stockDeducted,
         assignedDeliveryBoyId: o.assignedDeliveryBoyId || null,
         placedAt: o.createdAt || new Date().toISOString(),
@@ -1126,34 +1165,52 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
       notes: `Order status updated by vendor ${vendor.storeName} to ${status}`
     });
 
+    const bDet = order.appointment?.boardingDetails;
+    const alreadyCheckedOut = Boolean(bDet?.checkedOut);
+
     if (status === 'delivered') {
       if (order.payment) order.payment.status = 'paid';
-      if (order.appointment?.boardingDetails?.serviceId && order.appointment?.boardingDetails?.slotId) {
-        order.appointment.boardingDetails.checkedOut = true;
-        order.appointment.boardingDetails.checkedOutAt = new Date();
-        order.markModified('appointment');
-      }
     }
 
-    // Release boarding slot automatically when order is delivered/checked-out or cancelled
-    if (['delivered', 'cancelled'].includes(targetStatus)) {
-      const bDet = order.appointment?.boardingDetails;
-      if (bDet?.serviceId && isMongoObjectId(String(bDet.serviceId)) && bDet?.slotId) {
-        const srvProd = await Product.findOne({ _id: bDet.serviceId, vendor: vendor._id });
-        if (srvProd?.boardingConfig?.slots) {
+    // Release boarding slot / decrement occupied count when order is checked out (delivered) or cancelled
+    if (['delivered', 'cancelled'].includes(targetStatus) && !alreadyCheckedOut) {
+      const firstSvcItem = order.items?.find((i) => i.type === 'service');
+      const bServiceId = bDet?.serviceId || (order.appointment?.mode === 'pet_boarding' ? firstSvcItem?.product?.toString() : '');
+      if (bServiceId && isMongoObjectId(String(bServiceId))) {
+        const srvProd = await Product.findOne({ _id: bServiceId, vendor: vendor._id });
+        if (srvProd?.boardingConfig) {
           let changed = false;
-          srvProd.boardingConfig.slots = srvProd.boardingConfig.slots.map((sl) => {
-            if (sl.id === bDet.slotId || String(sl._id) === String(bDet.slotId)) {
+          if (bDet?.roomType || order.appointment?.mode === 'pet_boarding') {
+            const rtKey = String(bDet?.roomType || '').toLowerCase() === 'ac' ? 'ac' : 'nonAc';
+            if (!srvProd.boardingConfig.occupied) srvProd.boardingConfig.occupied = { nonAc: 0, ac: 0 };
+            const curOcc = Math.max(0, Math.floor(Number(srvProd.boardingConfig.occupied[rtKey] || 0)));
+            if (curOcc > 0) {
+              srvProd.boardingConfig.occupied[rtKey] = curOcc - 1;
               changed = true;
-              return { ...(sl.toObject ? sl.toObject() : sl), isOccupied: false, activeOrderId: '', occupiedByPet: '' };
             }
-            return sl;
-          });
+          }
+          if (bDet?.slotId && Array.isArray(srvProd.boardingConfig.slots)) {
+            srvProd.boardingConfig.slots = srvProd.boardingConfig.slots.map((sl) => {
+              if (sl.id === bDet.slotId || String(sl._id) === String(bDet.slotId)) {
+                changed = true;
+                return { ...(sl.toObject ? sl.toObject() : sl), isOccupied: false, activeOrderId: '', occupiedByPet: '' };
+              }
+              return sl;
+            });
+          }
           if (changed) {
             srvProd.markModified('boardingConfig');
             await srvProd.save().catch(() => {});
           }
         }
+      }
+      if (order.appointment?.boardingDetails || order.appointment?.mode === 'pet_boarding') {
+        order.appointment.boardingDetails = {
+          ...(order.appointment.boardingDetails || {}),
+          checkedOut: true,
+          checkedOutAt: new Date()
+        };
+        order.markModified('appointment');
       }
     }
 
@@ -1175,6 +1232,32 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
       message: `Order status updated to ${status}`,
       order
     });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   POST /api/vendors/products/:productId/boarding-checkout
+// @desc    Vendor Check-Out / Manually free 1 occupied Pet Boarding slot by roomType
+router.post('/products/:productId/boarding-checkout', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+  try {
+    const vendor = await getAuthenticatedVendor(req);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor profile not found.' });
+    }
+    const product = await Product.findOne({ _id: req.params.productId, vendor: vendor._id });
+    if (!product || !product.boardingConfig) {
+      return res.status(404).json({ success: false, message: 'Boarding service not found.' });
+    }
+    const rtKey = String(req.body?.roomType || '').toLowerCase() === 'ac' ? 'ac' : 'nonAc';
+    if (!product.boardingConfig.occupied) product.boardingConfig.occupied = { nonAc: 0, ac: 0 };
+    const curOcc = Math.max(0, Math.floor(Number(product.boardingConfig.occupied[rtKey] || 0)));
+    if (curOcc > 0) {
+      product.boardingConfig.occupied[rtKey] = curOcc - 1;
+      product.markModified('boardingConfig');
+      await product.save();
+    }
+    res.json({ success: true, message: 'Boarding slot checked out & freed for new bookings!', product });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

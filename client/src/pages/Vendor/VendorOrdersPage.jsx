@@ -353,13 +353,13 @@ export default function VendorOrdersPage() {
                     </button>
                   )}
 
-                  {order.boardingDetails?.slotId && !order.boardingDetails?.checkedOut && order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled' && (
+                  {(order.boardingDetails?.slotId || order.boardingDetails?.roomType || order.orderType === 'pet_boarding') && !order.boardingDetails?.checkedOut && order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled' && (
                     <button
                       onClick={() => updateOrderStatus(order.id, 'delivered')}
                       className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl transition-colors flex items-center gap-1"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Check Out Pet & Free Slot ({order.boardingDetails.slotName || order.boardingDetails.roomType})</span>
+                      <span>Check Out Pet & Free Slot ({order.boardingDetails?.slotName || order.boardingDetails?.roomType || 'Boarding'})</span>
                     </button>
                   )}
 

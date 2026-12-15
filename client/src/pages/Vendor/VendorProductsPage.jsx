@@ -592,17 +592,14 @@ export default function VendorProductsPage() {
         nonAc: { hour: '', day: '', month: '' },
         ac: { hour: '', day: '', month: '' }
       },
-      slots: [
-        { id: 'bslot-1', name: 'Non-AC Kennel #1', roomType: 'Non-AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' },
-        { id: 'bslot-2', name: 'AC Suite #1', roomType: 'AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' }
-      ]
+      capacity: { nonAc: '', ac: '' },
+      occupied: { nonAc: 0, ac: 0 },
+      slots: []
     },
     serviceLocation: { address: '', city: '', lat: null, lng: null, mapLink: '' }
   });
   const [vetSlotFrom, setVetSlotFrom] = useState('');
   const [vetSlotTo, setVetSlotTo] = useState('');
-  const [boardingSlotName, setBoardingSlotName] = useState('');
-  const [boardingSlotType, setBoardingSlotType] = useState('Non-AC');
   const [resolvingServiceLoc, setResolvingServiceLoc] = useState(false);
 
   const handleLocateServiceGpsWeb = () => {
@@ -853,8 +850,6 @@ export default function VendorProductsPage() {
     setEditingService(null);
     setVetSlotFrom('');
     setVetSlotTo('');
-    setBoardingSlotName('');
-    setBoardingSlotType('Non-AC');
     setServiceFormData({
       name: '',
       shortName: '',
@@ -884,10 +879,9 @@ export default function VendorProductsPage() {
           nonAc: { hour: '', day: '', month: '' },
           ac: { hour: '', day: '', month: '' }
         },
-        slots: [
-          { id: 'bslot-1', name: 'Non-AC Kennel #1', roomType: 'Non-AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' },
-          { id: 'bslot-2', name: 'AC Suite #1', roomType: 'AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' }
-        ]
+        capacity: { nonAc: '', ac: '' },
+        occupied: { nonAc: 0, ac: 0 },
+        slots: []
       },
       serviceLocation: { address: '', city: '', lat: null, lng: null, mapLink: '' }
     });
@@ -898,9 +892,20 @@ export default function VendorProductsPage() {
     setEditingService(srv);
     setVetSlotFrom('');
     setVetSlotTo('');
-    setBoardingSlotName('');
-    setBoardingSlotType('Non-AC');
     const bCfg = srv.boardingConfig || {};
+    const legacySlots = Array.isArray(bCfg.slots) ? bCfg.slots : [];
+    const capNonAc = bCfg?.capacity?.nonAc !== undefined
+      ? (Number(bCfg.capacity.nonAc) > 0 ? String(Number(bCfg.capacity.nonAc)) : '')
+      : (legacySlots.filter((s) => s.roomType !== 'AC').length > 0 ? String(legacySlots.filter((s) => s.roomType !== 'AC').length) : '');
+    const capAc = bCfg?.capacity?.ac !== undefined
+      ? (Number(bCfg.capacity.ac) > 0 ? String(Number(bCfg.capacity.ac)) : '')
+      : (legacySlots.filter((s) => s.roomType === 'AC').length > 0 ? String(legacySlots.filter((s) => s.roomType === 'AC').length) : '');
+    const occNonAc = bCfg?.occupied?.nonAc !== undefined
+      ? Math.max(0, Number(bCfg.occupied.nonAc) || 0)
+      : legacySlots.filter((s) => s.roomType !== 'AC' && s.isOccupied).length;
+    const occAc = bCfg?.occupied?.ac !== undefined
+      ? Math.max(0, Number(bCfg.occupied.ac) || 0)
+      : legacySlots.filter((s) => s.roomType === 'AC' && s.isOccupied).length;
     setServiceFormData({
       name: srv.name,
       shortName: srv.shortName || srv.name,
@@ -941,12 +946,9 @@ export default function VendorProductsPage() {
             month: bCfg?.pricing?.ac?.month ?? ''
           }
         },
-        slots: Array.isArray(bCfg.slots) && bCfg.slots.length > 0
-          ? bCfg.slots
-          : [
-              { id: 'bslot-1', name: 'Non-AC Kennel #1', roomType: 'Non-AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' },
-              { id: 'bslot-2', name: 'AC Suite #1', roomType: 'AC', isOccupied: false, activeOrderId: '', occupiedByPet: '' }
-            ]
+        capacity: { nonAc: capNonAc, ac: capAc },
+        occupied: { nonAc: occNonAc, ac: occAc },
+        slots: []
       },
       serviceLocation: {
         address: srv.serviceLocation?.address || '',
@@ -995,11 +997,33 @@ export default function VendorProductsPage() {
         alert('Please enter at least one AC or Non-AC hourly/daily/monthly rate.');
         return;
       }
+      const capNonAcNum = Math.max(0, Math.floor(Number(serviceFormData.boardingConfig?.capacity?.nonAc) || 0));
+      const capAcNum = Math.max(0, Math.floor(Number(serviceFormData.boardingConfig?.capacity?.ac) || 0));
+      if (capNonAcNum + capAcNum <= 0) {
+        alert('Please enter total slots for Non-AC or AC (e.g. 20 or 25).');
+        return;
+      }
       computedPrice = Math.min(...rates);
     }
 
+    const normalizedBoardingPayload = isBoarding
+      ? {
+          pricing: serviceFormData.boardingConfig?.pricing || {},
+          capacity: {
+            nonAc: Math.max(0, Math.floor(Number(serviceFormData.boardingConfig?.capacity?.nonAc) || 0)),
+            ac: Math.max(0, Math.floor(Number(serviceFormData.boardingConfig?.capacity?.ac) || 0))
+          },
+          occupied: {
+            nonAc: Math.max(0, Math.floor(Number(serviceFormData.boardingConfig?.occupied?.nonAc) || 0)),
+            ac: Math.max(0, Math.floor(Number(serviceFormData.boardingConfig?.occupied?.ac) || 0))
+          },
+          slots: []
+        }
+      : serviceFormData.boardingConfig;
+
     const payload = {
       ...serviceFormData,
+      ...(isBoarding ? { boardingConfig: normalizedBoardingPayload } : {}),
       name: isVet ? (serviceFormData.name?.trim() || serviceFormData.consultationContact?.name || 'Veterinary Consultation') : serviceFormData.name,
       price: computedPrice,
       mrp: isBoarding || isGrooming ? computedPrice : (Number(serviceFormData.mrp) || computedPrice),
@@ -2679,83 +2703,65 @@ export default function VendorProductsPage() {
                     </div>
 
                     <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 space-y-2.5">
-                      <p className="font-bold text-slate-800 text-xs">Boarding Hostel Slots (AC / Non-AC)</p>
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={boardingSlotType}
-                          onChange={(e) => setBoardingSlotType(e.target.value)}
-                          className="bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold"
-                        >
-                          <option value="Non-AC">Non-AC</option>
-                          <option value="AC">AC</option>
-                        </select>
-                        <input
-                          type="text"
-                          value={boardingSlotName}
-                          onChange={(e) => setBoardingSlotName(e.target.value)}
-                          placeholder={`e.g. ${boardingSlotType} Kennel #1`}
-                          className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const curSlots = serviceFormData.boardingConfig?.slots || [];
-                            const sName = boardingSlotName.trim() || `${boardingSlotType} Slot #${curSlots.length + 1}`;
-                            setServiceFormData((p) => ({
-                              ...p,
-                              boardingConfig: {
-                                ...p.boardingConfig,
-                                slots: [...curSlots, { id: `bslot-${Date.now()}`, name: sName, roomType: boardingSlotType, isOccupied: false, activeOrderId: '', occupiedByPet: '' }]
-                              }
-                            }));
-                            setBoardingSlotName('');
-                          }}
-                          className="px-3 py-2 bg-amber-500 text-slate-950 font-black rounded-xl text-xs"
-                        >
-                          + Add Slot
-                        </button>
+                      <div>
+                        <p className="font-bold text-slate-800 text-xs">Hostel Kennels / Boarding Slots</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Enter total available slots (e.g. 20 or 25). Once full it displays "Booking Filled" until you Check Out pets in Orders.
+                        </p>
                       </div>
-                      <div className="space-y-1.5">
-                        {(serviceFormData.boardingConfig?.slots || []).map((sl) => (
-                          <div key={sl.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-amber-100">
-                            <div>
-                              <span className="font-bold text-slate-800">{sl.name} ({sl.roomType})</span>
-                              <span className={`ml-2 text-[10px] font-black px-2 py-0.5 rounded-full ${sl.isOccupied ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                                {sl.isOccupied ? `Occupied${sl.occupiedByPet ? ` · ${sl.occupiedByPet}` : ''}` : 'Available'}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {sl.isOccupied && (
-                                <button
-                                  type="button"
-                                  onClick={() => setServiceFormData((p) => ({
-                                    ...p,
-                                    boardingConfig: {
-                                      ...p.boardingConfig,
-                                      slots: (p.boardingConfig?.slots || []).map((x) => x.id === sl.id ? { ...x, isOccupied: false, activeOrderId: '', occupiedByPet: '' } : x)
-                                    }
-                                  }))}
-                                  className="px-2 py-1 bg-emerald-100 text-emerald-800 font-bold rounded-lg text-[10px]"
-                                >
-                                  Check Out / Free
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setServiceFormData((p) => ({
+                      <div className="grid grid-cols-2 gap-3">
+                        {[
+                          { key: 'nonAc', label: 'Non-AC Total Slots', placeholder: 'e.g. 20' },
+                          { key: 'ac', label: 'AC Total Slots', placeholder: 'e.g. 25' }
+                        ].map((rt) => {
+                          const capVal = Number(serviceFormData.boardingConfig?.capacity?.[rt.key] || 0);
+                          const occVal = Number(serviceFormData.boardingConfig?.occupied?.[rt.key] || 0);
+                          const availVal = Math.max(0, capVal - occVal);
+                          return (
+                            <div key={rt.key} className="bg-white border border-amber-100 rounded-xl p-2.5 space-y-1.5">
+                              <label className="block text-[10px] font-bold text-slate-700">{rt.label}</label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={serviceFormData.boardingConfig?.capacity?.[rt.key] ?? ''}
+                                onChange={(e) => setServiceFormData((p) => ({
                                   ...p,
                                   boardingConfig: {
                                     ...p.boardingConfig,
-                                    slots: (p.boardingConfig?.slots || []).filter((x) => x.id !== sl.id)
+                                    capacity: { ...p.boardingConfig?.capacity, [rt.key]: e.target.value }
                                   }
                                 }))}
-                                className="text-rose-500 hover:text-rose-700"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                                placeholder={rt.placeholder}
+                                className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold"
+                              />
+                              {capVal > 0 && (
+                                <div className="flex items-center justify-between gap-2 pt-0.5">
+                                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${occVal >= capVal ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                                    {occVal >= capVal ? `Booking Filled (${occVal}/${capVal})` : `${availVal}/${capVal} Available`}
+                                  </span>
+                                  {occVal > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setServiceFormData((p) => ({
+                                        ...p,
+                                        boardingConfig: {
+                                          ...p.boardingConfig,
+                                          occupied: {
+                                            ...p.boardingConfig?.occupied,
+                                            [rt.key]: Math.max(0, Number(p.boardingConfig?.occupied?.[rt.key] || 0) - 1)
+                                          }
+                                        }
+                                      }))}
+                                      className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded text-[10px]"
+                                    >
+                                      Check Out 1
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   </>

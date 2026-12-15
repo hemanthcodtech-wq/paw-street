@@ -13,7 +13,8 @@ export default function VendorOrdersScreen() {
 
   const filteredOrders = vendorOrders.filter(ord => {
     if (selectedFilter === 'All') return true;
-    return ord.status.toLowerCase() === selectedFilter.toLowerCase();
+    const st = String(ord.status || ord.orderStatus || '').toLowerCase();
+    return st === selectedFilter.toLowerCase();
   });
 
   const handleStatusChange = (orderId, newStatus) => {
@@ -117,7 +118,7 @@ export default function VendorOrdersScreen() {
                 </TouchableOpacity>
               )}
 
-              {(item.boardingDetails?.slotId || item.orderType === 'pet_boarding') && item.status !== 'Delivered' && item.orderStatus !== 'delivered' && (
+              {(item.boardingDetails?.slotId || item.boardingDetails?.roomType || item.orderType === 'pet_boarding') && !item.boardingDetails?.checkedOut && item.status !== 'Delivered' && item.orderStatus !== 'delivered' && item.orderStatus !== 'cancelled' && (
                 <TouchableOpacity
                   style={[styles.actionBtnDispatch, { backgroundColor: '#059669' }]}
                   onPress={() => handleStatusChange(item.id, 'Delivered')}

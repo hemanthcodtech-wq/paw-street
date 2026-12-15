@@ -214,9 +214,16 @@ export default function ServiceCategoryScreen({ navigation, route }) {
     const nonAcDay = Number(pricing?.nonAc?.day || 0);
     const acHour = Number(pricing?.ac?.hour || 0);
     const nonAcHour = Number(pricing?.nonAc?.hour || 0);
-    const freeSlots = Array.isArray(item.boardingConfig?.slots)
-      ? item.boardingConfig.slots.filter((s) => !s.isOccupied).length
-      : 0;
+    const bCap = item.boardingConfig?.capacity;
+    const bOcc = item.boardingConfig?.occupied;
+    const hasCap = bCap && (Number(bCap.nonAc) > 0 || Number(bCap.ac) > 0);
+    const totalSlots = hasCap
+      ? Math.max(0, Math.floor(Number(bCap.nonAc) || 0)) + Math.max(0, Math.floor(Number(bCap.ac) || 0))
+      : (Array.isArray(item.boardingConfig?.slots) ? item.boardingConfig.slots.length : 0);
+    const occupiedSlots = hasCap
+      ? Math.max(0, Math.floor(Number(bOcc?.nonAc) || 0)) + Math.max(0, Math.floor(Number(bOcc?.ac) || 0))
+      : (Array.isArray(item.boardingConfig?.slots) ? item.boardingConfig.slots.filter((s) => s.isOccupied).length : 0);
+    const freeSlots = Math.max(0, totalSlots - occupiedSlots);
 
     return (
       <View style={styles.extraMetaRow}>
@@ -235,9 +242,11 @@ export default function ServiceCategoryScreen({ navigation, route }) {
             <Text style={styles.metaChipText}>From ₹{nonAcHour || acHour}/hr</Text>
           </View>
         )}
-        {freeSlots > 0 && (
-          <View style={[styles.metaChip, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
-            <Text style={[styles.metaChipText, { color: '#047857' }]}>{freeSlots} free slots</Text>
+        {totalSlots > 0 && (
+          <View style={[styles.metaChip, { backgroundColor: freeSlots > 0 ? '#ECFDF5' : '#FEF2F2', borderColor: freeSlots > 0 ? '#A7F3D0' : '#FECACA' }]}>
+            <Text style={[styles.metaChipText, { color: freeSlots > 0 ? '#047857' : '#DC2626' }]}>
+              {freeSlots > 0 ? `${freeSlots} slots free` : 'Booking Filled'}
+            </Text>
           </View>
         )}
       </View>

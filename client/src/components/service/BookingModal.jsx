@@ -196,6 +196,22 @@ export default function BookingModal({ salon, isOpen, onClose }) {
   const acRates = boardingCfg?.pricing?.ac || {};
   const nonAcRates = boardingCfg?.pricing?.nonAc || {};
   const boardingSlotsList = Array.isArray(boardingCfg?.slots) ? boardingCfg.slots : [];
+  const hasCapacityConfig = Boolean(boardingCfg?.capacity && (Number(boardingCfg.capacity.nonAc) > 0 || Number(boardingCfg.capacity.ac) > 0));
+  const getCapStats = (rt) => {
+    const rtKey = rt === 'AC' ? 'ac' : 'nonAc';
+    const matching = boardingSlotsList.filter(s => s.roomType === rt);
+    const total = hasCapacityConfig ? Math.max(0, Math.floor(Number(boardingCfg.capacity?.[rtKey]) || 0)) : matching.length;
+    const occ = hasCapacityConfig
+      ? Math.max(0, Math.floor(Number(boardingCfg.occupied?.[rtKey]) || 0))
+      : matching.filter(s => s.isOccupied).length;
+    const avail = Math.max(0, total - occ);
+    return { total, occ, avail, isFilled: total > 0 && avail <= 0 };
+  };
+  const nonAcCapStats = getCapStats('Non-AC');
+  const acCapStats = getCapStats('AC');
+  const activeCapStats = roomType === 'AC' ? acCapStats : nonAcCapStats;
+  const hasAnyBoardingCap = nonAcCapStats.total + acCapStats.total > 0;
+  const isSelectedRoomFilled = isBoardingService && hasAnyBoardingCap && activeCapStats.avail <= 0;
   const freeRoomSlots = boardingSlotsList.filter(s => s.roomType === roomType && !s.isOccupied);
   const effectiveBoardingSlot = freeRoomSlots.find(s => String(s._id || s.id || s.label) === String(selectedBoardingSlotId)) || freeRoomSlots[0] || null;
 
@@ -328,7 +344,11 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     if (!selectedPetAllowed) {
       return;
     }
-    if (isBoardingService && boardingSlotsList.length > 0 && !effectiveBoardingSlot) {
+    if (isBoardingService && hasAnyBoardingCap && activeCapStats.avail <= 0) {
+      window.alert(`Booking Filled! All ${roomType} hostel slots are currently full. Please select the other room type or check back later.`);
+      return;
+    }
+    if (isBoardingService && !hasCapacityConfig && boardingSlotsList.length > 0 && !effectiveBoardingSlot) {
       window.alert(`No free ${roomType} hostel slots available right now. Please select the other room type or check back later.`);
       return;
     }
@@ -467,12 +487,13 @@ export default function BookingModal({ salon, isOpen, onClose }) {
           } : {})),
           ...(isBoardingService ? {
             boardingDetails: {
+              serviceId: String(serviceId || ''),
               roomType,
               durationUnit,
               durationCount,
               unitRate,
               slotId: effectiveBoardingSlot ? String(effectiveBoardingSlot._id || effectiveBoardingSlot.id || '') : '',
-              slotLabel: effectiveBoardingSlot?.label || '',
+              slotLabel: effectiveBoardingSlot?.label || `${roomType} Hostel Slot`,
               checkedOut: false
             }
           } : {})
@@ -787,6 +808,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                     <div className="grid grid-cols-2 gap-2">
                       {['Non-AC', 'AC'].map(rt => {
                         const rPricing = rt === 'AC' ? acRates : nonAcRates;
+                        const rtStats = rt === 'AC' ? acCapStats : nonAcCapStats;
                         const active = roomType === rt;
                         return (
                           <button
@@ -797,10 +819,19 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                               setSelectedBoardingSlotId('');
                             }}
                             className={`p-2.5 rounded-xl border text-left transition-all ${
-                              active ? 'border-[#E5A015] bg-amber-50 ring-1 ring-[#E5A015]' : 'border-slate-200 bg-white'
+                              rtStats.isFilled
+                                ? active ? 'border-red-500 bg-red-50 ring-1 ring-red-400' : 'border-red-200 bg-red-50/40'
+                                : active ? 'border-[#E5A015] bg-amber-50 ring-1 ring-[#E5A015]' : 'border-slate-200 bg-white'
                             }`}
                           >
-                            <div className="text-xs font-black text-slate-900">{rt} Hostel</div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-black text-slate-900">{rt} Hostel</span>
+                              {rtStats.total > 0 && (
+                                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${rtStats.isFilled ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                                  {rtStats.isFilled ? 'Booking Filled' : `${rtStats.avail} free`}
+                                </span>
+                              )}
+                            </div>
                             <div className="text-[10px] text-slate-500 mt-0.5">
                               {rPricing?.day ? `₹${rPricing.day}/day` : rPricing?.hour ? `₹${rPricing.hour}/hr` : rPricing?.month ? `₹${rPricing.month}/mo` : `₹${activeServiceObj?.price || 0}`}
                             </div>
@@ -867,7 +898,16 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                     </div>
                   </div>
 
-                  {boardingSlotsList.filter(s => s.roomType === roomType).length > 0 && (
+                  {hasAnyBoardingCap && (
+                    <div className={`px-3 py-2 rounded-xl border text-xs font-bold ${isSelectedRoomFilled || activeCapStats.total <= 0 ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+                      {activeCapStats.total <= 0
+                        ? `No ${roomType} slots configured`
+                        : isSelectedRoomFilled
+                          ? `Booking Filled · All ${activeCapStats.total} ${roomType} hostel slots are currently booked.`
+                          : `${activeCapStats.avail} of ${activeCapStats.total} ${roomType} hostel slots available`}
+                    </div>
+                  )}
+                  {!hasCapacityConfig && boardingSlotsList.filter(s => s.roomType === roomType).length > 0 && (
                     <div>
                       <label className="block text-[10px] font-black text-slate-700 uppercase tracking-wider mb-1.5">
                         Select {roomType} Hostel Slot
@@ -1151,17 +1191,19 @@ export default function BookingModal({ salon, isOpen, onClose }) {
             </div>
             <button
               onClick={handleConfirm}
-              disabled={isProcessing || isActiveServicePaused}
+              disabled={isProcessing || isActiveServicePaused || isSelectedRoomFilled}
               className="w-full py-3.5 bg-[#E5A015] hover:bg-[#D49010] disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-98 text-slate-950 font-black text-sm rounded-2xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
             >
               <span>
                 {isActiveServicePaused
                   ? 'Appointments Not Available'
-                  : isProcessing
-                    ? 'Processing Payment...'
-                    : `Confirm & Book Appointment (₹${finalTotal})`}
+                  : isSelectedRoomFilled
+                    ? 'Booking Filled'
+                    : isProcessing
+                      ? 'Processing Payment...'
+                      : `Confirm & Book Appointment (₹${finalTotal})`}
               </span>
-              {!isActiveServicePaused && <ArrowRight className="w-4 h-4" />}
+              {!isActiveServicePaused && !isSelectedRoomFilled && <ArrowRight className="w-4 h-4" />}
             </button>
           </div>
         )}
