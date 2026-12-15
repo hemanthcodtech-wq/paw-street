@@ -52,7 +52,7 @@ export default function CatalogScreen({ navigation, route }) {
     return cf;
   });
   const [sortBy, setSortBy] = useState('popular'); // 'popular' | 'price_asc' | 'price_desc'
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => String(route?.params?.searchQuery || ''));
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
   const [liveProducts, setLiveProducts] = useState(() => getWarmSnapshot().catalog || []);
@@ -69,6 +69,16 @@ export default function CatalogScreen({ navigation, route }) {
     const sid = route?.params?.storeId;
     const sname = route?.params?.storeName;
     const cf = route?.params?.categoryFilter;
+    const sq = route?.params?.searchQuery;
+
+    if (sq !== undefined) {
+      setSearchQuery(String(sq || ''));
+      if (!sid && !cf) {
+        setSelectedStore(null);
+        setShopTab('essentials');
+        setSelectedCategory('All');
+      }
+    }
 
     if (sid) {
       setSelectedStore({ id: String(sid), name: sname || 'Store' });
@@ -88,7 +98,7 @@ export default function CatalogScreen({ navigation, route }) {
         setSelectedCategory(cf);
       }
     }
-  }, [route?.params?.categoryFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.navTs]);
+  }, [route?.params?.categoryFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.searchQuery, route?.params?.navTs]);
 
   useEffect(() => {
     AsyncStorage.getItem('paw_catalog_cache')

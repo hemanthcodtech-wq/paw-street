@@ -236,6 +236,7 @@ export default function HomeScreen({ navigation }) {
       <ScrollView
         style={styles.container}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -277,20 +278,111 @@ export default function HomeScreen({ navigation }) {
 
       {/* Search Bar */}
       <View style={styles.searchBarContainer}>
-        <Ionicons name="search" size={20} color={colors.textSecondary} style={{ marginRight: 8 }} />
+        <Ionicons name="search" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search food, treats, toys, meds..."
           placeholderTextColor={colors.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
+          returnKeyType="search"
+          onSubmitEditing={() => {
+            const q = searchQuery.trim();
+            if (!q) return;
+            navigation.navigate('CatalogTab', { searchQuery: q, navTs: Date.now() });
+          }}
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
+          <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
           </TouchableOpacity>
         )}
       </View>
+
+      {/* Live Search Results */}
+      {searchQuery.trim().length > 0 && (() => {
+        const q = searchQuery.trim().toLowerCase();
+        const productMatches = liveProducts
+          .filter((p) => {
+            const hay = `${p.name || ''} ${p.category || ''} ${p.brand || ''} ${p.petType || ''} ${p.breed || ''}`.toLowerCase();
+            return hay.includes(q);
+          })
+          .map((p) => ({ ...p, _kind: 'product' }));
+        const serviceMatches = liveServices
+          .filter((s) => {
+            const hay = `${s.title || ''} ${s.category || ''} ${s.provider || ''} ${s.petType || ''}`.toLowerCase();
+            return hay.includes(q);
+          })
+          .map((s) => ({ ...s, _kind: 'service', name: s.title }));
+        const allMatches = [...productMatches, ...serviceMatches];
+
+        return (
+          <View style={styles.searchResultsBox}>
+            <View style={styles.searchResultsHeader}>
+              <Text style={styles.searchResultsTitle} numberOfLines={1}>
+                Results for "{searchQuery.trim()}" ({allMatches.length})
+              </Text>
+              {productMatches.length > 0 && (
+                <TouchableOpacity
+                  onPress={() =>
+                    navigation.navigate('CatalogTab', { searchQuery: searchQuery.trim(), navTs: Date.now() })
+                  }
+                >
+                  <Text style={styles.searchSeeAll}>Open in Shop →</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {allMatches.length === 0 ? (
+              <Text style={styles.searchEmptyText}>No matching products or services found.</Text>
+            ) : (
+              allMatches.slice(0, 8).map((item, idx) => (
+                <TouchableOpacity
+                  key={`${item._kind}-${item.id}-${idx}`}
+                  style={[
+                    styles.searchResultRow,
+                    idx === Math.min(allMatches.length, 8) - 1 && { borderBottomWidth: 0 },
+                  ]}
+                  activeOpacity={0.78}
+                  onPress={() => {
+                    if (item._kind === 'service') {
+                      navigation.navigate('ServiceDetail', { service: item });
+                    } else {
+                      navigation.navigate('ProductDetail', { product: item });
+                    }
+                  }}
+                >
+                  {item.image ? (
+                    <Image source={{ uri: item.image }} style={styles.searchResultThumb} fadeDuration={0} />
+                  ) : (
+                    <View style={[styles.searchResultThumb, styles.searchResultThumbFallback]}>
+                      <Ionicons
+                        name={item._kind === 'service' ? 'cut-outline' : 'cube-outline'}
+                        size={18}
+                        color="#94A3B8"
+                      />
+                    </View>
+                  )}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.searchResultName} numberOfLines={1}>
+                      {item.name || item.title}
+                    </Text>
+                    <Text style={styles.searchResultMeta} numberOfLines={1}>
+                      {[item.category, item._kind === 'service' ? item.provider : item.brand]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.searchResultPrice}>₹{item.price || 0}</Text>
+                    <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                  </View>
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        );
+      })()}
 
       {/* Dynamic Single-Box Promo Banner (swaps slides in-place every 1s) */}
       {banners.length > 0 && (() => {
@@ -765,17 +857,97 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     marginHorizontal: 16,
-    marginTop: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 14,
+    marginTop: 6,
+    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    minHeight: 40,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.borderLight,
   },
   searchInput: {
     flex: 1,
     fontSize: 13,
+    paddingVertical: 4,
     color: colors.textPrimary,
+  },
+  searchResultsBox: {
+    marginHorizontal: 16,
+    marginBottom: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  searchResultsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  searchResultsTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+    flex: 1,
+    marginRight: 8,
+  },
+  searchSeeAll: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: colors.primaryDark,
+  },
+  searchEmptyText: {
+    fontSize: 12,
+    color: '#64748B',
+    paddingVertical: 8,
+    textAlign: 'center',
+  },
+  searchResultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  searchResultThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: '#F8FAFC',
+  },
+  searchResultThumbFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  searchResultName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  searchResultMeta: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  searchResultPrice: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#0F172A',
   },
   myPetsSection: {
     marginTop: 16,
