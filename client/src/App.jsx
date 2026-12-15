@@ -103,28 +103,65 @@ function AppContent() {
   );
 }
 
+// Global Error Boundary to prevent silent white screens
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || 'Unexpected error' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#FAF7F2] px-4">
+          <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-6 text-center shadow-sm space-y-4">
+            <h2 className="font-heading font-black text-lg text-slate-900">Something went wrong</h2>
+            <p className="text-xs text-slate-500">
+              Please reload the page to load the latest PAW NEAR update.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-5 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs rounded-xl transition-colors"
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 // Clean App Layout
 export default function App() {
   return (
-    <BrowserRouter>
-      {/* Auto Scroll to Top on Navigation & Floating Back-To-Top Button */}
-      <ScrollToTop />
+    <ErrorBoundary>
+      <BrowserRouter>
+        {/* Auto Scroll to Top on Navigation & Floating Back-To-Top Button */}
+        <ScrollToTop />
 
-      <AuthProvider>
-        <LocationProvider>
-          <AuthenticatedCartProvider>
-            <OrderProvider>
-              <VendorProvider>
-                <AdminProvider>
-                  <DeliveryProvider>
-                    <AppContent />
-                  </DeliveryProvider>
-                </AdminProvider>
-              </VendorProvider>
-            </OrderProvider>
-          </AuthenticatedCartProvider>
-        </LocationProvider>
-      </AuthProvider>
-    </BrowserRouter>
+        <AuthProvider>
+          <LocationProvider>
+            <AuthenticatedCartProvider>
+              <OrderProvider>
+                <VendorProvider>
+                  <AdminProvider>
+                    <DeliveryProvider>
+                      <AppContent />
+                    </DeliveryProvider>
+                  </AdminProvider>
+                </VendorProvider>
+              </OrderProvider>
+            </AuthenticatedCartProvider>
+          </LocationProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

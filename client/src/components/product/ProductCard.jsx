@@ -33,6 +33,7 @@ export default function ProductCard({ product, layout = 'grid' }) {
   const defaultSize = product.selectedSize || (normalizedVariants[0]?.size) || 'Standard';
   const displayPrice = minVariant ? minVariant.price : product.price;
   const displayMrp = minVariant ? minVariant.mrp : product.mrp;
+  const discount = displayMrp > displayPrice ? Math.round(((displayMrp - displayPrice) / displayMrp) * 100) : 0;
 
   const serviceSalon = isServiceCard ? {
     id: product.vendorId || product.storeId || product.id,
@@ -139,7 +140,6 @@ export default function ProductCard({ product, layout = 'grid' }) {
   }
 
   if (layout === 'deal') {
-    const discount = displayMrp > displayPrice ? Math.round(((displayMrp - displayPrice) / displayMrp) * 100) : 0;
     return (
       <div className="group flex flex-col gap-2 sm:gap-3 relative">
         {/* Image Container with Border and Heart */}
