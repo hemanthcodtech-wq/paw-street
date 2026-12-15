@@ -99,9 +99,6 @@ router.post('/create-order', protect, authorizeRoles('vendor', 'admin'), async (
     if (!plan || !plan.isActive) {
       return res.status(404).json({ success: false, message: 'Subscription plan is not available.' });
     }
-    if (plan.validityMode === 'fixed_dates' && plan.manualEndDate && new Date(plan.manualEndDate) <= new Date()) {
-      return res.status(400).json({ success: false, message: 'This plan validity end date has already passed.' });
-    }
 
     const keyId = process.env.RAZORPAY_KEY_ID || 'rzp_test_Tu4PfwFT0tTObw';
     const amountPaise = Math.max(0, Math.round(Number(plan.price) * 100));
@@ -195,14 +192,12 @@ router.post('/verify-and-activate', protect, authorizeRoles('vendor', 'admin'), 
     }
 
     const now = new Date();
-    const startDate = plan.validityMode === 'fixed_dates' && plan.manualStartDate && new Date(plan.manualStartDate) > now
-      ? new Date(plan.manualStartDate)
-      : now;
+    const startDate = now;
     const endDate = calculateSubscriptionEndDate(
       startDate,
       plan.durationValue,
       plan.durationUnit,
-      plan.validityMode === 'fixed_dates' ? plan.manualEndDate : null
+      null
     );
 
     if (endDate <= startDate) {
@@ -222,9 +217,9 @@ router.post('/verify-and-activate', protect, authorizeRoles('vendor', 'admin'), 
       planRef: plan._id,
       planName: plan.name,
       price: Number(plan.price) || 0,
-      interval: plan.validityMode === 'fixed_dates' ? 'manual' : plan.durationUnit,
+      interval: plan.durationUnit === 'days' ? 'days' : 'months',
       durationValue: plan.durationValue,
-      durationUnit: plan.validityMode === 'fixed_dates' ? 'manual' : plan.durationUnit,
+      durationUnit: plan.durationUnit === 'days' ? 'days' : 'months',
       subscriptionType: 'pet_sale',
       features: Array.isArray(plan.features) ? plan.features : [],
       startDate,
@@ -367,12 +362,6 @@ router.post('/admin/plans', protect, authorizeRoles('admin'), async (req, res) =
     if (!name || !String(name).trim()) {
       return res.status(400).json({ success: false, message: 'Plan name is required.' });
     }
-    const mode = validityMode === 'fixed_dates' ? 'fixed_dates' : 'duration';
-    const parsedStart = mode === 'fixed_dates' ? parseCalendarDateBoundary(manualStartDate, false) : null;
-    const parsedEnd = mode === 'fixed_dates' ? parseCalendarDateBoundary(manualEndDate, true) : null;
-    if (mode === 'fixed_dates' && !parsedEnd) {
-      return res.status(400).json({ success: false, message: 'Please select a valid Expiry Date for fixed-date plan.' });
-    }
 
     const plan = await SubscriptionPlan.create({
       name: String(name).trim(),
@@ -380,9 +369,9 @@ router.post('/admin/plans', protect, authorizeRoles('admin'), async (req, res) =
       price: Math.max(0, Number(price) || 0),
       durationValue: Math.max(1, Math.floor(Number(durationValue) || 1)),
       durationUnit: durationUnit === 'days' ? 'days' : 'months',
-      validityMode: mode,
-      manualStartDate: parsedStart,
-      manualEndDate: parsedEnd,
+      validityMode: 'duration',
+      manualStartDate: null,
+      manualEndDate: null,
       planCategory: 'pet_sale',
       features: Array.isArray(features) ? features.filter(Boolean) : [],
       isActive: isActive !== false
@@ -420,9 +409,9 @@ router.put('/admin/plans/:id', protect, authorizeRoles('admin'), async (req, res
     if (price !== undefined) plan.price = Math.max(0, Number(price) || 0);
     if (durationValue !== undefined) plan.durationValue = Math.max(1, Math.floor(Number(durationValue) || 1));
     if (durationUnit !== undefined) plan.durationUnit = durationUnit === 'days' ? 'days' : 'months';
-    if (validityMode !== undefined) plan.validityMode = validityMode === 'fixed_dates' ? 'fixed_dates' : 'duration';
-    if (manualStartDate !== undefined) plan.manualStartDate = manualStartDate ? parseCalendarDateBoundary(manualStartDate, false) : null;
-    if (manualEndDate !== undefined) plan.manualEndDate = manualEndDate ? parseCalendarDateBoundary(manualEndDate, true) : null;
+    plan.validityMode = 'duration';
+    plan.manualStartDate = null;
+    plan.manualEndDate = null;
     if (Array.isArray(features)) plan.features = features.filter(Boolean);
     if (isActive !== undefined) plan.isActive = Boolean(isActive);
 

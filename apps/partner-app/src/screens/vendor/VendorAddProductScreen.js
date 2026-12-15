@@ -927,7 +927,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         behavior="padding"
       >
         <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {mode !== 'services' && (
+          {mode !== 'services' && mode !== 'pets' && !isPetSaleSelected && (
             <>
               <Text style={styles.label}>Category / Subcategory *</Text>
               <TouchableOpacity style={styles.selectBox} onPress={() => setCatDropdownOpen(true)}>
@@ -1971,7 +1971,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
             </Text>
             {(mode === 'services'
               ? [...platformServiceCategories, '__custom__']
-              : [...adminCategories, 'Pets for Sale', '__custom__']
+              : [...adminCategories, '__custom__']
             ).map((item) => (
               <TouchableOpacity
                 key={item}

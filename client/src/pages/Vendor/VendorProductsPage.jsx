@@ -173,10 +173,11 @@ function ImageUploadField({ value, onChange, folder = 'pawnear/products', label 
             ) : (
               <div className="space-y-3">
                 {petSubStatus.plans.map((pl) => {
+                  const valNum = Math.max(1, Number(pl.durationValue) || 1);
                   const validityText =
-                    pl.validityMode === 'fixed_dates' && pl.manualEndDate
-                      ? `Valid till ${new Date(pl.manualEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
-                      : `Valid for ${pl.durationValue} ${pl.durationUnit === 'days' ? (pl.durationValue === 1 ? 'Day' : 'Days') : (pl.durationValue === 1 ? 'Calendar Month' : 'Calendar Months')}`;
+                    pl.durationUnit === 'days'
+                      ? `Valid for ${valNum} ${valNum === 1 ? 'Day' : 'Days'}`
+                      : `Valid for ${valNum} ${valNum === 1 ? 'Month' : 'Months'} (${valNum * 30} Days)`;
                   return (
                     <div key={pl._id} className="border border-amber-200 bg-amber-50/50 rounded-2xl p-4 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
@@ -1310,7 +1311,7 @@ export default function VendorProductsPage() {
     const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           (p.brand && p.brand.toLowerCase().includes(searchQuery.toLowerCase())) ||
                           (p.breed && p.breed.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesMode = activeCatalogMode === 'pet-sale' ? isPetSaleProd(p) : true;
+    const matchesMode = activeCatalogMode === 'pet-sale' ? isPetSaleProd(p) : !isPetSaleProd(p);
     const matchesCategory =
       activeCatalogMode === 'pet-sale'
         ? true
@@ -1397,7 +1398,20 @@ export default function VendorProductsPage() {
               }`}
             >
               <Package className="w-3.5 h-3.5 text-amber-500" />
-              <span>📦 Pet Store ({products.length})</span>
+              <span>📦 Pet Store ({products.filter((p) => !isPetSaleProd(p)).length})</span>
+            </button>
+          )}
+
+          {(showRetailTab || products.some(isPetSaleProd)) && (
+            <button
+              onClick={() => { setActiveCatalogMode('pet-sale'); setCategoryFilter('pet-sale'); }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                activeCatalogMode === 'pet-sale'
+                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>🐾 Pets for Sale ({products.filter(isPetSaleProd).length})</span>
             </button>
           )}
 
@@ -1535,17 +1549,18 @@ export default function VendorProductsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-amber-400"
-              >
-                <option value="all">All Categories</option>
-                {filterCategoryOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-                <option value="pet-sale">Pets for Sale</option>
-              </select>
+              {activeCatalogMode !== 'pet-sale' && (
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-amber-400"
+                >
+                  <option value="all">All Categories</option>
+                  {filterCategoryOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              )}
 
               <select
                 value={stockFilter}
@@ -2024,6 +2039,7 @@ export default function VendorProductsPage() {
                     </div>
                   )}
 
+                  {!isPetSaleForm && (
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">
                       Category / Subcategory *
@@ -2036,7 +2052,6 @@ export default function VendorProductsPage() {
                       {adminCategories.map((cat) => (
                         <option key={cat} value={cat}>{cat}</option>
                       ))}
-                      <option value="pet-sale">Pets for Sale</option>
                       <option value="__custom__">+ Custom Category (Admin Approval)</option>
                     </select>
                     {productFormData.category === '__custom__' && (
@@ -2055,6 +2070,7 @@ export default function VendorProductsPage() {
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
 
                 {isPetSaleForm ? (
@@ -3350,10 +3366,11 @@ export default function VendorProductsPage() {
             ) : (
               <div className="space-y-3">
                 {petSubStatus.plans.map((pl) => {
+                  const valNum = Math.max(1, Number(pl.durationValue) || 1);
                   const validityText =
-                    pl.validityMode === 'fixed_dates' && pl.manualEndDate
-                      ? `Valid till ${new Date(pl.manualEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
-                      : `Valid for ${pl.durationValue} ${pl.durationUnit === 'days' ? (pl.durationValue === 1 ? 'Day' : 'Days') : (pl.durationValue === 1 ? 'Calendar Month' : 'Calendar Months')}`;
+                    pl.durationUnit === 'days'
+                      ? `Valid for ${valNum} ${valNum === 1 ? 'Day' : 'Days'}`
+                      : `Valid for ${valNum} ${valNum === 1 ? 'Month' : 'Months'} (${valNum * 30} Days)`;
                   return (
                     <div key={pl._id} className="border border-amber-200 bg-amber-50/50 rounded-2xl p-4 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">

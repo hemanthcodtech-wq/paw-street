@@ -190,10 +190,11 @@ export default function PetSaleSubscriptionModal({
             <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={{ gap: 10 }}>
               {plans.map((pl) => {
                 const isBusy = payingPlanId === pl._id;
+                const valNum = Math.max(1, Number(pl.durationValue) || 1);
                 const validityText =
-                  pl.validityMode === 'fixed_dates' && pl.manualEndDate
-                    ? `Valid till ${formatSubDate(pl.manualEndDate)}`
-                    : `Valid for ${pl.durationValue} ${pl.durationUnit === 'days' ? (pl.durationValue === 1 ? 'Day' : 'Days') : (pl.durationValue === 1 ? 'Calendar Month' : 'Calendar Months')}`;
+                  pl.durationUnit === 'days'
+                    ? `Valid for ${valNum} ${valNum === 1 ? 'Day' : 'Days'}`
+                    : `Valid for ${valNum} ${valNum === 1 ? 'Month' : 'Months'} (${valNum * 30} Days)`;
                 return (
                   <View key={pl._id} style={styles.planCard}>
                     <View style={styles.planTop}>

@@ -19,10 +19,10 @@ const parseCalendarDateBoundary = (input, isEndOfDay = false) => {
 };
 
 /**
- * Computes exact calendar expiry date:
- * - If manualEndDate is passed -> honors exact calendar end date
- * - If unit === 'days' -> adds exact calendar days (e.g. 1 day = +24h)
- * - If unit === 'months' -> adds true calendar months (handles 28/29/30/31 day months accurately)
+ * Computes subscription expiry date from booking/start date:
+ * - If manualEndDate is passed (admin manual vendor grant override) -> honors exact end date
+ * - If unit === 'days' -> adds exact days (e.g. 1 day = +1 day)
+ * - If unit === 'months' -> fixed 30 days per month (1 Month = 30 days, 6 Months = 180 days)
  */
 const calculateSubscriptionEndDate = (startInput, durationValue = 1, durationUnit = 'months', manualEndDate = null) => {
   if (manualEndDate) {
@@ -39,12 +39,8 @@ const calculateSubscriptionEndDate = (startInput, durationValue = 1, durationUni
     return end;
   }
 
-  // True calendar months: preserves day-of-month (clamping month-end like Jan 31 -> Feb 28/29)
-  const origDay = end.getDate();
-  end.setMonth(end.getMonth() + val);
-  if (end.getDate() !== origDay) {
-    end.setDate(0);
-  }
+  // Fixed 30 days per month regardless of calendar month length (e.g. Feb = 30 days, 6 months = 180 days)
+  end.setDate(end.getDate() + val * 30);
   return end;
 };
 

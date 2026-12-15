@@ -19,9 +19,6 @@ const EMPTY_PLAN_FORM = {
   price: '',
   durationValue: '1',
   durationUnit: 'months',
-  validityMode: 'duration',
-  manualStartDate: '',
-  manualEndDate: '',
   isActive: true
 };
 
@@ -36,13 +33,8 @@ const addCalendarPreview = (fromStr, value, unit) => {
   const base = fromStr ? new Date(`${fromStr}T00:00:00`) : new Date();
   const end = new Date(base.getTime());
   const num = Math.max(1, Math.floor(Number(value) || 1));
-  if (unit === 'days') {
-    end.setDate(end.getDate() + num);
-  } else {
-    const day = end.getDate();
-    end.setMonth(end.getMonth() + num);
-    if (end.getDate() !== day) end.setDate(0);
-  }
+  const totalDays = unit === 'days' ? num : num * 30;
+  end.setDate(end.getDate() + totalDays);
   return end.toISOString().slice(0, 10);
 };
 
@@ -108,9 +100,6 @@ export default function AdminSubscriptionsPage() {
       price: String(pl.price ?? ''),
       durationValue: String(pl.durationValue || 1),
       durationUnit: pl.durationUnit === 'days' ? 'days' : 'months',
-      validityMode: pl.validityMode === 'fixed_dates' ? 'fixed_dates' : 'duration',
-      manualStartDate: toDateInput(pl.manualStartDate),
-      manualEndDate: toDateInput(pl.manualEndDate),
       isActive: pl.isActive !== false
     });
     setPlanModalOpen(true);
@@ -126,10 +115,6 @@ export default function AdminSubscriptionsPage() {
       alert('Please enter a valid Price (₹).');
       return;
     }
-    if (planForm.validityMode === 'fixed_dates' && !planForm.manualEndDate) {
-      alert('Please choose the End Date for Fixed-Date validity.');
-      return;
-    }
 
     setSaving(true);
     try {
@@ -139,9 +124,7 @@ export default function AdminSubscriptionsPage() {
         price: Number(planForm.price) || 0,
         durationValue: Math.max(1, Number(planForm.durationValue) || 1),
         durationUnit: planForm.durationUnit,
-        validityMode: planForm.validityMode,
-        manualStartDate: planForm.validityMode === 'fixed_dates' ? planForm.manualStartDate : null,
-        manualEndDate: planForm.validityMode === 'fixed_dates' ? planForm.manualEndDate : null,
+        validityMode: 'duration',
         isActive: Boolean(planForm.isActive)
       };
 
@@ -307,10 +290,11 @@ export default function AdminSubscriptionsPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {plans.map((pl) => {
+              const unitVal = Math.max(1, Number(pl.durationValue) || 1);
               const validityLabel =
-                pl.validityMode === 'fixed_dates'
-                  ? `Fixed: ${toDateInput(pl.manualStartDate) || 'Now'} → ${toDateInput(pl.manualEndDate)}`
-                  : `${pl.durationValue} ${pl.durationUnit === 'days' ? (pl.durationValue === 1 ? 'Day' : 'Days') : (pl.durationValue === 1 ? 'Calendar Month' : 'Calendar Months')}`;
+                pl.durationUnit === 'days'
+                  ? `${unitVal} ${unitVal === 1 ? 'Day' : 'Days'}`
+                  : `${unitVal} ${unitVal === 1 ? 'Month' : 'Months'} (${unitVal * 30} Days)`;
               return (
                 <div key={pl._id} className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 flex flex-col justify-between gap-3">
                   <div>
@@ -468,90 +452,50 @@ export default function AdminSubscriptionsPage() {
                 />
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Validity Mode</label>
-                <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-2">
+                <label className="block font-bold text-slate-700">Validity Duration (Counts from Booking Date)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    value={planForm.durationValue}
+                    onChange={(e) => setPlanForm((p) => ({ ...p, durationValue: e.target.value }))}
+                    className="w-24 border border-slate-200 rounded-xl px-3 py-2 font-bold"
+                  />
+                  <select
+                    value={planForm.durationUnit}
+                    onChange={(e) => setPlanForm((p) => ({ ...p, durationUnit: e.target.value }))}
+                    className="flex-1 border border-slate-200 rounded-xl px-3 py-2 font-bold bg-white"
+                  >
+                    <option value="days">Day(s) (e.g. 1 Day Pass)</option>
+                    <option value="months">Month(s) (1 Month = 30 Days)</option>
+                  </select>
+                </div>
+                <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                  Total Validity: {(() => {
+                    const n = Math.max(1, Math.floor(Number(planForm.durationValue) || 1));
+                    const d = planForm.durationUnit === 'days' ? n : n * 30;
+                    return `${d} ${d === 1 ? 'Day' : 'Days'} from vendor purchase date`;
+                  })()}
+                </p>
+                <div className="flex flex-wrap gap-1.5 pt-1">
                   {[
-                    { id: 'duration', label: 'Calendar Days / Months' },
-                    { id: 'fixed_dates', label: 'Manual From–End Date' }
-                  ].map((m) => (
+                    { l: '1 Day', v: '1', u: 'days' },
+                    { l: '1 Month (30d)', v: '1', u: 'months' },
+                    { l: '2 Months (60d)', v: '2', u: 'months' },
+                    { l: '6 Months (180d)', v: '6', u: 'months' }
+                  ].map((preset) => (
                     <button
-                      key={m.id}
+                      key={preset.l}
                       type="button"
-                      onClick={() => setPlanForm((p) => ({ ...p, validityMode: m.id }))}
-                      className={`py-2 px-2 rounded-xl border font-bold text-[11px] ${
-                        planForm.validityMode === m.id
-                          ? 'bg-amber-50 border-amber-500 text-amber-950'
-                          : 'bg-white border-slate-200 text-slate-600'
-                      }`}
+                      onClick={() => setPlanForm((p) => ({ ...p, durationValue: preset.v, durationUnit: preset.u }))}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-[10px]"
                     >
-                      {m.label}
+                      {preset.l}
                     </button>
                   ))}
                 </div>
               </div>
-
-              {planForm.validityMode === 'duration' ? (
-                <div className="space-y-2">
-                  <label className="block font-bold text-slate-700">Duration (True Calendar Length)</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min="1"
-                      value={planForm.durationValue}
-                      onChange={(e) => setPlanForm((p) => ({ ...p, durationValue: e.target.value }))}
-                      className="w-24 border border-slate-200 rounded-xl px-3 py-2 font-bold"
-                    />
-                    <select
-                      value={planForm.durationUnit}
-                      onChange={(e) => setPlanForm((p) => ({ ...p, durationUnit: e.target.value }))}
-                      className="flex-1 border border-slate-200 rounded-xl px-3 py-2 font-bold bg-white"
-                    >
-                      <option value="days">Day(s) (e.g. 1 Day Pass)</option>
-                      <option value="months">Calendar Month(s) (28/30/31 days accurate)</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      { l: '1 Day', v: '1', u: 'days' },
-                      { l: '1 Month', v: '1', u: 'months' },
-                      { l: '2 Months', v: '2', u: 'months' },
-                      { l: '6 Months', v: '6', u: 'months' }
-                    ].map((preset) => (
-                      <button
-                        key={preset.l}
-                        type="button"
-                        onClick={() => setPlanForm((p) => ({ ...p, durationValue: preset.v, durationUnit: preset.u }))}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-[10px]"
-                      >
-                        {preset.l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">From Date (Optional)</label>
-                    <input
-                      type="date"
-                      value={planForm.manualStartDate}
-                      onChange={(e) => setPlanForm((p) => ({ ...p, manualStartDate: e.target.value }))}
-                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Expiry End Date *</label>
-                    <input
-                      type="date"
-                      required
-                      value={planForm.manualEndDate}
-                      onChange={(e) => setPlanForm((p) => ({ ...p, manualEndDate: e.target.value }))}
-                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 font-semibold"
-                    />
-                  </div>
-                </div>
-              )}
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Description / Notes</label>
@@ -630,9 +574,7 @@ export default function AdminSubscriptionsPage() {
                           planId: chosen._id,
                           planName: chosen.name,
                           price: String(chosen.price),
-                          endDate: chosen.validityMode === 'fixed_dates' && chosen.manualEndDate
-                            ? toDateInput(chosen.manualEndDate)
-                            : addCalendarPreview(p.startDate, chosen.durationValue, chosen.durationUnit)
+                          endDate: addCalendarPreview(p.startDate, chosen.durationValue, chosen.durationUnit)
                         }));
                       } else {
                         setAssignForm((p) => ({ ...p, planId: '' }));

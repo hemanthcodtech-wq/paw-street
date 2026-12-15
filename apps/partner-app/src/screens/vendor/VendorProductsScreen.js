@@ -154,7 +154,6 @@ export default function VendorProductsScreen({ navigation }) {
     'Beds',
     'Medicine',
     'Accessories',
-    'Pets for Sale',
   ]);
 
   useEffect(() => {
@@ -170,7 +169,7 @@ export default function VendorProductsScreen({ navigation }) {
           if (!clean.some((c) => String(c).toLowerCase().includes('accessor'))) {
             clean.push('Accessories');
           }
-          setFilterCategories(['All Categories', ...clean, 'Pets for Sale']);
+          setFilterCategories(['All Categories', ...clean]);
         }
       })
       .catch(() => {});
@@ -224,13 +223,14 @@ export default function VendorProductsScreen({ navigation }) {
     if (target === 'boarding') return text.includes('board') || text.includes('daycare') || text.includes('hostel');
     return text.includes(String(target || '').toLowerCase());
   };
-  const isRetailItem = (p) => !isServiceItem(p);
+  const isRetailItem = (p) => !isServiceItem(p) && !isPetSaleItem(p);
 
   const hasBType = (kws) => {
     if (!businessTypes || businessTypes.length === 0) return true;
     return businessTypes.some((t) => kws.some((k) => String(t || '').toLowerCase().includes(k)));
   };
   const showRetailTab = hasBType(['store', 'retail', 'food']) || products.some(isRetailItem);
+  const showPetsTab = showRetailTab || hasBType(['pet', 'breed', 'kennel', 'sale']) || products.some(isPetSaleItem);
   const showGroomingTab = hasBType(['groom', 'spa']) || products.some((p) => isServiceCategoryMatch(p, 'grooming'));
   const showVetTab = hasBType(['vet', 'clinic']) || products.some((p) => isServiceCategoryMatch(p, 'veterinary'));
   const showBoardingTab = hasBType(['board', 'hostel', 'daycare']) || products.some((p) => isServiceCategoryMatch(p, 'boarding'));
@@ -243,6 +243,7 @@ export default function VendorProductsScreen({ navigation }) {
   useEffect(() => {
     const visible = [
       showRetailTab && 'retail',
+      showPetsTab && 'pets',
       showVetTab && 'veterinary',
       showGroomingTab && 'grooming',
       showBoardingTab && 'boarding',
@@ -251,7 +252,7 @@ export default function VendorProductsScreen({ navigation }) {
     if (visible.length > 0 && !visible.includes(activeSection)) {
       setActiveSection(visible[0]);
     }
-  }, [showRetailTab, showVetTab, showGroomingTab, showBoardingTab, customBusinessServices.join(',')]);
+  }, [showRetailTab, showPetsTab, showVetTab, showGroomingTab, showBoardingTab, customBusinessServices.join(',')]);
 
   const matchesProductCategory = (p, filterVal) => {
     const f = String(filterVal || '').trim().toLowerCase();
@@ -479,6 +480,7 @@ export default function VendorProductsScreen({ navigation }) {
       >
         {[
           ...(showRetailTab ? [{ id: 'retail', label: `📦 Pet Store (${products.filter(isRetailItem).length})` }] : []),
+          ...(showPetsTab ? [{ id: 'pets', label: `🐾 Pets for Sale (${products.filter(isPetSaleItem).length})` }] : []),
           ...(showVetTab ? [{ id: 'veterinary', label: `🩺 Vet Clinic (${products.filter((p) => isServiceCategoryMatch(p, 'veterinary')).length})` }] : []),
           ...(showGroomingTab ? [{ id: 'grooming', label: `✂️ Pet Grooming (${products.filter((p) => isServiceCategoryMatch(p, 'grooming')).length})` }] : []),
           ...(showBoardingTab ? [{ id: 'boarding', label: `🏨 Pet Boarding (${products.filter((p) => isServiceCategoryMatch(p, 'boarding')).length})` }] : []),
@@ -546,13 +548,15 @@ export default function VendorProductsScreen({ navigation }) {
           />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TouchableOpacity
-            style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.surfaceBorder, paddingHorizontal: 10, paddingVertical: 8 }}
-            onPress={() => setCatModalOpen(true)}
-          >
-            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>{selectedCategory}</Text>
-            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
-          </TouchableOpacity>
+          {activeSection !== 'pets' && (
+            <TouchableOpacity
+              style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.surfaceBorder, paddingHorizontal: 10, paddingVertical: 8 }}
+              onPress={() => setCatModalOpen(true)}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>{selectedCategory}</Text>
+              <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.surfaceBorder, paddingHorizontal: 10, paddingVertical: 8 }}
             onPress={() => setStockModalOpen(true)}
