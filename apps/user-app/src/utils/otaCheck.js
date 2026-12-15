@@ -1,35 +1,18 @@
-import { Alert } from 'react-native';
 import * as Updates from 'expo-updates';
 
-let otaPromptOpen = false;
+let otaChecking = false;
 
-/** Check Expo EAS for a newer OTA bundle and prompt to reload when ready. */
+/** Silently check Expo EAS for a newer OTA bundle and apply it without showing any popup. */
 export async function checkOtaUpdate() {
-  if (__DEV__ || otaPromptOpen || !Updates?.isEnabled) return;
+  if (__DEV__ || otaChecking || !Updates?.isEnabled) return;
+  otaChecking = true;
   try {
     const check = await Updates.checkForUpdateAsync();
     if (!check?.isAvailable) return;
     await Updates.fetchUpdateAsync();
-    otaPromptOpen = true;
-    Alert.alert(
-      'App Update Ready',
-      'A new update has been downloaded. Reload now to apply it?',
-      [
-        {
-          text: 'Later',
-          style: 'cancel',
-          onPress: () => {
-            otaPromptOpen = false;
-          },
-        },
-        {
-          text: 'Reload Now',
-          onPress: () => {
-            otaPromptOpen = false;
-            Updates.reloadAsync().catch(() => {});
-          },
-        },
-      ]
-    );
-  } catch (_) {}
+    await Updates.reloadAsync();
+  } catch (_) {
+  } finally {
+    otaChecking = false;
+  }
 }

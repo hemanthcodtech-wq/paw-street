@@ -65,6 +65,36 @@ const fromMinutes24 = (totalMins) => {
 const formatTime12 = ({ hour12, minute, period }) =>
   `${String(hour12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${period}`;
 
+const TIER_OPTIONS = [
+  { k: 'small', l: 'Small', full: 'Small Breed' },
+  { k: 'medium', l: 'Medium', full: 'Medium Breed' },
+  { k: 'large', l: 'Large', full: 'Large Breed' },
+  { k: 'extraLarge', l: 'Extra Large', full: 'Extra Large Breed' },
+];
+
+const getDefaultItemForService = (svc) => {
+  if (!svc?.prices) return null;
+  const isFlat = Number(svc.prices.flat) > 0 && !Number(svc.prices.small) && !Number(svc.prices.medium);
+  if (isFlat) {
+    return {
+      key: `${svc.subServiceId || svc.name}::flat`,
+      serviceName: svc.name,
+      tierKey: 'flat',
+      breedTier: 'Standard',
+      price: Number(svc.prices.flat),
+    };
+  }
+  const firstTier = TIER_OPTIONS.find((t) => Number(svc.prices?.[t.k]) > 0);
+  if (!firstTier) return null;
+  return {
+    key: `${svc.subServiceId || svc.name}::${firstTier.k}`,
+    serviceName: svc.name,
+    tierKey: firstTier.k,
+    breedTier: firstTier.full,
+    price: Number(svc.prices[firstTier.k]),
+  };
+};
+
 export default function VendorPetVanDetailScreen({ navigation, route }) {
   const store = route?.params?.store || {};
   const storeLogoUri = resolveLogoUri(store);
@@ -73,8 +103,10 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
   const services = Array.isArray(store.petVanServices) ? store.petVanServices : [];
 
   const today = useMemo(() => toStartOfDay(new Date()), []);
-  const [selectedService, setSelectedService] = useState(services[0] || null);
-  const [selectedTier, setSelectedTier] = useState('small'); // 'small' | 'medium' | 'large' | 'extraLarge' | 'flat'
+  const [selectedItems, setSelectedItems] = useState(() => {
+    const first = getDefaultItemForService(services[0]);
+    return first ? [first] : [];
+  });
   const [selectedDateObj, setSelectedDateObj] = useState(today);
   const [calendarModalVisible, setCalendarModalVisible] = useState(false);
   const [calendarMonthDate, setCalendarMonthDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
@@ -128,18 +160,45 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
     (calendarMonthDate.getFullYear() === today.getFullYear() &&
       calendarMonthDate.getMonth() > today.getMonth());
 
-  const getActivePrice = (svc, tier) => {
-    if (!svc?.prices) return 0;
-    if (svc.prices.flat > 0 && !svc.prices.small && !svc.prices.medium) {
-      return Number(svc.prices.flat);
-    }
-    return Number(svc.prices[tier] || svc.prices.small || svc.prices.flat || 0);
+  const getSvcPrefix = (svc) => `${svc?.subServiceId || svc?.name || ''}::`;
+
+  const toggleServiceTier = (svc, tierObj) => {
+    const itemKey = `${getSvcPrefix(svc)}${tierObj.k}`;
+    const itemPrice = Number(svc?.prices?.[tierObj.k] || 0);
+    if (itemPrice <= 0) return;
+    setSelectedItems((prev) => {
+      const exists = prev.some((it) => it.key === itemKey);
+      if (exists) return prev.filter((it) => it.key !== itemKey);
+      return [
+        ...prev,
+        {
+          key: itemKey,
+          serviceName: svc.name,
+          tierKey: tierObj.k,
+          breedTier: tierObj.full,
+          price: itemPrice,
+        },
+      ];
+    });
   };
 
-  const activePrice = getActivePrice(selectedService, selectedTier);
+  const toggleWholeService = (svc) => {
+    const prefix = getSvcPrefix(svc);
+    const hasAny = selectedItems.some((it) => it.key.startsWith(prefix));
+    if (hasAny) {
+      setSelectedItems((prev) => prev.filter((it) => !it.key.startsWith(prefix)));
+      return;
+    }
+    const def = getDefaultItemForService(svc);
+    if (def) {
+      setSelectedItems((prev) => [...prev, def]);
+    }
+  };
+
+  const activePrice = selectedItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
 
   const handleBook = async () => {
-    if (booking || !selectedService) return;
+    if (booking || selectedItems.length === 0) return;
     if (toMinutes24(toTime) <= toMinutes24(fromTime)) {
       Alert.alert('Invalid Arrival Time', 'Please select a To Time that is later than From Time.');
       return;
@@ -155,18 +214,9 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
         return;
       }
 
-      const isFlat =
-        selectedService.prices?.flat > 0 &&
-        !selectedService.prices?.small &&
-        !selectedService.prices?.medium;
-      const tierLabel = isFlat
-        ? 'Standard'
-        : selectedTier === 'extraLarge'
-          ? 'Extra Large Breed'
-          : `${selectedTier.charAt(0).toUpperCase() + selectedTier.slice(1)} Breed`;
-
       const scheduledDateStr = formatDisplayDate(selectedDateObj);
       const timeSlotStr = `${formatTime12(fromTime)} - ${formatTime12(toTime)}`;
+      const firstItem = selectedItems[0];
 
       const res = await fetch(`${API_URL}/van-services/book-vendor-van`, {
         method: 'POST',
@@ -176,9 +226,17 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
         },
         body: JSON.stringify({
           vendorId: store.id || store._id,
-          serviceName: selectedService.name,
-          breedTier: tierLabel,
+          serviceName:
+            selectedItems.length > 1
+              ? selectedItems.map((it) => `${it.serviceName} (${it.breedTier})`).join(', ')
+              : firstItem.serviceName,
+          breedTier: selectedItems.length > 1 ? 'Multiple' : firstItem.breedTier,
           price: activePrice,
+          selectedItems: selectedItems.map((it) => ({
+            serviceName: it.serviceName,
+            breedTier: it.breedTier,
+            price: it.price,
+          })),
           scheduledDate: scheduledDateStr,
           timeSlot: timeSlotStr,
           address: selectedLocation?.area || selectedLocation?.city || 'Doorstep Location',
@@ -226,7 +284,7 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
             <Image
               source={{ uri: storeLogoUri }}
               style={styles.headerLogoImg}
-              resizeMode="cover"
+              resizeMode="contain"
               onError={() => setLogoFailed(true)}
             />
           </View>
@@ -247,57 +305,68 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
           </View>
         ) : (
           <>
+            <View style={styles.multiHintBanner}>
+              <Ionicons name="layers-outline" size={15} color="#B45309" />
+              <Text style={styles.multiHintText}>
+                You can select one or multiple services & breed sizes
+              </Text>
+            </View>
+
             {categories.map((cat) => (
               <View key={cat} style={{ marginBottom: 16 }}>
                 <Text style={styles.catTitle}>{cat}</Text>
                 {services
                   .filter((s) => (s.category || 'Services') === cat)
                   .map((svc, idx) => {
-                    const isSelected = selectedService?.name === svc.name;
+                    const prefix = getSvcPrefix(svc);
+                    const svcSelections = selectedItems.filter((it) => it.key.startsWith(prefix));
+                    const isSelected = svcSelections.length > 0;
                     const isFlat = svc.prices?.flat > 0 && !svc.prices?.small && !svc.prices?.medium;
                     return (
                       <TouchableOpacity
                         key={`${svc.subServiceId || svc.name}-${idx}`}
                         style={[styles.svcCard, isSelected && styles.svcCardActive]}
-                        onPress={() => {
-                          setSelectedService(svc);
-                          setSelectedTier(isFlat ? 'flat' : 'small');
-                        }}
+                        onPress={() => toggleWholeService(svc)}
                         activeOpacity={0.85}
                       >
                         <View style={styles.svcTop}>
                           <Text style={styles.svcName}>{svc.name}</Text>
-                          {isSelected && <Ionicons name="checkmark-circle" size={20} color="#D97706" />}
+                          {isSelected ? (
+                            <View style={styles.svcBadgeCheck}>
+                              {svcSelections.length > 1 && (
+                                <Text style={styles.svcBadgeCount}>{svcSelections.length}</Text>
+                              )}
+                              <Ionicons name="checkmark-circle" size={20} color="#D97706" />
+                            </View>
+                          ) : (
+                            <Ionicons name="add-circle-outline" size={20} color="#94A3B8" />
+                          )}
                         </View>
                         {!!svc.description && <Text style={styles.svcDesc}>{svc.description}</Text>}
 
                         {isFlat ? (
-                          <View style={styles.flatPill}>
+                          <View style={[styles.flatPill, isSelected && { backgroundColor: '#FDE68A' }]}>
                             <Text style={styles.flatPillText}>Price: ₹{svc.prices.flat}</Text>
                           </View>
                         ) : (
                           <View style={styles.tierGrid}>
-                            {[
-                              { k: 'small', l: 'Small' },
-                              { k: 'medium', l: 'Medium' },
-                              { k: 'large', l: 'Large' },
-                              { k: 'extraLarge', l: 'Extra Large' },
-                            ]
+                            {TIER_OPTIONS
                               .filter((t) => Number(svc.prices?.[t.k]) > 0)
                               .map((t) => {
-                                const tierActive = isSelected && selectedTier === t.k;
+                                const tierKey = `${prefix}${t.k}`;
+                                const tierActive = selectedItems.some((it) => it.key === tierKey);
                                 return (
                                   <TouchableOpacity
                                     key={t.k}
                                     style={[styles.tierChip, tierActive && styles.tierChipActive]}
-                                    onPress={() => {
-                                      setSelectedService(svc);
-                                      setSelectedTier(t.k);
-                                    }}
+                                    onPress={() => toggleServiceTier(svc, t)}
                                   >
-                                    <Text style={[styles.tierLabel, tierActive && { color: '#B45309' }]}>
-                                      {t.l}
-                                    </Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                      <Text style={[styles.tierLabel, tierActive && { color: '#B45309' }]}>
+                                        {t.l}
+                                      </Text>
+                                      {tierActive && <Ionicons name="checkmark" size={13} color="#B45309" />}
+                                    </View>
                                     <Text style={[styles.tierPrice, tierActive && { color: '#0F172A' }]}>
                                       ₹{svc.prices[t.k]}
                                     </Text>
@@ -614,10 +683,14 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
         </TouchableOpacity>
       </Modal>
 
-      {selectedService && (
+      {selectedItems.length > 0 && (
         <View style={styles.footer}>
-          <View>
-            <Text style={styles.footerLabel}>{selectedService.name}</Text>
+          <View style={{ flex: 1, marginRight: 10 }}>
+            <Text style={styles.footerLabel} numberOfLines={1}>
+              {selectedItems.length === 1
+                ? `${selectedItems[0].serviceName} (${selectedItems[0].breedTier})`
+                : `${selectedItems.length} Services Selected`}
+            </Text>
             <Text style={styles.footerPrice}>₹{activePrice}</Text>
           </View>
           <TouchableOpacity style={styles.bookBtn} onPress={handleBook} disabled={booking}>
@@ -656,15 +729,41 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerLogoBox: {
-    width: 42,
-    height: 42,
+    width: 46,
+    height: 46,
     borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#FDE68A',
-    backgroundColor: '#FFFBEB',
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    padding: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerLogoImg: { width: '100%', height: '100%' },
+  multiHintBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 14,
+  },
+  multiHintText: { fontSize: 12, fontWeight: '700', color: '#92400E', flex: 1 },
+  svcBadgeCheck: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  svcBadgeCount: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#92400E',
+    backgroundColor: '#FDE68A',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 8,
+  },
   headerTitle: { fontSize: 16.5, fontWeight: '900', color: '#0F172A' },
   headerSub: { fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 1 },
   body: { padding: 16, paddingBottom: 110 },

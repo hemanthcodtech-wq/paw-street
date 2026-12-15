@@ -43,7 +43,7 @@ function StoreLogoAvatar({ item }) {
         <Image
           source={{ uri }}
           style={styles.storeLogoImg}
-          resizeMode="cover"
+          resizeMode="contain"
           onError={() => setFailed(true)}
         />
       ) : (
@@ -214,12 +214,13 @@ const styles = StyleSheet.create({
   },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconCircle: {
-    width: 48,
-    height: 48,
+    width: 50,
+    height: 50,
     borderRadius: 14,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#FDE68A',
+    padding: 3,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

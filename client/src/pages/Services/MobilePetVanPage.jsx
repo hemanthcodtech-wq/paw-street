@@ -12,14 +12,41 @@ const formatTime24To12 = (hhmm) => {
   return `${String(h12).padStart(2, '0')}:${mStr} ${period}`;
 };
 
+const TIER_OPTIONS = [
+  { k: 'small', l: 'Small', full: 'Small Breed' },
+  { k: 'medium', l: 'Medium', full: 'Medium Breed' },
+  { k: 'large', l: 'Large', full: 'Large Breed' },
+  { k: 'extraLarge', l: 'Extra Large', full: 'Extra Large Breed' },
+];
+
+const getDefaultItemForSvc = (svc) => {
+  if (!svc?.prices) return null;
+  const isFlat = Number(svc.prices.flat) > 0 && !Number(svc.prices.small) && !Number(svc.prices.medium);
+  if (isFlat) {
+    return {
+      key: `${svc.subServiceId || svc.name}::flat`,
+      serviceName: svc.name,
+      breedTier: 'Standard',
+      price: Number(svc.prices.flat),
+    };
+  }
+  const firstTier = TIER_OPTIONS.find((t) => Number(svc.prices?.[t.k]) > 0);
+  if (!firstTier) return null;
+  return {
+    key: `${svc.subServiceId || svc.name}::${firstTier.k}`,
+    serviceName: svc.name,
+    breedTier: firstTier.full,
+    price: Number(svc.prices[firstTier.k]),
+  };
+};
+
 export default function MobilePetVanPage() {
   const navigate = useNavigate();
   const todayIso = new Date().toISOString().split('T')[0];
   const [stores, setStores] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedStore, setSelectedStore] = useState(null);
-  const [selectedService, setSelectedService] = useState(null);
-  const [selectedTier, setSelectedTier] = useState('small');
+  const [selectedItems, setSelectedItems] = useState([]);
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [fromTime, setFromTime] = useState('10:00');
   const [toTime, setToTime] = useState('11:30');
@@ -48,32 +75,53 @@ export default function MobilePetVanPage() {
     }
   }, []);
 
-  const getPrice = (svc, tier) => {
-    if (!svc?.prices) return 0;
-    if (svc.prices.flat > 0 && !svc.prices.small && !svc.prices.medium) return Number(svc.prices.flat);
-    return Number(svc.prices[tier] || svc.prices.small || svc.prices.flat || 0);
+  const toggleSvcTier = (svc, tierObj) => {
+    const key = `${svc.subServiceId || svc.name}::${tierObj.k}`;
+    const price = Number(svc.prices?.[tierObj.k] || 0);
+    if (price <= 0) return;
+    setSelectedItems((prev) =>
+      prev.some((it) => it.key === key)
+        ? prev.filter((it) => it.key !== key)
+        : [...prev, { key, serviceName: svc.name, breedTier: tierObj.full, price }]
+    );
+  };
+
+  const toggleWholeSvc = (svc) => {
+    const prefix = `${svc.subServiceId || svc.name}::`;
+    setSelectedItems((prev) => {
+      if (prev.some((it) => it.key.startsWith(prefix))) {
+        return prev.filter((it) => !it.key.startsWith(prefix));
+      }
+      const def = getDefaultItemForSvc(svc);
+      return def ? [...prev, def] : prev;
+    });
   };
 
   const handleBook = async () => {
-    if (!selectedStore || !selectedService || booking) return;
+    if (!selectedStore || selectedItems.length === 0 || booking) return;
     if (!selectedDate || !fromTime || !toTime || toTime <= fromTime) {
       alert('Please select a valid Arrival Date, From Time, and To Time (later than From Time).');
       return;
     }
     setBooking(true);
     try {
-      const price = getPrice(selectedService, selectedTier);
-      const isFlat =
-        selectedService.prices?.flat > 0 &&
-        !selectedService.prices?.small &&
-        !selectedService.prices?.medium;
+      const totalPrice = selectedItems.reduce((s, it) => s + (Number(it.price) || 0), 0);
+      const firstItem = selectedItems[0];
       const res = await api.request('/van-services/book-vendor-van', {
         method: 'POST',
         body: JSON.stringify({
           vendorId: selectedStore.id || selectedStore._id,
-          serviceName: selectedService.name,
-          breedTier: isFlat ? 'Standard' : selectedTier,
-          price,
+          serviceName:
+            selectedItems.length > 1
+              ? selectedItems.map((it) => `${it.serviceName} (${it.breedTier})`).join(', ')
+              : firstItem.serviceName,
+          breedTier: selectedItems.length > 1 ? 'Multiple' : firstItem.breedTier,
+          price: totalPrice,
+          selectedItems: selectedItems.map((it) => ({
+            serviceName: it.serviceName,
+            breedTier: it.breedTier,
+            price: it.price,
+          })),
           scheduledDate: selectedDate,
           timeSlot: `${formatTime24To12(fromTime)} - ${formatTime24To12(toTime)}`,
         }),
@@ -94,14 +142,14 @@ export default function MobilePetVanPage() {
   if (selectedStore) {
     const services = selectedStore.petVanServices || [];
     const categories = [...new Set(services.map((s) => s.category || 'Services'))];
-    const activePrice = getPrice(selectedService, selectedTier);
+    const activePrice = selectedItems.reduce((s, it) => s + (Number(it.price) || 0), 0);
 
     return (
       <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
         <button
           onClick={() => {
             setSelectedStore(null);
-            setSelectedService(null);
+            setSelectedItems([]);
           }}
           className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-slate-900"
         >
@@ -115,7 +163,7 @@ export default function MobilePetVanPage() {
               <img
                 src={selectedStore.logo || selectedStore.image}
                 alt={selectedStore.storeName}
-                className="w-14 h-14 rounded-2xl object-cover border border-white/20 shrink-0 bg-white"
+                className="w-14 h-14 rounded-2xl object-contain p-1 border border-white/20 shrink-0 bg-white"
               />
             )}
             <div>
@@ -144,15 +192,13 @@ export default function MobilePetVanPage() {
                   {services
                     .filter((s) => (s.category || 'Services') === cat)
                     .map((svc, idx) => {
-                      const active = selectedService?.name === svc.name;
+                      const prefix = `${svc.subServiceId || svc.name}::`;
+                      const active = selectedItems.some((it) => it.key.startsWith(prefix));
                       const isFlat = svc.prices?.flat > 0 && !svc.prices?.small && !svc.prices?.medium;
                       return (
                         <div
                           key={idx}
-                          onClick={() => {
-                            setSelectedService(svc);
-                            setSelectedTier(isFlat ? 'flat' : 'small');
-                          }}
+                          onClick={() => toggleWholeSvc(svc)}
                           className={`rounded-2xl border p-4 cursor-pointer transition ${
                             active
                               ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-200'
@@ -172,31 +218,28 @@ export default function MobilePetVanPage() {
                             </div>
                           ) : (
                             <div className="grid grid-cols-2 gap-2 mt-3">
-                              {[
-                                { k: 'small', l: 'Small' },
-                                { k: 'medium', l: 'Medium' },
-                                { k: 'large', l: 'Large' },
-                                { k: 'extraLarge', l: 'Extra Large' },
-                              ]
+                              {TIER_OPTIONS
                                 .filter((t) => Number(svc.prices?.[t.k]) > 0)
-                                .map((t) => (
-                                  <button
-                                    type="button"
-                                    key={t.k}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedService(svc);
-                                      setSelectedTier(t.k);
-                                    }}
-                                    className={`text-left px-3 py-2 rounded-xl border text-xs font-bold ${
-                                      active && selectedTier === t.k
-                                        ? 'border-amber-500 bg-amber-100 text-amber-900'
-                                        : 'border-slate-200 bg-slate-50 text-slate-700'
-                                    }`}
-                                  >
-                                    {t.l}: ₹{svc.prices[t.k]}
-                                  </button>
-                                ))}
+                                .map((t) => {
+                                  const tierActive = selectedItems.some((it) => it.key === `${prefix}${t.k}`);
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={t.k}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleSvcTier(svc, t);
+                                      }}
+                                      className={`text-left px-3 py-2 rounded-xl border text-xs font-bold ${
+                                        tierActive
+                                          ? 'border-amber-500 bg-amber-100 text-amber-900'
+                                          : 'border-slate-200 bg-slate-50 text-slate-700'
+                                      }`}
+                                    >
+                                      {t.l}: ₹{svc.prices[t.k]}
+                                    </button>
+                                  );
+                                })}
                             </div>
                           )}
                         </div>
@@ -206,12 +249,14 @@ export default function MobilePetVanPage() {
               </div>
             ))}
 
-            {selectedService && (
+            {selectedItems.length > 0 && (
               <div className="bg-white rounded-3xl border border-amber-300 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-2">
-                  <div className="text-xs font-bold text-slate-500">Selected Service</div>
+                  <div className="text-xs font-bold text-slate-500">
+                    {selectedItems.length === 1 ? 'Selected Service' : `${selectedItems.length} Services Selected`}
+                  </div>
                   <div className="text-lg font-extrabold text-slate-900">
-                    {selectedService.name} — ₹{activePrice}
+                    {selectedItems.map((it) => `${it.serviceName} (${it.breedTier})`).join(', ')} — ₹{activePrice}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                     <label className="block text-[11px] font-bold text-slate-600">
@@ -294,7 +339,8 @@ export default function MobilePetVanPage() {
               key={store.id || store._id}
               onClick={() => {
                 setSelectedStore(store);
-                setSelectedService(store.petVanServices?.[0] || null);
+                const first = getDefaultItemForSvc(store.petVanServices?.[0]);
+                setSelectedItems(first ? [first] : []);
               }}
               className="bg-white rounded-2xl border border-slate-200 hover:border-amber-400 p-5 cursor-pointer transition shadow-xs flex flex-col justify-between gap-4"
             >
@@ -305,7 +351,7 @@ export default function MobilePetVanPage() {
                       <img
                         src={store.logo || store.image}
                         alt={store.storeName}
-                        className="w-12 h-12 rounded-xl object-cover border border-amber-200 shrink-0 bg-amber-50"
+                        className="w-12 h-12 rounded-xl object-contain p-0.5 border border-amber-200 shrink-0 bg-white"
                       />
                     ) : (
                       <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">

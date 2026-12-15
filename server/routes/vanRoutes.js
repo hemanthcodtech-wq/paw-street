@@ -499,6 +499,7 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       serviceName,
       breedTier,
       price,
+      selectedItems,
       scheduledDate,
       timeSlot,
       address,
@@ -507,10 +508,14 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       petName
     } = req.body;
 
-    if (!vendorId || !serviceName || !price) {
+    const multiItems = Array.isArray(selectedItems)
+      ? selectedItems.filter((it) => it && it.serviceName && Number(it.price) > 0)
+      : [];
+
+    if (!vendorId || (multiItems.length === 0 && (!serviceName || !price))) {
       return res.status(400).json({
         success: false,
-        message: 'Please select a store, sub-service, and price.'
+        message: 'Please select a store and at least one sub-service.'
       });
     }
 
@@ -519,8 +524,6 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Vendor store not found' });
     }
 
-    const amount = Number(price) || 0;
-    const label = breedTier ? `${serviceName} (${breedTier})` : serviceName;
     const vendorLogo =
       [
         vendor.photos?.logo,
@@ -530,19 +533,35 @@ router.post('/book-vendor-van', protect, async (req, res) => {
         vendor.storeImage
       ].find((u) => typeof u === 'string' && u.trim() && !u.startsWith('/images/')) || '';
 
+    const orderItems =
+      multiItems.length > 0
+        ? multiItems.map((it) => {
+            const lbl = it.breedTier ? `${it.serviceName} (${it.breedTier})` : it.serviceName;
+            return {
+              title: `🚐 Mobile Pet Van: ${lbl}`,
+              name: `🚐 Mobile Pet Van: ${lbl}`,
+              price: Number(it.price) || 0,
+              quantity: 1,
+              image: vendorLogo
+            };
+          })
+        : [
+            {
+              title: `🚐 Mobile Pet Van: ${breedTier ? `${serviceName} (${breedTier})` : serviceName}`,
+              name: `🚐 Mobile Pet Van: ${breedTier ? `${serviceName} (${breedTier})` : serviceName}`,
+              price: Number(price) || 0,
+              quantity: 1,
+              image: vendorLogo
+            }
+          ];
+
+    const amount = orderItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+
     const order = await Order.create({
       user: req.user._id,
       vendor: vendor._id,
       vendorName: vendor.storeName,
-      items: [
-        {
-          title: `🚐 Mobile Pet Van: ${label}`,
-          name: `🚐 Mobile Pet Van: ${label}`,
-          price: amount,
-          quantity: 1,
-          image: vendorLogo
-        }
-      ],
+      items: orderItems,
       totalAmount: amount,
       subtotal: amount,
       deliveryFee: 0,
