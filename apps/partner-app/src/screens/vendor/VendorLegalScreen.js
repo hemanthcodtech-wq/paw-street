@@ -20,6 +20,10 @@ const INSTANT_VENDOR_FALLBACK = {
     { title: '4. Order & Customer Privacy', description: 'Customer phone numbers and addresses must only be used for fulfilling active orders.' },
     { title: '5. Data Retention & Support', description: 'You may request updates or deletion of your store account anytime by contacting PAW NEAR Partner Support.' },
   ],
+  vendor_refund: [
+    { title: '1. Vendor Refund Eligibility', description: 'For Pets for Sale subscription billing disputes, duplicate charges, or payout adjustments, please email support@pawsnear.com with your Store Name and Payment ID.' },
+    { title: '2. Review & Processing', description: 'Once our verification team confirms your refund request sent to support@pawsnear.com is valid, refunds are processed within 5–7 business days.' },
+  ],
 };
 
 export default function VendorLegalScreen({ route, navigation }) {
@@ -63,7 +67,11 @@ export default function VendorLegalScreen({ route, navigation }) {
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
-          {type === 'vendor_terms' ? 'Vendor Terms & Conditions' : 'Vendor Privacy Policy'}
+          {type === 'vendor_terms'
+            ? 'Vendor Terms & Conditions'
+            : type === 'vendor_refund'
+              ? 'Vendor Refund Policy'
+              : 'Vendor Privacy Policy'}
         </Text>
       </View>
 

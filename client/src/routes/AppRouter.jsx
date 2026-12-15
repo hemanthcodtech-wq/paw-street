@@ -17,6 +17,7 @@ const OrderSuccessPage = lazy(() => import('../pages/OrderSuccess/OrderSuccessPa
 const LiveTrackingPage = lazy(() => import('../pages/LiveTracking/LiveTrackingPage'));
 const AccountPage = lazy(() => import('../pages/Account/AccountPage'));
 const SupportPage = lazy(() => import('../pages/Support/SupportPage'));
+const LegalPage = lazy(() => import('../pages/Legal/LegalPage'));
 const LoginPage = lazy(() => import('../pages/Auth/LoginPage'));
 const RegisterPage = lazy(() => import('../pages/Auth/RegisterPage'));
 const AuthBridgePage = lazy(() => import('../pages/Auth/AuthBridgePage'));
@@ -76,6 +77,12 @@ export default function AppRouter() {
           <Route path="/store/:storeId" element={<StoresPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/support" element={<SupportPage />} />
+          <Route path="/terms" element={<LegalPage type="terms" />} />
+          <Route path="/privacy" element={<LegalPage type="privacy" />} />
+          <Route path="/refund-policy" element={<LegalPage type="refund" />} />
+          <Route path="/vendor-terms" element={<LegalPage type="vendor_terms" />} />
+          <Route path="/vendor-privacy" element={<LegalPage type="vendor_privacy" />} />
+          <Route path="/vendor-refund-policy" element={<LegalPage type="vendor_refund" />} />
 
           {/* Public Auth Pages */}
           <Route path="/login" element={<LoginPage />} />
@@ -119,9 +126,11 @@ export default function AppRouter() {
           <Route path="/admin/platform" element={<ProtectedRoute role="admin"><AdminLayout><AdminPlatformPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/terms" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="terms" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/privacy" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="privacy" /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/refund" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="refund" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/payouts" element={<ProtectedRoute role="admin"><AdminLayout><AdminPayoutsPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/vendor-terms" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_terms" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/vendor-privacy" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_privacy" /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/vendor-refund" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_refund" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/categories" element={<ProtectedRoute role="admin"><AdminLayout><AdminCategoriesPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/onboarding-config" element={<ProtectedRoute role="admin"><AdminLayout><AdminOnboardingServicesPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/notification-requests" element={<ProtectedRoute role="admin"><AdminLayout><AdminNotificationRequestsPage /></AdminLayout></ProtectedRoute>} />

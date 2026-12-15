@@ -22,7 +22,8 @@ import {
   Clock,
   FileText,
   FileEdit,
-  CreditCard
+  CreditCard,
+  RotateCcw
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import Logo from '../common/Logo';
@@ -119,6 +120,14 @@ export default function AdminLayout({ children }) {
       section: '3.4 Legal'
     },
     {
+      name: 'Refund Policy',
+      shortName: 'Refunds',
+      path: '/admin/refund',
+      icon: RotateCcw,
+      badge: null,
+      section: '3.4 Legal'
+    },
+    {
       name: 'Vendor Payouts',
       shortName: 'Payouts',
       path: '/admin/payouts',
@@ -139,6 +148,14 @@ export default function AdminLayout({ children }) {
       shortName: 'V-Privacy',
       path: '/admin/vendor-privacy',
       icon: ShieldCheck,
+      badge: null,
+      section: '3.4 Legal'
+    },
+    {
+      name: 'Vendor Refund Policy',
+      shortName: 'V-Refund',
+      path: '/admin/vendor-refund',
+      icon: RotateCcw,
       badge: null,
       section: '3.4 Legal'
     },

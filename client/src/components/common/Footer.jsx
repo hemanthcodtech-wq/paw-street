@@ -99,29 +99,31 @@ export default function Footer() {
           <div>
             <h5 className="font-heading font-bold text-white text-sm mb-3">Pet Services</h5>
             <ul className="space-y-2 text-xs text-slate-400">
-              <li><Link to="/services" className="hover:text-amber-400 transition-colors">Book Pet Grooming</Link></li>
-              <li><Link to="/services?tab=clinic" className="hover:text-amber-400 transition-colors">Veterinary Consultations</Link></li>
-              <li><Link to="/services?tab=boarding" className="hover:text-amber-400 transition-colors">Pet Boarding & Daycare</Link></li>
-              <li><Link to="/stores" className="hover:text-amber-400 transition-colors">Find Nearby Pet Stores</Link></li>
-              <li><Link to="/account/orders" className="hover:text-amber-400 transition-colors">Track Live Orders</Link></li>
+              <li><Link to="/products" className="hover:text-amber-400 transition-colors">Pet Store</Link></li>
+              <li><Link to="/services?tab=clinic" className="hover:text-amber-400 transition-colors">Veterinary Clinic</Link></li>
+              <li><Link to="/services?tab=grooming" className="hover:text-amber-400 transition-colors">Pet Grooming</Link></li>
+              <li><Link to="/services?tab=boarding" className="hover:text-amber-400 transition-colors">Pet Boarding</Link></li>
+              <li><Link to="/mobile-pet-van" className="hover:text-amber-400 transition-colors">Mobile Pet Van</Link></li>
+              <li><Link to="/lost-pet" className="hover:text-amber-400 transition-colors">Lost Pet Alert</Link></li>
             </ul>
           </div>
 
-          {/* Help & Support */}
+          {/* Policies, Vendor & Support */}
           <div>
-            <h5 className="font-heading font-bold text-white text-sm mb-3">Help & Support</h5>
+            <h5 className="font-heading font-bold text-white text-sm mb-3">Policies & Support</h5>
             <ul className="space-y-2 text-xs text-slate-400">
-              <li><Link to="/support" className="hover:text-amber-400 transition-colors">Help Center & Chatbot</Link></li>
-              <li><Link to="/support?tab=returns" className="hover:text-amber-400 transition-colors">Returns & Refunds</Link></li>
-              <li><Link to="/terms" className="hover:text-amber-400 transition-colors">Terms & Conditions</Link></li>
+              <li><Link to="/terms" className="hover:text-amber-400 transition-colors">Terms &amp; Conditions</Link></li>
               <li><Link to="/privacy" className="hover:text-amber-400 transition-colors">Privacy Policy</Link></li>
+              <li><Link to="/refund-policy" className="hover:text-amber-400 transition-colors">Refund Policy</Link></li>
+              <li><Link to="/vendor-terms" className="hover:text-amber-400 transition-colors">Vendor Terms &amp; Conditions</Link></li>
+              <li><Link to="/vendor-privacy" className="hover:text-amber-400 transition-colors">Vendor Privacy Policy</Link></li>
+              <li><Link to="/vendor-refund-policy" className="hover:text-amber-400 transition-colors">Vendor Refund Policy</Link></li>
+              <li><Link to="/support" className="hover:text-amber-400 transition-colors">Help Center &amp; Support</Link></li>
               <li className="flex items-center gap-1.5 pt-2 text-slate-300">
-                <Phone className="w-3.5 h-3.5 text-amber-400" />
-                <span>+91 1800-PAW-NEAR</span>
-              </li>
-              <li className="flex items-center gap-1.5 text-slate-300">
                 <Mail className="w-3.5 h-3.5 text-amber-400" />
-                <span>support@pawnear.in</span>
+                <a href="mailto:support@pawsnear.com" className="hover:text-amber-400 transition-colors">
+                  support@pawsnear.com
+                </a>
               </li>
             </ul>
           </div>

@@ -49,17 +49,45 @@ const DEFAULT_PRIVACY = [
   { title: '20. Policy Updates & Contact', description: 'We may update this Privacy Policy as our services evolve. For privacy inquiries, contact pawnear.support@gmail.com.' }
 ];
 
+const LEGAL_TYPES = ['terms', 'privacy', 'refund', 'vendor_terms', 'vendor_privacy', 'vendor_refund'];
+
+const DEFAULT_REFUND = [
+  { title: '1. Refund Eligibility Overview', description: 'PAWS NEAR ensures fair refunds for eligible Pet Store orders, Veterinary Clinic consultations, Pet Grooming packages, Pet Boarding bookings, and Mobile Pet Van services. All refund requests must be submitted via email to support@pawsnear.com.' },
+  { title: '2. How to Request a Refund (support@pawsnear.com)', description: 'To claim a refund, please email support@pawsnear.com with your Order/Booking ID, registered phone number, clear reason, and photo/video evidence (for damaged, expired, or wrong items). Once our support team verifies that your request is valid, the refund is approved.' },
+  { title: '3. Pet Store Products (Food, Treats, Accessories & Medicine)', description: 'Unopened, unused products or items delivered damaged, expired, or incorrect are eligible for replacement or full refund when reported within 24–48 hours of delivery to support@pawsnear.com. Opened pet food or hygiene consumables are non-returnable unless defective or expired.' },
+  { title: '4. Pets for Sale Bookings', description: 'If a listed pet is unavailable or materially misrepresented prior to handover, contact support@pawsnear.com immediately. After verification with the store, eligible payments are refunded cleanly.' },
+  { title: '5. Veterinary Clinic & Pet Grooming Appointments', description: 'Appointments cancelled before service start or cancelled by the clinic/groomer are eligible for a refund upon contacting support@pawsnear.com. Completed consultations or grooming sessions are non-refundable unless a verified service failure occurred.' },
+  { title: '6. Pet Boarding & Mobile Pet Van Services', description: 'Doorstep Mobile Pet Van or Pet Boarding bookings cancelled before check-in/van dispatch, or unfulfilled due to partner unavailability, qualify for a verified refund via support@pawsnear.com.' },
+  { title: '7. Validation & Refund Processing Timeline', description: 'Every refund request sent to support@pawsnear.com is reviewed by our verification team. Once confirmed as valid, refunds are initiated back to your original payment method (UPI/Card/Bank) within 5–7 business days.' }
+];
+
+const DEFAULT_VENDOR_REFUND = [
+  { title: '1. Vendor Subscription & Platform Fees', description: 'Vendor subscription plans (such as Pets for Sale listing plans) activate immediately upon payment. If you experienced a duplicate charge, failed activation after debit, or billing discrepancy, email support@pawsnear.com with payment details.' },
+  { title: '2. How Vendors Request a Refund (support@pawsnear.com)', description: 'All vendor refund or billing dispute requests must be sent by email to support@pawsnear.com mentioning your Store Name, Registered Email/Phone, Razorpay Payment ID, and reason. Valid requests verified by our admin team are refunded promptly.' },
+  { title: '3. Duplicate & Failed Activation Refunds', description: 'If an online subscription payment is deducted from your account without plan activation, PAWS NEAR verifies the transaction and either activates your plan or issues a 100% refund within 5–7 business days.' },
+  { title: '4. Customer Order Refunds & Store Liability', description: 'For customer orders refunded due to out-of-stock, damaged, expired, or wrong items supplied by a vendor store, the refunded amount is adjusted against pending store settlements.' },
+  { title: '5. Service Cancellation Adjustments', description: 'If a vendor fails to fulfill a confirmed Vet Clinic, Pet Grooming, Pet Boarding, or Mobile Pet Van booking, any platform refund issued to the customer will be reconciled in vendor payouts.' },
+  { title: '6. Review & Settlement Timeline', description: 'Approved vendor refund claims emailed to support@pawsnear.com are processed to the original payment source or store payout ledger within 5–7 business days after validation.' }
+];
+
 const ensureDoc = async (type) => {
   let doc = await LegalDoc.findOne({ type });
   if (!doc || doc.points.length === 0) {
-    const isVendor = type.startsWith('vendor_');
-    const baseDefaults = type.includes('terms') ? DEFAULT_TERMS : DEFAULT_PRIVACY;
-    const defaults = isVendor
-      ? baseDefaults.map((p, idx) => ({
-          title: p.title,
-          description: `[Vendor Partner Policy #${idx + 1}] ${p.description}`
-        }))
-      : baseDefaults;
+    let defaults;
+    if (type === 'refund') {
+      defaults = DEFAULT_REFUND;
+    } else if (type === 'vendor_refund') {
+      defaults = DEFAULT_VENDOR_REFUND;
+    } else {
+      const isVendor = type.startsWith('vendor_');
+      const baseDefaults = type.includes('terms') ? DEFAULT_TERMS : DEFAULT_PRIVACY;
+      defaults = isVendor
+        ? baseDefaults.map((p, idx) => ({
+            title: p.title,
+            description: `[Vendor Partner Policy #${idx + 1}] ${p.description}`
+          }))
+        : baseDefaults;
+    }
     doc = await LegalDoc.findOneAndUpdate(
       { type },
       { type, points: defaults.map((p, idx) => ({ ...p, order: idx + 1 })) },
@@ -69,11 +97,11 @@ const ensureDoc = async (type) => {
   return doc;
 };
 
-// Public: GET /api/legal/:type ('terms' | 'privacy' | 'vendor_terms' | 'vendor_privacy')
+// Public: GET /api/legal/:type
 router.get('/:type', async (req, res) => {
   try {
     const { type } = req.params;
-    if (!['terms', 'privacy', 'vendor_terms', 'vendor_privacy'].includes(type)) {
+    if (!LEGAL_TYPES.includes(type)) {
       return res.status(400).json({ success: false, message: 'Invalid legal document type.' });
     }
     const doc = await ensureDoc(type);
@@ -88,7 +116,7 @@ router.post('/:type/points', protect, authorizeRoles('admin'), async (req, res) 
   try {
     const { type } = req.params;
     const { title, description } = req.body;
-    if (!['terms', 'privacy', 'vendor_terms', 'vendor_privacy'].includes(type)) {
+    if (!LEGAL_TYPES.includes(type)) {
       return res.status(400).json({ success: false, message: 'Invalid legal document type.' });
     }
     if (!title || !description) {

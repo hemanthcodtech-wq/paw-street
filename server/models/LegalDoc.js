@@ -9,7 +9,7 @@ const legalPointSchema = new mongoose.Schema({
 const legalDocSchema = new mongoose.Schema({
   type: {
     type: String,
-    enum: ['terms', 'privacy', 'vendor_terms', 'vendor_privacy'],
+    enum: ['terms', 'privacy', 'refund', 'vendor_terms', 'vendor_privacy', 'vendor_refund'],
     required: true,
     unique: true
   },

@@ -30,8 +30,8 @@ export default function SupportPage() {
       a: 'We deliver orders within 15 to 25 minutes across Hyderabad from our nearest verified pet store partners. You can track your rider in real time on the live map.'
     },
     {
-      q: 'What is your product return and refund policy?',
-      a: 'We offer a 7-day hassle-free return guarantee for unopened food items, collars, leashes, and accessories. Grooming and medicine products are covered under manufacturer safety warranties.'
+      q: 'What is your product and service refund policy?',
+      a: 'For eligible Pet Store order issues (damaged, expired, or wrong item) or cancelled Vet Clinic, Grooming, Pet Boarding, and Mobile Pet Van bookings, please email support@pawsnear.com with your Order/Booking ID. Once validated by our team, refunds are processed within 5–7 business days.'
     },
     {
       q: 'Can I book veterinary doctor consultations or groomers at home?',
@@ -83,10 +83,10 @@ export default function SupportPage() {
           <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
             <Mail className="w-6 h-6" />
           </div>
-          <h3 className="font-heading font-bold text-slate-900 text-sm">Email Support</h3>
-          <p className="text-xs text-slate-500">Response within 2 hours</p>
-          <a href="mailto:support@thepawstreet.com" className="text-xs font-black text-emerald-600 hover:underline block pt-1">
-            support@thepawstreet.com
+          <h3 className="font-heading font-bold text-slate-900 text-sm">Email &amp; Refund Support</h3>
+          <p className="text-xs text-slate-500">Email for order help &amp; refund verification</p>
+          <a href="mailto:support@pawsnear.com" className="text-xs font-black text-emerald-600 hover:underline block pt-1">
+            support@pawsnear.com
           </a>
         </div>
 

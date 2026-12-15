@@ -20,6 +20,10 @@ const INSTANT_USER_FALLBACK = {
     { title: '4. PawBot Chat Privacy', description: 'Your PawBot conversations are stored privately for your account only and can be cleared anytime.' },
     { title: '5. Contact & Deletion', description: 'You can update or request deletion of your account data anytime through PAW NEAR Support.' },
   ],
+  refund: [
+    { title: '1. Refund Eligibility', description: 'Refund requests for Pet Store orders, Veterinary Clinic, Pet Grooming, Pet Boarding, and Mobile Pet Van services must be emailed to support@pawsnear.com.' },
+    { title: '2. How to Claim via Email', description: 'Send your Order/Booking ID, phone number, reason, and photo evidence to support@pawsnear.com. If validated as eligible, your refund will be processed within 5–7 business days.' },
+  ],
 };
 
 export default function LegalScreen({ route, navigation }) {
@@ -63,7 +67,7 @@ export default function LegalScreen({ route, navigation }) {
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
-          {type === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'}
+          {type === 'terms' ? 'Terms & Conditions' : type === 'refund' ? 'Refund Policy' : 'Privacy Policy'}
         </Text>
       </View>
 

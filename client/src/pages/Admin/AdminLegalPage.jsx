@@ -1,7 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, ShieldCheck, Plus, Edit2, Trash2, Save, X, RefreshCw } from 'lucide-react';
+import { FileText, ShieldCheck, RotateCcw, Plus, Edit2, Trash2, Save, X, RefreshCw } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+
+const LEGAL_META = {
+  terms: { title: 'Customer Terms & Conditions', target: 'Website & User App', Icon: FileText },
+  privacy: { title: 'Customer Privacy Policy', target: 'Website & User App', Icon: ShieldCheck },
+  refund: { title: 'Customer Refund Policy', target: 'Website & User App', Icon: RotateCcw },
+  vendor_terms: { title: 'Vendor Terms & Conditions', target: 'Website & Partner App', Icon: FileText },
+  vendor_privacy: { title: 'Vendor Privacy Policy', target: 'Website & Partner App', Icon: ShieldCheck },
+  vendor_refund: { title: 'Vendor Refund Policy', target: 'Website & Partner App', Icon: RotateCcw }
+};
 
 export default function AdminLegalPage({ type = 'terms' }) {
   const [points, setPoints] = useState([]);
@@ -14,8 +23,9 @@ export default function AdminLegalPage({ type = 'terms' }) {
   const [newDesc, setNewDesc] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
 
-  const isTerms = type === 'terms';
-  const pageTitle = isTerms ? 'Terms & Conditions' : 'Privacy Policy';
+  const meta = LEGAL_META[type] || LEGAL_META.terms;
+  const pageTitle = meta.title;
+  const HeaderIcon = meta.Icon;
 
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
 
@@ -111,12 +121,12 @@ export default function AdminLegalPage({ type = 'terms' }) {
       <div className="bg-slate-900 text-white rounded-3xl p-6 shadow-lg border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-[#FFB703]/20 text-[#FFB703] flex items-center justify-center">
-            {isTerms ? <FileText className="w-6 h-6" /> : <ShieldCheck className="w-6 h-6" />}
+            <HeaderIcon className="w-6 h-6" />
           </div>
           <div>
             <h1 className="font-heading font-black text-xl sm:text-2xl">{pageTitle}</h1>
             <p className="text-xs text-slate-300">
-              Manage live {pageTitle} points displayed in the User App ({points.length} points)
+              Manage live {pageTitle} points displayed on {meta.target} ({points.length} points)
             </p>
           </div>
         </div>
