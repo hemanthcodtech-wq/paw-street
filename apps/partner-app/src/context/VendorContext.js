@@ -34,13 +34,20 @@ export function VendorProvider({ children }) {
 
   const mapBackendProduct = (p) => {
     const img = resolveImg(p.primaryImage || p.image || p.images?.[0]);
-    const stockNum = typeof p.stock === 'number' ? p.stock : (typeof p.stockCount === 'number' ? p.stockCount : 0);
+    const hasVarStock =
+      Array.isArray(p.variants) &&
+      p.variants.length > 0 &&
+      p.variants.some((v) => v && v.stock !== undefined && v.stock !== null);
+    const stockNum = hasVarStock
+      ? p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+      : Number(p.stock ?? p.stockCount ?? 0) || 0;
     return {
       ...p,
       id: p._id || p.id,
       name: p.title || p.name || 'Pet Item',
+      stock: stockNum,
       stockCount: stockNum,
-      inStock: p.inStock !== undefined ? Boolean(p.inStock) : stockNum > 0,
+      inStock: stockNum > 0 && p.inStock !== false,
       image: img,
       primaryImage: img,
     };

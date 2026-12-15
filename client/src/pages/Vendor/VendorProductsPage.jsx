@@ -258,6 +258,192 @@ export default function VendorProductsPage() {
   const [editingService, setEditingService] = useState(null);
   const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']);
   const [customCategoryName, setCustomCategoryName] = useState('');
+  const [productPricingMode, setProductPricingMode] = useState(null); // null | 'manual' | 'sizes'
+  const descTextareaRef = useRef(null);
+
+  const normalizePastedPlainText = (raw = '') =>
+    String(raw)
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .replace(/^[\t ]*[▪◦●]\s*/gm, '• ')
+      .replace(/^[\t ]*o\s+(?=[A-Za-z0-9])/gm, '• ');
+
+  const convertHtmlClipboardToFormattedText = (html) => {
+    if (!html || typeof DOMParser === 'undefined') return '';
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const root = doc.body;
+      if (!root) return '';
+      const hasRichBlocks = Boolean(root.querySelector('ol, ul, li, p, div, br, h1, h2, h3, h4, h5, h6, tr'));
+      if (!hasRichBlocks) return '';
+
+      const lines = [];
+      const extractText = (node) => {
+        if (!node) return '';
+        if (node.nodeType === 3) return node.nodeValue || '';
+        if (node.nodeType !== 1) return '';
+        if (node.tagName === 'BR') return '\n';
+        return Array.from(node.childNodes).map(extractText).join('');
+      };
+
+      const walk = (node) => {
+        if (!node) return;
+        if (node.nodeType === 3) {
+          const t = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
+          if (t) lines.push(t);
+          return;
+        }
+        if (node.nodeType !== 1) return;
+        const tag = node.tagName;
+        if (tag === 'OL') {
+          let num = 1;
+          Array.from(node.children).forEach((child) => {
+            if (child.tagName === 'LI') {
+              const liText = extractText(child).replace(/\s+/g, ' ').trim().replace(/^\d+[.)]\s+/, '');
+              if (liText) lines.push(`${num++}. ${liText}`);
+            }
+          });
+          return;
+        }
+        if (tag === 'UL') {
+          Array.from(node.children).forEach((child) => {
+            if (child.tagName === 'LI') {
+              const liText = extractText(child).replace(/\s+/g, ' ').trim().replace(/^[•●▪◦\-*]\s*/, '');
+              if (liText) lines.push(`• ${liText}`);
+            }
+          });
+          return;
+        }
+        if (['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TR', 'LI'].includes(tag)) {
+          const nestedList = node.querySelector(':scope > ol, :scope > ul');
+          if (nestedList) {
+            Array.from(node.childNodes).forEach(walk);
+            return;
+          }
+          const blockText = extractText(node).replace(/\n+/g, '\n').trim();
+          if (blockText) {
+            blockText.split('\n').forEach((sub) => {
+              const s = sub.trim();
+              if (s) lines.push(normalizePastedPlainText(s));
+            });
+          }
+          return;
+        }
+        Array.from(node.childNodes).forEach(walk);
+      };
+
+      Array.from(root.childNodes).forEach(walk);
+      return lines.join('\n').trim();
+    } catch (_) {
+      return '';
+    }
+  };
+
+  const applyDescriptionFormat = (mode) => {
+    const current = productFormData.description || '';
+    const el = descTextareaRef.current;
+    const start = el ? el.selectionStart : 0;
+    const end = el ? el.selectionEnd : current.length;
+    const hasSelection = el && end > start;
+
+    const stripPrefix = (line) => line.replace(/^\s*(?:\d+[.)]\s*|[•●▪◦\-*]\s+)/, '');
+
+    if (!current.trim()) {
+      const starter = mode === 'numbered' ? '1. ' : mode === 'bullet' ? '• ' : '';
+      setProductFormData((prev) => ({ ...prev, description: starter }));
+      setTimeout(() => el?.focus(), 0);
+      return;
+    }
+
+    let rangeStart = 0;
+    let rangeEnd = current.length;
+    if (hasSelection) {
+      rangeStart = current.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+      const nextNl = current.indexOf('\n', end);
+      rangeEnd = nextNl === -1 ? current.length : nextNl;
+    }
+
+    const slice = current.slice(rangeStart, rangeEnd);
+    let numCounter = 1;
+    const transformed = slice
+      .split('\n')
+      .map((line) => {
+        if (!line.trim()) return '';
+        const clean = stripPrefix(line).trim();
+        if (mode === 'numbered') return `${numCounter++}. ${clean}`;
+        if (mode === 'bullet') return `• ${clean}`;
+        return clean;
+      })
+      .join('\n');
+
+    const updated = current.slice(0, rangeStart) + transformed + current.slice(rangeEnd);
+    setProductFormData((prev) => ({ ...prev, description: updated }));
+    setTimeout(() => el?.focus(), 0);
+  };
+
+  const handleDescriptionPaste = (e) => {
+    const html = e.clipboardData?.getData('text/html') || '';
+    const plain = e.clipboardData?.getData('text/plain') || '';
+    const htmlConverted = html ? convertHtmlClipboardToFormattedText(html) : '';
+    const finalInsert = htmlConverted || normalizePastedPlainText(plain);
+    if (!finalInsert) return;
+
+    e.preventDefault();
+    const el = e.target;
+    const current = productFormData.description || '';
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? current.length;
+    const nextText = current.slice(0, start) + finalInsert + current.slice(end);
+    setProductFormData((prev) => ({ ...prev, description: nextText }));
+    const nextPos = start + finalInsert.length;
+    setTimeout(() => {
+      if (descTextareaRef.current) {
+        descTextareaRef.current.selectionStart = nextPos;
+        descTextareaRef.current.selectionEnd = nextPos;
+      }
+    }, 0);
+  };
+
+  const handleDescriptionKeyDown = (e) => {
+    if (e.key !== 'Enter') return;
+    const el = e.target;
+    const current = productFormData.description || '';
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? current.length;
+    const lineStart = current.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const currentLineBeforeCursor = current.slice(lineStart, start);
+
+    const numMatch = /^(\d+)([.)])\s+(.*)$/.exec(currentLineBeforeCursor);
+    const bulletMatch = /^([•●▪◦\-*])\s+(.*)$/.exec(currentLineBeforeCursor);
+    if (!numMatch && !bulletMatch) return;
+
+    e.preventDefault();
+    const bodyText = numMatch ? numMatch[3] : bulletMatch[2];
+    if (!bodyText.trim()) {
+      // Double-Enter on empty item exits list cleanly
+      const nextText = current.slice(0, lineStart) + '\n' + current.slice(end);
+      setProductFormData((prev) => ({ ...prev, description: nextText }));
+      const nextPos = lineStart + 1;
+      setTimeout(() => {
+        if (descTextareaRef.current) {
+          descTextareaRef.current.selectionStart = nextPos;
+          descTextareaRef.current.selectionEnd = nextPos;
+        }
+      }, 0);
+      return;
+    }
+
+    const prefix = numMatch ? `\n${Number(numMatch[1]) + 1}. ` : '\n• ';
+    const nextText = current.slice(0, start) + prefix + current.slice(end);
+    setProductFormData((prev) => ({ ...prev, description: nextText }));
+    const nextPos = start + prefix.length;
+    setTimeout(() => {
+      if (descTextareaRef.current) {
+        descTextareaRef.current.selectionStart = nextPos;
+        descTextareaRef.current.selectionEnd = nextPos;
+      }
+    }, 0);
+  };
 
   // Request New Services state
   const [showRequestServiceModal, setShowRequestServiceModal] = useState(false);
@@ -474,6 +660,7 @@ export default function VendorProductsPage() {
 
   const handleOpenAddProduct = () => {
     setEditingProduct(null);
+    setProductPricingMode(null);
     setProductFormData({
       name: '',
       shortName: '',
@@ -494,6 +681,7 @@ export default function VendorProductsPage() {
 
   const handleOpenAddPet = () => {
     setEditingProduct(null);
+    setProductPricingMode('manual');
     setProductFormData({
       name: '',
       shortName: '',
@@ -515,16 +703,25 @@ export default function VendorProductsPage() {
 
   const handleOpenEditProduct = (prod) => {
     setEditingProduct(prod);
+    const existingVars = Array.isArray(prod.variants)
+      ? prod.variants.map((v) => ({
+          label: v.label || '',
+          price: v.price ?? '',
+          mrp: v.mrp ?? '',
+          stock: v.stock !== undefined && v.stock !== null ? v.stock : (prod.stockCount ?? 0)
+        }))
+      : [];
+    setProductPricingMode(existingVars.length > 0 ? 'sizes' : 'manual');
     setProductFormData({
       name: prod.name,
       shortName: prod.shortName || prod.name,
       category: prod.category || 'food',
       petType: prod.petType || 'Dog',
-      variants: Array.isArray(prod.variants) ? prod.variants : [],
+      variants: existingVars,
       brand: prod.brand || '',
       price: prod.price,
       mrp: prod.mrp || prod.price,
-      stockCount: prod.stockCount || 10,
+      stockCount: prod.stockCount ?? 10,
       image: prod.image,
       description: prod.description || '',
       breed: prod.breed || '',
@@ -556,31 +753,47 @@ export default function VendorProductsPage() {
         stockCount: editingProduct ? productFormData.stockCount : 1
       };
     } else {
-      const rawVariants = Array.isArray(productFormData.variants) ? productFormData.variants : [];
-      if (rawVariants.length > 0) {
+      if (!productPricingMode) {
+        alert('Please select either Manual Price or Pack Sizes / Quantities.');
+        return;
+      }
+      if (productPricingMode === 'sizes') {
+        const rawVariants = Array.isArray(productFormData.variants) ? productFormData.variants : [];
+        if (rawVariants.length === 0) {
+          alert('Please add at least one Pack Size with Price and Stock.');
+          return;
+        }
         const hasInvalidVariant = rawVariants.some(
-          (v) => !String(v.label || '').trim() || !(Number(v.price) > 0)
+          (v) =>
+            !String(v.label || '').trim() ||
+            !(Number(v.price) > 0) ||
+            String(v.stock ?? '').trim() === '' ||
+            Number(v.stock) < 0 ||
+            Number.isNaN(Number(v.stock))
         );
         if (hasInvalidVariant) {
-          alert('Please enter Size / Qty and Price for each added pack size.');
+          alert('Please enter Size / Qty, Price, and Stock quantity for each added pack size.');
           return;
         }
         const cleanedVariants = rawVariants.map((v) => ({
           label: String(v.label).trim(),
           price: Number(v.price),
-          mrp: Number(v.mrp) || Number(v.price)
+          mrp: Number(v.mrp) || Number(v.price),
+          stock: Math.max(0, Number(v.stock) || 0)
         }));
         const baseVar = cleanedVariants.reduce(
           (min, v) => (v.price < min.price ? v : min),
           cleanedVariants[0]
         );
+        const totalSizeStock = cleanedVariants.reduce((sum, v) => sum + v.stock, 0);
         payload = {
           ...productFormData,
           category: resolvedCategory,
           isCustomCategory: isCustom,
           variants: cleanedVariants,
           price: baseVar.price,
-          mrp: baseVar.mrp
+          mrp: baseVar.mrp,
+          stockCount: totalSizeStock
         };
       } else {
         if (!(Number(productFormData.price) > 0)) {
@@ -593,7 +806,8 @@ export default function VendorProductsPage() {
           isCustomCategory: isCustom,
           variants: [],
           price: Number(productFormData.price),
-          mrp: Number(productFormData.mrp) || Number(productFormData.price)
+          mrp: Number(productFormData.mrp) || Number(productFormData.price),
+          stockCount: Math.max(0, Number(productFormData.stockCount) || 0)
         };
       }
     }
@@ -801,11 +1015,16 @@ export default function VendorProductsPage() {
           : categoryFilter === 'pet-sale'
             ? isPetSaleProd(p)
             : String(p.category || '').toLowerCase().includes(String(categoryFilter).toLowerCase());
-    const matchesStock = stockFilter === 'all' 
-      ? true 
-      : stockFilter === 'in_stock' 
-      ? (p.inStock && p.stockCount > 0) 
-      : (!p.inStock || p.stockCount === 0);
+    const effStock =
+      Array.isArray(p.variants) && p.variants.length > 0 && p.variants.some((v) => v && v.stock !== undefined)
+        ? p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+        : Number(p.stockCount ?? p.stock ?? 0) || 0;
+    const itemInStock = effStock > 0 && p.inStock !== false;
+    const matchesStock = stockFilter === 'all'
+      ? true
+      : stockFilter === 'in_stock'
+      ? itemInStock
+      : !itemInStock;
     return matchesSearch && matchesMode && matchesCategory && matchesStock;
   });
 
@@ -1092,16 +1311,32 @@ export default function VendorProductsPage() {
                       </td>
 
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            value={product.stockCount}
-                            onChange={(e) => handleQuickStockCount(product.id, e.target.value)}
-                            className="w-16 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-center font-bold text-slate-800 text-xs focus:outline-none focus:border-amber-400"
-                          />
-                          <span className="text-[10px] text-slate-400">units</span>
-                        </div>
+                        {Array.isArray(product.variants) && product.variants.length > 0 ? (
+                          <div className="space-y-0.5 text-[11px]">
+                            {product.variants.map((v, vi) => {
+                              const vs = v.stock !== undefined && v.stock !== null ? Number(v.stock) : product.stockCount;
+                              return (
+                                <div key={vi} className="flex items-center gap-1.5 font-semibold text-slate-700">
+                                  <span className="text-slate-500">{v.label}:</span>
+                                  <span className={vs > 0 ? 'font-bold text-slate-900' : 'font-bold text-rose-600'}>
+                                    {vs} {vs === 1 ? 'unit' : 'units'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min="0"
+                              value={product.stockCount}
+                              onChange={(e) => handleQuickStockCount(product.id, e.target.value)}
+                              className="w-16 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-center font-bold text-slate-800 text-xs focus:outline-none focus:border-amber-400"
+                            />
+                            <span className="text-[10px] text-slate-400">units</span>
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3 px-4">
@@ -1486,14 +1721,84 @@ export default function VendorProductsPage() {
                   </div>
                 </div>
 
-                {(() => {
-                  const hasSizeVariants = !isPetSaleForm && (productFormData.variants || []).length > 0;
-                  return (
-                    <div className={isPetSaleForm ? 'grid grid-cols-2 gap-3' : hasSizeVariants ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-3 gap-3'}>
-                      {!hasSizeVariants && (
+                {isPetSaleForm ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Amount (₹) *
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        min="1"
+                        value={productFormData.price}
+                        onChange={(e) => setProductFormData({ ...productFormData, price: e.target.value })}
+                        placeholder="849"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Stock Quantity *
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        min="0"
+                        value={productFormData.stockCount ?? 1}
+                        onChange={(e) => setProductFormData({ ...productFormData, stockCount: Number(e.target.value) })}
+                        placeholder="1"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1.5">
+                        Pricing Method *
+                      </label>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setProductPricingMode('manual')}
+                          className={`p-3 rounded-2xl border text-left transition-all ${
+                            productPricingMode === 'manual'
+                              ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-200'
+                              : 'bg-slate-50 border-slate-200 hover:border-amber-300'
+                          }`}
+                        >
+                          <p className="font-bold text-slate-900 text-xs">Manual Price</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">Selling Price, MRP &amp; Stock</p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProductPricingMode('sizes');
+                            if (!Array.isArray(productFormData.variants) || productFormData.variants.length === 0) {
+                              setProductFormData((prev) => ({
+                                ...prev,
+                                variants: [{ label: '', price: '', mrp: '', stock: '' }]
+                              }));
+                            }
+                          }}
+                          className={`p-3 rounded-2xl border text-left transition-all ${
+                            productPricingMode === 'sizes'
+                              ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-200'
+                              : 'bg-slate-50 border-slate-200 hover:border-amber-300'
+                          }`}
+                        >
+                          <p className="font-bold text-slate-900 text-xs">Pack Sizes / Quantities</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">Price &amp; Stock by size (Add Size)</p>
+                        </button>
+                      </div>
+                    </div>
+
+                    {productPricingMode === 'manual' && (
+                      <div className="grid grid-cols-3 gap-3">
                         <div>
                           <label className="block font-bold text-slate-700 mb-1">
-                            {isPetSaleForm ? 'Amount (₹) *' : 'Selling Price (₹) *'}
+                            Selling Price (₹) *
                           </label>
                           <input
                             type="number"
@@ -1505,62 +1810,37 @@ export default function VendorProductsPage() {
                             className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
                           />
                         </div>
-                      )}
-
-                      {isPetSaleForm && (
                         <div>
                           <label className="block font-bold text-slate-700 mb-1">
-                            Stock Quantity *
+                            MRP / Strike Price
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            value={productFormData.mrp || ''}
+                            onChange={(e) => setProductFormData({ ...productFormData, mrp: e.target.value })}
+                            placeholder="999"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Initial Stock *
                           </label>
                           <input
                             type="number"
                             required
                             min="0"
-                            value={productFormData.stockCount ?? 1}
-                            onChange={(e) => setProductFormData({ ...productFormData, stockCount: Number(e.target.value) })}
-                            placeholder="1"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold"
+                            value={productFormData.stockCount ?? ''}
+                            onChange={(e) => setProductFormData({ ...productFormData, stockCount: e.target.value })}
+                            placeholder="25"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
                           />
                         </div>
-                      )}
-
-                      {!isPetSaleForm && (
-                        <>
-                          {!hasSizeVariants && (
-                            <div>
-                              <label className="block font-bold text-slate-700 mb-1">
-                                MRP / Strike Price
-                              </label>
-                              <input
-                                type="number"
-                                min="1"
-                                value={productFormData.mrp || ''}
-                                onChange={(e) => setProductFormData({ ...productFormData, mrp: e.target.value })}
-                                placeholder="999"
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                              />
-                            </div>
-                          )}
-
-                          <div>
-                            <label className="block font-bold text-slate-700 mb-1">
-                              Initial Stock *
-                            </label>
-                            <input
-                              type="number"
-                              required
-                              min="0"
-                              value={productFormData.stockCount || ''}
-                              onChange={(e) => setProductFormData({ ...productFormData, stockCount: e.target.value })}
-                              placeholder="25"
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                            />
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })()}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {isPetSaleForm && (
                   <div className="grid grid-cols-1 gap-3">
@@ -1618,15 +1898,15 @@ export default function VendorProductsPage() {
                   onChange={(url) => setProductFormData(prev => ({ ...prev, image: url }))}
                 />
 
-                {!isPetSaleForm && (
+                {!isPetSaleForm && productPricingMode === 'sizes' && (
                   <div className="bg-amber-50/60 border border-amber-200/80 rounded-2xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <label className="block font-bold text-slate-800 text-xs">
-                          Pack Sizes / Quantities (Optional)
+                          Pack Sizes &amp; Stock *
                         </label>
                         <p className="text-[11px] text-slate-500">
-                          Add multiple weights or packs (e.g. 1 kg, 2 kg, 200 ml, 1 Piece). Leave empty if not needed.
+                          Set Size / Qty, Price, MRP, and Inventory Stock for each pack size.
                         </p>
                       </div>
                       <button
@@ -1634,7 +1914,7 @@ export default function VendorProductsPage() {
                         onClick={() =>
                           setProductFormData((prev) => ({
                             ...prev,
-                            variants: [...(prev.variants || []), { label: '', price: '', mrp: '' }]
+                            variants: [...(prev.variants || []), { label: '', price: '', mrp: '', stock: '' }]
                           }))
                         }
                         className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold transition"
@@ -1656,8 +1936,8 @@ export default function VendorProductsPage() {
                             next[idx] = { ...next[idx], label: e.target.value };
                             setProductFormData({ ...productFormData, variants: next });
                           }}
-                          placeholder="e.g. 1 kg / 200 ml / 1 Piece"
-                          className="col-span-5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400"
+                          placeholder="Size (e.g. 1 kg)"
+                          className="col-span-4 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400"
                         />
                         <input
                           type="number"
@@ -1668,7 +1948,7 @@ export default function VendorProductsPage() {
                             next[idx] = { ...next[idx], price: e.target.value };
                             setProductFormData({ ...productFormData, variants: next });
                           }}
-                          placeholder="Price ₹"
+                          placeholder="Price ₹ *"
                           className="col-span-3 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400"
                         />
                         <input
@@ -1681,7 +1961,19 @@ export default function VendorProductsPage() {
                             setProductFormData({ ...productFormData, variants: next });
                           }}
                           placeholder="MRP ₹"
-                          className="col-span-3 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400"
+                          className="col-span-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          value={v.stock ?? ''}
+                          onChange={(e) => {
+                            const next = [...(productFormData.variants || [])];
+                            next[idx] = { ...next[idx], stock: e.target.value };
+                            setProductFormData({ ...productFormData, variants: next });
+                          }}
+                          placeholder="Stock *"
+                          className="col-span-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-amber-400 font-bold"
                         />
                         <button
                           type="button"
@@ -1700,20 +1992,54 @@ export default function VendorProductsPage() {
                 )}
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    {isPetSaleForm ? 'Pet Description' : 'Product Description'}
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label className="block font-bold text-slate-700">
+                      {isPetSaleForm ? 'Pet Description' : 'Product Description'}
+                    </label>
+                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => applyDescriptionFormat('numbered')}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 text-slate-800 border border-slate-200 text-[11px] font-bold transition-colors"
+                        title="Format as 1, 2, 3 numbered points"
+                      >
+                        1. Numbered
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyDescriptionFormat('bullet')}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 text-slate-800 border border-slate-200 text-[11px] font-bold transition-colors"
+                        title="Format as bullet points"
+                      >
+                        • Bullets
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyDescriptionFormat('paragraph')}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 text-slate-700 border border-slate-200 text-[11px] font-bold transition-colors"
+                        title="Format as plain paragraph"
+                      >
+                        ¶ Paragraph
+                      </button>
+                    </div>
+                  </div>
                   <textarea
-                    rows={3}
+                    ref={descTextareaRef}
+                    rows={5}
                     value={productFormData.description || ''}
                     onChange={(e) => setProductFormData({ ...productFormData, description: e.target.value })}
+                    onPaste={handleDescriptionPaste}
+                    onKeyDown={handleDescriptionKeyDown}
                     placeholder={
                       isPetSaleForm
                         ? 'Vaccination status, temperament, diet, health notes...'
-                        : 'Enter product details, ingredients, feeding guide, benefits...'
+                        : 'Paste or type details — use 1. Numbered, • Bullets, or ¶ Paragraph above...'
                     }
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 leading-relaxed"
                   />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Copy-pasting numbered (1., 2.) or bulleted lists preserves formatting automatically.
+                  </p>
                 </div>
               </div>
 

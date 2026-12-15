@@ -12,9 +12,14 @@ export default function ProductDetailScreen({ route, navigation }) {
   const { addToCart } = useCart();
   const [qty, setQty] = useState(1);
   const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
-  const [selectedVariant, setSelectedVariant] = useState(hasVariants ? product.variants[0] : null);
+  const [selectedVariant, setSelectedVariant] = useState(() => {
+    if (!hasVariants) return null;
+    return product.variants.find((v) => v.stock === undefined || Number(v.stock) > 0) || product.variants[0];
+  });
   const activePrice = selectedVariant ? Number(selectedVariant.price) : product.price;
-  const isOutOfStock = product?.stock !== undefined && Number(product.stock) <= 0;
+  const isOutOfStock = hasVariants
+    ? selectedVariant?.stock !== undefined && Number(selectedVariant.stock) <= 0
+    : product?.stock !== undefined && Number(product.stock) <= 0;
   const isPetSale = (product?.category || '').toLowerCase().includes('pet-sale') || (product?.category || '').toLowerCase().includes('pets for sale');
 
   return (
@@ -104,6 +109,7 @@ export default function ProductDetailScreen({ route, navigation }) {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                 {product.variants.map((v, idx) => {
                   const active = selectedVariant?.label === v.label;
+                  const varOos = v.stock !== undefined && Number(v.stock) <= 0;
                   return (
                     <TouchableOpacity
                       key={`${v.label}-${idx}`}
@@ -113,13 +119,14 @@ export default function ProductDetailScreen({ route, navigation }) {
                         paddingVertical: 10,
                         borderRadius: 12,
                         borderWidth: 1.5,
-                        borderColor: active ? '#F59E0B' : '#E2E8F0',
-                        backgroundColor: active ? '#FFFBEB' : '#FFFFFF',
+                        borderColor: varOos ? '#FECACA' : active ? '#F59E0B' : '#E2E8F0',
+                        backgroundColor: varOos ? '#FEF2F2' : active ? '#FFFBEB' : '#FFFFFF',
+                        opacity: varOos ? 0.75 : 1,
                       }}
                     >
                       <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>{v.label}</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#D97706', marginTop: 2 }}>
-                        ₹{v.price}
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: varOos ? '#DC2626' : '#D97706', marginTop: 2 }}>
+                        {varOos ? `₹${v.price} • Out of Stock` : `₹${v.price}`}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -131,7 +138,33 @@ export default function ProductDetailScreen({ route, navigation }) {
           {!!product.description && (
             <>
               <Text style={styles.sectionHeading}>About this item</Text>
-              <Text style={styles.description}>{product.description}</Text>
+              <View style={{ gap: 6 }}>
+                {String(product.description).split(/\r?\n/).map((rawLine, idx) => {
+                  const line = rawLine.trim();
+                  if (!line) return <View key={idx} style={{ height: 4 }} />;
+                  const numMatch = /^(\d+[.)])\s+(.+)$/.exec(line);
+                  if (numMatch) {
+                    return (
+                      <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                        <Text style={[styles.description, { fontWeight: '800', color: '#0F172A', minWidth: 20 }]}>
+                          {numMatch[1]}
+                        </Text>
+                        <Text style={[styles.description, { flex: 1 }]}>{numMatch[2]}</Text>
+                      </View>
+                    );
+                  }
+                  const bulletMatch = /^[•●▪◦\-*]\s*(.+)$/.exec(line);
+                  if (bulletMatch) {
+                    return (
+                      <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                        <Text style={[styles.description, { fontWeight: '900', color: '#D97706' }]}>•</Text>
+                        <Text style={[styles.description, { flex: 1 }]}>{bulletMatch[1]}</Text>
+                      </View>
+                    );
+                  }
+                  return <Text key={idx} style={styles.description}>{line}</Text>;
+                })}
+              </View>
             </>
           )}
 

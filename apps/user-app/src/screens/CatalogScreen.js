@@ -504,7 +504,13 @@ export default function CatalogScreen({ navigation, route }) {
                         <Text style={styles.cardMrp}>₹{item.mrp}</Text>
                       ) : null}
                     </View>
-                    {(item.stock !== undefined && Number(item.stock) <= 0) ? (
+                    {(() => {
+                      const hasVars = Array.isArray(item.variants) && item.variants.length > 0;
+                      const isCardOos = hasVars
+                        ? item.variants.every((v) => v.stock !== undefined && Number(v.stock) <= 0)
+                        : (item.stock !== undefined && Number(item.stock) <= 0);
+                      return isCardOos;
+                    })() ? (
                       <View style={[styles.fullAddBtn, { backgroundColor: '#FEE2E2' }]}>
                         <Text style={[styles.fullAddText, { color: '#DC2626' }]}>OUT OF STOCK</Text>
                       </View>
@@ -557,27 +563,33 @@ export default function CatalogScreen({ navigation, route }) {
                 </TouchableOpacity>
               </View>
 
-              {(variantProduct?.variants || []).map((v, idx) => (
-                <TouchableOpacity
-                  key={`${v.label}-${idx}`}
-                  style={styles.variantOptionRow}
-                  onPress={() => handleSelectVariant(v)}
-                  activeOpacity={0.8}
-                >
-                  <View>
-                    <Text style={styles.variantLabel}>{v.label}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                      <Text style={styles.variantPrice}>₹{v.price}</Text>
-                      {v.mrp && Number(v.mrp) > Number(v.price) ? (
-                        <Text style={styles.variantMrp}>₹{v.mrp}</Text>
-                      ) : null}
+              {(variantProduct?.variants || []).map((v, idx) => {
+                const varOos = v.stock !== undefined && Number(v.stock) <= 0;
+                return (
+                  <TouchableOpacity
+                    key={`${v.label}-${idx}`}
+                    style={[styles.variantOptionRow, varOos && { opacity: 0.65 }]}
+                    disabled={varOos}
+                    onPress={() => handleSelectVariant(v)}
+                    activeOpacity={0.8}
+                  >
+                    <View>
+                      <Text style={styles.variantLabel}>{v.label}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                        <Text style={styles.variantPrice}>₹{v.price}</Text>
+                        {v.mrp && Number(v.mrp) > Number(v.price) ? (
+                          <Text style={styles.variantMrp}>₹{v.mrp}</Text>
+                        ) : null}
+                      </View>
                     </View>
-                  </View>
-                  <View style={styles.variantAddPill}>
-                    <Text style={styles.variantAddText}>ADD</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
+                    <View style={[styles.variantAddPill, varOos && { backgroundColor: '#FEE2E2' }]}>
+                      <Text style={[styles.variantAddText, varOos && { color: '#DC2626' }]}>
+                        {varOos ? 'OUT OF STOCK' : 'ADD'}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </TouchableOpacity>
         </Modal>

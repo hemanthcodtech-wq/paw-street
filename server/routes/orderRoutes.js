@@ -45,8 +45,28 @@ const deductStockForOrder = async (order) => {
     }
 
     if (productDoc && productDoc.type !== 'service') {
-      const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 10;
-      productDoc.stock = Math.max(0, currentStock - qty);
+      const variantLabel = String(
+        item.serviceMode || item.weight || item.selectedSize || (/\(([^)]+)\)$/.exec(item.title || '')?.[1]) || ''
+      ).trim().toLowerCase();
+      if (Array.isArray(productDoc.variants) && productDoc.variants.length > 0 && variantLabel) {
+        const matchIdx = productDoc.variants.findIndex(
+          (v) => String(v.label || '').trim().toLowerCase() === variantLabel
+        );
+        if (matchIdx >= 0) {
+          const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number'
+            ? productDoc.variants[matchIdx].stock
+            : (typeof productDoc.stock === 'number' ? productDoc.stock : 10);
+          productDoc.variants[matchIdx].stock = Math.max(0, curVarStock - qty);
+          productDoc.markModified('variants');
+          productDoc.stock = productDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
+        } else {
+          const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 10;
+          productDoc.stock = Math.max(0, currentStock - qty);
+        }
+      } else {
+        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 10;
+        productDoc.stock = Math.max(0, currentStock - qty);
+      }
       await productDoc.save();
     }
   }
@@ -87,8 +107,26 @@ const restoreStockForOrder = async (order) => {
     }
 
     if (productDoc && productDoc.type !== 'service') {
-      const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
-      productDoc.stock = currentStock + qty;
+      const variantLabel = String(
+        item.serviceMode || item.weight || item.selectedSize || (/\(([^)]+)\)$/.exec(item.title || '')?.[1]) || ''
+      ).trim().toLowerCase();
+      if (Array.isArray(productDoc.variants) && productDoc.variants.length > 0 && variantLabel) {
+        const matchIdx = productDoc.variants.findIndex(
+          (v) => String(v.label || '').trim().toLowerCase() === variantLabel
+        );
+        if (matchIdx >= 0) {
+          const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number' ? productDoc.variants[matchIdx].stock : 0;
+          productDoc.variants[matchIdx].stock = curVarStock + qty;
+          productDoc.markModified('variants');
+          productDoc.stock = productDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
+        } else {
+          const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
+          productDoc.stock = currentStock + qty;
+        }
+      } else {
+        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
+        productDoc.stock = currentStock + qty;
+      }
       await productDoc.save();
     }
   }

@@ -703,6 +703,21 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
           : deliveryMode === 'home_service' ? ['At-Home Service'] : ['Clinic / Spa Visit'])
       : [];
 
+    const cleanedVariants = Array.isArray(req.body.variants)
+      ? req.body.variants
+          .filter((v) => v && v.label && Number(v.price) > 0)
+          .map((v) => ({
+            label: String(v.label).trim(),
+            price: Number(v.price),
+            mrp: Number(v.mrp) || Number(v.price),
+            stock: v.stock !== undefined && v.stock !== '' ? Math.max(0, Number(v.stock) || 0) : 0
+          }))
+      : [];
+    const rawStockInput = stockCount !== undefined && stockCount !== '' ? stockCount : req.body.stock;
+    const resolvedStock = cleanedVariants.length > 0
+      ? cleanedVariants.reduce((sum, v) => sum + v.stock, 0)
+      : (rawStockInput !== undefined && rawStockInput !== '' ? Math.max(0, Number(rawStockInput) || 0) : (isService ? 999 : 10));
+
     const newProduct = await Product.create({
       title: finalTitle,
       brand: req.body.brand || '',
@@ -720,16 +735,8 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
       type: isService ? 'service' : 'product',
       price: Number(price) || 0,
       mrp: Number(mrp) || Number(price) || 0,
-      stock: Number(stockCount) || (isService ? 999 : 10),
-      variants: Array.isArray(req.body.variants)
-        ? req.body.variants
-            .filter((v) => v && v.label && Number(v.price) > 0)
-            .map((v) => ({
-              label: String(v.label).trim(),
-              price: Number(v.price),
-              mrp: Number(v.mrp) || Number(v.price)
-            }))
-        : [],
+      stock: resolvedStock,
+      variants: cleanedVariants,
       primaryImage: primaryImage || image || '',
       images: (primaryImage || image) ? [primaryImage || image] : [],
       serviceModes: normalizedServiceModes,
@@ -830,7 +837,20 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
     delete updates.vendorName;
     delete updates._id;
     if (updates.name && !updates.title) updates.title = updates.name;
-    if (updates.stockCount !== undefined) updates.stock = updates.stockCount;
+    if (updates.stockCount !== undefined) updates.stock = Math.max(0, Number(updates.stockCount) || 0);
+    if (Array.isArray(updates.variants)) {
+      updates.variants = updates.variants
+        .filter((v) => v && v.label && Number(v.price) > 0)
+        .map((v) => ({
+          label: String(v.label).trim(),
+          price: Number(v.price),
+          mrp: Number(v.mrp) || Number(v.price),
+          stock: v.stock !== undefined && v.stock !== '' ? Math.max(0, Number(v.stock) || 0) : 0
+        }));
+      if (updates.variants.length > 0) {
+        updates.stock = updates.variants.reduce((sum, v) => sum + v.stock, 0);
+      }
+    }
     if (updates.image && !updates.primaryImage) updates.primaryImage = updates.image;
     if (product.type === 'service' && updates.deliveryMode) {
       updates.serviceModes = updates.deliveryMode === 'both'

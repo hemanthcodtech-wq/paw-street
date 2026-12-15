@@ -247,9 +247,14 @@ export default function VendorProductsScreen({ navigation }) {
         : selectedCategory === 'Pets for Sale'
           ? isPetSaleItem(p)
           : (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
+    const effStock =
+      Array.isArray(p.variants) && p.variants.length > 0 && p.variants.some((v) => v && v.stock !== undefined)
+        ? p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+        : Number(p.stock ?? p.stockCount ?? 0) || 0;
+    const itemInStock = effStock > 0 && p.inStock !== false;
     const matchStock =
       stockFilter === 'All Stock Status' ||
-      (stockFilter === 'In Stock Only' ? (p.stock || 0) > 0 : (p.stock || 0) <= 0);
+      (stockFilter === 'In Stock Only' ? itemInStock : !itemInStock);
     return matchSearch && matchSection && matchCat && matchStock;
   });
 
@@ -512,7 +517,11 @@ export default function VendorProductsScreen({ navigation }) {
               {validVarPrices.length > 0 ? `From ₹${displayPrice}` : `₹${displayPrice}`}
             </Text>
             {!isServiceItem(item) && (
-              <Text style={styles.stockCount}>Stock: {item.stock}</Text>
+              <Text style={styles.stockCount} numberOfLines={2}>
+                {Array.isArray(item.variants) && item.variants.length > 0
+                  ? item.variants.map((v) => `${v.label}: ${v.stock ?? item.stock ?? 0}`).join(' · ')
+                  : `Stock: ${item.stock}`}
+              </Text>
             )}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
               <TouchableOpacity

@@ -153,19 +153,99 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [stock, setStock] = useState(
     editingProduct?.stock !== undefined && editingProduct?.stock !== null
       ? String(editingProduct.stock)
-      : mode === 'pets'
-        ? '1'
-        : '25'
+      : editingProduct?.stockCount !== undefined && editingProduct?.stockCount !== null
+        ? String(editingProduct.stockCount)
+        : mode === 'pets'
+          ? '1'
+          : '25'
   );
   const [petType, setPetType] = useState(editingProduct?.petType || PET_TYPES[0]);
   const [weight, setWeight] = useState(editingProduct?.weight || '');
   const [description, setDescription] = useState(editingProduct?.description || '');
+  const [descSelection, setDescSelection] = useState({ start: 0, end: 0 });
+
+  const normalizePastedMobileDesc = (txt = '') =>
+    String(txt)
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .replace(/^[\t ]*[▪◦●]\s*/gm, '• ')
+      .replace(/^[\t ]*o\s+(?=[A-Za-z0-9])/gm, '• ');
+
+  const handleDescriptionChange = (nextRaw) => {
+    const normalized = normalizePastedMobileDesc(nextRaw);
+    // Auto-continue bullet or numbered list when user hits Enter
+    if (normalized.length === description.length + 1) {
+      let diffIdx = -1;
+      for (let i = 0; i < normalized.length; i++) {
+        if (normalized[i] !== description[i]) {
+          diffIdx = i;
+          break;
+        }
+      }
+      if (diffIdx >= 0 && normalized[diffIdx] === '\n') {
+        const lineStart = normalized.lastIndexOf('\n', Math.max(0, diffIdx - 1)) + 1;
+        const prevLine = normalized.slice(lineStart, diffIdx);
+        const numMatch = /^(\d+)([.)])\s+(.*)$/.exec(prevLine);
+        const bulletMatch = /^([•\-*])\s+(.*)$/.exec(prevLine);
+        if (numMatch || bulletMatch) {
+          const body = numMatch ? numMatch[3] : bulletMatch[2];
+          if (!body.trim()) {
+            // Double Enter on empty list marker -> exit list cleanly
+            setDescription(normalized.slice(0, lineStart) + '\n' + normalized.slice(diffIdx + 1));
+            return;
+          }
+          const nextPrefix = numMatch ? `${Number(numMatch[1]) + 1}. ` : '• ';
+          setDescription(normalized.slice(0, diffIdx + 1) + nextPrefix + normalized.slice(diffIdx + 1));
+          return;
+        }
+      }
+    }
+    setDescription(normalized);
+  };
+
+  const applyDescFormat = (formatMode) => {
+    const cur = description || '';
+    const stripPrefix = (line) => line.replace(/^\s*(?:\d+[.)]\s*|[•●▪◦\-*]\s+)/, '');
+
+    if (!cur.trim()) {
+      setDescription(formatMode === 'numbered' ? '1. ' : formatMode === 'bullet' ? '• ' : '');
+      return;
+    }
+
+    const start = descSelection?.start ?? 0;
+    const end = descSelection?.end ?? cur.length;
+    const hasSel = end > start;
+    const rangeStart = hasSel ? cur.lastIndexOf('\n', Math.max(0, start - 1)) + 1 : 0;
+    const nextNl = hasSel ? cur.indexOf('\n', end) : -1;
+    const rangeEnd = hasSel ? (nextNl === -1 ? cur.length : nextNl) : cur.length;
+
+    const slice = cur.slice(rangeStart, rangeEnd);
+    let numCounter = 1;
+    const transformed = slice
+      .split('\n')
+      .map((line) => {
+        if (!line.trim()) return '';
+        const clean = stripPrefix(line).trim();
+        if (formatMode === 'numbered') return `${numCounter++}. ${clean}`;
+        if (formatMode === 'bullet') return `• ${clean}`;
+        return clean;
+      })
+      .join('\n');
+
+    setDescription(cur.slice(0, rangeStart) + transformed + cur.slice(rangeEnd));
+  };
   const [variants, setVariants] = useState(
     Array.isArray(editingProduct?.variants)
       ? editingProduct.variants.map((v) => ({
           label: v.label || '',
           price: v.price ? String(v.price) : '',
           mrp: v.mrp ? String(v.mrp) : '',
+          stock:
+            v.stock !== undefined && v.stock !== null && v.stock !== ''
+              ? String(v.stock)
+              : editingProduct?.stock !== undefined && editingProduct?.stock !== null
+                ? String(editingProduct.stock)
+                : '0',
         }))
       : []
   );
@@ -590,12 +670,19 @@ export default function VendorAddProductScreen({ navigation, route }) {
       const isSizesMode = pricingMode === 'sizes';
       if (isSizesMode) {
         if (variants.length === 0) {
-          Alert.alert('Required', 'Please add at least one Pack Size with Selling Price.');
+          Alert.alert('Required', 'Please add at least one Pack Size with Selling Price and Stock.');
           return;
         }
-        const hasInvalidVariant = variants.some((v) => !v.label.trim() || !(Number(v.price) > 0));
+        const hasInvalidVariant = variants.some(
+          (v) =>
+            !v.label.trim() ||
+            !(Number(v.price) > 0) ||
+            String(v.stock ?? '').trim() === '' ||
+            Number(v.stock) < 0 ||
+            Number.isNaN(Number(v.stock))
+        );
         if (hasInvalidVariant) {
-          Alert.alert('Required', 'Please enter Size / Qty and Selling Price for all added pack sizes.');
+          Alert.alert('Required', 'Please enter Size / Qty, Selling Price, and Stock quantity for all added pack sizes.');
           return;
         }
       } else if (!price.trim() || !(Number(price) > 0)) {
@@ -610,11 +697,15 @@ export default function VendorAddProductScreen({ navigation, route }) {
               label: v.label.trim(),
               price: Number(v.price),
               mrp: Number(v.mrp) || Number(v.price),
+              stock: Math.max(0, Number(v.stock) || 0),
             }))
         : [];
       const baseVariant = cleanedVariants.length > 0
         ? cleanedVariants.reduce((min, v) => (v.price < min.price ? v : min), cleanedVariants[0])
         : null;
+      const resolvedTotalStock = isSizesMode
+        ? cleanedVariants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+        : (stock === '' ? 0 : Math.max(0, Number(stock)));
       payload = {
         name: name.trim(),
         brand: brand.trim(),
@@ -622,7 +713,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         isCustomCategory: isCustom,
         price: baseVariant ? baseVariant.price : Number(price),
         mrp: baseVariant ? baseVariant.mrp : (mrp ? Number(mrp) : Number(price)),
-        stock: stock === '' ? 0 : Math.max(0, Number(stock)),
+        stock: resolvedTotalStock,
         petType: editingProduct?.petType || 'All Pets',
         weight: weight.trim(),
         description: description.trim(),
@@ -1360,7 +1451,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                   onPress={() => {
                     setPricingMode('sizes');
                     if (variants.length === 0) {
-                      setVariants([{ label: '', price: '', mrp: '' }]);
+                      setVariants([{ label: '', price: '', mrp: '', stock: '' }]);
                     }
                   }}
                 >
@@ -1378,44 +1469,56 @@ export default function VendorAddProductScreen({ navigation, route }) {
               </View>
 
               {pricingMode === 'manual' && (
-                <View style={styles.row}>
-                  <View style={[styles.col, { marginRight: 10 }]}>
-                    <Text style={styles.label}>Selling Price (₹) *</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="849"
-                      placeholderTextColor="#9CA3AF"
-                      keyboardType="numeric"
-                      value={price}
-                      onChangeText={setPrice}
-                    />
+                <>
+                  <View style={styles.row}>
+                    <View style={[styles.col, { marginRight: 10 }]}>
+                      <Text style={styles.label}>Selling Price (₹) *</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="849"
+                        placeholderTextColor="#9CA3AF"
+                        keyboardType="numeric"
+                        value={price}
+                        onChangeText={setPrice}
+                      />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>MRP (₹)</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="999"
+                        placeholderTextColor="#9CA3AF"
+                        keyboardType="numeric"
+                        value={mrp}
+                        onChangeText={setMrp}
+                      />
+                    </View>
                   </View>
-                  <View style={styles.col}>
-                    <Text style={styles.label}>MRP (₹)</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="999"
-                      placeholderTextColor="#9CA3AF"
-                      keyboardType="numeric"
-                      value={mrp}
-                      onChangeText={setMrp}
-                    />
-                  </View>
-                </View>
+
+                  <Text style={styles.label}>Stock Quantity *</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="25"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    value={stock}
+                    onChangeText={setStock}
+                  />
+                </>
               )}
 
               {pricingMode === 'sizes' && (
                 <View style={styles.variantsSection}>
                   <View style={styles.variantsHeader}>
                     <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text style={styles.variantsTitle}>Pack Sizes / Quantities *</Text>
+                      <Text style={styles.variantsTitle}>Pack Sizes & Stock *</Text>
                       <Text style={styles.variantsSub}>
-                        e.g. 1 kg, 2 kg, 200 ml, 1 Piece
+                        Set Size / Qty, Price, MRP, and Inventory Stock per size
                       </Text>
                     </View>
                     <TouchableOpacity
                       style={styles.addVariantBtn}
-                      onPress={() => setVariants((prev) => [...prev, { label: '', price: '', mrp: '' }])}
+                      onPress={() => setVariants((prev) => [...prev, { label: '', price: '', mrp: '', stock: '' }])}
                     >
                       <Ionicons name="add" size={15} color="#FFFFFF" />
                       <Text style={styles.addVariantText}>Add Size</Text>
@@ -1446,11 +1549,11 @@ export default function VendorAddProductScreen({ navigation, route }) {
                           <Ionicons name="trash-outline" size={18} color="#DC2626" />
                         </TouchableOpacity>
                       </View>
-                      <View style={[styles.row, { marginTop: 8 }]}>
-                        <View style={[styles.col, { marginRight: 8 }]}>
+                      <View style={[styles.row, { marginTop: 8, gap: 6 }]}>
+                        <View style={styles.col}>
                           <TextInput
                             style={styles.input}
-                            placeholder="Selling Price (₹) *"
+                            placeholder="Price ₹ *"
                             placeholderTextColor="#9CA3AF"
                             keyboardType="numeric"
                             value={v.price}
@@ -1464,7 +1567,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                         <View style={styles.col}>
                           <TextInput
                             style={styles.input}
-                            placeholder="MRP (₹)"
+                            placeholder="MRP ₹"
                             placeholderTextColor="#9CA3AF"
                             keyboardType="numeric"
                             value={v.mrp}
@@ -1475,32 +1578,59 @@ export default function VendorAddProductScreen({ navigation, route }) {
                             }
                           />
                         </View>
+                        <View style={styles.col}>
+                          <TextInput
+                            style={styles.input}
+                            placeholder="Stock *"
+                            placeholderTextColor="#9CA3AF"
+                            keyboardType="numeric"
+                            value={v.stock !== undefined && v.stock !== null ? String(v.stock) : ''}
+                            onChangeText={(txt) =>
+                              setVariants((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, stock: txt } : item))
+                              )
+                            }
+                          />
+                        </View>
                       </View>
                     </View>
                   ))}
                 </View>
               )}
 
-              <Text style={styles.label}>Stock Quantity</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 }}>
+                <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>Product Description</Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <TouchableOpacity
+                    onPress={() => applyDescFormat('numbered')}
+                    style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400E' }}>1. Numbered</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => applyDescFormat('bullet')}
+                    style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#1E293B' }}>• Bullets</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => applyDescFormat('paragraph')}
+                    style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>¶ Para</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
               <TextInput
-                style={styles.input}
-                placeholder="25"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="numeric"
-                value={stock}
-                onChangeText={setStock}
-              />
-
-              <Text style={styles.label}>Product Description</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                placeholder="Enter product details, ingredients, feeding guide, benefits..."
+                style={[styles.input, styles.textArea, { minHeight: 110 }]}
+                placeholder="Paste or type details — use 1. Numbered, • Bullets, or ¶ Para above..."
                 placeholderTextColor="#9CA3AF"
                 multiline
-                numberOfLines={4}
+                numberOfLines={5}
                 textAlignVertical="top"
                 value={description}
-                onChangeText={setDescription}
+                onChangeText={handleDescriptionChange}
+                onSelectionChange={(e) => setDescSelection(e.nativeEvent.selection)}
               />
             </>
           )}

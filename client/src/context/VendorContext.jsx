@@ -764,7 +764,7 @@ export function VendorProvider({ children }) {
     const product = products.find(p => p.id === id || p._id === id);
     if (product) {
       const inStock = !product.inStock;
-      const stockCount = !inStock ? (product.stockCount > 0 ? product.stockCount : 10) : 0;
+      const stockCount = inStock ? (product.stockCount > 0 ? product.stockCount : 10) : 0;
       await updateProduct(id, { inStock, stockCount });
     }
   };

@@ -60,6 +60,7 @@ function normalizeProduct(p) {
           size: v.label || v.size || 'Option',
           price: Number(v.price) || 0,
           mrp: Number(v.mrp) || Number(v.price) || 0,
+          stock: v.stock !== undefined && v.stock !== null ? Number(v.stock) : (p.stock || 0),
           isDefault: idx === 0
         }))
       : (p.sizes || []),
@@ -95,7 +96,8 @@ export default function ProductDetailPage() {
         const norm = normalizeProduct(res.product);
         setProduct(norm);
         if (norm.sizes && norm.sizes.length > 0) {
-          setSelectedSize(norm.sizes[0].size);
+          const firstInStock = norm.sizes.find(s => s.stock === undefined || Number(s.stock) > 0);
+          setSelectedSize((firstInStock || norm.sizes[0]).size);
         }
 
         // Fetch related products
@@ -151,8 +153,13 @@ export default function ProductDetailPage() {
   const activeSizeObj = product.sizes?.find(s => s.size === selectedSize) || {
     size: selectedSize,
     price: product.price,
-    mrp: product.mrp
+    mrp: product.mrp,
+    stock: product.stockCount
   };
+  const isSelectedSizeOutOfStock =
+    activeSizeObj?.stock !== undefined && activeSizeObj?.stock !== null
+      ? Number(activeSizeObj.stock) <= 0
+      : !product.inStock || product.stockCount <= 0;
   
   const currentPrice = activeSizeObj.price;
   const currentMrp = activeSizeObj.mrp;
@@ -315,18 +322,23 @@ export default function ProductDetailPage() {
                 <div className="flex flex-wrap gap-2">
                   {product.sizes.map((s) => {
                     const isSelected = selectedSize === s.size;
+                    const sizeOos = s.stock !== undefined && s.stock !== null && Number(s.stock) <= 0;
                     return (
                       <button
                         key={s.size}
                         type="button"
                         onClick={() => setSelectedSize(s.size)}
                         className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                          isSelected
-                            ? 'bg-white text-slate-900 border-2 border-slate-900 shadow-2xs font-extrabold'
-                            : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200'
+                          sizeOos
+                            ? isSelected
+                              ? 'bg-rose-50 text-rose-700 border-2 border-rose-500'
+                              : 'bg-rose-50/50 text-rose-500 border border-rose-200 line-through'
+                            : isSelected
+                              ? 'bg-white text-slate-900 border-2 border-slate-900 shadow-2xs font-extrabold'
+                              : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200'
                         }`}
                       >
-                        {s.size}
+                        {s.size}{sizeOos ? ' (Out of Stock)' : ''}
                       </button>
                     );
                   })}
@@ -360,16 +372,26 @@ export default function ProductDetailPage() {
             <div className="space-y-2 pt-2">
               <button
                 type="button"
+                disabled={isSelectedSizeOutOfStock}
                 onClick={handleAddToCart}
-                className="w-full py-3.5 bg-[#E5A015] hover:bg-[#D49010] active:scale-98 text-slate-950 font-bold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2"
+                className={`w-full py-3.5 font-bold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 ${
+                  isSelectedSizeOutOfStock
+                    ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                    : 'bg-[#E5A015] hover:bg-[#D49010] active:scale-98 text-slate-950'
+                }`}
               >
-                <span>Add to Cart</span>
+                <span>{isSelectedSizeOutOfStock ? 'Out of Stock' : 'Add to Cart'}</span>
               </button>
 
               <button
                 type="button"
+                disabled={isSelectedSizeOutOfStock}
                 onClick={handleBuyNow}
-                className="w-full py-3 bg-white hover:bg-slate-50 active:scale-98 text-slate-900 font-bold text-sm rounded-xl border border-slate-200 shadow-2xs transition-all flex items-center justify-center gap-2"
+                className={`w-full py-3 font-bold text-sm rounded-xl border shadow-2xs transition-all flex items-center justify-center gap-2 ${
+                  isSelectedSizeOutOfStock
+                    ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                    : 'bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border-slate-200'
+                }`}
               >
                 <span>Buy Now</span>
               </button>
@@ -436,7 +458,35 @@ export default function ProductDetailPage() {
         <div className="text-sm text-slate-600 leading-relaxed">
           {activeTab === 'desc' && (
             <div className="space-y-4">
-              <p>{product.description || 'No detailed description available.'}</p>
+              {product.description ? (
+                <div className="space-y-2">
+                  {String(product.description).split(/\r?\n/).map((rawLine, idx) => {
+                    const line = rawLine.trim();
+                    if (!line) return <div key={idx} className="h-1.5" />;
+                    const numMatch = /^(\d+[.)])\s+(.+)$/.exec(line);
+                    if (numMatch) {
+                      return (
+                        <div key={idx} className="flex items-start gap-2.5 text-slate-700 leading-relaxed">
+                          <span className="font-bold text-slate-900 min-w-[22px] shrink-0">{numMatch[1]}</span>
+                          <span>{numMatch[2]}</span>
+                        </div>
+                      );
+                    }
+                    const bulletMatch = /^[•●▪◦\-*]\s*(.+)$/.exec(line);
+                    if (bulletMatch) {
+                      return (
+                        <div key={idx} className="flex items-start gap-2.5 text-slate-700 leading-relaxed">
+                          <span className="font-black text-amber-600 shrink-0">•</span>
+                          <span>{bulletMatch[1]}</span>
+                        </div>
+                      );
+                    }
+                    return <p key={idx} className="text-slate-600 leading-relaxed">{line}</p>;
+                  })}
+                </div>
+              ) : (
+                <p>No detailed description available.</p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
                   <h6 className="font-heading font-bold text-xs text-slate-800 mb-1">Pet Type</h6>
