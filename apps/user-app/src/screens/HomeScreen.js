@@ -204,14 +204,30 @@ export default function HomeScreen({ navigation }) {
     petsForSaleList.slice(5, 10),
   ].filter((row) => row.length > 0);
 
-  const essentialCategoryRows = ESSENTIAL_CATEGORIES.map((catName) => {
-    const items = filteredProducts.filter((p) => {
+  const essentialCardWidth = Math.floor((bannerWidth - 10) / 2);
+
+  const popularEssentialsList = filteredProducts
+    .filter((p) => {
       const c = String(p.category || '').toLowerCase();
       if (c.includes('pets for sale') || c.includes('pet-sale')) return false;
-      return c.includes(catName.toLowerCase()) || (catName === 'Accessories' && c.includes('accessor'));
+      return Boolean(p.isPopularEssential);
+    })
+    .sort((a, b) => {
+      const tA = new Date(a.popularEssentialAddedAt || a.updatedAt || a.createdAt || 0).getTime() || 0;
+      const tB = new Date(b.popularEssentialAddedAt || b.updatedAt || b.createdAt || 0).getTime() || 0;
+      return tB - tA;
     });
-    return { catName, items };
-  }).filter((row) => row.items.length > 0);
+
+  const popularEssentialRows = (() => {
+    if (popularEssentialsList.length === 0) return [];
+    const maxRows = 5;
+    const perRow = Math.max(2, Math.ceil(popularEssentialsList.length / maxRows));
+    const rows = [];
+    for (let i = 0; i < popularEssentialsList.length && rows.length < maxRows; i += perRow) {
+      rows.push(popularEssentialsList.slice(i, i + perRow));
+    }
+    return rows;
+  })();
 
   return (
     <SafeScreen backgroundColor={colors.background}>
@@ -516,8 +532,8 @@ export default function HomeScreen({ navigation }) {
         </View>
       </View>
 
-      {/* Popular Pet Essentials (Category horizontal rows: up to 10 items + View More -> Shop) */}
-      {essentialCategoryRows.length > 0 && (
+      {/* Popular Pet Essentials (Vendor-marked products, newest first, up to 5 horizontal rows of 2+ visible) */}
+      {popularEssentialRows.length > 0 && (
         <View style={[styles.productsSection, { marginTop: 18 }]}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Popular Pet Essentials</Text>
@@ -526,65 +542,57 @@ export default function HomeScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          {essentialCategoryRows.map(({ catName, items }) => (
-            <View key={catName} style={{ marginTop: 14 }}>
-              <View style={[styles.sectionHeaderRow, { marginBottom: 8 }]}>
-                <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName, navTs: Date.now() })}>
-                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{catName}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName, navTs: Date.now() })}>
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primaryDark }}>View More →</Text>
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 10, paddingRight: 16 }}
-              >
-                {items.slice(0, 10).map((prod) => (
-                  <TouchableOpacity
-                    key={prod.id}
-                    style={[styles.productCard, { width: 152, marginBottom: 0 }]}
-                    activeOpacity={0.85}
-                    onPress={() => navigation.navigate('ProductDetail', { product: prod })}
-                  >
-                    {prod.image ? (
-                      <Image source={{ uri: prod.image }} style={styles.productImg} />
-                    ) : (
-                      <View style={[styles.productImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
-                        <Ionicons name="cube-outline" size={28} color="#CBD5E1" />
-                      </View>
-                    )}
-                    <Text style={styles.productBrand} numberOfLines={1}>{prod.brand}</Text>
-                    <Text style={styles.productName} numberOfLines={2}>{prod.name}</Text>
-                    {!!prod.weight && (
-                      <Text style={[styles.weightText, { marginTop: 2 }]} numberOfLines={1}>{prod.weight}</Text>
-                    )}
-                    <View style={[styles.priceRow, { marginTop: 6 }]}>
-                      <View>
-                        <Text style={styles.price}>₹{prod.price}</Text>
-                        {!!prod.originalPrice && (
-                          <Text style={styles.oldPrice}>₹{prod.originalPrice}</Text>
-                        )}
-                      </View>
-                      <TouchableOpacity
-                        style={styles.addCartBtn}
-                        onPress={() => {
-                          if (Array.isArray(prod.variants) && prod.variants.length > 0) {
-                            navigation.navigate('ProductDetail', { product: prod });
-                            return;
-                          }
-                          addToCart(prod);
-                        }}
-                      >
-                        <Text style={styles.addCartText}>+ ADD</Text>
-                      </TouchableOpacity>
+          {popularEssentialRows.map((rowItems, rowIdx) => (
+            <ScrollView
+              key={`popular-essential-row-${rowIdx}`}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 10, paddingRight: 16, marginTop: rowIdx === 0 ? 10 : 10 }}
+            >
+              {rowItems.map((prod) => (
+                <TouchableOpacity
+                  key={prod.id}
+                  style={[styles.productCard, { width: essentialCardWidth, marginBottom: 0 }]}
+                  activeOpacity={0.85}
+                  onPress={() => navigation.navigate('ProductDetail', { product: prod })}
+                >
+                  {prod.image ? (
+                    <Image source={{ uri: prod.image }} style={styles.productImg} />
+                  ) : (
+                    <View style={[styles.productImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
+                      <Ionicons name="cube-outline" size={28} color="#CBD5E1" />
                     </View>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
+                  )}
+                  <Text style={styles.productBrand} numberOfLines={1}>
+                    {prod.category ? `${prod.category}${prod.brand ? ` • ${prod.brand}` : ''}` : prod.brand}
+                  </Text>
+                  <Text style={styles.productName} numberOfLines={2}>{prod.name}</Text>
+                  {!!prod.weight && (
+                    <Text style={[styles.weightText, { marginTop: 2 }]} numberOfLines={1}>{prod.weight}</Text>
+                  )}
+                  <View style={[styles.priceRow, { marginTop: 6 }]}>
+                    <View>
+                      <Text style={styles.price}>₹{prod.price}</Text>
+                      {!!prod.originalPrice && (
+                        <Text style={styles.oldPrice}>₹{prod.originalPrice}</Text>
+                      )}
+                    </View>
+                    <TouchableOpacity
+                      style={styles.addCartBtn}
+                      onPress={() => {
+                        if (Array.isArray(prod.variants) && prod.variants.length > 0) {
+                          navigation.navigate('ProductDetail', { product: prod });
+                          return;
+                        }
+                        addToCart(prod);
+                      }}
+                    >
+                      <Text style={styles.addCartText}>+ ADD</Text>
+                    </TouchableOpacity>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           ))}
         </View>
       )}

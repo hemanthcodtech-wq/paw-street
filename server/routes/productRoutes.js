@@ -134,6 +134,8 @@ router.get('/', async (req, res) => {
         title: obj.title || obj.name,
         primaryImage: img,
         image: img,
+        isPopularEssential: Boolean(obj.isPopularEssential),
+        popularEssentialAddedAt: obj.popularEssentialAddedAt || obj.createdAt || null,
         effectiveLocation: svcLoc
       };
     });

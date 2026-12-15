@@ -161,6 +161,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
   );
   const [petType, setPetType] = useState(editingProduct?.petType || PET_TYPES[0]);
   const [weight, setWeight] = useState(editingProduct?.weight || '');
+  const [isPopularEssential, setIsPopularEssential] = useState(Boolean(editingProduct?.isPopularEssential));
   const [description, setDescription] = useState(editingProduct?.description || '');
   const [descSelection, setDescSelection] = useState({ start: 0, end: 0 });
 
@@ -755,6 +756,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         stock: resolvedTotalStock,
         petType: editingProduct?.petType || 'All Pets',
         weight: weight.trim(),
+        isPopularEssential: Boolean(isPopularEssential),
         description: description.trim(),
         variants: cleanedVariants,
         image: image || '',
@@ -1630,6 +1632,46 @@ export default function VendorAddProductScreen({ navigation, route }) {
                   ))}
                 </View>
               )}
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setIsPopularEssential((prev) => !prev)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  backgroundColor: isPopularEssential ? '#FFFBEB' : '#F8FAFC',
+                  borderWidth: 1.5,
+                  borderColor: isPopularEssential ? '#F59E0B' : '#CBD5E1',
+                  borderRadius: 14,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  marginTop: 14,
+                }}
+              >
+                <View
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 6,
+                    borderWidth: 2,
+                    borderColor: isPopularEssential ? '#D97706' : '#94A3B8',
+                    backgroundColor: isPopularEssential ? '#F59E0B' : '#FFFFFF',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {isPopularEssential && <Ionicons name="checkmark" size={15} color="#FFFFFF" />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>
+                    Show in Popular Pet Essentials (Home Page)
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                    Tick this to display this product on the User App Home Page (newest items appear first).
+                  </Text>
+                </View>
+              </TouchableOpacity>
 
               {renderDescriptionEditor(
                 'Product Description',

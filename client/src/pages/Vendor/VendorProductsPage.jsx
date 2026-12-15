@@ -674,6 +674,7 @@ export default function VendorProductsPage() {
       description: '',
       breed: '',
       ageYears: '',
+      isPopularEssential: false,
       variants: []
     });
     setShowAddProductModal(true);
@@ -725,7 +726,8 @@ export default function VendorProductsPage() {
       image: prod.image,
       description: prod.description || '',
       breed: prod.breed || '',
-      ageYears: prod.ageYears ?? ''
+      ageYears: prod.ageYears ?? '',
+      isPopularEssential: Boolean(prod.isPopularEssential)
     });
     setShowAddProductModal(true);
   };
@@ -790,6 +792,7 @@ export default function VendorProductsPage() {
           ...productFormData,
           category: resolvedCategory,
           isCustomCategory: isCustom,
+          isPopularEssential: Boolean(productFormData.isPopularEssential),
           variants: cleanedVariants,
           price: baseVar.price,
           mrp: baseVar.mrp,
@@ -804,6 +807,7 @@ export default function VendorProductsPage() {
           ...productFormData,
           category: resolvedCategory,
           isCustomCategory: isCustom,
+          isPopularEssential: Boolean(productFormData.isPopularEssential),
           variants: [],
           price: Number(productFormData.price),
           mrp: Number(productFormData.mrp) || Number(productFormData.price),
@@ -2037,6 +2041,25 @@ export default function VendorProductsPage() {
                       </div>
                     ))}
                   </div>
+                )}
+
+                {!isPetSaleForm && (
+                  <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(productFormData.isPopularEssential)}
+                      onChange={(e) => setProductFormData({ ...productFormData, isPopularEssential: e.target.checked })}
+                      className="mt-0.5 w-4 h-4 accent-amber-500 rounded cursor-pointer shrink-0"
+                    />
+                    <div>
+                      <span className="block text-xs font-black text-slate-900">
+                        Show in Popular Pet Essentials (Home Page)
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        Tick this to show this product under Popular Pet Essentials on the User App Home Page (newest items appear on top).
+                      </span>
+                    </div>
+                  </label>
                 )}
 
                 <div>

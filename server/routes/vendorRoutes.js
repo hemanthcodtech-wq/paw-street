@@ -635,6 +635,8 @@ router.get('/products', protect, authorizeRoles('vendor', 'admin'), async (req, 
       stockCount: typeof p.stock === 'number' ? p.stock : (p.type === 'service' ? 999 : 0),
       inStock: (p.stock || 0) > 0,
       isActive: p.status === 'approved',
+      isPopularEssential: Boolean(p.isPopularEssential),
+      popularEssentialAddedAt: p.popularEssentialAddedAt || null,
       status: p.status,
       image: p.primaryImage || (p.images && p.images[0]) || '',
       primaryImage: p.primaryImage || '',
@@ -718,12 +720,16 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
       ? cleanedVariants.reduce((sum, v) => sum + v.stock, 0)
       : (rawStockInput !== undefined && rawStockInput !== '' ? Math.max(0, Number(rawStockInput) || 0) : (isService ? 999 : 10));
 
+    const showInPopular = !isService && Boolean(req.body.isPopularEssential);
+
     const newProduct = await Product.create({
       title: finalTitle,
       brand: req.body.brand || '',
       weight: req.body.weight || '',
       description: description || '',
       category: category || (isService ? 'Grooming' : 'food'),
+      isPopularEssential: showInPopular,
+      popularEssentialAddedAt: showInPopular ? new Date() : null,
       serviceCategory: req.body.serviceCategory || '',
       deliveryChannel: req.body.deliveryChannel || 'home',
       features: Array.isArray(req.body.features) ? req.body.features : [],
@@ -863,6 +869,17 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
     }
     if (updates.isActive !== undefined) {
       updates.status = updates.isActive ? 'approved' : 'pending_approval';
+    }
+    if (updates.isPopularEssential !== undefined) {
+      const nextPopular = Boolean(updates.isPopularEssential);
+      updates.isPopularEssential = nextPopular;
+      if (nextPopular) {
+        if (!product.isPopularEssential || !product.popularEssentialAddedAt) {
+          updates.popularEssentialAddedAt = new Date();
+        }
+      } else {
+        updates.popularEssentialAddedAt = null;
+      }
     }
 
     const updated = await Product.findByIdAndUpdate(product._id, { $set: updates }, { new: true });
