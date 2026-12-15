@@ -16,6 +16,7 @@ import CatalogScreen from '../screens/CatalogScreen';
 import ProductDetailScreen from '../screens/ProductDetailScreen';
 import ServicesScreen from '../screens/ServicesScreen';
 import StoresScreen from '../screens/StoresScreen';
+import StoreDetailScreen from '../screens/StoreDetailScreen';
 import CartScreen from '../screens/CartScreen';
 import CheckoutScreen from '../screens/CheckoutScreen';
 import OrderSuccessScreen from '../screens/OrderSuccessScreen';
@@ -165,6 +166,7 @@ export default function AppNavigator() {
         <Stack.Screen name="LostPet" component={LostPetScreen} />
         <Stack.Screen name="ServiceDetail" component={ServiceDetailScreen} />
         <Stack.Screen name="ServiceCategory" component={ServiceCategoryScreen} />
+        <Stack.Screen name="StoreDetail" component={StoreDetailScreen} />
         <Stack.Screen name="Legal" component={LegalScreen} />
       </Stack.Navigator>
     </NavigationContainer>

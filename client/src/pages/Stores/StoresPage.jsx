@@ -22,43 +22,71 @@ export default function StoresPage() {
   const [stores, setStores] = useState([]);
   const [store, setStore] = useState(null);
   const [storeProducts, setStoreProducts] = useState([]);
+  const [selectedStoreCat, setSelectedStoreCat] = useState('All');
   const [loading, setLoading] = useState(true);
 
-  // Normalize a backend vendor document into a store UI object
-  const normalizeStore = (v) => ({
-    id: v._id,
-    name: v.storeName || 'Unknown Store',
-    isVerified: v.status === 'approved',
-    category: v.category || 'Pet Store',
-    address: v.location?.address || 'Hyderabad',
-    rating: v.rating || 4.5,
-    reviewsCount: v.reviewsCount || 0,
-    distance: v.location?.city || '1.5 km',
-    eta: '15-20 mins',
-    timing: v.isStoreOpen ? 'Open Now' : 'Closed',
-    featuredTags: v.businessTypes || [],
-    image: v.photos?.storeFront || '/images/hero_pets.jpg',
-    freeDeliveryAbove: v.serviceDeliveryModes?.homeServiceFee || 199
-  });
+  const normalizeStore = (v) => {
+    const cleanImg = (u) => {
+      const s = String(u || '').trim();
+      return s && !s.includes('/images/') ? s : '';
+    };
+    const seen = new Set();
+    const storeImages = [
+      { label: 'Storefront', url: cleanImg(v.photos?.storeFront) },
+      { label: 'Store Interior', url: cleanImg(v.photos?.interior) },
+      { label: 'Store Logo', url: cleanImg(v.photos?.logo) },
+      { label: 'Owner / Profile', url: cleanImg(v.photos?.profilePic) },
+    ].filter((entry) => {
+      if (!entry.url || seen.has(entry.url)) return false;
+      seen.add(entry.url);
+      return true;
+    });
+    return {
+      id: v._id,
+      name: v.storeName || 'Unknown Store',
+      isVerified: v.status === 'approved',
+      category: v.category || 'Pet Store',
+      address: v.location?.address || 'Hyderabad',
+      rating: v.rating || 4.5,
+      reviewsCount: v.reviewsCount || 0,
+      distance: v.location?.city || '1.5 km',
+      eta: '15-20 mins',
+      timing: v.isStoreOpen ? 'Open Now' : 'Closed',
+      featuredTags: v.businessTypes || [],
+      image: storeImages[0]?.url || '/images/hero_pets.jpg',
+      storeImages,
+      freeDeliveryAbove: v.serviceDeliveryModes?.homeServiceFee || 199
+    };
+  };
 
   // Normalize backend product doc into product UI object
-  const normalizeProduct = (p) => ({
-    id: p._id,
-    name: p.title,
-    brand: p.vendorName || 'PAW NEAR',
-    price: p.price,
-    mrp: p.mrp || p.price,
-    discountPercent: p.mrp && p.price ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0,
-    rating: p.rating || 4.5,
-    reviewsCount: p.reviewsCount || 0,
-    isTopPick: p.isFeatured || false,
-    isInstantDelivery: p.type !== 'service',
-    deliveryTimeMinutes: 20,
-    storeId: p.vendor,
-    storeName: p.vendorName,
-    image: p.primaryImage || '/images/prod_pedigree.jpg',
-    isService: p.type === 'service',
-  });
+  const normalizeProduct = (p) => {
+    const rawCat = String(p.category || 'Essentials').trim();
+    const categoryLabel =
+      rawCat.toLowerCase() === 'pet-sale' || rawCat.toLowerCase().includes('pets for sale')
+        ? 'Pets for Sale'
+        : rawCat.charAt(0).toUpperCase() + rawCat.slice(1);
+    return {
+      id: p._id,
+      name: p.title,
+      brand: p.vendorName || 'PAW NEAR',
+      category: rawCat,
+      categoryLabel,
+      price: p.price,
+      mrp: p.mrp || p.price,
+      discountPercent: p.mrp && p.price ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0,
+      rating: p.rating || 4.5,
+      reviewsCount: p.reviewsCount || 0,
+      isTopPick: p.isFeatured || false,
+      isInstantDelivery: p.type !== 'service',
+      deliveryTimeMinutes: 20,
+      storeId: p.vendor?._id || p.vendor,
+      storeName: p.vendorName,
+      image: p.primaryImage || '/images/prod_pedigree.jpg',
+      variants: Array.isArray(p.variants) ? p.variants : [],
+      isService: p.type === 'service',
+    };
+  };
 
   useEffect(() => {
     async function fetchData() {
@@ -72,7 +100,11 @@ export default function StoresPage() {
           
           const pRes = await api.getProducts(`vendorId=${storeId}`);
           if (pRes?.success && pRes.products) {
-            setStoreProducts(pRes.products.map(normalizeProduct));
+            const retailOnly = pRes.products.filter(
+              (p) => p.type !== 'service' && !String(p.category || '').toLowerCase().includes('service')
+            );
+            setStoreProducts(retailOnly.map(normalizeProduct));
+            setSelectedStoreCat('All');
           }
         } catch (err) {
           console.error(err);
@@ -99,6 +131,19 @@ export default function StoresPage() {
 
   // If a specific storeId is provided, show that store's detailed showcase
   if (storeId && store) {
+    const storeCatNames = ['All', ...Array.from(new Set(storeProducts.map((p) => p.categoryLabel || 'Essentials')))];
+    const visibleProducts =
+      selectedStoreCat === 'All'
+        ? storeProducts
+        : storeProducts.filter((p) => p.categoryLabel === selectedStoreCat);
+    const groupedProducts = Object.entries(
+      visibleProducts.reduce((acc, item) => {
+        const key = item.categoryLabel || 'Essentials';
+        if (!acc[key]) acc[key] = [];
+        acc[key].push(item);
+        return acc;
+      }, {})
+    );
 
     return (
       <div className="space-y-8 pb-12">
@@ -156,22 +201,86 @@ export default function StoresPage() {
           </div>
         </div>
 
-        {/* Store Catalog */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
+        {/* Horizontally Scrollable Store Onboarding Photos */}
+        {Array.isArray(store.storeImages) && store.storeImages.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-heading font-black text-slate-900 text-lg">
+                Store Photos ({store.storeImages.length})
+              </h2>
+              <span className="text-xs font-semibold text-amber-700">Scroll horizontally →</span>
+            </div>
+            <div className="flex overflow-x-auto gap-4 pb-2 snap-x hide-scrollbar">
+              {store.storeImages.map((imgObj, idx) => (
+                <div
+                  key={idx}
+                  className="w-72 sm:w-80 h-48 shrink-0 snap-start bg-white rounded-2xl border border-slate-200 p-2 relative overflow-hidden shadow-xs"
+                >
+                  <img
+                    src={imgObj.url}
+                    alt={imgObj.label}
+                    className="w-full h-full object-contain rounded-xl bg-slate-50"
+                  />
+                  <span className="absolute bottom-3 left-3 bg-slate-900/80 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                    {imgObj.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Store Catalog (Category-wise) */}
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-heading font-black text-slate-900 text-xl">
-              Products Available at this Store ({storeProducts.length})
+              Products at {store.name} ({storeProducts.length})
             </h2>
-            <Link to="/products" className="text-xs font-bold text-amber-600 hover:underline">
-              View All Products
+            <Link to="/stores" className="text-xs font-bold text-amber-600 hover:underline">
+              ← Back to Stores
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {storeProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          {storeCatNames.length > 1 && (
+            <div className="flex flex-wrap gap-2">
+              {storeCatNames.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedStoreCat(cat)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition ${
+                    selectedStoreCat === cat
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-amber-400'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {groupedProducts.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center text-slate-500 text-sm">
+              No products added by this store yet.
+            </div>
+          ) : (
+            groupedProducts.map(([catLabel, items]) => (
+              <div key={catLabel} className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-heading font-extrabold text-slate-900 text-lg">{catLabel}</h3>
+                  <span className="text-xs font-bold bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full border border-amber-200">
+                    {items.length} items
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {items.map((p) => (
+                    <ProductCard key={p.id} product={p} />
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     );
@@ -256,7 +365,7 @@ export default function StoresPage() {
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
               <span className="text-xs text-slate-500">Free delivery on ₹{store.freeDeliveryAbove}+</span>
               <Link
-                to={`/products?vendorId=${store.id}&storeName=${encodeURIComponent(store.name)}`}
+                to={`/store/${store.id}`}
                 className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1 group-hover:gap-1.5"
               >
                 <span>View Store Catalog</span>

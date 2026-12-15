@@ -431,7 +431,7 @@ router.get('/nearby-stores', async (req, res) => {
     const vendors = await Vendor.find({
       status: 'approved',
       isStoreOpen: { $ne: false }
-    }).populate('user', 'lat lng address city');
+    }).populate('user', 'lat lng address city storeImage avatar');
 
     const vanStores = vendors
       .filter((v) => {
@@ -457,10 +457,12 @@ router.get('/nearby-stores', async (req, res) => {
             : null;
         const enabledServices = (v.petVanServices || []).filter((s) => s.enabled !== false);
         const rawPhotoCandidates = [
-          v.photos?.logo,
           v.photos?.storeFront,
-          v.photos?.profilePic,
           v.photos?.interior,
+          v.photos?.profilePic,
+          v.photos?.logo,
+          v.user?.storeImage,
+          v.user?.avatar,
           v.storeImage,
           Array.isArray(v.photos) ? v.photos[0] : ''
         ];
@@ -526,10 +528,10 @@ router.post('/book-vendor-van', protect, async (req, res) => {
 
     const vendorLogo =
       [
-        vendor.photos?.logo,
         vendor.photos?.storeFront,
-        vendor.photos?.profilePic,
         vendor.photos?.interior,
+        vendor.photos?.profilePic,
+        vendor.photos?.logo,
         vendor.storeImage
       ].find((u) => typeof u === 'string' && u.trim() && !u.startsWith('/images/')) || '';
 

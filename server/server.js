@@ -386,14 +386,37 @@ app.get('/api/stores', async (req, res) => {
         ? Number(v.location.lng)
         : Number(v.user?.lng || v.location?.lng || 78.4350);
 
+      const cleanPhoto = (u) => {
+        const url = resolveMediaUrl(u);
+        return url && !url.includes('/images/') ? url : '';
+      };
+
+      const storeFrontUrl = cleanPhoto(v.photos?.storeFront);
+      const interiorUrl = cleanPhoto(v.photos?.interior);
+      const logoUrl = cleanPhoto(v.photos?.logo);
+      const profilePicUrl = cleanPhoto(v.photos?.profilePic);
+      const legacyUserImg = cleanPhoto(v.user?.storeImage) || cleanPhoto(v.user?.avatar);
+
       const rawImg =
-        v.photos?.storeFront ||
-        v.photos?.interior ||
-        v.photos?.profilePic ||
-        v.photos?.logo ||
-        v.user?.storeImage ||
-        v.user?.avatar ||
+        storeFrontUrl ||
+        interiorUrl ||
+        profilePicUrl ||
+        logoUrl ||
+        legacyUserImg ||
         '';
+
+      const seenUrls = new Set();
+      const storeImages = [
+        { label: 'Storefront', url: storeFrontUrl },
+        { label: 'Store Interior', url: interiorUrl },
+        { label: 'Store Logo', url: logoUrl },
+        { label: 'Owner / Profile', url: profilePicUrl },
+        { label: 'Store Photo', url: legacyUserImg },
+      ].filter((entry) => {
+        if (!entry.url || seenUrls.has(entry.url)) return false;
+        seenUrls.add(entry.url);
+        return true;
+      });
 
       const isOpen = typeof v.isStoreOpen === 'boolean' ? v.isStoreOpen : (v.user?.isOnline !== false);
       const addressParts = [v.location?.address, v.location?.city].filter(Boolean);
@@ -403,7 +426,14 @@ app.get('/api/stores', async (req, res) => {
         vendorId: v._id.toString(),
         userId: v.user?._id?.toString() || '',
         name: v.storeName || v.fullName || v.user?.storeName || v.user?.name || 'Pet Store',
-        image: resolveMediaUrl(rawImg),
+        image: rawImg,
+        photos: {
+          storeFront: storeFrontUrl,
+          interior: interiorUrl,
+          logo: logoUrl,
+          profilePic: profilePicUrl,
+        },
+        storeImages,
         address: addressParts.join(', ') || v.user?.address || v.user?.city || 'Hyderabad',
         lat,
         lng,

@@ -1009,7 +1009,14 @@ router.put('/profile', protect, async (req, res) => {
       const vendorSync = {};
       if (operatingHours !== undefined) vendorSync.operatingHours = operatingHours;
       if (storeName !== undefined) vendorSync.storeName = storeName;
-      if (storeImage !== undefined) vendorSync.storeImage = storeImage;
+      if (storeImage !== undefined) {
+        vendorSync.storeImage = storeImage;
+        vendorSync['photos.storeFront'] = storeImage;
+        vendorSync['photos.profilePic'] = storeImage;
+      }
+      if (req.body.logo !== undefined) {
+        vendorSync['photos.logo'] = req.body.logo;
+      }
       if (address !== undefined) vendorSync['location.address'] = address;
       if (city !== undefined) vendorSync['location.city'] = city;
       if (resolvedLat !== undefined) vendorSync['location.lat'] = resolvedLat;

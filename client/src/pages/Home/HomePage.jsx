@@ -407,7 +407,7 @@ export default function HomePage() {
 
               return (
                 <Link
-                  to={`/products?vendorId=${store.id}&storeName=${encodeURIComponent(store.name)}`}
+                  to={`/store/${store.id}`}
                   key={store.id}
                   className="w-[260px] sm:w-[290px] snap-start flex-shrink-0 bg-white rounded-[20px] border border-slate-200 p-3 flex gap-3 items-center shadow-sm hover:shadow-md transition-shadow"
                 >

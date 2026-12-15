@@ -150,10 +150,10 @@ export default function StoresScreen({ navigation }) {
                 style={styles.storeCard}
                 activeOpacity={0.85}
                 onPress={() =>
-                  navigation.navigate('CatalogTab', {
+                  navigation.navigate('StoreDetail', {
+                    store: item,
                     storeId: String(item.id || item._id || ''),
                     storeName: item.name || item.storeName || 'Store',
-                    navTs: Date.now(),
                   })
                 }
               >
