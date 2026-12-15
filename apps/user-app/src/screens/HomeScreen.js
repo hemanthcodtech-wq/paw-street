@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, FlatList, Dimensions, AppState, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, FlatList, Dimensions, AppState, Animated, Easing, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -10,6 +10,7 @@ import LocationPinModal from '../components/LocationPinModal';
 import PetVanModal from '../components/PetVanModal';
 import LostPetSOSModal from '../components/LostPetSOSModal';
 import PetRelocationModal from '../components/PetRelocationModal';
+import { checkOtaUpdate } from '../utils/otaCheck';
 
 export default function HomeScreen({ navigation }) {
   const {
@@ -31,6 +32,7 @@ export default function HomeScreen({ navigation }) {
   const [liveProducts, setLiveProducts] = useState([]);
   const [liveServices, setLiveServices] = useState([]);
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const borderSpinAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function HomeScreen({ navigation }) {
 
   const refreshHomeData = useCallback(() => {
     const bust = Date.now();
-    fetch(`https://pawsnear.com/api/platform/app-categories?t=${bust}`, { cache: 'no-store' })
+    const catsReq = fetch(`https://pawsnear.com/api/platform/app-categories?t=${bust}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (!data?.success) return;
@@ -80,7 +82,7 @@ export default function HomeScreen({ navigation }) {
         }
       })
       .catch(() => {});
-    fetch(`https://pawsnear.com/api/products?t=${bust}`, { cache: 'no-store' })
+    const prodsReq = fetch(`https://pawsnear.com/api/products?t=${bust}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
@@ -133,7 +135,18 @@ export default function HomeScreen({ navigation }) {
         setLiveServices(services);
       })
       .catch(() => {});
+    return Promise.all([catsReq, prodsReq]);
   }, []);
+
+  const handleHomePullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshHomeData();
+      checkOtaUpdate();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshHomeData]);
 
   useEffect(() => {
     refreshHomeData();
@@ -224,7 +237,18 @@ export default function HomeScreen({ navigation }) {
         onClose={() => setIsRelocationModalOpen(false)}
       />
 
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.container}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleHomePullRefresh}
+            colors={[colors.primaryDark]}
+            tintColor={colors.primaryDark}
+          />
+        }
+      >
       {/* Top Address & Location Header */}
       <View style={styles.topHeader}>
         <TouchableOpacity

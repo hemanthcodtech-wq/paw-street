@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { STORES } from '../data/mockData';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import { useAuth } from '../context/AuthContext';
 import { haversineDistanceKm } from '../services/geocoding';
+import { checkOtaUpdate } from '../utils/otaCheck';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const NEARBY_RADIUS_KM = 10;
@@ -14,17 +15,28 @@ export default function StoresScreen({ navigation }) {
   const { selectedLocation, openLocationModal } = useAuth();
   const [filterNearbyOnly, setFilterNearbyOnly] = useState(false);
   const [liveStores, setLiveStores] = useState(STORES);
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadStores = useCallback(() => {
-    fetch(`${API_URL}/stores?t=${Date.now()}`, { cache: 'no-store' })
+    return fetch(`${API_URL}/stores?t=${Date.now()}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data?.success && Array.isArray(data.stores)) {
           setLiveStores(data.stores);
         }
       })
-      .catch(() => { });
+      .catch(() => {});
   }, []);
+
+  const handleStoresPullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadStores();
+      checkOtaUpdate();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadStores]);
 
   useEffect(() => {
     loadStores();
@@ -105,6 +117,14 @@ export default function StoresScreen({ navigation }) {
           numColumns={2}
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={[styles.listContainer, { paddingBottom: 110 }]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleStoresPullRefresh}
+              colors={[colors.primaryDark]}
+              tintColor={colors.primaryDark}
+            />
+          }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Ionicons name="storefront-outline" size={32} color="#94A3B8" />

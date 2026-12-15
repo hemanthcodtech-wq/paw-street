@@ -234,6 +234,45 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
     setDescription(cur.slice(0, rangeStart) + transformed + cur.slice(rangeEnd));
   };
+
+  const renderDescriptionEditor = (labelText, placeholderText, numberOfLines = 4) => (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 }}>
+        <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>{labelText}</Text>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <TouchableOpacity
+            onPress={() => applyDescFormat('numbered')}
+            style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400E' }}>1. Numbered</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => applyDescFormat('bullet')}
+            style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#1E293B' }}>• Bullets</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => applyDescFormat('paragraph')}
+            style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>¶ Para</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+      <TextInput
+        style={[styles.input, styles.textArea, { minHeight: numberOfLines >= 4 ? 110 : 92 }]}
+        placeholder={placeholderText}
+        placeholderTextColor="#9CA3AF"
+        multiline
+        numberOfLines={numberOfLines}
+        textAlignVertical="top"
+        value={description}
+        onChangeText={handleDescriptionChange}
+        onSelectionChange={(e) => setDescSelection(e.nativeEvent.selection)}
+      />
+    </>
+  );
   const [variants, setVariants] = useState(
     Array.isArray(editingProduct?.variants)
       ? editingProduct.variants.map((v) => ({
@@ -877,17 +916,11 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 </View>
               </View>
 
-              <Text style={styles.label}>Pet Description</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                placeholder="Vaccination status, temperament, diet, health notes..."
-                placeholderTextColor="#9CA3AF"
-                multiline
-                numberOfLines={3}
-                textAlignVertical="top"
-                value={description}
-                onChangeText={setDescription}
-              />
+              {renderDescriptionEditor(
+                'Pet Description',
+                'Paste or type vaccination, temperament, diet — use 1. Numbered, • Bullets, or ¶ Para...',
+                4
+              )}
             </>
           )}
 
@@ -1598,40 +1631,11 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 </View>
               )}
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 }}>
-                <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>Product Description</Text>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <TouchableOpacity
-                    onPress={() => applyDescFormat('numbered')}
-                    style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400E' }}>1. Numbered</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => applyDescFormat('bullet')}
-                    style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#1E293B' }}>• Bullets</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => applyDescFormat('paragraph')}
-                    style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>¶ Para</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-              <TextInput
-                style={[styles.input, styles.textArea, { minHeight: 110 }]}
-                placeholder="Paste or type details — use 1. Numbered, • Bullets, or ¶ Para above..."
-                placeholderTextColor="#9CA3AF"
-                multiline
-                numberOfLines={5}
-                textAlignVertical="top"
-                value={description}
-                onChangeText={handleDescriptionChange}
-                onSelectionChange={(e) => setDescSelection(e.nativeEvent.selection)}
-              />
+              {renderDescriptionEditor(
+                'Product Description',
+                'Paste or type details — use 1. Numbered, • Bullets, or ¶ Para above...',
+                5
+              )}
             </>
           )}
 
@@ -1654,17 +1658,11 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
           {mode === 'services' && (
             <>
-              <Text style={styles.label}>Service Description</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                placeholder="Describe this service package, process, products used..."
-                placeholderTextColor="#9CA3AF"
-                multiline
-                numberOfLines={3}
-                textAlignVertical="top"
-                value={description}
-                onChangeText={setDescription}
-              />
+              {renderDescriptionEditor(
+                'Service Description',
+                'Paste or type package details, process, products used — use 1. Numbered, • Bullets, or ¶ Para...',
+                4
+              )}
 
               <Text style={styles.label}>Features & Inclusions (One per line)</Text>
               <TextInput

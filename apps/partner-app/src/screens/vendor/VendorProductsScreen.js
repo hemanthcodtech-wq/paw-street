@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, Switch, Modal, TextInput, Alert, Platform, ScrollView, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, Switch, Modal, TextInput, Alert, Platform, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { useVendor } from '../../context/VendorContext';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import { checkOtaUpdate } from '../../utils/otaCheck';
 
 const DEFAULT_ONBOARDING_SERVICES = [
   { id: 'Pet Store', name: 'Pet Store', description: 'Food & Accessories' },
@@ -41,7 +42,18 @@ const matchesServiceItem = (value, srv) => {
 export default function VendorProductsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { partnerUser } = usePartnerAuth();
-  const { products, toggleStock, addProduct, updateProduct, deleteProduct } = useVendor();
+  const { products, toggleStock, addProduct, updateProduct, deleteProduct, refreshVendorData } = useVendor();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handlePullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([refreshVendorData?.(), loadVendorRequests()]);
+      checkOtaUpdate();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshVendorData]);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -483,6 +495,14 @@ export default function VendorProductsScreen({ navigation }) {
         columnWrapperStyle={filteredProducts.length > 0 ? { justifyContent: 'space-between' } : undefined}
         keyExtractor={item => item.id}
         contentContainerStyle={[styles.listContent, { paddingBottom: 110 }]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handlePullRefresh}
+            colors={[colors.vendor]}
+            tintColor={colors.vendor}
+          />
+        }
         ListEmptyComponent={
           <View style={{ alignItems: 'center', paddingVertical: 48 }}>
             <Ionicons name="cube-outline" size={44} color={colors.textMuted} />

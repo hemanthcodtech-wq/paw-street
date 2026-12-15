@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput, Modal, ScrollView } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput, Modal, ScrollView, RefreshControl } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { PET_CATEGORIES } from '../data/mockData';
 import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import { checkOtaUpdate } from '../utils/otaCheck';
 
 const API_URL = 'https://pawsnear.com/api';
 
@@ -49,6 +50,8 @@ export default function CatalogScreen({ navigation, route }) {
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
   const [liveProducts, setLiveProducts] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const mountedRef = useRef(true);
   const [variantProduct, setVariantProduct] = useState(null);
   const [selectedStore, setSelectedStore] = useState(() =>
     route?.params?.storeId
@@ -113,84 +116,96 @@ export default function CatalogScreen({ navigation, route }) {
     setVariantProduct(null);
   };
 
-  useEffect(() => {
-    let mounted = true;
-    const loadCatalogData = () => {
-      const bust = Date.now();
-      fetch(`${API_URL}/platform/app-categories?t=${bust}`, { cache: 'no-store' })
-        .then((res) => res.json())
-        .then((data) => {
-          if (!mounted || !data?.success) return;
-          if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
-            const hasAll = data.petCategories.some((p) => String(p.id).toLowerCase() === 'all');
-            setPetCategories(
-              hasAll ? data.petCategories : [{ id: 'all', name: 'All Pets', icon: 'paw' }, ...data.petCategories]
-            );
-          }
-          if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
-            const clean = data.productCategories.filter((c) => {
-              const lc = String(c || '').trim().toLowerCase();
-              return c && lc !== 'all' && lc !== 'grooming' && !lc.includes('pets for sale');
-            });
-            if (!clean.some((c) => String(c).toLowerCase().includes('accessor'))) {
-              clean.push('Accessories');
-            }
-            const nextCats = ['All', ...clean];
-            setCategories(nextCats);
-            setSelectedCategory((prev) => {
-              const match = nextCats.find((c) => c.toLowerCase() === String(prev || '').toLowerCase());
-              return match || (String(prev || '').toLowerCase().includes('accessor') ? 'Accessories' : 'All');
-            });
-          }
-        })
-        .catch(() => { });
-
-      fetch(`${API_URL}/products?t=${bust}`, { cache: 'no-store' })
-        .then((res) => res.json())
-        .then((data) => {
-          if (!mounted) return;
-          const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
-          const onlyRetailProducts = list.filter(
-            (p) => p.type !== 'service' && !(p.category || '').toLowerCase().includes('service')
+  const loadCatalogData = useCallback(() => {
+    const bust = Date.now();
+    const catsReq = fetch(`${API_URL}/platform/app-categories?t=${bust}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!mountedRef.current || !data?.success) return;
+        if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
+          const hasAll = data.petCategories.some((p) => String(p.id).toLowerCase() === 'all');
+          setPetCategories(
+            hasAll ? data.petCategories : [{ id: 'all', name: 'All Pets', icon: 'paw' }, ...data.petCategories]
           );
-          const mapped = onlyRetailProducts.map((p) => {
-            const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
-            const minVar = hasVars
-              ? p.variants.reduce(
-                (min, v) => (Number(v.price) > 0 && (!(Number(min.price) > 0) || Number(v.price) < Number(min.price)) ? v : min),
-                p.variants[0]
-              )
-              : null;
-            const resolvedPrice = minVar ? (Number(minVar.price) || 0) : (p.price || 0);
-            const resolvedMrp = minVar ? (Number(minVar.mrp) || resolvedPrice) : (p.mrp || resolvedPrice);
-            return {
-              ...p,
-              id: p._id || p.id,
-              name: p.name || p.title || 'Pet Product',
-              image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
-              brand: p.brand || p.vendorName || 'PAW NEAR',
-              vendorId: String(p.vendor?._id || p.vendor || p.vendorId || ''),
-              storeName: p.vendor?.storeName || p.vendorName || p.storeName || '',
-              petType: (p.petType || 'all').toLowerCase(),
-              category: p.category || 'Food',
-              weight: p.weight || p.packSize || '',
-              price: resolvedPrice,
-              mrp: resolvedMrp,
-            };
+        }
+        if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
+          const clean = data.productCategories.filter((c) => {
+            const lc = String(c || '').trim().toLowerCase();
+            return c && lc !== 'all' && lc !== 'grooming' && !lc.includes('pets for sale');
           });
-          setLiveProducts(mapped);
-          AsyncStorage.setItem('paw_catalog_cache', JSON.stringify(mapped)).catch(() => { });
-        })
-        .catch(() => { });
-    };
+          if (!clean.some((c) => String(c).toLowerCase().includes('accessor'))) {
+            clean.push('Accessories');
+          }
+          const nextCats = ['All', ...clean];
+          setCategories(nextCats);
+          setSelectedCategory((prev) => {
+            const match = nextCats.find((c) => c.toLowerCase() === String(prev || '').toLowerCase());
+            return match || (String(prev || '').toLowerCase().includes('accessor') ? 'Accessories' : 'All');
+          });
+        }
+      })
+      .catch(() => { });
 
+    const prodsReq = fetch(`${API_URL}/products?t=${bust}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!mountedRef.current) return;
+        const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
+        const onlyRetailProducts = list.filter(
+          (p) => p.type !== 'service' && !(p.category || '').toLowerCase().includes('service')
+        );
+        const mapped = onlyRetailProducts.map((p) => {
+          const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
+          const minVar = hasVars
+            ? p.variants.reduce(
+              (min, v) => (Number(v.price) > 0 && (!(Number(min.price) > 0) || Number(v.price) < Number(min.price)) ? v : min),
+              p.variants[0]
+            )
+            : null;
+          const resolvedPrice = minVar ? (Number(minVar.price) || 0) : (p.price || 0);
+          const resolvedMrp = minVar ? (Number(minVar.mrp) || resolvedPrice) : (p.mrp || resolvedPrice);
+          return {
+            ...p,
+            id: p._id || p.id,
+            name: p.name || p.title || 'Pet Product',
+            image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
+            brand: p.brand || p.vendorName || 'PAW NEAR',
+            vendorId: String(p.vendor?._id || p.vendor || p.vendorId || ''),
+            storeName: p.vendor?.storeName || p.vendorName || p.storeName || '',
+            petType: (p.petType || 'all').toLowerCase(),
+            category: p.category || 'Food',
+            weight: p.weight || p.packSize || '',
+            price: resolvedPrice,
+            mrp: resolvedMrp,
+          };
+        });
+        setLiveProducts(mapped);
+        AsyncStorage.setItem('paw_catalog_cache', JSON.stringify(mapped)).catch(() => { });
+      })
+      .catch(() => { });
+
+    return Promise.all([catsReq, prodsReq]);
+  }, []);
+
+  const handleCatalogPullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadCatalogData();
+      checkOtaUpdate();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadCatalogData]);
+
+  useEffect(() => {
+    mountedRef.current = true;
     loadCatalogData();
     const unsubFocus = navigation?.addListener?.('focus', loadCatalogData);
     return () => {
-      mounted = false;
+      mountedRef.current = false;
       if (typeof unsubFocus === 'function') unsubFocus();
     };
-  }, [navigation]);
+  }, [navigation, loadCatalogData]);
 
   const normalizePet = (val) => {
     const s = String(val || 'all').toLowerCase().trim();
@@ -472,6 +487,14 @@ export default function CatalogScreen({ navigation, route }) {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.listContent}
                 columnWrapperStyle={styles.columnWrapper}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={handleCatalogPullRefresh}
+                    colors={[colors.primaryDark]}
+                    tintColor={colors.primaryDark}
+                  />
+                }
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={styles.card}
