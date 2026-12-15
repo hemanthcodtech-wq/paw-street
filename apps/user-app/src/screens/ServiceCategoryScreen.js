@@ -127,6 +127,10 @@ function normalizeServiceList(rawList, userLat, userLng, fallbackCategory, filte
         consultationContact: p.consultationContact || null,
         availableSlots: Array.isArray(p.availableSlots) ? p.availableSlots : [],
         boardingConfig: p.boardingConfig || null,
+        isPaused: Boolean(p.isPaused) || (typeof p.stock === 'number' && p.stock <= 0),
+        isAcceptingBookings: p.isAcceptingBookings !== undefined
+          ? Boolean(p.isAcceptingBookings)
+          : !(Boolean(p.isPaused) || (typeof p.stock === 'number' && p.stock <= 0)),
         serviceLocation: p.serviceLocation || null,
         vendorLocation: p.vendorLocation || vendorObj?.location || null,
         distanceKm: distKm,
@@ -356,6 +360,10 @@ export default function ServiceCategoryScreen({ navigation, route }) {
                     0
                 )
               : Number(item.price || 0);
+          const isUnavailable =
+            Boolean(item.isPaused) ||
+            item.isAcceptingBookings === false ||
+            (typeof item.stock === 'number' && item.stock <= 0);
 
           return (
             <TouchableOpacity
@@ -407,22 +415,34 @@ export default function ServiceCategoryScreen({ navigation, route }) {
                 </Text>
               )}
 
+              {isUnavailable && (
+                <View style={{ marginTop: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="pause-circle-outline" size={15} color="#B91C1C" />
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#B91C1C', flex: 1 }}>
+                    Appointments are currently not available
+                  </Text>
+                </View>
+              )}
+
               <View style={styles.cardFooter}>
                 <View>
                   <Text style={styles.priceLabel}>
                     {isBoarding ? 'Starting per day' : isVet ? 'Slot / Consultation Fee' : 'Package Price'}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                    <Text style={[styles.priceValue, { color: theme.accent }]}>₹{displayPrice}</Text>
+                    <Text style={[styles.priceValue, { color: isUnavailable ? '#94A3B8' : theme.accent }]}>₹{displayPrice}</Text>
                     {item.mrp > displayPrice && <Text style={styles.mrpText}>₹{item.mrp}</Text>}
                   </View>
                 </View>
 
                 <TouchableOpacity
-                  style={[styles.ctaBtn, { backgroundColor: theme.accent }]}
+                  style={[styles.ctaBtn, { backgroundColor: isUnavailable ? '#CBD5E1' : theme.accent }]}
+                  disabled={isUnavailable}
                   onPress={() => navigation.navigate('ServiceDetail', { service: item })}
                 >
-                  <Text style={styles.ctaBtnText}>{theme.ctaText}</Text>
+                  <Text style={[styles.ctaBtnText, isUnavailable && { color: '#475569' }]}>
+                    {isUnavailable ? 'Unavailable' : theme.ctaText}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </TouchableOpacity>

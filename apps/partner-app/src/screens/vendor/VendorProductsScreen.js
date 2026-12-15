@@ -569,11 +569,21 @@ export default function VendorProductsScreen({ navigation }) {
             <Text style={styles.productPrice}>
               {validVarPrices.length > 0 ? `From ₹${displayPrice}` : `₹${displayPrice}`}
             </Text>
-            {!isServiceItem(item) && (
+            {!isServiceItem(item) ? (
               <Text style={styles.stockCount} numberOfLines={2}>
                 {Array.isArray(item.variants) && item.variants.length > 0
                   ? item.variants.map((v) => `${v.label}: ${v.stock ?? item.stock ?? 0}`).join(' · ')
                   : `Stock: ${item.stock}`}
+              </Text>
+            ) : (
+              <Text
+                style={[
+                  styles.stockCount,
+                  { color: item.inStock ? '#15803D' : '#DC2626', fontWeight: '800' },
+                ]}
+                numberOfLines={1}
+              >
+                {item.inStock ? 'Accepting Bookings' : 'Bookings Paused'}
               </Text>
             )}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>

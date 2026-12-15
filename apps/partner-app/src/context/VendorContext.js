@@ -41,13 +41,19 @@ export function VendorProvider({ children }) {
     const stockNum = hasVarStock
       ? p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
       : Number(p.stock ?? p.stockCount ?? 0) || 0;
+    const isService = p.type === 'service';
+    const isAvailable = isService
+      ? (!p.isPaused && stockNum > 0 && p.isActive !== false)
+      : (stockNum > 0 && p.inStock !== false);
     return {
       ...p,
       id: p._id || p.id,
       name: p.title || p.name || 'Pet Item',
       stock: stockNum,
       stockCount: stockNum,
-      inStock: stockNum > 0 && p.inStock !== false,
+      isPaused: Boolean(p.isPaused),
+      isActive: isAvailable,
+      inStock: isAvailable,
       image: img,
       primaryImage: img,
     };
@@ -118,24 +124,39 @@ export function VendorProvider({ children }) {
   const toggleStock = async (productId) => {
     const existing = products.find((p) => p.id === productId);
     const nextInStock = existing ? !existing.inStock : false;
-    const nextStockCount = nextInStock ? Math.max(1, Number(existing?.stockCount || existing?.stock || 25)) : 0;
+    const isService = existing?.type === 'service';
+    const nextStockCount = nextInStock
+      ? Math.max(1, Number(existing?.stockCount || existing?.stock || (isService ? 99 : 25)))
+      : 0;
 
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === productId ? { ...p, inStock: nextInStock, stock: nextStockCount, stockCount: nextStockCount } : p
+        p.id === productId
+          ? {
+              ...p,
+              inStock: nextInStock,
+              isActive: nextInStock,
+              isPaused: isService ? !nextInStock : Boolean(p.isPaused),
+              stock: nextStockCount,
+              stockCount: nextStockCount,
+            }
+          : p
       )
     );
 
     try {
       const token = await getToken();
       if (token) {
+        const payload = isService
+          ? { isActive: nextInStock, isPaused: !nextInStock, stock: nextStockCount, stockCount: nextStockCount }
+          : { stock: nextStockCount, stockCount: nextStockCount };
         await fetch(`${API_URL}/vendors/products/${productId}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ stock: nextStockCount, stockCount: nextStockCount }),
+          body: JSON.stringify(payload),
         });
       }
     } catch (_) {}

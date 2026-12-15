@@ -215,6 +215,15 @@ router.post('/', protect, async (req, res) => {
 
     const firstVendorItem = normalizedItems.find(item => item.vendorId && isMongoObjectId(item.vendorId));
     const serviceItem = normalizedItems.find(item => item.type === 'service');
+    if (serviceItem && serviceItem.product) {
+      const svcDoc = await Product.findById(serviceItem.product).select('type isPaused stock').lean();
+      if (svcDoc && svcDoc.type === 'service' && (Boolean(svcDoc.isPaused) || (typeof svcDoc.stock === 'number' && svcDoc.stock <= 0))) {
+        return res.status(409).json({
+          success: false,
+          message: 'Appointments are currently not available for this clinic/service.'
+        });
+      }
+    }
     const appointmentMode = appointment?.mode || (serviceItem
       ? (serviceItem.serviceMode === 'Clinic Visit' ? 'clinic_visit' : 'home_service')
       : 'product_delivery');

@@ -128,12 +128,15 @@ router.get('/', async (req, res) => {
       const svcLoc = obj.serviceLocation && (obj.serviceLocation.lat != null || obj.serviceLocation.address)
         ? obj.serviceLocation
         : (obj.vendor?.location || {});
+      const isSvcPaused = obj.type === 'service' && (Boolean(obj.isPaused) || (typeof obj.stock === 'number' && obj.stock <= 0));
       return {
         ...obj,
         name: obj.name || obj.title,
         title: obj.title || obj.name,
         primaryImage: img,
         image: img,
+        isPaused: isSvcPaused,
+        isAcceptingBookings: !isSvcPaused,
         isPopularEssential: Boolean(obj.isPopularEssential),
         popularEssentialAddedAt: obj.popularEssentialAddedAt || obj.createdAt || null,
         effectiveLocation: svcLoc
@@ -168,7 +171,16 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'This pet has already been sold.' });
     }
 
-    res.json({ success: true, product });
+    const obj = typeof product.toObject === 'function' ? product.toObject() : { ...product };
+    const isSvcPaused = obj.type === 'service' && (Boolean(obj.isPaused) || (typeof obj.stock === 'number' && obj.stock <= 0));
+    res.json({
+      success: true,
+      product: {
+        ...obj,
+        isPaused: isSvcPaused,
+        isAcceptingBookings: !isSvcPaused,
+      }
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

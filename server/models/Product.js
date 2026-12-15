@@ -112,6 +112,10 @@ const productSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  isPaused: {
+    type: Boolean,
+    default: false
+  },
   isPopularEssential: {
     type: Boolean,
     default: false

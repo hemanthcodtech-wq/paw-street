@@ -4,11 +4,23 @@ import { Star, MapPin, Sparkles, ChevronRight, Home, Building, Calendar, ArrowRi
 export default function SalonCard({ salon, onBook }) {
   const minPrice = Math.min(...(salon.services || []).map(s => s.price));
   const service = salon.services?.[0];
+  const isUnavailable = Boolean(
+    salon.isPaused ||
+    service?.isPaused ||
+    salon.isAcceptingBookings === false ||
+    service?.isAcceptingBookings === false
+  );
 
   return (
     <div
-      onClick={() => onBook(salon)}
-      className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 hover:border-[#E5A015] hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group"
+      onClick={() => {
+        if (!isUnavailable) onBook(salon);
+      }}
+      className={`bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group ${
+        isUnavailable
+          ? 'border-rose-200 bg-rose-50/20 cursor-not-allowed'
+          : 'border-slate-200/90 hover:border-[#E5A015] hover:shadow-md cursor-pointer'
+      }`}
     >
       <div className="flex items-center gap-3.5 sm:gap-4 flex-1 min-w-0">
         {/* Salon / Clinic Photo Thumbnail */}
@@ -71,6 +83,11 @@ export default function SalonCard({ salon, onBook }) {
               </span>
             )}
           </div>
+          {isUnavailable && (
+            <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-extrabold text-rose-700">
+              <span>Appointments are currently not available</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -82,14 +99,19 @@ export default function SalonCard({ salon, onBook }) {
         </div>
 
         <button
+          disabled={isUnavailable}
           onClick={(e) => {
             e.stopPropagation();
-            onBook(salon);
+            if (!isUnavailable) onBook(salon);
           }}
-          className="px-4 py-2 bg-[#E5A015] hover:bg-[#D49010] text-slate-950 font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-1 active:scale-95"
+          className={`px-4 py-2 font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-1 ${
+            isUnavailable
+              ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+              : 'bg-[#E5A015] hover:bg-[#D49010] text-slate-950 active:scale-95'
+          }`}
         >
           <Calendar className="w-3.5 h-3.5 stroke-[2.5]" />
-          <span>Book Now</span>
+          <span>{isUnavailable ? 'Unavailable' : 'Book Now'}</span>
         </button>
       </div>
     </div>

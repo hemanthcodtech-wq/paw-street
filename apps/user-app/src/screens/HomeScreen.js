@@ -670,7 +670,12 @@ export default function HomeScreen({ navigation }) {
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.servicesScroll}>
-            {liveServices.slice(0, 6).map(srv => (
+            {liveServices.slice(0, 6).map(srv => {
+              const isSrvPaused =
+                Boolean(srv.isPaused) ||
+                srv.isAcceptingBookings === false ||
+                (typeof srv.stock === 'number' && srv.stock <= 0);
+              return (
               <TouchableOpacity
                 key={srv.id}
                 style={styles.serviceCard}
@@ -685,16 +690,21 @@ export default function HomeScreen({ navigation }) {
                 )}
                 <View style={styles.serviceContent}>
                   <Text style={styles.serviceTitle} numberOfLines={1}>{srv.title}</Text>
-                  <Text style={styles.serviceDuration} numberOfLines={1}>{srv.provider}</Text>
+                  <Text style={styles.serviceDuration} numberOfLines={1}>
+                    {isSrvPaused ? 'Appointments currently not available' : srv.provider}
+                  </Text>
                   <View style={styles.serviceBottom}>
                     <Text style={styles.servicePrice}>From ₹{srv.price}</Text>
-                    <View style={styles.bookBadge}>
-                      <Text style={styles.bookBadgeText}>Book</Text>
+                    <View style={[styles.bookBadge, isSrvPaused && { backgroundColor: '#FEE2E2' }]}>
+                      <Text style={[styles.bookBadgeText, isSrvPaused && { color: '#B91C1C' }]}>
+                        {isSrvPaused ? 'Unavailable' : 'Book'}
+                      </Text>
                     </View>
                   </View>
                 </View>
               </TouchableOpacity>
-            ))}
+              );
+            })}
           </ScrollView>
         </View>
       )}

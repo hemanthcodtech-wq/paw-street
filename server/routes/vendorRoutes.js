@@ -633,8 +633,13 @@ router.get('/products', protect, authorizeRoles('vendor', 'admin'), async (req, 
       price: p.price,
       mrp: p.mrp || p.price,
       stockCount: typeof p.stock === 'number' ? p.stock : (p.type === 'service' ? 999 : 0),
-      inStock: (p.stock || 0) > 0,
-      isActive: p.status === 'approved',
+      isPaused: Boolean(p.isPaused),
+      inStock: p.type === 'service'
+        ? (!p.isPaused && (typeof p.stock !== 'number' || p.stock > 0))
+        : ((p.stock || 0) > 0),
+      isActive: p.type === 'service'
+        ? (p.status === 'approved' && !p.isPaused && (typeof p.stock !== 'number' || p.stock > 0))
+        : p.status === 'approved',
       isPopularEssential: Boolean(p.isPopularEssential),
       popularEssentialAddedAt: p.popularEssentialAddedAt || null,
       status: p.status,
@@ -867,7 +872,24 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
       if (updates.deliveryMode === 'clinic_visit') updates.visitingFee = 0;
       delete updates.deliveryMode;
     }
-    if (updates.isActive !== undefined) {
+    if (product.type === 'service') {
+      // Keep services visible on storefront while marking bookings paused instead of unapproving
+      if (updates.isPaused !== undefined) {
+        const paused = Boolean(updates.isPaused);
+        updates.isPaused = paused;
+        updates.status = 'approved';
+        updates.stock = paused ? 0 : Math.max(1, Number(updates.stock || product.stock || 99));
+      } else if (updates.isActive !== undefined) {
+        const active = Boolean(updates.isActive);
+        updates.isPaused = !active;
+        updates.status = 'approved';
+        updates.stock = active ? Math.max(1, Number(updates.stock || product.stock || 99)) : 0;
+      } else if (updates.stock !== undefined) {
+        updates.isPaused = Number(updates.stock) <= 0;
+        updates.status = 'approved';
+      }
+      delete updates.isActive;
+    } else if (updates.isActive !== undefined) {
       updates.status = updates.isActive ? 'approved' : 'pending_approval';
     }
     if (updates.isPopularEssential !== undefined) {
@@ -891,9 +913,14 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
         ...updated.toObject(),
         id: updated._id.toString(),
         name: updated.title,
-        stockCount: updated.stock,
-        inStock: updated.stock > 0,
-        isActive: updated.status === 'approved',
+        stockCount: typeof updated.stock === 'number' ? updated.stock : (updated.type === 'service' ? 999 : 0),
+        isPaused: Boolean(updated.isPaused),
+        inStock: updated.type === 'service'
+          ? (!updated.isPaused && (typeof updated.stock !== 'number' || updated.stock > 0))
+          : (updated.stock > 0),
+        isActive: updated.type === 'service'
+          ? (updated.status === 'approved' && !updated.isPaused && (typeof updated.stock !== 'number' || updated.stock > 0))
+          : updated.status === 'approved',
         image: updated.primaryImage
       }
     });

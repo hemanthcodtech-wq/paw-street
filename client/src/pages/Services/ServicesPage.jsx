@@ -42,6 +42,10 @@ function serviceToSalonItem(product) {
   const homeServiceEnabled = mode.includes('At-Home Service');
   const clinicVisitEnabled = mode.includes('Clinic / Spa Visit');
   const category = String(product.category || '').toLowerCase();
+  const isServicePaused =
+    Boolean(product.isPaused) ||
+    product.isAcceptingBookings === false ||
+    (typeof product.stock === 'number' && product.stock <= 0);
   const serviceType = category.includes('veterinary') || category.includes('clinic')
     ? 'clinic'
     : category.includes('boarding') || category.includes('daycare')
@@ -66,6 +70,8 @@ function serviceToSalonItem(product) {
     homeServiceEnabled,
     clinicVisitEnabled,
     homeVisitingFee: product.visitingFee ?? vendorModes.homeServiceFee ?? 0,
+    isPaused: isServicePaused,
+    isAcceptingBookings: !isServicePaused,
     services: [{
       id: product._id || product.id,
       _id: product._id || product.id,
@@ -84,6 +90,8 @@ function serviceToSalonItem(product) {
       consultationContact: product.consultationContact || null,
       availableSlots: Array.isArray(product.availableSlots) ? product.availableSlots : [],
       boardingConfig: product.boardingConfig || null,
+      isPaused: isServicePaused,
+      isAcceptingBookings: !isServicePaused,
       serviceLocation: product.serviceLocation || vendorLocation || null
     }]
   };

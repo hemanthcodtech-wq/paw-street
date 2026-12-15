@@ -119,6 +119,12 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     name: 'Standard Pet Care Service',
     price: 899
   };
+  const isActiveServicePaused = Boolean(
+    activeServiceObj?.isPaused ||
+    salon?.isPaused ||
+    activeServiceObj?.isAcceptingBookings === false ||
+    salon?.isAcceptingBookings === false
+  );
 
   const activeServiceModes = activeServiceObj.serviceModes || (
     activeServiceObj.deliveryMode === 'both'
@@ -271,6 +277,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
 
   const handleConfirm = async (e) => {
     e.preventDefault();
+    if (isActiveServicePaused) return;
 
     if (!user?.isLoggedIn) {
       setIsAuthModalOpen(true);
@@ -957,7 +964,11 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 </div>
 
                 {/* Slots */}
-                {!isBoardingService && (
+                {isActiveServicePaused ? (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                    Appointments are currently not available.
+                  </div>
+                ) : !isBoardingService && (
                   slots.length === 0 ? (
                     <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
                       All slots for this date are already booked. Please select another date.
@@ -1021,6 +1032,11 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         {/* Modal Sticky Bottom CTA Bar */}
         {!bookingComplete && (
           <div className="p-4 bg-white border-t border-slate-100 shrink-0">
+            {isActiveServicePaused && (
+              <div className="mb-2.5 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 text-center">
+                Appointments are currently not available
+              </div>
+            )}
             <div className="flex items-center justify-between text-xs mb-2">
               <span className="text-slate-500">
                 {isBoardingService
@@ -1033,11 +1049,17 @@ export default function BookingModal({ salon, isOpen, onClose }) {
             </div>
             <button
               onClick={handleConfirm}
-              disabled={isProcessing}
-              className="w-full py-3.5 bg-[#E5A015] hover:bg-[#D49010] disabled:opacity-60 disabled:cursor-wait active:scale-98 text-slate-950 font-black text-sm rounded-2xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
+              disabled={isProcessing || isActiveServicePaused}
+              className="w-full py-3.5 bg-[#E5A015] hover:bg-[#D49010] disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-98 text-slate-950 font-black text-sm rounded-2xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
             >
-              <span>{isProcessing ? 'Processing Payment...' : `Confirm & Book Appointment (₹${finalTotal})`}</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>
+                {isActiveServicePaused
+                  ? 'Appointments Not Available'
+                  : isProcessing
+                    ? 'Processing Payment...'
+                    : `Confirm & Book Appointment (₹${finalTotal})`}
+              </span>
+              {!isActiveServicePaused && <ArrowRight className="w-4 h-4" />}
             </button>
           </div>
         )}

@@ -189,7 +189,16 @@ export default function ServiceDetailScreen({ navigation, route }) {
       ? service.description.split(/[•\n]/).map((s) => s.trim()).filter(Boolean)
       : [];
 
+  const isServicePaused =
+    Boolean(service.isPaused) ||
+    service.isAcceptingBookings === false ||
+    (typeof service.stock === 'number' && service.stock <= 0);
+
   const handleBookAppointment = async () => {
+    if (isServicePaused) {
+      Alert.alert('Appointments Unavailable', 'Appointments are currently not available.');
+      return;
+    }
     if (isBoardingService && boardingSlots.length > 0) {
       const chosen = selectedBoardingSlot || boardingSlots.find((s) => !s.isOccupied);
       if (!chosen) {
@@ -353,6 +362,15 @@ export default function ServiceDetailScreen({ navigation, route }) {
               <Ionicons name="storefront-outline" size={15} color="#D97706" />
               <Text style={styles.providerText}>{service.provider || 'Verified Pet Center'}</Text>
             </View>
+
+            {isServicePaused && (
+              <View style={styles.unavailableBanner}>
+                <Ionicons name="pause-circle" size={18} color="#B91C1C" />
+                <Text style={styles.unavailableBannerText}>
+                  Appointments are currently not available
+                </Text>
+              </View>
+            )}
 
             {/* Pricing Card */}
             <View style={styles.priceCard}>
@@ -597,7 +615,13 @@ export default function ServiceDetailScreen({ navigation, route }) {
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
-                {loadingSlots ? (
+                {isServicePaused ? (
+                  <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#B91C1C' }}>
+                      Appointments are currently not available.
+                    </Text>
+                  </View>
+                ) : loadingSlots ? (
                   <ActivityIndicator size="small" color={colors.primaryDark} style={{ marginTop: 12, alignSelf: 'flex-start' }} />
                 ) : availableSlots.length === 0 ? (
                   <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}>
@@ -630,9 +654,9 @@ export default function ServiceDetailScreen({ navigation, route }) {
             <Text style={styles.footerPrice}>₹{totalPrice}</Text>
           </View>
           <TouchableOpacity
-            style={[styles.bookBtn, (!isBoardingService && availableSlots.length === 0) && { opacity: 0.55 }]}
+            style={[styles.bookBtn, (isServicePaused || (!isBoardingService && availableSlots.length === 0)) && { opacity: 0.55, backgroundColor: '#94A3B8' }]}
             onPress={handleBookAppointment}
-            disabled={submitting || (!isBoardingService && availableSlots.length === 0)}
+            disabled={submitting || isServicePaused || (!isBoardingService && availableSlots.length === 0)}
           >
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" />
@@ -640,7 +664,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
               <>
                 <Ionicons name="calendar-outline" size={18} color="#FFFFFF" />
                 <Text style={styles.bookBtnText}>
-                  {isBoardingService ? 'Book Boarding Slot' : 'Book Appointment'}
+                  {isServicePaused ? 'Not Available' : isBoardingService ? 'Book Boarding Slot' : 'Book Appointment'}
                 </Text>
               </>
             )}
@@ -686,6 +710,24 @@ const styles = StyleSheet.create({
   title: { fontSize: 21, fontWeight: '900', color: '#0F172A' },
   providerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   providerText: { fontSize: 13.5, fontWeight: '700', color: '#475569' },
+  unavailableBanner: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  unavailableBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#B91C1C',
+  },
   priceCard: {
     marginTop: 14,
     backgroundColor: '#FFFFFF',
