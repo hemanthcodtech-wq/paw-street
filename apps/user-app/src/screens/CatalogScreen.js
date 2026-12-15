@@ -180,7 +180,7 @@ export default function CatalogScreen({ navigation, route }) {
     setRefreshing(true);
     try {
       await loadCatalogData();
-      checkOtaUpdate();
+      checkOtaUpdate({ reloadImmediately: true });
     } finally {
       setRefreshing(false);
     }

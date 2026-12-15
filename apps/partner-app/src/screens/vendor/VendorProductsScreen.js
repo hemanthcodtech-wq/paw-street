@@ -67,7 +67,7 @@ export default function VendorProductsScreen({ navigation }) {
     setRefreshing(true);
     try {
       await Promise.all([refreshVendorData?.(), loadVendorRequests(), loadPetSub()]);
-      checkOtaUpdate();
+      checkOtaUpdate({ reloadImmediately: true });
     } finally {
       setRefreshing(false);
     }

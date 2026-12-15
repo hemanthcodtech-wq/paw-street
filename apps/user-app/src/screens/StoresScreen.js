@@ -41,7 +41,7 @@ export default function StoresScreen({ navigation }) {
     setRefreshing(true);
     try {
       await loadStores();
-      checkOtaUpdate();
+      checkOtaUpdate({ reloadImmediately: true });
     } finally {
       setRefreshing(false);
     }

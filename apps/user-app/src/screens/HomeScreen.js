@@ -111,7 +111,7 @@ export default function HomeScreen({ navigation }) {
     setRefreshing(true);
     try {
       await refreshHomeData();
-      checkOtaUpdate();
+      checkOtaUpdate({ reloadImmediately: true });
     } finally {
       setRefreshing(false);
     }

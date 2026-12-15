@@ -33,7 +33,7 @@
     },
     "updates": {
       "url": "https://u.expo.dev/5032f132-1d36-4600-bdc8-7385f668db8c",
-      "fallbackToCacheTimeout": 10000
+      "fallbackToCacheTimeout": 0
     },
     "owner": "neelaakhil143",
     "extra": {
