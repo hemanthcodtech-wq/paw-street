@@ -1,235 +1,378 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bot, ChevronRight, Send, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useOrders } from '../../context/OrderContext';
+import { Bot, X } from 'lucide-react';
+import { api } from '../../services/api';
+
+const formatTime = () =>
+  new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+
+const formatDateBanner = () =>
+  `Today, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+
+const makeTicketId = () => `PAW${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+
+const DEFAULT_CATEGORIES = [
+  {
+    id: 'cat-orders',
+    name: 'Orders & 15-Min Delivery',
+    questions: [
+      {
+        id: 'q1',
+        question: 'How fast is PAWS NEAR delivery?',
+        answer: 'We deliver pet food, treats, and essentials in 15–20 minutes from your nearest verified pet store! 🐾'
+      },
+      {
+        id: 'q2',
+        question: 'How do I track my order?',
+        answer: 'Go to Account → Orders & History to see live rider status and map tracking.'
+      }
+    ]
+  },
+  {
+    id: 'cat-diet',
+    name: 'Puppy Diet & Health',
+    questions: [
+      {
+        id: 'q3',
+        question: 'How much food should I feed my puppy?',
+        answer: 'Puppies (2–6 months) generally need 3–4 small meals a day based on their weight.'
+      },
+      {
+        id: 'q4',
+        question: 'Is chocolate bad for cats & dogs?',
+        answer: 'Yes! Chocolate is toxic to both dogs and cats. Keep all chocolates away from pets.'
+      }
+    ]
+  }
+];
+
+function buildInitialMessages(cats) {
+  const now = Date.now();
+  const t = formatTime();
+  return [
+    {
+      id: `welcome-${now}`,
+      sender: 'bot',
+      text: "Hello! Welcome to PAWS NEAR Support.\nI'm PawBot, here to assist you.",
+      time: t
+    },
+    {
+      id: `cats-${now + 1}`,
+      sender: 'bot',
+      text: 'Can you specify what you need help with from the options below?',
+      time: t,
+      options: cats.map((cat) => ({
+        id: `cat-${cat.id}`,
+        label: cat.name,
+        action: 'select_category',
+        category: cat
+      })),
+      active: true
+    }
+  ];
+}
 
 export default function ChatBotWidget() {
   const [isOpen, setIsOpen] = useState(false);
-  const { orders } = useOrders();
-  const navigate = useNavigate();
+  const [ticketId, setTicketId] = useState(makeTicketId);
+  const [faqCategories, setFaqCategories] = useState(DEFAULT_CATEGORIES);
+  const [messages, setMessages] = useState(() => buildInitialMessages(DEFAULT_CATEGORIES));
+  const [isTyping, setIsTyping] = useState(false);
+  const [ended, setEnded] = useState(false);
   const messagesEndRef = useRef(null);
 
-  const [messages, setMessages] = useState([
-    {
-      id: 'm1',
-      sender: 'bot',
-      text: 'Woof! 🐾 Welcome to PAW NEAR Support! I am your 24/7 Pet Assistant. How can I help you today?',
-      time: 'Just now',
-      quickActions: [
-        '🚚 Where is my order?',
-        '🔄 Return or refund request',
-        '🐾 Pet diet recommendations',
-        '💬 Connect with Live Agent'
-      ]
-    }
-  ]);
+  useEffect(() => {
+    const onOpenPawBot = () => setIsOpen(true);
+    window.addEventListener('open-pawbot', onOpenPawBot);
+    return () => window.removeEventListener('open-pawbot', onOpenPawBot);
+  }, []);
 
-  const [inputVal, setInputVal] = useState('');
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  useEffect(() => {
+    fetch(`${api.getBaseUrl()}/chat/faqs?t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success && Array.isArray(data.categories) && data.categories.length > 0) {
+          setFaqCategories(data.categories);
+          setMessages((prev) => {
+            if (prev.length === 2 && prev[1].active) {
+              return buildInitialMessages(data.categories);
+            }
+            return prev;
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
-      scrollToBottom();
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, isOpen]);
+  }, [messages, isTyping, ended, isOpen]);
 
-  const handleSend = (userText) => {
-    const text = userText || inputVal;
-    if (!text.trim()) return;
+  const pushUserThenBot = (userLabel, buildBotMsg) => {
+    const now = Date.now();
+    const t = formatTime();
 
-    // Add user message
-    const userMsg = {
-      id: `m-${Date.now()}`,
-      sender: 'user',
-      text: text,
-      time: 'Just now'
-    };
+    setMessages((prev) => [
+      ...prev.map((m) => (m.active ? { ...m, active: false } : m)),
+      { id: `${now}-u`, sender: 'user', text: userLabel, time: t }
+    ]);
 
-    setMessages(prev => [...prev, userMsg]);
-    setInputVal('');
-
-    // Simulate smart bot responses based on intent
+    setIsTyping(true);
     setTimeout(() => {
-      let replyText = '';
-      let quickActions = null;
-
-      const lower = text.toLowerCase();
-
-      if (lower.includes('where is my order') || lower.includes('track') || lower.includes('delivery')) {
-        const latest = Array.isArray(orders) ? orders[0] : null;
-        if (!latest) {
-          replyText = 'You do not have any orders yet. Once you place an order, I can help you track it here.';
-          quickActions = ['Shop Pet Food', 'Browse Pets for Sale', 'Return to main menu'];
-        } else {
-          const itemName = latest.items?.[0]?.name || 'your pet items';
-          replyText = `Your latest order #${latest.id} (${itemName}) is currently ${latest.statusLabel || latest.status || 'being processed'}. I can help you open its tracking details.`;
-          quickActions = ['View live map tracking', 'Call delivery rider', 'Return to main menu'];
-        }
-      } else if (lower.includes('return') || lower.includes('refund')) {
-        replyText = 'We have a 7-day hassle-free pet satisfaction guarantee! Would you like to request a return for a damaged item, wrong size, or pet preference?';
-        quickActions = ['Submit return for recent order', 'Talk to refund specialist'];
-      } else if (lower.includes('diet') || lower.includes('food') || lower.includes('recommend')) {
-        replyText = 'For adult dogs, Pedigree Adult Meat & Rice (₹799) and Drools Chicken & Egg are customer top picks! For puppies, we recommend Royal Canin Maxi Puppy.';
-        quickActions = ['Shop Dog Food', 'Book Vet Nutrition Consultation'];
-      } else if (lower.includes('agent') || lower.includes('human') || lower.includes('call')) {
-        const ticketId = `TKT-${Math.floor(10000 + Math.random() * 90000)}`;
-        replyText = `I have generated priority ticket #${ticketId}. Support specialist Priya is joining the chat in ~45 seconds. You can also call us toll-free at 1800-PAW-NEAR.`;
-        quickActions = ['Need anything else?'];
-      } else {
-        replyText = `Thank you for your message! Our AI pet concierge is here to help with orders, grooming bookings, returns, and nutrition advice.`;
-        quickActions = ['🚚 Where is my order?', '🔄 Return or refund request', '💬 Connect with Live Agent'];
+      setIsTyping(false);
+      const botMsg = buildBotMsg(Date.now(), formatTime());
+      if (botMsg) {
+        setMessages((prev) => [...prev, botMsg]);
       }
-
-      setMessages(prev => [
-        ...prev,
-        {
-          id: `m-bot-${Date.now()}`,
-          sender: 'bot',
-          text: replyText,
-          time: 'Just now',
-          quickActions: quickActions
-        }
-      ]);
-    }, 600);
+    }, 300);
   };
 
-  const handleQuickAction = (action) => {
-    const lower = action.toLowerCase();
-    if (lower.includes('shop dog food') || lower.includes('shop pet food')) {
-      navigate('/category/food');
-      setIsOpen(false);
-      return;
-    }
-    if (lower.includes('pets for sale') || lower.includes('browse pets')) {
-      navigate('/category/pet-sale');
-      setIsOpen(false);
-      return;
-    }
-    if (lower.includes('live map tracking')) {
-      const latest = Array.isArray(orders) ? orders[0] : null;
-      if (latest?.id || latest?._id) {
-        navigate(`/track-order/${latest.id || latest._id}`);
-        setIsOpen(false);
-      } else {
-        handleSend(action);
+  const buildQuestionsCard = (cat, id, time) => ({
+    id: `qs-${id}`,
+    sender: 'bot',
+    text: `Got it! Can you select the specific question you have regarding ${cat.name}?`,
+    time,
+    active: true,
+    options: [
+      ...(cat.questions || []).map((q) => ({
+        id: `q-${q.id}`,
+        label: q.question,
+        action: 'select_question',
+        question: q,
+        category: cat
+      })),
+      {
+        id: `back-main-${id}`,
+        label: '‹ Back to Main Menu',
+        action: 'main_menu',
+        muted: true
       }
+    ]
+  });
+
+  const buildCategoriesCard = (id, time) => ({
+    id: `cats-${id}`,
+    sender: 'bot',
+    text: 'Sure! Please choose a category below to continue:',
+    time,
+    active: true,
+    options: faqCategories.map((cat) => ({
+      id: `cat-${cat.id}-${id}`,
+      label: cat.name,
+      action: 'select_category',
+      category: cat
+    }))
+  });
+
+  const triggerEndChat = (label = '👋 End Chat') => {
+    if (ended) return;
+    const now = Date.now();
+    setMessages((prev) => [
+      ...prev.map((m) => (m.active ? { ...m, active: false } : m)),
+      { id: `${now}-u`, sender: 'user', text: label, time: formatTime() }
+    ]);
+    setIsTyping(true);
+    setTimeout(() => {
+      setIsTyping(false);
+      setEnded(true);
+    }, 280);
+  };
+
+  const handleStartNewChat = () => {
+    setTicketId(makeTicketId());
+    setEnded(false);
+    setIsTyping(false);
+    setMessages(buildInitialMessages(faqCategories));
+  };
+
+  const handleOptionClick = (opt) => {
+    if (isTyping || ended) return;
+
+    if (opt.action === 'select_category') {
+      pushUserThenBot(opt.label, (id, time) => buildQuestionsCard(opt.category, id, time));
       return;
     }
-    handleSend(action);
+
+    if (opt.action === 'select_question') {
+      const { question, category } = opt;
+      pushUserThenBot(question.question, (id, time) => ({
+        id: `ans-${id}`,
+        sender: 'bot',
+        text: question.answer,
+        time,
+        active: true,
+        options: [
+          { id: `helped-${id}`, label: '✅ Yes, that helped!', action: 'yes_helped' },
+          {
+            id: `topic-${id}`,
+            label: '❓ Ask another question in this topic',
+            action: 'another_in_topic',
+            category
+          },
+          { id: `menu-${id}`, label: '🏠 Return to Main Menu', action: 'main_menu' }
+        ]
+      }));
+      return;
+    }
+
+    if (opt.action === 'yes_helped') {
+      pushUserThenBot('✅ Yes, that helped!', (id, time) => ({
+        id: `glad-${id}`,
+        sender: 'bot',
+        text: 'Awesome! Glad I could help. Have a pawsome day with your furry friend! 🐾✨',
+        time,
+        active: true,
+        options: [
+          { id: `another-${id}`, label: '↩️ Ask another question', action: 'main_menu' },
+          { id: `end-${id}`, label: '👋 End Chat', action: 'end_chat' }
+        ]
+      }));
+      return;
+    }
+
+    if (opt.action === 'another_in_topic') {
+      pushUserThenBot('❓ Ask another question in this topic', (id, time) =>
+        buildQuestionsCard(opt.category, id, time)
+      );
+      return;
+    }
+
+    if (opt.action === 'main_menu') {
+      pushUserThenBot(opt.label, (id, time) => buildCategoriesCard(id, time));
+      return;
+    }
+
+    if (opt.action === 'end_chat') {
+      triggerEndChat('👋 End Chat');
+    }
   };
 
   return (
     <>
-      {/* Floating Toggle Button */}
+      {/* Floating PawBot Toggle Button */}
       <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40">
         <button
           onClick={() => setIsOpen(!isOpen)}
           className="relative group bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white p-3.5 sm:p-4 rounded-full shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95 flex items-center justify-center border-2 border-white"
-          title="24/7 In-App Support Chatbot"
+          title="PawBot Support"
         >
           {isOpen ? <X className="w-6 h-6" /> : <Bot className="w-6 h-6 animate-pulse-subtle" />}
-          
-          {/* Notification Ping Badge */}
           {!isOpen && (
             <span className="absolute -top-1 -right-1 flex h-4 w-4">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 border-2 border-white"></span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 border-2 border-white" />
             </span>
           )}
         </button>
       </div>
 
-      {/* Chat Window Modal */}
+      {/* App-Exact PawBot Support Chat Modal */}
       {isOpen && (
-        <div className="fixed bottom-36 md:bottom-24 right-4 sm:right-6 z-50 w-[92vw] sm:w-96 max-w-sm bg-white rounded-3xl shadow-2xl border border-amber-200 overflow-hidden flex flex-col h-[520px] animate-in slide-in-from-bottom-5 duration-300">
-          
-          {/* Chat Header */}
-          <div className="bg-gradient-to-r from-amber-500 via-amber-600 to-orange-500 text-white p-4 flex items-center justify-between shadow-xs">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white border border-white/30">
-                <Bot className="w-5 h-5" />
+        <div className="fixed bottom-20 md:bottom-24 right-3 sm:right-6 z-50 w-[94vw] sm:w-[390px] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[540px] max-h-[82vh]">
+          {/* Header matching App ChatBotScreen */}
+          <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-heading font-black text-sm text-slate-900">PawBot Support</span>
+                <span className={`w-2 h-2 rounded-full ${ended ? 'bg-slate-400' : 'bg-emerald-500'}`} />
               </div>
-              <div>
-                <div className="flex items-center gap-1.5 font-heading font-extrabold text-sm text-white">
-                  <span>PawBot Concierge</span>
-                  <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                </div>
-                <div className="text-[11px] text-amber-100 font-medium">Instant Answers & Live Tracking</div>
-              </div>
+              <p className="text-[11px] font-bold text-slate-400 tracking-wide">{ticketId}</p>
             </div>
-            <button
-              onClick={() => setIsOpen(false)}
-              className="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={ended ? handleStartNewChat : () => triggerEndChat('👋 End Chat')}
+                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-black text-[11px]"
+              >
+                {ended ? 'Start New' : 'End Chat'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          {/* Messages Stream */}
-          <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
-            {messages.map((msg) => {
-              const isBot = msg.sender === 'bot';
-              return (
-                <div key={msg.id} className={`flex flex-col ${isBot ? 'items-start' : 'items-end'}`}>
-                  <div
-                    className={`max-w-[85%] p-3 rounded-2xl leading-relaxed shadow-2xs ${
-                      isBot
-                        ? 'bg-white text-slate-800 rounded-tl-xs border border-slate-200'
-                        : 'bg-amber-500 text-white rounded-tr-xs font-medium'
-                    }`}
-                  >
-                    <p>{msg.text}</p>
+          {/* Chat Stream */}
+          <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#F8FAFC] text-xs">
+            <div className="text-center pb-1">
+              <span className="inline-block px-3 py-1 rounded-full bg-slate-200/70 text-[10px] font-bold text-slate-600">
+                {formatDateBanner()}
+              </span>
+            </div>
+
+            {messages.map((item) =>
+              item.sender === 'user' ? (
+                <div key={item.id} className="flex justify-end">
+                  <div className="max-w-[82%] bg-[#023047] text-white px-3.5 py-2.5 rounded-2xl rounded-tr-xs shadow-2xs space-y-0.5">
+                    <p className="font-semibold leading-relaxed whitespace-pre-line">{item.text}</p>
+                    {!!item.time && <p className="text-[9px] text-slate-300 text-right">{item.time}</p>}
+                  </div>
+                </div>
+              ) : (
+                <div key={item.id} className="bg-white border border-slate-200 rounded-2xl rounded-tl-xs p-3.5 shadow-2xs max-w-[92%] space-y-2.5">
+                  <div>
+                    <p className="text-[10px] font-black text-amber-700 uppercase tracking-wider mb-1">PawBot Support</p>
+                    <p className="text-slate-800 leading-relaxed whitespace-pre-line font-medium">{item.text}</p>
+                    {!!item.time && <p className="text-[9px] text-slate-400 mt-1">{item.time}</p>}
                   </div>
 
-                  {/* Quick Action Chips */}
-                  {isBot && msg.quickActions && (
-                    <div className="flex flex-col gap-1.5 mt-2 w-full max-w-[90%]">
-                      {msg.quickActions.map((action, i) => (
-                        <button
-                          key={i}
-                          onClick={() => handleQuickAction(action)}
-                          className="text-left text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 px-3 py-1.5 rounded-xl border border-amber-200/80 transition-all flex items-center justify-between group"
-                        >
-                          <span>{action}</span>
-                          <ChevronRight className="w-3.5 h-3.5 text-amber-500 group-hover:translate-x-0.5 transition-transform" />
-                        </button>
-                      ))}
+                  {Array.isArray(item.options) && item.options.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      {item.options.map((opt) => {
+                        const disabled = !item.active || ended || isTyping;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => handleOptionClick(opt)}
+                            className={`w-full text-left px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                              disabled
+                                ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-default'
+                                : opt.muted
+                                  ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+                                  : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-slate-900'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
-
-                  <span className="text-[10px] text-slate-400 mt-1 px-1">{msg.time}</span>
                 </div>
-              );
-            })}
+              )
+            )}
+
+            {isTyping && (
+              <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2 w-fit text-[11px] font-bold text-slate-500">
+                PawBot is typing...
+              </div>
+            )}
+
+            {ended && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 text-center space-y-2.5">
+                <p className="text-xs font-bold text-slate-600">
+                  Chat ended. Need more help? Start a fresh session anytime.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleStartNewChat}
+                  className="px-4 py-2 rounded-xl bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs"
+                >
+                  Start New Conversation
+                </button>
+              </div>
+            )}
+
             <div ref={messagesEndRef} />
           </div>
-
-          {/* Input Bar */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend();
-            }}
-            className="p-3 bg-white border-t border-slate-200 flex items-center gap-2"
-          >
-            <input
-              type="text"
-              placeholder="Ask about orders, returns, pet care..."
-              value={inputVal}
-              onChange={(e) => setInputVal(e.target.value)}
-              className="flex-1 bg-slate-50 border border-slate-200 focus:border-amber-500 focus:bg-white text-xs px-3.5 py-2.5 rounded-xl outline-none transition-all text-slate-800"
-            />
-            <button
-              type="submit"
-              disabled={!inputVal.trim()}
-              className="p-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white rounded-xl transition-all active:scale-95 shadow-xs"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </form>
         </div>
       )}
     </>

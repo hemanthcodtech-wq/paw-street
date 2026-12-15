@@ -274,13 +274,14 @@ export default function Header() {
               </div>
             </button>
 
-            <Link
-              to="/support"
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('open-pawbot'))}
               className="shrink-0 bg-[#023047] text-white px-3 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#FFB703]" />
               <span>PawBot</span>
-            </Link>
+            </button>
           </div>
 
           <form onSubmit={handleSearchSubmit} className="relative">
