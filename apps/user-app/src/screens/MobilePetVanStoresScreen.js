@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -14,6 +15,43 @@ import { useAuth } from '../context/AuthContext';
 import SafeScreen from '../components/SafeScreen';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+const BASE_HOST = API_URL.replace(/\/api\/?$/, '');
+
+const resolveStoreLogoUri = (item) => {
+  const raw =
+    item?.logo ||
+    item?.image ||
+    item?.storeImage ||
+    item?.photos?.logo ||
+    item?.photos?.storeFront ||
+    item?.photos?.profilePic ||
+    item?.photos?.interior ||
+    '';
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith('/images/')) return '';
+  if (trimmed.startsWith('/')) return `${BASE_HOST}${trimmed}`;
+  return trimmed;
+};
+
+function StoreLogoAvatar({ item }) {
+  const [failed, setFailed] = useState(false);
+  const uri = resolveStoreLogoUri(item);
+  return (
+    <View style={styles.iconCircle}>
+      {uri && !failed ? (
+        <Image
+          source={{ uri }}
+          style={styles.storeLogoImg}
+          resizeMode="cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Ionicons name="bus" size={22} color="#D97706" />
+      )}
+    </View>
+  );
+}
 
 export default function MobilePetVanStoresScreen({ navigation }) {
   const { selectedLocation } = useAuth();
@@ -99,9 +137,7 @@ export default function MobilePetVanStoresScreen({ navigation }) {
               onPress={() => navigation.navigate('VendorPetVanDetail', { store: item })}
             >
               <View style={styles.cardTop}>
-                <View style={styles.iconCircle}>
-                  <Ionicons name="bus" size={22} color="#D97706" />
-                </View>
+                <StoreLogoAvatar item={item} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.storeName} numberOfLines={1}>{item.storeName}</Text>
                   <Text style={styles.storeCity} numberOfLines={1}>
@@ -178,14 +214,19 @@ const styles = StyleSheet.create({
   },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconCircle: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 14,
     backgroundColor: '#FFFBEB',
     borderWidth: 1,
     borderColor: '#FDE68A',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  storeLogoImg: {
+    width: '100%',
+    height: '100%',
   },
   storeName: { fontSize: 15.5, fontWeight: '900', color: '#0F172A' },
   storeCity: { fontSize: 12, color: '#64748B', marginTop: 2 },

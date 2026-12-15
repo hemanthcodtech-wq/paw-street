@@ -583,41 +583,6 @@ export default function HomeScreen({ navigation }) {
                     </View>
                   </TouchableOpacity>
                 ))}
-
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => navigation.navigate('CatalogTab', { categoryFilter: catName, navTs: Date.now() })}
-                  style={{
-                    width: 118,
-                    backgroundColor: '#FFFBEB',
-                    borderRadius: 16,
-                    borderWidth: 1.5,
-                    borderColor: '#FDE68A',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: 12,
-                    gap: 8,
-                  }}
-                >
-                  <View
-                    style={{
-                      width: 42,
-                      height: 42,
-                      borderRadius: 21,
-                      backgroundColor: '#FFB703',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Ionicons name="arrow-forward" size={20} color="#0F172A" />
-                  </View>
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', textAlign: 'center' }}>
-                    View More
-                  </Text>
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#B45309', textAlign: 'center' }}>
-                    All {catName}
-                  </Text>
-                </TouchableOpacity>
               </ScrollView>
             </View>
           ))}
@@ -682,41 +647,6 @@ export default function HomeScreen({ navigation }) {
                   </View>
                 </TouchableOpacity>
               ))}
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate('CatalogTab', { categoryFilter: 'Pets for Sale' })}
-                style={{
-                  width: 118,
-                  backgroundColor: '#FFFBEB',
-                  borderRadius: 16,
-                  borderWidth: 1.5,
-                  borderColor: '#FDE68A',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 12,
-                  gap: 8,
-                }}
-              >
-                <View
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: 21,
-                    backgroundColor: '#FFB703',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Ionicons name="arrow-forward" size={20} color="#0F172A" />
-                </View>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', textAlign: 'center' }}>
-                  View More
-                </Text>
-                <Text style={{ fontSize: 10, fontWeight: '700', color: '#B45309', textAlign: 'center' }}>
-                  All Pets
-                </Text>
-              </TouchableOpacity>
             </ScrollView>
           ))}
         </View>

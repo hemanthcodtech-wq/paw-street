@@ -456,6 +456,16 @@ router.get('/nearby-stores', async (req, res) => {
             ? haversineKm(userLat, userLng, sLat, sLng)
             : null;
         const enabledServices = (v.petVanServices || []).filter((s) => s.enabled !== false);
+        const rawPhotoCandidates = [
+          v.photos?.logo,
+          v.photos?.storeFront,
+          v.photos?.profilePic,
+          v.photos?.interior,
+          v.storeImage,
+          Array.isArray(v.photos) ? v.photos[0] : ''
+        ];
+        const resolvedLogo =
+          rawPhotoCandidates.find((u) => typeof u === 'string' && u.trim() && !u.startsWith('/images/')) || '';
         return {
           id: v._id.toString(),
           _id: v._id,
@@ -464,7 +474,8 @@ router.get('/nearby-stores', async (req, res) => {
           city: v.city || v.location?.city || 'Hyderabad',
           phone: v.phone || '',
           rating: v.rating || 4.8,
-          image: v.storeImage || v.photos?.[0] || '',
+          logo: resolvedLogo,
+          image: resolvedLogo,
           lat: sLat,
           lng: sLng,
           distanceKm,
@@ -510,6 +521,14 @@ router.post('/book-vendor-van', protect, async (req, res) => {
 
     const amount = Number(price) || 0;
     const label = breedTier ? `${serviceName} (${breedTier})` : serviceName;
+    const vendorLogo =
+      [
+        vendor.photos?.logo,
+        vendor.photos?.storeFront,
+        vendor.photos?.profilePic,
+        vendor.photos?.interior,
+        vendor.storeImage
+      ].find((u) => typeof u === 'string' && u.trim() && !u.startsWith('/images/')) || '';
 
     const order = await Order.create({
       user: req.user._id,
@@ -521,7 +540,7 @@ router.post('/book-vendor-van', protect, async (req, res) => {
           name: `🚐 Mobile Pet Van: ${label}`,
           price: amount,
           quantity: 1,
-          image: vendor.storeImage || ''
+          image: vendorLogo
         }
       ],
       totalAmount: amount,

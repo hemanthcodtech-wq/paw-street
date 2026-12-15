@@ -1,19 +1,28 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Truck, MapPin, Star, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Truck, MapPin, Star, ArrowLeft, CheckCircle2, Calendar, Clock } from 'lucide-react';
 import api from '../../services/api';
 
-const SLOTS = ['09:00 AM - 10:30 AM', '11:00 AM - 12:30 PM', '02:00 PM - 03:30 PM', '04:30 PM - 06:00 PM'];
+const formatTime24To12 = (hhmm) => {
+  if (!hhmm || !hhmm.includes(':')) return hhmm || '';
+  const [hStr, mStr] = hhmm.split(':');
+  const h = Number(hStr);
+  const period = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, '0')}:${mStr} ${period}`;
+};
 
 export default function MobilePetVanPage() {
   const navigate = useNavigate();
+  const todayIso = new Date().toISOString().split('T')[0];
   const [stores, setStores] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedStore, setSelectedStore] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedTier, setSelectedTier] = useState('small');
-  const [selectedDate, setSelectedDate] = useState('Today');
-  const [selectedSlot, setSelectedSlot] = useState(SLOTS[0]);
+  const [selectedDate, setSelectedDate] = useState(todayIso);
+  const [fromTime, setFromTime] = useState('10:00');
+  const [toTime, setToTime] = useState('11:30');
   const [booking, setBooking] = useState(false);
 
   useEffect(() => {
@@ -47,6 +56,10 @@ export default function MobilePetVanPage() {
 
   const handleBook = async () => {
     if (!selectedStore || !selectedService || booking) return;
+    if (!selectedDate || !fromTime || !toTime || toTime <= fromTime) {
+      alert('Please select a valid Arrival Date, From Time, and To Time (later than From Time).');
+      return;
+    }
     setBooking(true);
     try {
       const price = getPrice(selectedService, selectedTier);
@@ -62,7 +75,7 @@ export default function MobilePetVanPage() {
           breedTier: isFlat ? 'Standard' : selectedTier,
           price,
           scheduledDate: selectedDate,
-          timeSlot: selectedSlot,
+          timeSlot: `${formatTime24To12(fromTime)} - ${formatTime24To12(toTime)}`,
         }),
       });
       if (res?.success && res?.order) {
@@ -97,11 +110,20 @@ export default function MobilePetVanPage() {
         </button>
 
         <div className="bg-[#0F172A] text-white rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-extrabold">{selectedStore.storeName}</h1>
-            <p className="text-sm text-slate-300 mt-1">
-              🚐 Mobile Pet Van Services · {selectedStore.distanceText || selectedStore.city}
-            </p>
+          <div className="flex items-center gap-4">
+            {(selectedStore.logo || selectedStore.image) && (
+              <img
+                src={selectedStore.logo || selectedStore.image}
+                alt={selectedStore.storeName}
+                className="w-14 h-14 rounded-2xl object-cover border border-white/20 shrink-0 bg-white"
+              />
+            )}
+            <div>
+              <h1 className="text-2xl font-extrabold">{selectedStore.storeName}</h1>
+              <p className="text-sm text-slate-300 mt-1">
+                🚐 Mobile Pet Van Services · {selectedStore.distanceText || selectedStore.city}
+              </p>
+            </div>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 text-xs font-bold">
             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -191,33 +213,41 @@ export default function MobilePetVanPage() {
                   <div className="text-lg font-extrabold text-slate-900">
                     {selectedService.name} — ₹{activePrice}
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {['Today', 'Tomorrow'].map((d) => (
-                      <button
-                        key={d}
-                        onClick={() => setSelectedDate(d)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                          selectedDate === d
-                            ? 'bg-amber-500 text-white border-amber-500'
-                            : 'bg-slate-50 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        {d}
-                      </button>
-                    ))}
-                    {SLOTS.map((s) => (
-                      <button
-                        key={s}
-                        onClick={() => setSelectedSlot(s)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                          selectedSlot === s
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-slate-50 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        {s}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      <span className="inline-flex items-center gap-1 mb-1">
+                        <Calendar className="w-3.5 h-3.5 text-amber-600" /> Date
+                      </span>
+                      <input
+                        type="date"
+                        min={todayIso}
+                        value={selectedDate}
+                        onChange={(e) => setSelectedDate(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-900"
+                      />
+                    </label>
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      <span className="inline-flex items-center gap-1 mb-1">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" /> From Time
+                      </span>
+                      <input
+                        type="time"
+                        value={fromTime}
+                        onChange={(e) => setFromTime(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-900"
+                      />
+                    </label>
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      <span className="inline-flex items-center gap-1 mb-1">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" /> To Time
+                      </span>
+                      <input
+                        type="time"
+                        value={toTime}
+                        onChange={(e) => setToTime(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-900"
+                      />
+                    </label>
                   </div>
                 </div>
                 <button
@@ -269,9 +299,22 @@ export default function MobilePetVanPage() {
               className="bg-white rounded-2xl border border-slate-200 hover:border-amber-400 p-5 cursor-pointer transition shadow-xs flex flex-col justify-between gap-4"
             >
               <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="text-lg font-extrabold text-slate-900">{store.storeName}</h2>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-bold">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {(store.logo || store.image) ? (
+                      <img
+                        src={store.logo || store.image}
+                        alt={store.storeName}
+                        className="w-12 h-12 rounded-xl object-cover border border-amber-200 shrink-0 bg-amber-50"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+                        <Truck className="w-5 h-5" />
+                      </div>
+                    )}
+                    <h2 className="text-lg font-extrabold text-slate-900 truncate">{store.storeName}</h2>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-bold shrink-0">
                     <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
                     {store.rating || 4.8}
                   </span>
