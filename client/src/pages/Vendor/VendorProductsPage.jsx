@@ -22,10 +22,12 @@ import {
   ImagePlus,
   Loader2,
   MapPin,
-  LocateFixed
+  LocateFixed,
+  CreditCard
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
 import { api } from '../../services/api';
+import { loadRazorpayScript } from '../../utils/razorpay';
 
 // ─── Cloudinary Image Upload Component ──────────────────────────────────────
 function ImageUploadField({ value, onChange, folder = 'pawnear/products', label = 'Product Image' }) {
@@ -151,6 +153,58 @@ function ImageUploadField({ value, onChange, folder = 'pawnear/products', label 
           {uploadError}
         </p>
       )}
+      {showSubModal && createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[88vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">Pet-for-Sale Subscription Plans</h3>
+                <p className="text-xs text-slate-500">Mandatory active plan to list or display Pets for Sale</p>
+              </div>
+              <button onClick={() => setShowSubModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {(!petSubStatus?.plans || petSubStatus.plans.length === 0) ? (
+              <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-200 text-xs font-bold text-slate-600">
+                No subscription plans are configured by Admin yet. Please ask Admin to create plans under Admin Panel → Subscriptions.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {petSubStatus.plans.map((pl) => {
+                  const validityText =
+                    pl.validityMode === 'fixed_dates' && pl.manualEndDate
+                      ? `Valid till ${new Date(pl.manualEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                      : `Valid for ${pl.durationValue} ${pl.durationUnit === 'days' ? (pl.durationValue === 1 ? 'Day' : 'Days') : (pl.durationValue === 1 ? 'Calendar Month' : 'Calendar Months')}`;
+                  return (
+                    <div key={pl._id} className="border border-amber-200 bg-amber-50/50 rounded-2xl p-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h4 className="font-black text-slate-900 text-sm">{pl.name}</h4>
+                          <p className="text-[11px] font-bold text-amber-800">{validityText}</p>
+                        </div>
+                        <span className="text-xl font-black text-slate-950">₹{pl.price}</span>
+                      </div>
+                      {pl.description && <p className="text-xs text-slate-600">{pl.description}</p>}
+                      <button
+                        type="button"
+                        disabled={Boolean(payingPlanId)}
+                        onClick={() => handleSubscribePlan(pl)}
+                        className="w-full py-2.5 rounded-xl bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs"
+                      >
+                        {payingPlanId === pl._id ? 'Processing Payment...' : `Subscribe & Pay ₹${pl.price}`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
+
     </div>
   );
 }
@@ -259,6 +313,10 @@ export default function VendorProductsPage() {
   const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']);
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [productPricingMode, setProductPricingMode] = useState(null); // null | 'manual' | 'sizes'
+  const [petSubStatus, setPetSubStatus] = useState({ hasActiveSubscription: false, subscription: null, latestSubscription: null, plans: [], daysRemaining: 0 });
+  const [showSubModal, setShowSubModal] = useState(false);
+  const [payingPlanId, setPayingPlanId] = useState(null);
+  const [pendingActionAfterSub, setPendingActionAfterSub] = useState(null);
   const descTextareaRef = useRef(null);
   const svcDescTextareaRef = useRef(null);
 
@@ -488,9 +546,24 @@ export default function VendorProductsPage() {
     } catch (_) {}
   };
 
+  const loadPetSubStatus = async () => {
+    try {
+      const res = await api.request('/subscriptions/my-status');
+      if (res?.success) {
+        setPetSubStatus(res);
+        return res;
+      }
+    } catch (_) {}
+    return null;
+  };
+
   useEffect(() => {
     loadServiceRequestsData();
-    const handleFocus = () => loadServiceRequestsData();
+    loadPetSubStatus();
+    const handleFocus = () => {
+      loadServiceRequestsData();
+      loadPetSubStatus();
+    };
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
   }, []);
@@ -691,7 +764,7 @@ export default function VendorProductsPage() {
     setShowAddProductModal(true);
   };
 
-  const handleOpenAddPet = () => {
+  const openAddPetModalForm = () => {
     setEditingProduct(null);
     setProductPricingMode('manual');
     setProductFormData({
@@ -713,7 +786,27 @@ export default function VendorProductsPage() {
     setShowAddProductModal(true);
   };
 
-  const handleOpenEditProduct = (prod) => {
+  const handleOpenAddPet = async () => {
+    const fresh = await loadPetSubStatus();
+    const active = fresh ? fresh.hasActiveSubscription : petSubStatus?.hasActiveSubscription;
+    if (!active) {
+      setPendingActionAfterSub('add_pet');
+      setShowSubModal(true);
+      return;
+    }
+    openAddPetModalForm();
+  };
+
+  const handleOpenEditProduct = async (prod) => {
+    if (isPetSaleProd(prod)) {
+      const fresh = await loadPetSubStatus();
+      const active = fresh ? fresh.hasActiveSubscription : petSubStatus?.hasActiveSubscription;
+      if (!active) {
+        setPendingActionAfterSub(null);
+        setShowSubModal(true);
+        return;
+      }
+    }
     setEditingProduct(prod);
     const existingVars = Array.isArray(prod.variants)
       ? prod.variants.map((v) => ({
@@ -743,7 +836,7 @@ export default function VendorProductsPage() {
     setShowAddProductModal(true);
   };
 
-  const handleSaveProduct = (e) => {
+  const handleSaveProduct = async (e) => {
     e.preventDefault();
     if (productFormData.category === '__custom__' && !customCategoryName.trim()) {
       alert('Please enter your custom category name.');
@@ -826,14 +919,118 @@ export default function VendorProductsPage() {
         };
       }
     }
+    let saveRes;
     if (editingProduct) {
-      updateProduct(editingProduct.id, payload);
+      saveRes = await updateProduct(editingProduct.id, payload);
     } else {
-      addProduct(payload);
+      saveRes = await addProduct(payload);
+    }
+    if (saveRes?.requiresSubscription) {
+      setPendingActionAfterSub(null);
+      setShowSubModal(true);
+      return;
+    }
+    if (saveRes?.success === false) {
+      alert(saveRes.message || 'Could not save item.');
+      return;
     }
     setShowAddProductModal(false);
     setEditingProduct(null);
     setCustomCategoryName('');
+  };
+
+  const handleSubscribePlan = async (plan) => {
+    if (payingPlanId) return;
+    setPayingPlanId(plan._id);
+    try {
+      const orderRes = await api.request('/subscriptions/create-order', {
+        method: 'POST',
+        body: JSON.stringify({ planId: plan._id })
+      });
+      if (!orderRes?.success || !orderRes.order) {
+        alert(orderRes?.message || 'Could not initiate subscription payment.');
+        return;
+      }
+
+      if (orderRes.isFreePlan || orderRes.isSimulated) {
+        const verRes = await api.request('/subscriptions/verify-and-activate', {
+          method: 'POST',
+          body: JSON.stringify({
+            planId: plan._id,
+            razorpayOrderId: orderRes.order.id,
+            razorpayPaymentId: `pay_web_${Date.now()}`,
+            razorpaySignature: 'verified'
+          })
+        });
+        if (!verRes?.success) {
+          alert(verRes?.message || 'Activation failed.');
+          return;
+        }
+        await loadPetSubStatus();
+        setShowSubModal(false);
+        alert(verRes.message || 'Subscription activated!');
+        if (pendingActionAfterSub === 'add_pet') {
+          setPendingActionAfterSub(null);
+          openAddPetModalForm();
+        }
+        return;
+      }
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        alert('Razorpay SDK failed to load. Please retry.');
+        return;
+      }
+
+      await new Promise((resolve) => {
+        const rzp = new window.Razorpay({
+          key: orderRes.keyId || orderRes.key,
+          amount: orderRes.order.amount,
+          currency: 'INR',
+          name: 'PAW NEAR Pet Care',
+          description: `Pet-for-Sale Subscription: ${plan.name}`,
+          order_id: orderRes.order.id,
+          prefill: {
+            name: vendor?.storeName || 'Partner',
+            email: vendor?.email || '',
+            contact: vendor?.phone || ''
+          },
+          handler: async (rzpResp) => {
+            try {
+              const verRes = await api.request('/subscriptions/verify-and-activate', {
+                method: 'POST',
+                body: JSON.stringify({
+                  planId: plan._id,
+                  razorpayOrderId: rzpResp.razorpay_order_id,
+                  razorpayPaymentId: rzpResp.razorpay_payment_id,
+                  razorpaySignature: rzpResp.razorpay_signature
+                })
+              });
+              if (verRes?.success) {
+                await loadPetSubStatus();
+                setShowSubModal(false);
+                alert(verRes.message || 'Subscription activated!');
+                if (pendingActionAfterSub === 'add_pet') {
+                  setPendingActionAfterSub(null);
+                  openAddPetModalForm();
+                }
+              } else {
+                alert(verRes?.message || 'Subscription activation failed.');
+              }
+            } catch (e) {
+              alert(e.message || 'Verification failed.');
+            }
+            resolve();
+          },
+          modal: { ondismiss: resolve }
+        });
+        rzp.open();
+      });
+    } catch (err) {
+      alert(err.message || 'Subscription payment failed.');
+    } finally {
+      setPayingPlanId(null);
+    }
   };
 
   const getServiceDefaultCategory = (mode) => {
@@ -1284,6 +1481,45 @@ export default function VendorProductsPage() {
       ========================================================================= */}
       {(activeCatalogMode === 'products' || activeCatalogMode === 'pet-sale') && (
         <div className="space-y-4">
+          {activeCatalogMode === 'pet-sale' && (
+            <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+              petSubStatus?.hasActiveSubscription
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
+            }`}>
+              <div className="space-y-0.5 text-xs">
+                <p className="font-black text-sm flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4" />
+                  <span>
+                    {petSubStatus?.hasActiveSubscription
+                      ? `Active Pet-for-Sale Plan: ${petSubStatus.subscription?.planName}`
+                      : 'Pet-for-Sale Subscription Required'}
+                  </span>
+                </p>
+                <p className="font-semibold opacity-90">
+                  {petSubStatus?.hasActiveSubscription
+                    ? `Valid till ${new Date(petSubStatus.subscription?.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} (${petSubStatus.daysRemaining} day(s) remaining)`
+                    : petSubStatus?.latestSubscription
+                      ? `Previous plan expired on ${new Date(petSubStatus.latestSubscription.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}. Renew to add or show Pets for Sale.`
+                      : 'Subscribe to an Admin-approved plan to add Pets for Sale and keep them visible to customers.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingActionAfterSub(null);
+                  setShowSubModal(true);
+                }}
+                className={`px-4 py-2 rounded-xl font-black text-xs ${
+                  petSubStatus?.hasActiveSubscription
+                    ? 'bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                    : 'bg-rose-600 hover:bg-rose-700 text-white'
+                }`}
+              >
+                {petSubStatus?.hasActiveSubscription ? 'Extend / Switch Plan' : 'Subscribe Now'}
+              </button>
+            </div>
+          )}
           
           {/* Action & Filters */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs flex flex-wrap items-center justify-between gap-3">
@@ -3089,6 +3325,58 @@ export default function VendorProductsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {showSubModal && createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[88vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">Pet-for-Sale Subscription Plans</h3>
+                <p className="text-xs text-slate-500">Mandatory active plan to list or display Pets for Sale</p>
+              </div>
+              <button onClick={() => setShowSubModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {(!petSubStatus?.plans || petSubStatus.plans.length === 0) ? (
+              <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-200 text-xs font-bold text-slate-600">
+                No subscription plans are configured by Admin yet. Please ask Admin to create plans under Admin Panel → Subscriptions.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {petSubStatus.plans.map((pl) => {
+                  const validityText =
+                    pl.validityMode === 'fixed_dates' && pl.manualEndDate
+                      ? `Valid till ${new Date(pl.manualEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                      : `Valid for ${pl.durationValue} ${pl.durationUnit === 'days' ? (pl.durationValue === 1 ? 'Day' : 'Days') : (pl.durationValue === 1 ? 'Calendar Month' : 'Calendar Months')}`;
+                  return (
+                    <div key={pl._id} className="border border-amber-200 bg-amber-50/50 rounded-2xl p-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h4 className="font-black text-slate-900 text-sm">{pl.name}</h4>
+                          <p className="text-[11px] font-bold text-amber-800">{validityText}</p>
+                        </div>
+                        <span className="text-xl font-black text-slate-950">₹{pl.price}</span>
+                      </div>
+                      {pl.description && <p className="text-xs text-slate-600">{pl.description}</p>}
+                      <button
+                        type="button"
+                        disabled={Boolean(payingPlanId)}
+                        onClick={() => handleSubscribePlan(pl)}
+                        className="w-full py-2.5 rounded-xl bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs"
+                      >
+                        {payingPlanId === pl._id ? 'Processing Payment...' : `Subscribe & Pay ₹${pl.price}`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>,
         document.body

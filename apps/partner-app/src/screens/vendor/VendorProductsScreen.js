@@ -8,6 +8,10 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 import { checkOtaUpdate } from '../../utils/otaCheck';
+import PetSaleSubscriptionModal, {
+  fetchPetSaleSubscriptionStatus,
+  formatSubDate,
+} from '../../components/PetSaleSubscriptionModal';
 
 const DEFAULT_ONBOARDING_SERVICES = [
   { id: 'Pet Store', name: 'Pet Store', description: 'Food & Accessories' },
@@ -45,15 +49,29 @@ export default function VendorProductsScreen({ navigation }) {
   const { products, toggleStock, addProduct, updateProduct, deleteProduct, refreshVendorData } = useVendor();
   const [refreshing, setRefreshing] = useState(false);
 
+  const loadPetSub = useCallback(async () => {
+    const s = await fetchPetSaleSubscriptionStatus().catch(() => null);
+    if (s) setPetSubStatus(s);
+    return s;
+  }, []);
+
+  useEffect(() => {
+    loadPetSub();
+    const unsub = navigation.addListener('focus', () => {
+      loadPetSub();
+    });
+    return unsub;
+  }, [navigation, loadPetSub]);
+
   const handlePullRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refreshVendorData?.(), loadVendorRequests()]);
+      await Promise.all([refreshVendorData?.(), loadVendorRequests(), loadPetSub()]);
       checkOtaUpdate();
     } finally {
       setRefreshing(false);
     }
-  }, [refreshVendorData]);
+  }, [refreshVendorData, loadPetSub]);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -78,6 +96,9 @@ export default function VendorProductsScreen({ navigation }) {
   const [customReqService, setCustomReqService] = useState('');
   const [reqNote, setReqNote] = useState('');
   const [submittingReq, setSubmittingReq] = useState(false);
+  const [petSubStatus, setPetSubStatus] = useState(null);
+  const [subModalVisible, setSubModalVisible] = useState(false);
+  const [pendingAfterSub, setPendingAfterSub] = useState(null);
 
   const loadVendorRequests = async () => {
     try {
@@ -303,7 +324,18 @@ export default function VendorProductsScreen({ navigation }) {
     return matchSearch && matchSection && matchCat && matchStock;
   });
 
-  const openAddModal = () => {
+  const openAddModal = async () => {
+    if (activeSection === 'pets') {
+      const fresh = await loadPetSub();
+      const isAct = fresh ? fresh.hasActiveSubscription : petSubStatus?.hasActiveSubscription;
+      if (!isAct) {
+        setPendingAfterSub({ type: 'add' });
+        setSubModalVisible(true);
+        return;
+      }
+      navigation.navigate('VendorAddProduct', { mode: 'pets' });
+      return;
+    }
     if (activeSection === 'grooming') {
       navigation.navigate('VendorAddProduct', { mode: 'services', defaultServiceCategory: 'Pet Grooming & Spa' });
       return;
@@ -323,8 +355,18 @@ export default function VendorProductsScreen({ navigation }) {
     navigation.navigate('VendorAddProduct', { mode: activeSection });
   };
 
-  const openEditModal = (item) => {
-    const itemMode = isPetSaleItem(item) ? 'pets' : isServiceItem(item) ? 'services' : 'retail';
+  const openEditModal = async (item) => {
+    const isPet = isPetSaleItem(item);
+    if (isPet) {
+      const fresh = await loadPetSub();
+      const isAct = fresh ? fresh.hasActiveSubscription : petSubStatus?.hasActiveSubscription;
+      if (!isAct) {
+        setPendingAfterSub({ type: 'edit', item });
+        setSubModalVisible(true);
+        return;
+      }
+    }
+    const itemMode = isPet ? 'pets' : isServiceItem(item) ? 'services' : 'retail';
     navigation.navigate('VendorAddProduct', { product: item, mode: itemMode });
   };
 
@@ -521,6 +563,57 @@ export default function VendorProductsScreen({ navigation }) {
         </View>
       </View>
 
+      {activeSection === 'pets' && (
+        <View
+          style={{
+            marginHorizontal: 16,
+            marginBottom: 10,
+            padding: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: petSubStatus?.hasActiveSubscription ? '#A7F3D0' : '#FECACA',
+            backgroundColor: petSubStatus?.hasActiveSubscription ? '#ECFDF5' : '#FEF2F2',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 12.5, fontWeight: '900', color: petSubStatus?.hasActiveSubscription ? '#065F46' : '#991B1B' }}>
+              {petSubStatus?.hasActiveSubscription
+                ? `Plan Active: ${petSubStatus.subscription?.planName}`
+                : 'Subscription Required for Pets for Sale'}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '600', color: petSubStatus?.hasActiveSubscription ? '#047857' : '#B91C1C', marginTop: 2 }}>
+              {petSubStatus?.hasActiveSubscription
+                ? `Valid till ${formatSubDate(petSubStatus.subscription?.endDate)} (${petSubStatus.daysRemaining}d left)`
+                : petSubStatus?.latestSubscription
+                  ? `Expired on ${formatSubDate(petSubStatus.latestSubscription.endDate)}. Renew to post/show pets.`
+                  : 'Subscribe & pay to list Pets for Sale on PAW NEAR.'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => {
+              setPendingAfterSub(null);
+              setSubModalVisible(true);
+            }}
+            style={{
+              backgroundColor: petSubStatus?.hasActiveSubscription ? '#FFFFFF' : '#DC2626',
+              paddingHorizontal: 11,
+              paddingVertical: 7,
+              borderRadius: 9,
+              borderWidth: petSubStatus?.hasActiveSubscription ? 1 : 0,
+              borderColor: '#6EE7B7',
+            }}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: '900', color: petSubStatus?.hasActiveSubscription ? '#065F46' : '#FFFFFF' }}>
+              {petSubStatus?.hasActiveSubscription ? 'Extend' : 'Subscribe'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Product List (2-column Grid) */}
       <FlatList
         data={filteredProducts}
@@ -682,6 +775,27 @@ export default function VendorProductsScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      <PetSaleSubscriptionModal
+        visible={subModalVisible}
+        partnerUser={partnerUser}
+        initialStatus={petSubStatus}
+        onClose={() => {
+          setSubModalVisible(false);
+          setPendingAfterSub(null);
+        }}
+        onActivated={(nextStatus) => {
+          setPetSubStatus(nextStatus);
+          setSubModalVisible(false);
+          const pending = pendingAfterSub;
+          setPendingAfterSub(null);
+          if (pending?.type === 'add') {
+            navigation.navigate('VendorAddProduct', { mode: 'pets' });
+          } else if (pending?.type === 'edit' && pending.item) {
+            navigation.navigate('VendorAddProduct', { product: pending.item, mode: 'pets' });
+          }
+        }}
+      />
     </View>
       {/* Category Filter Dropdown */}
       <Modal visible={catModalOpen} transparent animationType="fade" onRequestClose={() => setCatModalOpen(false)}>
@@ -863,6 +977,27 @@ export default function VendorProductsScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      <PetSaleSubscriptionModal
+        visible={subModalVisible}
+        partnerUser={partnerUser}
+        initialStatus={petSubStatus}
+        onClose={() => {
+          setSubModalVisible(false);
+          setPendingAfterSub(null);
+        }}
+        onActivated={(nextStatus) => {
+          setPetSubStatus(nextStatus);
+          setSubModalVisible(false);
+          const pending = pendingAfterSub;
+          setPendingAfterSub(null);
+          if (pending?.type === 'add') {
+            navigation.navigate('VendorAddProduct', { mode: 'pets' });
+          } else if (pending?.type === 'edit' && pending.item) {
+            navigation.navigate('VendorAddProduct', { product: pending.item, mode: 'pets' });
+          }
+        }}
+      />
     </SafeScreen>
   );
 }

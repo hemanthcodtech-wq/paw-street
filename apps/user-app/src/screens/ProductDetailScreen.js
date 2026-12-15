@@ -9,14 +9,19 @@ import SafeScreen from '../components/SafeScreen';
 export default function ProductDetailScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const { product } = route.params;
-  const { addToCart } = useCart();
+  const { addToCart, totalItemCount } = useCart();
   const [qty, setQty] = useState(1);
   const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
   const [selectedVariant, setSelectedVariant] = useState(() => {
     if (!hasVariants) return null;
     return product.variants.find((v) => v.stock === undefined || Number(v.stock) > 0) || product.variants[0];
   });
-  const activePrice = selectedVariant ? Number(selectedVariant.price) : product.price;
+  const activePrice = selectedVariant ? Number(selectedVariant.price) : Number(product.price || 0);
+  const activeMrp = selectedVariant
+    ? Number(selectedVariant.mrp || selectedVariant.price || 0)
+    : Number(product.mrp || product.originalPrice || product.price || 0);
+  const discountPct =
+    activeMrp > activePrice ? Math.round(((activeMrp - activePrice) / activeMrp) * 100) : 0;
   const isOutOfStock = hasVariants
     ? selectedVariant?.stock !== undefined && Number(selectedVariant.stock) <= 0
     : product?.stock !== undefined && Number(product.stock) <= 0;
@@ -25,17 +30,25 @@ export default function ProductDetailScreen({ route, navigation }) {
   return (
     <SafeScreen backgroundColor={colors.background}>
       <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Top Header Buttons */}
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.circleBtn} onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.circleBtn} onPress={() => navigation.navigate('CartTab')}>
-            <Ionicons name="bag-handle-outline" size={20} color={colors.textPrimary} />
-          </TouchableOpacity>
-        </View>
+      {/* Floating Top Header Buttons */}
+      <View style={styles.header} pointerEvents="box-none">
+        <TouchableOpacity style={styles.circleBtn} onPress={() => navigation.goBack()}>
+          <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.circleBtn}
+          onPress={() => navigation.navigate('MainTabs', { screen: 'CartTab' })}
+        >
+          <Ionicons name="bag-handle-outline" size={20} color={colors.textPrimary} />
+          {totalItemCount > 0 && (
+            <View style={styles.cartBadge}>
+              <Text style={styles.cartBadgeText}>{totalItemCount > 99 ? '99+' : totalItemCount}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
 
+      <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Product Image */}
         <Image source={{ uri: product.image }} style={styles.productImage} />
 
@@ -57,15 +70,19 @@ export default function ProductDetailScreen({ route, navigation }) {
           </View>
 
           <View style={styles.priceRow}>
-            <Text style={styles.price}>₹{product.price}</Text>
-            {product.originalPrice && (
-              <Text style={styles.oldPrice}>₹{product.originalPrice}</Text>
+            <Text style={styles.price}>₹{activePrice}</Text>
+            {activeMrp > activePrice && (
+              <Text style={styles.oldPrice}>₹{activeMrp}</Text>
             )}
-            {product.discount && (
+            {discountPct > 0 ? (
+              <View style={styles.discountBadge}>
+                <Text style={styles.discountText}>{discountPct}% OFF</Text>
+              </View>
+            ) : !!product.discount ? (
               <View style={styles.discountBadge}>
                 <Text style={styles.discountText}>{product.discount}</Text>
               </View>
-            )}
+            ) : null}
           </View>
 
           <View style={styles.divider} />
@@ -126,7 +143,11 @@ export default function ProductDetailScreen({ route, navigation }) {
                     >
                       <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>{v.label}</Text>
                       <Text style={{ fontSize: 12, fontWeight: '700', color: varOos ? '#DC2626' : '#D97706', marginTop: 2 }}>
-                        {varOos ? `₹${v.price} • Out of Stock` : `₹${v.price}`}
+                        {varOos
+                          ? `₹${v.price} • Out of Stock`
+                          : v.mrp && Number(v.mrp) > Number(v.price)
+                            ? `₹${v.price} (${Math.round(((Number(v.mrp) - Number(v.price)) / Number(v.mrp)) * 100)}% OFF)`
+                            : `₹${v.price}`}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -253,16 +274,38 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    zIndex: 10,
+    zIndex: 20,
+    elevation: 10,
   },
   circleBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: 'rgba(255,255,255,0.95)',
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 3,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  cartBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cartBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
   },
   productImage: {
     width: '100%',

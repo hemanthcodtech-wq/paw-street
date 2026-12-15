@@ -502,7 +502,12 @@ export default function ServiceDetailScreen({ navigation, route }) {
                   ₹{serviceVariants.length > 0 ? packagesSubtotal : (service.price || 0)}
                 </Text>
                 {serviceVariants.length === 0 && service.mrp && Number(service.mrp) > Number(service.price) && (
-                  <Text style={styles.mrp}>₹{service.mrp}</Text>
+                  <>
+                    <Text style={styles.mrp}>₹{service.mrp}</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '900', color: '#047857', backgroundColor: '#ECFDF5', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                      {Math.round(((Number(service.mrp) - Number(service.price)) / Number(service.mrp)) * 100)}% OFF
+                    </Text>
+                  </>
                 )}
                 {!!selectedPackagesLabel && (
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#B45309', flex: 1 }}>

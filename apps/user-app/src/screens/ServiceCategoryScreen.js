@@ -462,7 +462,14 @@ export default function ServiceCategoryScreen({ navigation, route }) {
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
                     <Text style={[styles.priceValue, { color: isUnavailable ? '#94A3B8' : theme.accent }]}>₹{displayPrice}</Text>
-                    {item.mrp > displayPrice && <Text style={styles.mrpText}>₹{item.mrp}</Text>}
+                    {item.mrp > displayPrice && (
+                      <>
+                        <Text style={styles.mrpText}>₹{item.mrp}</Text>
+                        <Text style={{ fontSize: 10, fontWeight: '900', color: '#047857', backgroundColor: '#ECFDF5', paddingHorizontal: 5, paddingVertical: 1.5, borderRadius: 5 }}>
+                          {Math.round(((item.mrp - displayPrice) / item.mrp) * 100)}% OFF
+                        </Text>
+                      </>
+                    )}
                   </View>
                 </View>
 

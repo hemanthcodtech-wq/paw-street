@@ -40,7 +40,7 @@ function getPetTypeIcon(idOrName) {
 }
 
 export default function CatalogScreen({ navigation, route }) {
-  const { addToCart } = useCart();
+  const { addToCart, totalItemCount } = useCart();
   const [shopTab, setShopTab] = useState(() => {
     const cf = String(route?.params?.categoryFilter || '').toLowerCase();
     return cf.includes('pets for sale') || cf.includes('pet-sale') ? 'pets' : 'essentials';
@@ -278,9 +278,27 @@ export default function CatalogScreen({ navigation, route }) {
           <Text style={styles.headerTitle}>Pet Store & Supplies</Text>
           <TouchableOpacity
             style={styles.cartIconWrapper}
-            onPress={() => navigation.navigate('CartTab')}
+            onPress={() => navigation.navigate('MainTabs', { screen: 'CartTab' })}
           >
             <Ionicons name="bag-handle-outline" size={20} color={colors.textPrimary} />
+            {totalItemCount > 0 && (
+              <View style={{
+                position: 'absolute',
+                top: -4,
+                right: -4,
+                minWidth: 17,
+                height: 17,
+                borderRadius: 9,
+                paddingHorizontal: 4,
+                backgroundColor: '#EF4444',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>
+                  {totalItemCount > 99 ? '99+' : totalItemCount}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -513,7 +531,12 @@ export default function CatalogScreen({ navigation, route }) {
                     <View style={styles.priceLine}>
                       <Text style={styles.cardPrice}>₹{item.price}</Text>
                       {item.mrp && Number(item.mrp) > Number(item.price) ? (
-                        <Text style={styles.cardMrp}>₹{item.mrp}</Text>
+                        <>
+                          <Text style={styles.cardMrp}>₹{item.mrp}</Text>
+                          <Text style={styles.cardDiscountPct}>
+                            {Math.round(((Number(item.mrp) - Number(item.price)) / Number(item.mrp)) * 100)}% OFF
+                          </Text>
+                        </>
                       ) : null}
                     </View>
                     {(() => {
@@ -590,7 +613,12 @@ export default function CatalogScreen({ navigation, route }) {
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
                         <Text style={styles.variantPrice}>₹{v.price}</Text>
                         {v.mrp && Number(v.mrp) > Number(v.price) ? (
-                          <Text style={styles.variantMrp}>₹{v.mrp}</Text>
+                          <>
+                            <Text style={styles.variantMrp}>₹{v.mrp}</Text>
+                            <Text style={styles.cardDiscountPct}>
+                              {Math.round(((Number(v.mrp) - Number(v.price)) / Number(v.mrp)) * 100)}% OFF
+                            </Text>
+                          </>
                         ) : null}
                       </View>
                     </View>
@@ -883,6 +911,16 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#94A3B8',
     textDecorationLine: 'line-through',
+  },
+  cardDiscountPct: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#047857',
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 5,
+    overflow: 'hidden',
   },
   fullAddBtn: {
     flexDirection: 'row',

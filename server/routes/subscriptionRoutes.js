@@ -1,123 +1,248 @@
 const express = require('express');
 const router = express.Router();
+const crypto = require('crypto');
+const mongoose = require('mongoose');
+const razorpayInstance = require('../config/razorpay');
+const SubscriptionPlan = require('../models/SubscriptionPlan');
 const VendorSubscription = require('../models/VendorSubscription');
 const Vendor = require('../models/Vendor');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const {
+  parseCalendarDateBoundary,
+  calculateSubscriptionEndDate,
+  syncExpiredPetSaleSubscriptions,
+  getActivePetSaleSubscription
+} = require('../utils/subscriptionHelpers');
 
-const SELLER_PLANS = [
-  {
-    id: 'basic',
-    name: 'Starter Pet Seller',
-    tagline: 'Ideal for local neighborhood pet shops & home breeders starting out',
-    monthlyPrice: 0,
-    yearlyPrice: 0,
-    commissionRate: 12,
-    maxProducts: 20,
-    isVerifiedBadge: false,
-    priorityListing: false,
-    features: [
-      'List up to 20 Pet Products or Services',
-      'Hyperlocal 15-Minute Delivery Integration',
-      'Standard Vendor Dashboard & Inventory Sync',
-      '12% Platform Transaction Fee',
-      'Weekly Automated Payouts'
-    ]
-  },
-  {
-    id: 'pro',
-    name: 'Pro Verified Pet Store',
-    tagline: 'Best for growing retail stores, pet pharmacies & busy grooming salons',
-    monthlyPrice: 1499,
-    yearlyPrice: 14999,
-    commissionRate: 7,
-    maxProducts: 150,
-    isVerifiedBadge: true,
-    priorityListing: true,
-    popular: true,
-    features: [
-      'List up to 150 Products / Healthcare Spares',
-      'Reduced 7% Platform Commission (Save 40%)',
-      '🌟 "Verified Pro Seller" Golden Trust Badge',
-      'Priority Placement on Customer Nearby Searches',
-      'Daily 24-Hour Settlement Disbursement',
-      'Direct WhatsApp Customer Chat Support'
-    ]
-  },
-  {
-    id: 'elite',
-    name: 'Elite Superstore & Kennel Franchise',
-    tagline: 'For high-volume pet brands, certified kennel clubs & veterinary hospitals',
-    monthlyPrice: 2999,
-    yearlyPrice: 29999,
-    commissionRate: 3,
-    maxProducts: 9999,
-    isVerifiedBadge: true,
-    priorityListing: true,
-    features: [
-      'Unlimited Catalog Products & Services',
-      'Ultra-Low 3% Platform Commission Rate',
-      '👑 Homepage "Featured Brand of the Week" Banner',
-      'Dedicated Account Manager & Bulk Order Leads',
-      'Custom Delivery Radius Expansion (up to 30km)',
-      'Free Marketing SMS Blasts to Local Pet Parents'
-    ]
+const isMongoObjectId = (id) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(String(id));
+
+const resolveVendorForUser = async (user) => {
+  if (!user) return null;
+  let vendor = await Vendor.findOne({ $or: [{ owner: user._id }, { user: user._id }] });
+  if (!vendor && user.email) {
+    vendor = await Vendor.findOne({ email: new RegExp(`^${String(user.email).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
   }
-];
+  return vendor;
+};
+
+// =========================================================
+// PUBLIC / VENDOR SUBSCRIPTION PLANS & STATUS
+// =========================================================
 
 // @route   GET /api/subscriptions/plans
-// @desc    Get all available seller plans
-router.get('/plans', (req, res) => {
-  res.json({ success: true, count: SELLER_PLANS.length, plans: SELLER_PLANS });
+// @desc    Get all active Admin-configured Pet-for-Sale subscription plans
+router.get('/plans', async (req, res) => {
+  try {
+    const plans = await SubscriptionPlan.find({ isActive: true }).sort({ price: 1, durationUnit: 1, durationValue: 1 });
+    res.json({ success: true, count: plans.length, plans });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
-// @route   POST /api/subscriptions/upgrade
-// @desc    Upgrade or renew vendor subscription plan
-router.post('/upgrade', async (req, res) => {
+// @route   GET /api/subscriptions/my-status
+// @desc    Check current authenticated vendor's Pet-for-Sale subscription validity
+router.get('/my-status', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
   try {
-    const { vendorId, planId, billingInterval, paymentMethod } = req.body;
-    const plan = SELLER_PLANS.find(p => p.id === planId) || SELLER_PLANS[1];
+    const vendor = req.query.vendorId && req.user.role === 'admin'
+      ? await Vendor.findById(req.query.vendorId)
+      : await resolveVendorForUser(req.user);
 
-    let vendor = null;
-    if (vendorId) {
-      vendor = await Vendor.findById(vendorId);
-    } else {
-      vendor = await Vendor.findOne();
+    const plans = await SubscriptionPlan.find({ isActive: true }).sort({ price: 1, durationUnit: 1, durationValue: 1 });
+
+    if (!vendor) {
+      return res.json({
+        success: true,
+        hasActiveSubscription: false,
+        subscription: null,
+        latestSubscription: null,
+        daysRemaining: 0,
+        hoursRemaining: 0,
+        plans
+      });
     }
 
-    const price = billingInterval === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
-    const months = billingInterval === 'yearly' ? 12 : 1;
-    const endDate = new Date(Date.now() + months * 30 * 24 * 60 * 60 * 1000);
+    const activeSub = await getActivePetSaleSubscription(vendor._id);
+    const latestSub = activeSub || await VendorSubscription.findOne({ vendor: vendor._id, subscriptionType: 'pet_sale' }).sort({ endDate: -1 });
+
+    const now = Date.now();
+    const msLeft = activeSub ? Math.max(0, new Date(activeSub.endDate).getTime() - now) : 0;
+
+    res.json({
+      success: true,
+      vendorId: vendor._id.toString(),
+      hasActiveSubscription: Boolean(activeSub),
+      subscription: activeSub,
+      latestSubscription: latestSub,
+      daysRemaining: Math.ceil(msLeft / (1000 * 60 * 60 * 24)),
+      hoursRemaining: Math.ceil(msLeft / (1000 * 60 * 60)),
+      plans
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   POST /api/subscriptions/create-order
+// @desc    Create Razorpay order for chosen Pet-for-Sale subscription plan
+router.post('/create-order', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+  try {
+    const { planId } = req.body;
+    const vendor = await resolveVendorForUser(req.user);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor store profile not found.' });
+    }
+    if (!isMongoObjectId(planId)) {
+      return res.status(400).json({ success: false, message: 'Please select a valid subscription plan.' });
+    }
+    const plan = await SubscriptionPlan.findById(planId);
+    if (!plan || !plan.isActive) {
+      return res.status(404).json({ success: false, message: 'Subscription plan is not available.' });
+    }
+    if (plan.validityMode === 'fixed_dates' && plan.manualEndDate && new Date(plan.manualEndDate) <= new Date()) {
+      return res.status(400).json({ success: false, message: 'This plan validity end date has already passed.' });
+    }
+
+    const keyId = process.env.RAZORPAY_KEY_ID || 'rzp_test_Tu4PfwFT0tTObw';
+    const amountPaise = Math.max(0, Math.round(Number(plan.price) * 100));
+
+    if (amountPaise === 0) {
+      return res.json({
+        success: true,
+        keyId,
+        key: keyId,
+        isFreePlan: true,
+        isSimulated: true,
+        plan,
+        order: {
+          id: `order_free_${Date.now()}`,
+          amount: 0,
+          currency: 'INR',
+          receipt: `sub_${vendor._id.toString().slice(-6)}_${Date.now()}`
+        }
+      });
+    }
+
+    if (razorpayInstance) {
+      try {
+        const order = await razorpayInstance.orders.create({
+          amount: amountPaise,
+          currency: 'INR',
+          receipt: `sub_${vendor._id.toString().slice(-6)}_${Date.now()}`,
+          notes: {
+            platform: 'PAW NEAR Pet-for-Sale Subscription',
+            vendorId: vendor._id.toString(),
+            planId: plan._id.toString(),
+            planName: plan.name
+          }
+        });
+        return res.json({ success: true, keyId, key: keyId, order, plan, isSimulated: false });
+      } catch (rzpErr) {
+        console.warn('⚠️ Razorpay subscription order fallback:', rzpErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      keyId,
+      key: keyId,
+      isSimulated: true,
+      plan,
+      order: {
+        id: `order_sim_sub_${Date.now()}`,
+        amount: amountPaise,
+        currency: 'INR',
+        receipt: `sub_${vendor._id.toString().slice(-6)}_${Date.now()}`
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   POST /api/subscriptions/verify-and-activate
+// @desc    Verify Razorpay payment & immediately activate vendor Pet-for-Sale subscription
+router.post('/verify-and-activate', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+  try {
+    const { planId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
+    const vendor = await resolveVendorForUser(req.user);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor store profile not found.' });
+    }
+    if (!isMongoObjectId(planId)) {
+      return res.status(400).json({ success: false, message: 'Invalid planId.' });
+    }
+    const plan = await SubscriptionPlan.findById(planId);
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Subscription plan not found.' });
+    }
+
+    const secret = process.env.RAZORPAY_KEY_SECRET || 'rzp_secret_pawnear_sample_secret';
+    const isFree = Number(plan.price) === 0 || String(razorpayOrderId || '').startsWith('order_free_');
+    const isSim = String(razorpayOrderId || '').startsWith('order_sim_') || process.env.NODE_ENV === 'development';
+
+    if (!isFree && !isSim) {
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        return res.status(400).json({ success: false, message: 'Incomplete Razorpay payment verification data.' });
+      }
+      const expected = crypto
+        .createHmac('sha256', secret)
+        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+        .digest('hex');
+      if (expected !== razorpaySignature) {
+        return res.status(400).json({ success: false, message: 'Payment signature verification failed.' });
+      }
+    }
+
+    const now = new Date();
+    const startDate = plan.validityMode === 'fixed_dates' && plan.manualStartDate && new Date(plan.manualStartDate) > now
+      ? new Date(plan.manualStartDate)
+      : now;
+    const endDate = calculateSubscriptionEndDate(
+      startDate,
+      plan.durationValue,
+      plan.durationUnit,
+      plan.validityMode === 'fixed_dates' ? plan.manualEndDate : null
+    );
+
+    if (endDate <= startDate) {
+      return res.status(400).json({ success: false, message: 'Calculated subscription end date is in the past.' });
+    }
+
+    // Retire previous active pet_sale subscriptions cleanly
+    await VendorSubscription.updateMany(
+      { vendor: vendor._id, subscriptionType: 'pet_sale', status: 'active' },
+      { $set: { status: 'expired' } }
+    );
 
     const subscription = await VendorSubscription.create({
-      vendor: vendor?._id || new require('mongoose').Types.ObjectId(),
-      storeName: vendor?.storeName || 'My Pet Store',
-      planId: plan.id,
+      vendor: vendor._id,
+      storeName: vendor.storeName || 'My Pet Store',
+      planId: plan._id.toString(),
+      planRef: plan._id,
       planName: plan.name,
-      price,
-      interval: billingInterval || 'monthly',
-      commissionRate: plan.commissionRate,
-      maxProducts: plan.maxProducts,
-      isVerifiedSellerBadge: plan.isVerifiedBadge,
-      priorityListing: plan.priorityListing,
-      features: plan.features,
+      price: Number(plan.price) || 0,
+      interval: plan.validityMode === 'fixed_dates' ? 'manual' : plan.durationUnit,
+      durationValue: plan.durationValue,
+      durationUnit: plan.validityMode === 'fixed_dates' ? 'manual' : plan.durationUnit,
+      subscriptionType: 'pet_sale',
+      features: Array.isArray(plan.features) ? plan.features : [],
+      startDate,
       endDate,
       status: 'active',
+      manuallySetByAdmin: false,
       paymentDetails: {
-        razorpayOrderId: `sub_ord_${Date.now()}`,
-        razorpayPaymentId: `pay_${Date.now()}`,
-        amountPaid: price,
-        paidAt: new Date()
+        razorpayOrderId: razorpayOrderId || `sub_ord_${Date.now()}`,
+        razorpayPaymentId: razorpayPaymentId || `pay_${Date.now()}`,
+        razorpaySignature: razorpaySignature || 'verified',
+        amountPaid: Number(plan.price) || 0,
+        paidAt: now
       }
     });
 
-    if (vendor) {
-      vendor.commissionRate = plan.commissionRate;
-      await vendor.save();
-    }
-
     res.status(201).json({
       success: true,
-      message: `🎉 Store successfully upgraded to ${plan.name}! Commission reduced to ${plan.commissionRate}%.`,
+      message: `Subscription "${plan.name}" activated until ${endDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}!`,
       subscription
     });
   } catch (err) {
@@ -125,27 +250,329 @@ router.post('/upgrade', async (req, res) => {
   }
 });
 
-// @route   GET /api/subscriptions/current
-// @desc    Get active subscription for vendor
+// @route   GET /api/subscriptions/checkout-page
+// @desc    Hosted Razorpay checkout bridge page for Partner Mobile App (expo-web-browser)
+router.get('/checkout-page', (req, res) => {
+  const { orderId = '', keyId = '', amount = '0', planId = '', planName = 'Pet-for-Sale Plan', token = '', storeName = 'Paw Near Partner', email = '', phone = '', returnUrl = '' } = req.query;
+  const esc = (s) => String(s || '').replace(/[<>"'`\\]/g, '');
+  res.setHeader('Content-Type', 'text/html');
+  res.send(`<!doctype html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paw Near Partner - Pet-for-Sale Subscription</title>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #FFFDF7; margin: 0; padding: 24px; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .card { background: #fff; border: 1px solid #FDE68A; border-radius: 20px; padding: 24px; max-width: 400px; width: 100%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.06); }
+    .btn { background: #F59E0B; color: #0F172A; font-weight: 800; border: none; padding: 14px 20px; border-radius: 12px; width: 100%; font-size: 15px; cursor: pointer; margin-top: 16px; }
+    .ok { color: #059669; font-weight: 800; }
+    .err { color: #DC2626; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin:0 0 6px;color:#0F172A;">Pet-for-Sale Subscription</h2>
+    <p style="margin:0 0 16px;color:#475569;font-size:14px;">${esc(planName)} · ₹${Math.round(Number(amount) / 100)}</p>
+    <div id="status" style="font-size:14px;color:#64748B;">Opening Razorpay Checkout...</div>
+    <button id="payBtn" class="btn" onclick="openPay()">Pay ₹${Math.round(Number(amount) / 100)} with Razorpay</button>
+  </div>
+  <script>
+    const payloadToken = ${JSON.stringify(String(token || ''))};
+    const planId = ${JSON.stringify(String(planId || ''))};
+    const returnUrl = ${JSON.stringify(String(returnUrl || ''))};
+    async function activateSub(rzpResp) {
+      document.getElementById('status').innerText = 'Verifying payment & activating subscription...';
+      const r = await fetch('/api/subscriptions/verify-and-activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + payloadToken },
+        body: JSON.stringify({
+          planId: planId,
+          razorpayOrderId: rzpResp.razorpay_order_id,
+          razorpayPaymentId: rzpResp.razorpay_payment_id,
+          razorpaySignature: rzpResp.razorpay_signature
+        })
+      });
+      const d = await r.json();
+      if (d && d.success) {
+        document.getElementById('status').innerHTML = '<span class="ok">✅ Subscription Activated! Return to Paw Near Partner App.</span>';
+        document.getElementById('payBtn').style.display = 'none';
+        if (returnUrl) setTimeout(() => { window.location.href = returnUrl; }, 800);
+      } else {
+        document.getElementById('status').innerHTML = '<span class="err">' + ((d && d.message) || 'Activation failed') + '</span>';
+      }
+    }
+    function openPay() {
+      if (typeof Razorpay === 'undefined') {
+        document.getElementById('status').innerHTML = '<span class="err">Failed to load Razorpay SDK. Check connection and tap Pay again.</span>';
+        return;
+      }
+      const rzp = new Razorpay({
+        key: ${JSON.stringify(String(keyId || ''))},
+        amount: ${Math.round(Number(amount) || 0)},
+        currency: 'INR',
+        name: 'PAW NEAR Pet Care',
+        description: ${JSON.stringify(String(planName || 'Pet-for-Sale Subscription'))},
+        order_id: ${JSON.stringify(String(orderId || ''))},
+        prefill: {
+          name: ${JSON.stringify(String(storeName || 'Partner'))},
+          email: ${JSON.stringify(String(email || ''))},
+          contact: ${JSON.stringify(String(phone || ''))}
+        },
+        handler: activateSub,
+        modal: {
+          ondismiss: function() {
+            document.getElementById('status').innerText = 'Payment cancelled. Tap below to retry.';
+          }
+        }
+      });
+      rzp.open();
+    }
+    window.addEventListener('load', openPay);
+  </script>
+</body>
+</html>`);
+});
+
+// =========================================================
+// ADMIN CRUD FOR PLANS & MANUAL VENDOR SUBSCRIPTIONS
+// =========================================================
+
+// @route   GET /api/subscriptions/admin/plans
+router.get('/admin/plans', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const plans = await SubscriptionPlan.find().sort({ price: 1, createdAt: -1 });
+    res.json({ success: true, plans });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   POST /api/subscriptions/admin/plans
+router.post('/admin/plans', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const {
+      name,
+      description,
+      price,
+      durationValue,
+      durationUnit,
+      validityMode,
+      manualStartDate,
+      manualEndDate,
+      features,
+      isActive
+    } = req.body;
+
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ success: false, message: 'Plan name is required.' });
+    }
+    const mode = validityMode === 'fixed_dates' ? 'fixed_dates' : 'duration';
+    const parsedStart = mode === 'fixed_dates' ? parseCalendarDateBoundary(manualStartDate, false) : null;
+    const parsedEnd = mode === 'fixed_dates' ? parseCalendarDateBoundary(manualEndDate, true) : null;
+    if (mode === 'fixed_dates' && !parsedEnd) {
+      return res.status(400).json({ success: false, message: 'Please select a valid Expiry Date for fixed-date plan.' });
+    }
+
+    const plan = await SubscriptionPlan.create({
+      name: String(name).trim(),
+      description: String(description || '').trim(),
+      price: Math.max(0, Number(price) || 0),
+      durationValue: Math.max(1, Math.floor(Number(durationValue) || 1)),
+      durationUnit: durationUnit === 'days' ? 'days' : 'months',
+      validityMode: mode,
+      manualStartDate: parsedStart,
+      manualEndDate: parsedEnd,
+      planCategory: 'pet_sale',
+      features: Array.isArray(features) ? features.filter(Boolean) : [],
+      isActive: isActive !== false
+    });
+
+    res.status(201).json({ success: true, message: 'Subscription plan created!', plan });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   PUT /api/subscriptions/admin/plans/:id
+router.put('/admin/plans/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const plan = await SubscriptionPlan.findById(req.params.id);
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Subscription plan not found.' });
+    }
+
+    const {
+      name,
+      description,
+      price,
+      durationValue,
+      durationUnit,
+      validityMode,
+      manualStartDate,
+      manualEndDate,
+      features,
+      isActive
+    } = req.body;
+
+    if (name !== undefined) plan.name = String(name).trim();
+    if (description !== undefined) plan.description = String(description || '').trim();
+    if (price !== undefined) plan.price = Math.max(0, Number(price) || 0);
+    if (durationValue !== undefined) plan.durationValue = Math.max(1, Math.floor(Number(durationValue) || 1));
+    if (durationUnit !== undefined) plan.durationUnit = durationUnit === 'days' ? 'days' : 'months';
+    if (validityMode !== undefined) plan.validityMode = validityMode === 'fixed_dates' ? 'fixed_dates' : 'duration';
+    if (manualStartDate !== undefined) plan.manualStartDate = manualStartDate ? parseCalendarDateBoundary(manualStartDate, false) : null;
+    if (manualEndDate !== undefined) plan.manualEndDate = manualEndDate ? parseCalendarDateBoundary(manualEndDate, true) : null;
+    if (Array.isArray(features)) plan.features = features.filter(Boolean);
+    if (isActive !== undefined) plan.isActive = Boolean(isActive);
+
+    await plan.save();
+    res.json({ success: true, message: 'Subscription plan updated!', plan });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   DELETE /api/subscriptions/admin/plans/:id
+router.delete('/admin/plans/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const deleted = await SubscriptionPlan.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Subscription plan not found.' });
+    }
+    res.json({ success: true, message: 'Subscription plan deleted!' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   GET /api/subscriptions/admin/vendor-subscriptions
+router.get('/admin/vendor-subscriptions', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    await syncExpiredPetSaleSubscriptions(null);
+    const subscriptions = await VendorSubscription.find({ subscriptionType: 'pet_sale' })
+      .populate('vendor', 'storeName email phone status')
+      .sort({ createdAt: -1 });
+    const vendors = await Vendor.find({ status: 'approved' }).select('storeName email phone').sort({ storeName: 1 });
+    res.json({ success: true, subscriptions, vendors });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   POST /api/subscriptions/admin/assign
+// @desc    Admin manually assigns / overrides Pet-for-Sale subscription dates for a vendor
+router.post('/admin/assign', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const { vendorId, planId, planName, price, startDate, endDate, durationValue, durationUnit } = req.body;
+    if (!isMongoObjectId(vendorId)) {
+      return res.status(400).json({ success: false, message: 'Please select a valid vendor.' });
+    }
+    const vendor = await Vendor.findById(vendorId);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor not found.' });
+    }
+
+    let plan = null;
+    if (planId && isMongoObjectId(planId)) {
+      plan = await SubscriptionPlan.findById(planId);
+    }
+
+    const start = parseCalendarDateBoundary(startDate, false) || new Date();
+    const resolvedUnit = endDate ? 'manual' : (durationUnit || plan?.durationUnit || 'months');
+    const resolvedVal = Math.max(1, Math.floor(Number(durationValue || plan?.durationValue) || 1));
+    const end = calculateSubscriptionEndDate(start, resolvedVal, resolvedUnit, endDate || null);
+
+    await VendorSubscription.updateMany(
+      { vendor: vendor._id, subscriptionType: 'pet_sale', status: 'active' },
+      { $set: { status: 'expired' } }
+    );
+
+    const now = new Date();
+    const subStatus = end > now ? 'active' : 'expired';
+    const sub = await VendorSubscription.create({
+      vendor: vendor._id,
+      storeName: vendor.storeName || 'Pet Store',
+      planId: plan ? plan._id.toString() : `admin_manual_${Date.now()}`,
+      planRef: plan ? plan._id : null,
+      planName: String(planName || plan?.name || 'Admin Assigned Pet-Sale Plan').trim(),
+      price: price !== undefined && price !== '' ? Math.max(0, Number(price) || 0) : (plan?.price || 0),
+      interval: resolvedUnit,
+      durationValue: resolvedVal,
+      durationUnit: resolvedUnit,
+      subscriptionType: 'pet_sale',
+      startDate: start,
+      endDate: end,
+      status: subStatus,
+      manuallySetByAdmin: true,
+      paymentDetails: {
+        razorpayOrderId: `admin_grant_${Date.now()}`,
+        razorpayPaymentId: `admin_${Date.now()}`,
+        amountPaid: price !== undefined && price !== '' ? Math.max(0, Number(price) || 0) : (plan?.price || 0),
+        paidAt: now
+      }
+    });
+
+    res.status(201).json({ success: true, message: `Subscription granted to ${vendor.storeName}!`, subscription: sub });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   PUT /api/subscriptions/admin/vendor-subscriptions/:id
+router.put('/admin/vendor-subscriptions/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const sub = await VendorSubscription.findById(req.params.id);
+    if (!sub) {
+      return res.status(404).json({ success: false, message: 'Vendor subscription record not found.' });
+    }
+    const { startDate, endDate, status, planName, price } = req.body;
+    if (startDate) {
+      const parsedStart = parseCalendarDateBoundary(startDate, false);
+      if (parsedStart) sub.startDate = parsedStart;
+    }
+    if (endDate) {
+      const parsedEnd = parseCalendarDateBoundary(endDate, true);
+      if (parsedEnd) {
+        sub.endDate = parsedEnd;
+        sub.durationUnit = 'manual';
+      }
+    }
+    if (planName !== undefined) sub.planName = String(planName).trim();
+    if (price !== undefined) sub.price = Math.max(0, Number(price) || 0);
+    if (status && ['active', 'expired', 'cancelled'].includes(status)) {
+      sub.status = status;
+    } else if (endDate) {
+      sub.status = new Date(sub.endDate) > new Date() ? 'active' : 'expired';
+    }
+    sub.manuallySetByAdmin = true;
+    await sub.save();
+    res.json({ success: true, message: 'Vendor subscription updated!', subscription: sub });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   DELETE /api/subscriptions/admin/vendor-subscriptions/:id
+router.delete('/admin/vendor-subscriptions/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const deleted = await VendorSubscription.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Vendor subscription not found.' });
+    }
+    res.json({ success: true, message: 'Vendor subscription removed!' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Legacy compatibility endpoint
 router.get('/current', async (req, res) => {
   try {
     const vendorId = req.query.vendorId;
-    let query = { status: 'active' };
-    if (vendorId) query.vendor = vendorId;
-
-    let sub = await VendorSubscription.findOne(query).sort({ createdAt: -1 });
-    if (!sub) {
-      sub = {
-        planId: 'basic',
-        planName: 'Starter Pet Seller (Default)',
-        commissionRate: 12,
-        maxProducts: 20,
-        isVerifiedSellerBadge: false,
-        status: 'active',
-        features: SELLER_PLANS[0].features
-      };
-    }
-    res.json({ success: true, subscription: sub });
+    if (!vendorId) return res.json({ success: true, subscription: null });
+    const active = await getActivePetSaleSubscription(vendorId);
+    res.json({ success: true, subscription: active });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

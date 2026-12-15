@@ -1,7 +1,28 @@
 const express = require('express');
 const router = express.Router();
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const LostPet = require('../models/LostPet');
 const User = require('../models/User');
+
+const attachUserIfPresent = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    if (authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1];
+      const decoded = jwt.verify(
+        token,
+        process.env.JWT_SECRET || 'pawnear_super_secure_jwt_token_secret_key_2026_pawstreet'
+      );
+      if (decoded?.id && /^[a-f\d]{24}$/i.test(decoded.id)) {
+        req.user = await User.findById(decoded.id).select('_id phone name');
+      }
+    }
+  } catch (_) {}
+  next();
+};
+
+const normPhoneDigits = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 
 // Helper: Haversine distance
 const haversineKm = (lat1, lon1, lat2, lon2) => {
@@ -25,6 +46,7 @@ const notifyNearbyUsers = async (alert) => {
     const messages = [];
     for (const u of users) {
       if (!u.expoPushToken || !u.expoPushToken.startsWith('ExponentPushToken')) continue;
+      if (alert.reporter && String(u._id) === String(alert.reporter)) continue;
       const uLat = Number(u.pinnedLocation?.lat ?? u.lat);
       const uLng = Number(u.pinnedLocation?.lng ?? u.lng);
       if (!Number.isFinite(uLat) || !Number.isFinite(uLng) || uLat === 0 || uLng === 0) continue;
@@ -49,13 +71,64 @@ const notifyNearbyUsers = async (alert) => {
   } catch (_) {}
 };
 
+// @route   GET /api/lost-pets/mine
+// @desc    Get active lost pet alerts reported by the current user (shown in Report Lost Pet -> Reported List)
+router.get('/mine', attachUserIfPresent, async (req, res) => {
+  try {
+    const rawIds = String(req.query.ids || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^[a-f\d]{24}$/i.test(s));
+    const userPhone = normPhoneDigits(req.user?.phone || req.query.phone || '');
+
+    const orClauses = [];
+    if (req.user?._id) orClauses.push({ reporter: req.user._id });
+    if (rawIds.length > 0) orClauses.push({ _id: { $in: rawIds.map((id) => new mongoose.Types.ObjectId(id)) } });
+
+    let candidates = [];
+    if (orClauses.length > 0 || userPhone) {
+      const baseQuery = orClauses.length > 0
+        ? { status: { $ne: 'reunited' }, $or: orClauses }
+        : { status: { $ne: 'reunited' } };
+      const docs = await LostPet.find(baseQuery).sort({ createdAt: -1 });
+      candidates = docs;
+
+      if (userPhone) {
+        const allActive = await LostPet.find({ status: { $ne: 'reunited' } }).sort({ createdAt: -1 });
+        const seen = new Set(candidates.map((d) => String(d._id)));
+        allActive.forEach((doc) => {
+          if (!seen.has(String(doc._id)) && normPhoneDigits(doc.contactPhone) === userPhone) {
+            candidates.push(doc);
+            seen.add(String(doc._id));
+          }
+        });
+      }
+    }
+
+    res.json({
+      success: true,
+      count: candidates.length,
+      alerts: candidates
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // @route   GET /api/lost-pets/nearby
-// @desc    Get nearby lost pet alerts strictly within 10 km (zero hardcoded seeds)
-router.get('/nearby', async (req, res) => {
+// @desc    Get nearby lost pet alerts from OTHER users strictly within 10 km
+router.get('/nearby', attachUserIfPresent, async (req, res) => {
   try {
     const userLat = Number(req.query.lat);
     const userLng = Number(req.query.lng);
     const maxRadius = Math.min(10, Math.max(1, Number(req.query.radius) || 10)); // strictly capped at 10 km
+    const excludeIdSet = new Set(
+      String(req.query.excludeIds || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+    const excludePhone = normPhoneDigits(req.user?.phone || req.query.excludePhone || '');
 
     const hasValidViewerCoords =
       Number.isFinite(userLat) &&
@@ -80,6 +153,12 @@ router.get('/nearby', async (req, res) => {
     const pets = await LostPet.find({ status: { $ne: 'reunited' } }).sort({ createdAt: -1 });
 
     const enriched = pets
+      .filter((p) => {
+        if (excludeIdSet.has(String(p._id))) return false;
+        if (req.user?._id && p.reporter && String(p.reporter) === String(req.user._id)) return false;
+        if (excludePhone && normPhoneDigits(p.contactPhone) === excludePhone) return false;
+        return true;
+      })
       .map((p) => {
         const pLat = Number(p.lat);
         const pLng = Number(p.lng);
@@ -107,7 +186,7 @@ router.get('/nearby', async (req, res) => {
 
 // @route   POST /api/lost-pets/report
 // @desc    Upload / report a lost pet
-router.post('/report', async (req, res) => {
+router.post('/report', attachUserIfPresent, async (req, res) => {
   try {
     const {
       petName,

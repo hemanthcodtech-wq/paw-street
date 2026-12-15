@@ -21,7 +21,8 @@ import {
   ChevronRight,
   Clock,
   FileText,
-  FileEdit
+  FileEdit,
+  CreditCard
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import Logo from '../common/Logo';
@@ -162,6 +163,14 @@ export default function AdminLayout({ children }) {
       shortName: 'Pet Van',
       path: '/admin/pet-van-services',
       icon: Layers,
+      badge: null,
+      section: '3.3 App Control'
+    },
+    {
+      name: 'Subscriptions',
+      shortName: 'Subscriptions',
+      path: '/admin/subscriptions',
+      icon: CreditCard,
       badge: null,
       section: '3.3 App Control'
     },

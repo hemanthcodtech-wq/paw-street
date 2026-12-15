@@ -7,6 +7,7 @@ const Product = require('../models/Product');
 const User = require('../models/User');
 const PlatformCMS = require('../models/PlatformCMS');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const { isPetSaleCategory, getActivePetSaleSubscription } = require('../utils/subscriptionHelpers');
 const {
   buildNormalizedOnboardingConfig,
   doesBusinessTypeMatchService,
@@ -754,6 +755,16 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
 
     const finalTitle = title || name || 'New Pet Item';
     const isService = type === 'service';
+    if (!isService && req.user.role === 'vendor' && isPetSaleCategory(category, subcategory)) {
+      const activeSub = await getActivePetSaleSubscription(vendor._id);
+      if (!activeSub) {
+        return res.status(402).json({
+          success: false,
+          requiresSubscription: true,
+          message: 'Active Pet-for-Sale subscription required. Please recharge/subscribe to add Pets for Sale.'
+        });
+      }
+    }
     const rawDeliveryMode = deliveryMode || req.body.deliveryChannel;
     const normalizedServiceModes = isService
       ? (Array.isArray(serviceModes) && serviceModes.length > 0
@@ -876,6 +887,18 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
     }
 
     const updates = { ...req.body };
+    const effectiveCategory = updates.category !== undefined ? updates.category : product.category;
+    const effectiveSubCat = updates.subCategory !== undefined ? updates.subCategory : product.subCategory;
+    if (product.type !== 'service' && req.user.role === 'vendor' && isPetSaleCategory(effectiveCategory, effectiveSubCat)) {
+      const activeSub = await getActivePetSaleSubscription(vendor._id);
+      if (!activeSub) {
+        return res.status(402).json({
+          success: false,
+          requiresSubscription: true,
+          message: 'Your Pet-for-Sale subscription has expired. Please renew your plan to manage Pets for Sale.'
+        });
+      }
+    }
     delete updates.vendor;
     delete updates.vendorName;
     delete updates._id;

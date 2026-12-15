@@ -65,7 +65,7 @@ export default function StoreDetailScreen({ navigation, route }) {
   const storeId = String(route?.params?.storeId || initialStore?.id || initialStore?._id || '');
   const storeName = route?.params?.storeName || initialStore?.name || initialStore?.storeName || 'Pet Store';
 
-  const { addToCart } = useCart();
+  const { addToCart, totalItemCount } = useCart();
 
   const [storeInfo, setStoreInfo] = useState(initialStore);
   const [storeProducts, setStoreProducts] = useState([]);
@@ -219,6 +219,24 @@ export default function StoreDetailScreen({ navigation, route }) {
         </View>
         <TouchableOpacity style={styles.cartBtn} onPress={() => navigation.navigate('MainTabs', { screen: 'CartTab' })}>
           <Ionicons name="bag-handle-outline" size={20} color="#0F172A" />
+          {totalItemCount > 0 && (
+            <View style={{
+              position: 'absolute',
+              top: -4,
+              right: -4,
+              minWidth: 17,
+              height: 17,
+              borderRadius: 9,
+              paddingHorizontal: 4,
+              backgroundColor: '#EF4444',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>
+                {totalItemCount > 99 ? '99+' : totalItemCount}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -394,8 +412,13 @@ export default function StoreDetailScreen({ navigation, route }) {
                     <View style={styles.priceRow}>
                       <View>
                         <Text style={styles.price}>₹{item.price}</Text>
-                        {!!item.originalPrice && (
-                          <Text style={styles.oldPrice}>₹{item.originalPrice}</Text>
+                        {Number(item.originalPrice || item.mrp || 0) > Number(item.price) && (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
+                            <Text style={styles.oldPrice}>₹{Number(item.originalPrice || item.mrp)}</Text>
+                            <Text style={{ fontSize: 9, fontWeight: '900', color: '#047857', backgroundColor: '#ECFDF5', paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4 }}>
+                              {Math.round(((Number(item.originalPrice || item.mrp) - Number(item.price)) / Number(item.originalPrice || item.mrp)) * 100)}% OFF
+                            </Text>
+                          </View>
                         )}
                       </View>
                       <TouchableOpacity

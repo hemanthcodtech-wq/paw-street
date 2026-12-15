@@ -226,14 +226,21 @@ export default function ProductCard({ product, layout = 'grid' }) {
           </div>
           
           <div className="flex items-center justify-between mt-2 pt-1 border-t border-slate-100/60">
-            <div className="flex items-baseline gap-1">
+            <div className="flex items-baseline gap-1.5 flex-wrap">
               <span className="font-black text-slate-900 text-sm sm:text-base">
                 ₹{displayPrice}
               </span>
               {displayMrp > displayPrice && (
-                <span className="text-[10px] text-slate-400 line-through">
-                  ₹{displayMrp}
-                </span>
+                <>
+                  <span className="text-[10px] text-slate-400 line-through">
+                    ₹{displayMrp}
+                  </span>
+                  {discount > 0 && (
+                    <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                      {discount}% OFF
+                    </span>
+                  )}
+                </>
               )}
             </div>
 
@@ -322,10 +329,24 @@ export default function ProductCard({ product, layout = 'grid' }) {
         </div>
 
         {/* Price & Rating Bottom Row */}
-        <div className="mt-2.5 flex items-center justify-between">
-          <span className="text-base sm:text-lg font-black text-slate-900">
-            ₹{displayPrice}
-          </span>
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            <span className="text-base sm:text-lg font-black text-slate-900">
+              ₹{displayPrice}
+            </span>
+            {displayMrp > displayPrice && (
+              <>
+                <span className="text-xs text-slate-400 line-through">
+                  ₹{displayMrp}
+                </span>
+                {discount > 0 && (
+                  <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                    {discount}% OFF
+                  </span>
+                )}
+              </>
+            )}
+          </div>
 
           <div className="flex items-center gap-1 text-xs font-bold text-slate-800">
             <span>{product.rating}</span>

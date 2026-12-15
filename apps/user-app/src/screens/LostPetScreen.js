@@ -47,13 +47,52 @@ export default function LostPetScreen({ navigation }) {
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [myAlertIds, setMyAlertIds] = useState([]);
+  const [myAlerts, setMyAlerts] = useState([]);
+
+  const isOwnAlert = useCallback(
+    (pet) => {
+      if (!pet) return false;
+      const id = String(pet._id || pet.id || '');
+      if (id && myAlertIds.includes(id)) return true;
+      if (user?.id && pet.reporter && String(pet.reporter) === String(user.id)) return true;
+      const uPhone = String(user?.phone || '').replace(/\D/g, '').slice(-10);
+      const pPhone = String(pet.contactPhone || '').replace(/\D/g, '').slice(-10);
+      if (uPhone && pPhone && uPhone === pPhone) return true;
+      return false;
+    },
+    [myAlertIds, user?.id, user?.phone]
+  );
+
+  const fetchMyAlerts = useCallback(
+    async (idsOverride) => {
+      try {
+        const ids = Array.isArray(idsOverride) ? idsOverride : myAlertIds;
+        const params = new URLSearchParams();
+        if (ids.length > 0) params.set('ids', ids.join(','));
+        if (user?.phone) params.set('phone', user.phone);
+        const qs = params.toString() ? `?${params.toString()}` : '';
+        const res = await fetch(`${API_URL}/lost-pets/mine${qs}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const data = await res.json();
+        setMyAlerts(data?.success && Array.isArray(data.alerts) ? data.alerts : []);
+      } catch (_) {}
+    },
+    [myAlertIds, token, user?.phone]
+  );
 
   useEffect(() => {
     AsyncStorage.getItem('paw_my_lost_pet_ids')
       .then((v) => {
-        if (v) setMyAlertIds(JSON.parse(v));
+        const parsed = v ? JSON.parse(v) : [];
+        if (Array.isArray(parsed)) {
+          setMyAlertIds(parsed);
+          fetchMyAlerts(parsed);
+        } else {
+          fetchMyAlerts([]);
+        }
       })
-      .catch(() => {});
+      .catch(() => fetchMyAlerts([]));
   }, []);
 
   const handlePinMapsLink = async () => {
@@ -108,8 +147,12 @@ export default function LostPetScreen({ navigation }) {
               });
               const data = await res.json();
               if (data?.success) {
-                setAlerts((prev) => prev.filter((a) => (a._id || a.id) !== id));
-                Alert.alert('🎉 Pet Found!', 'Alert closed and removed for all users.');
+                setAlerts((prev) => prev.filter((a) => String(a._id || a.id) !== String(id)));
+                setMyAlerts((prev) => prev.filter((a) => String(a._id || a.id) !== String(id)));
+                const nextIds = myAlertIds.filter((x) => x !== String(id));
+                setMyAlertIds(nextIds);
+                AsyncStorage.setItem('paw_my_lost_pet_ids', JSON.stringify(nextIds)).catch(() => {});
+                Alert.alert('🎉 Alert Closed!', 'Pet marked as found & hidden from all nearby users.');
               } else {
                 Alert.alert('Error', data?.message || 'Could not close alert.');
               }
@@ -152,20 +195,30 @@ export default function LostPetScreen({ navigation }) {
         return;
       }
 
-      const qs = `?lat=${lat}&lng=${lng}&radius=10`;
-      const res = await fetch(`${API_URL}/lost-pets/nearby${qs}`);
+      const params = new URLSearchParams({
+        lat: String(lat),
+        lng: String(lng),
+        radius: '10',
+      });
+      if (myAlertIds.length > 0) params.set('excludeIds', myAlertIds.join(','));
+      if (user?.phone) params.set('excludePhone', user.phone);
+      const res = await fetch(`${API_URL}/lost-pets/nearby?${params.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await res.json();
-      setAlerts(data?.success && Array.isArray(data.alerts) ? data.alerts : []);
+      const rawList = data?.success && Array.isArray(data.alerts) ? data.alerts : [];
+      setAlerts(rawList.filter((p) => !isOwnAlert(p)));
     } catch (_) {
       setAlerts([]);
     } finally {
       setLoading(false);
     }
-  }, [userCoords.lat, userCoords.lng, selectedLocation?.lat, selectedLocation?.lng, token]);
+  }, [userCoords.lat, userCoords.lng, selectedLocation?.lat, selectedLocation?.lng, token, myAlertIds, user?.phone, isOwnAlert]);
 
   useEffect(() => {
     fetchNearbyAlerts();
-  }, [fetchNearbyAlerts]);
+    fetchMyAlerts();
+  }, [fetchNearbyAlerts, fetchMyAlerts]);
 
   const handlePickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -253,8 +306,9 @@ export default function LostPetScreen({ navigation }) {
         return;
       }
       const createdId = data?.alert?._id || data?.pet?._id;
+      let nextIds = myAlertIds;
       if (createdId) {
-        const nextIds = [...new Set([...myAlertIds, String(createdId)])];
+        nextIds = [...new Set([...myAlertIds, String(createdId)])];
         setMyAlertIds(nextIds);
         AsyncStorage.setItem('paw_my_lost_pet_ids', JSON.stringify(nextIds)).catch(() => {});
       }
@@ -265,9 +319,8 @@ export default function LostPetScreen({ navigation }) {
       setLastSeenAddress('');
       setMapsLink('');
       setDescription('');
-      setMode('browse');
-      await fetchNearbyAlerts();
-      Alert.alert('🚨 Alert Broadcasted!', 'All nearby users within 10 km have been notified!');
+      await Promise.all([fetchMyAlerts(nextIds), fetchNearbyAlerts()]);
+      Alert.alert('🚨 Alert Broadcasted!', 'Alert is live for nearby users within 10 km! You can manage or Mark as Found below in your Reported List.');
     } catch (err) {
       Alert.alert('Error', err.message || 'Network error');
     } finally {
@@ -354,17 +407,6 @@ export default function LostPetScreen({ navigation }) {
                     >
                       <Ionicons name="call" size={14} color="#FFFFFF" />
                       <Text style={styles.callText}>Call Parent ({pet.contactPhone})</Text>
-                    </TouchableOpacity>
-                  )}
-                  {(myAlertIds.includes(String(pet._id || pet.id)) ||
-                    (user?.id && pet.reporter && String(pet.reporter) === String(user.id)) ||
-                    (user?.phone && pet.contactPhone && pet.contactPhone.replace(/\D/g, '') === user.phone.replace(/\D/g, ''))) && (
-                    <TouchableOpacity
-                      style={[styles.callBtn, { backgroundColor: '#0F172A', marginTop: 8 }]}
-                      onPress={() => handleMarkFound(pet)}
-                    >
-                      <Ionicons name="checkmark-circle" size={16} color="#10B981" />
-                      <Text style={styles.callText}>✅ Mark as Found (Close Alert)</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -484,6 +526,57 @@ export default function LostPetScreen({ navigation }) {
                 <Text style={styles.submitText}>🚨 Broadcast 10 km Lost Pet Alert</Text>
               )}
             </TouchableOpacity>
+
+            {/* User's Reported Lost Pet List */}
+            <View style={{ marginTop: 26, borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 18 }}>
+              <Text style={{ fontSize: 16, fontWeight: '900', color: '#0F172A', marginBottom: 4 }}>
+                Your Reported List ({myAlerts.length})
+              </Text>
+              <Text style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>
+                Your active posts are visible to other users within 10 km. Tap Mark as Found / Hide when your pet is safe.
+              </Text>
+
+              {myAlerts.length === 0 ? (
+                <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#64748B' }}>
+                    You have not reported any active lost pet alerts.
+                  </Text>
+                </View>
+              ) : (
+                myAlerts.map((pet) => (
+                  <View key={pet._id || pet.id} style={styles.card}>
+                    {pet.photos?.[0] ? (
+                      <Image source={{ uri: pet.photos[0] }} style={styles.petImg} />
+                    ) : (
+                      <View style={[styles.petImg, styles.petImgEmpty]}>
+                        <Ionicons name="paw" size={34} color="#CBD5E1" />
+                      </View>
+                    )}
+                    <View style={styles.cardBody}>
+                      <View style={styles.cardHeader}>
+                        <Text style={styles.petTitle}>
+                          {pet.petType}{pet.breed ? ` • ${pet.breed}` : ''}
+                        </Text>
+                        {pet.rewardAmount > 0 && (
+                          <View style={styles.rewardBadge}>
+                            <Text style={styles.rewardText}>₹{pet.rewardAmount} Reward</Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={styles.locText}>{pet.lastSeenAddress}</Text>
+                      {!!pet.specialMarksOrNotes && <Text style={styles.notesText}>{pet.specialMarksOrNotes}</Text>}
+                      <TouchableOpacity
+                        style={[styles.callBtn, { backgroundColor: '#0F172A', marginTop: 10 }]}
+                        onPress={() => handleMarkFound(pet)}
+                      >
+                        <Ionicons name="checkmark-circle" size={16} color="#10B981" />
+                        <Text style={styles.callText}>✅ Mark as Found / Hide Alert</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
           </View>
         )}
       </ScrollView>

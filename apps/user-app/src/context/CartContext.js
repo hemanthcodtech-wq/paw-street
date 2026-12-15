@@ -49,12 +49,10 @@ export function CartProvider({ children }) {
     setCartItems(prev => {
       const existing = prev.find(item => item.id === product.id);
       if (existing) {
-        showToast(`Updated ${product.name} quantity`);
         return prev.map(item =>
           item.id === product.id ? { ...item, quantity: item.quantity + quantity } : item
         );
       }
-      showToast(`Added ${product.name} to cart`);
       return [...prev, { ...product, quantity }];
     });
   };

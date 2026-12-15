@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,10 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/geocoding';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import PetSaleSubscriptionModal, {
+  fetchPetSaleSubscriptionStatus,
+  formatSubDate,
+} from '../../components/PetSaleSubscriptionModal';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -308,6 +312,16 @@ export default function VendorAddProductScreen({ navigation, route }) {
         ? String(editingProduct.age)
         : ''
   );
+  const [petSubStatus, setPetSubStatus] = useState(null);
+  const [subModalVisible, setSubModalVisible] = useState(false);
+
+  useEffect(() => {
+    if (isPetSaleSelected && mode !== 'services') {
+      fetchPetSaleSubscriptionStatus()
+        .then((s) => { if (s) setPetSubStatus(s); })
+        .catch(() => {});
+    }
+  }, [isPetSaleSelected, mode]);
 
   // Service state
   const defaultServiceCat = route?.params?.defaultServiceCategory;
@@ -585,6 +599,12 @@ export default function VendorAddProductScreen({ navigation, route }) {
     let payload = null;
 
     if (isPetSaleSelected) {
+      const freshSub = await fetchPetSaleSubscriptionStatus().catch(() => petSubStatus);
+      if (freshSub) setPetSubStatus(freshSub);
+      if (!freshSub?.hasActiveSubscription) {
+        setSubModalVisible(true);
+        return;
+      }
       if (!price.trim() || !breed.trim() || !ageYears.trim()) {
         Alert.alert('Required', 'Please enter Amount, Breed, and Age (years).');
         return;
@@ -844,7 +864,11 @@ export default function VendorAddProductScreen({ navigation, route }) {
       }
       navigation.goBack();
     } catch (e) {
-      Alert.alert('Error', e.message || 'Could not save.');
+      if (/subscription/i.test(e?.message || '')) {
+        setSubModalVisible(true);
+      } else {
+        Alert.alert('Error', e.message || 'Could not save.');
+      }
     } finally {
       setSaving(false);
     }
@@ -931,6 +955,31 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
           {mode !== 'services' && isPetSaleSelected && (
             <>
+              {petSubStatus && !petSubStatus.hasActiveSubscription && (
+                <TouchableOpacity
+                  onPress={() => setSubModalVisible(true)}
+                  style={{
+                    backgroundColor: '#FEF2F2',
+                    borderWidth: 1,
+                    borderColor: '#FECACA',
+                    borderRadius: 12,
+                    padding: 12,
+                    marginTop: 10,
+                    marginBottom: 4,
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: '900', color: '#991B1B' }}>
+                    Active Pet-for-Sale Subscription Required — Tap to Subscribe
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {petSubStatus?.hasActiveSubscription && (
+                <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0', borderRadius: 12, padding: 10, marginTop: 10, marginBottom: 4 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#065F46' }}>
+                    Plan Active: {petSubStatus.subscription?.planName} · Valid till {formatSubDate(petSubStatus.subscription?.endDate)}
+                  </Text>
+                </View>
+              )}
               <View style={styles.row}>
                 <View style={[styles.col, { marginRight: 10 }]}>
                   <Text style={styles.label}>Amount (₹) *</Text>
@@ -1974,6 +2023,17 @@ export default function VendorAddProductScreen({ navigation, route }) {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      <PetSaleSubscriptionModal
+        visible={subModalVisible}
+        partnerUser={partnerUser}
+        initialStatus={petSubStatus}
+        onClose={() => setSubModalVisible(false)}
+        onActivated={(nextStatus) => {
+          setPetSubStatus(nextStatus);
+          setSubModalVisible(false);
+        }}
+      />
     </SafeScreen>
   );
 }

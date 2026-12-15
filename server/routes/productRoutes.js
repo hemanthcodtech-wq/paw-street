@@ -4,6 +4,11 @@ const Product = require('../models/Product');
 const Vendor = require('../models/Vendor');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { sendImageValue, getRequestApiBase } = require('../utils/imageResponse');
+const {
+  isPetSaleCategory,
+  getActivePetSaleSubscription,
+  getActivePetSaleVendorIds
+} = require('../utils/subscriptionHelpers');
 
 // Initial seed sample products if DB is empty
 const defaultProducts = [
@@ -181,12 +186,21 @@ router.get('/', async (req, res) => {
 
     let products = [];
     try {
-      products = await Product.find(query)
-        .populate('vendor', 'storeName email phone location photos serviceDeliveryModes status isStoreOpen rating')
-        .sort({ createdAt: -1 });
-      products = products.filter(product => {
-        if (!product.vendor) return true;
-        return product.vendor.status === 'approved' && product.vendor.isStoreOpen !== false;
+      const [rawProducts, activePetSaleVendors] = await Promise.all([
+        Product.find(query)
+          .populate('vendor', 'storeName email phone location photos serviceDeliveryModes status isStoreOpen rating')
+          .sort({ createdAt: -1 }),
+        getActivePetSaleVendorIds()
+      ]);
+      products = rawProducts.filter(product => {
+        if (product.vendor) {
+          if (product.vendor.status !== 'approved' || product.vendor.isStoreOpen === false) return false;
+          if (isPetSaleCategory(product.category, product.subCategory) && !activePetSaleVendors.has(String(product.vendor._id))) {
+            return false;
+          }
+          return true;
+        }
+        return true;
       });
     } catch (dbErr) {
       products = [];
@@ -238,6 +252,12 @@ router.get('/:id', async (req, res) => {
     if (product.category === 'pet-sale' && (product.stock || 0) <= 0) {
       return res.status(404).json({ success: false, message: 'This pet has already been sold.' });
     }
+    if (product.vendor?._id && isPetSaleCategory(product.category, product.subCategory)) {
+      const activeSub = await getActivePetSaleSubscription(product.vendor._id);
+      if (!activeSub) {
+        return res.status(404).json({ success: false, message: 'This Pet for Sale listing is currently unavailable.' });
+      }
+    }
 
     const apiBase = getRequestApiBase(req);
     res.json({
@@ -268,6 +288,16 @@ router.post('/', protect, authorizeRoles('vendor', 'admin'), async (req, res) =>
       }
       vendorId = vendorProfile._id;
       vendorName = vendorProfile.storeName;
+      if (req.body.type !== 'service' && isPetSaleCategory(req.body.category, req.body.subCategory)) {
+        const activeSub = await getActivePetSaleSubscription(vendorProfile._id);
+        if (!activeSub) {
+          return res.status(402).json({
+            success: false,
+            requiresSubscription: true,
+            message: 'Active Pet-for-Sale subscription required. Please subscribe or renew your plan.'
+          });
+        }
+      }
     }
 
     const title = req.body.title || req.body.name || 'Pet Item';

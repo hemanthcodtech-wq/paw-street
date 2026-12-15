@@ -47,6 +47,7 @@ const AdminOnboardingServicesPage = lazy(() => import('../pages/Admin/AdminOnboa
 const AdminNotificationRequestsPage = lazy(() => import('../pages/Admin/AdminNotificationRequestsPage'));
 const AdminPetVanServicesPage = lazy(() => import('../pages/Admin/AdminPetVanServicesPage'));
 const AdminPawBotPage = lazy(() => import('../pages/Admin/AdminPawBotPage'));
+const AdminSubscriptionsPage = lazy(() => import('../pages/Admin/AdminSubscriptionsPage'));
 
 // 4. Delivery Module Pages & Layout (Lazy Loaded)
 const DeliveryLayout = lazy(() => import('../components/delivery/DeliveryLayout'));
@@ -123,6 +124,7 @@ export default function AppRouter() {
           <Route path="/admin/onboarding-config" element={<ProtectedRoute role="admin"><AdminLayout><AdminOnboardingServicesPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/notification-requests" element={<ProtectedRoute role="admin"><AdminLayout><AdminNotificationRequestsPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/pet-van-services" element={<ProtectedRoute role="admin"><AdminLayout><AdminPetVanServicesPage /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/subscriptions" element={<ProtectedRoute role="admin"><AdminLayout><AdminSubscriptionsPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/pawbot-faqs" element={<ProtectedRoute role="admin"><AdminLayout><AdminPawBotPage /></AdminLayout></ProtectedRoute>} />
 
           {/* 5. Delivery / Rider Partner Module Routes */}

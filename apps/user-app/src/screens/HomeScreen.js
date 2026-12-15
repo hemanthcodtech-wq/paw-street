@@ -646,8 +646,13 @@ export default function HomeScreen({ navigation }) {
                   <View style={[styles.priceRow, { marginTop: 6 }]}>
                     <View>
                       <Text style={styles.price}>₹{prod.price}</Text>
-                      {!!prod.originalPrice && (
-                        <Text style={styles.oldPrice}>₹{prod.originalPrice}</Text>
+                      {Number(prod.originalPrice || prod.mrp || 0) > Number(prod.price) && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
+                          <Text style={styles.oldPrice}>₹{Number(prod.originalPrice || prod.mrp)}</Text>
+                          <Text style={styles.discountPctBadge}>
+                            {Math.round(((Number(prod.originalPrice || prod.mrp) - Number(prod.price)) / Number(prod.originalPrice || prod.mrp)) * 100)}% OFF
+                          </Text>
+                        </View>
                       )}
                     </View>
                     <TouchableOpacity
@@ -715,8 +720,13 @@ export default function HomeScreen({ navigation }) {
                   <View style={[styles.priceRow, { marginTop: 6 }]}>
                     <View>
                       <Text style={styles.price}>₹{petItem.price}</Text>
-                      {!!petItem.originalPrice && (
-                        <Text style={styles.oldPrice}>₹{petItem.originalPrice}</Text>
+                      {Number(petItem.originalPrice || petItem.mrp || 0) > Number(petItem.price) && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
+                          <Text style={styles.oldPrice}>₹{Number(petItem.originalPrice || petItem.mrp)}</Text>
+                          <Text style={styles.discountPctBadge}>
+                            {Math.round(((Number(petItem.originalPrice || petItem.mrp) - Number(petItem.price)) / Number(petItem.originalPrice || petItem.mrp)) * 100)}% OFF
+                          </Text>
+                        </View>
                       )}
                     </View>
                     <TouchableOpacity
@@ -1247,6 +1257,16 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.textMuted,
     textDecorationLine: 'line-through',
+  },
+  discountPctBadge: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#047857',
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+    overflow: 'hidden',
   },
   addCartBtn: {
     backgroundColor: '#FFF8E7',

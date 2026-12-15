@@ -734,10 +734,12 @@ export function VendorProvider({ children }) {
       if (res?.success && res?.product) {
         const added = { ...res.product, id: res.product._id || res.product.id };
         setProducts(prev => [added, ...prev]);
-        return added;
+        return { success: true, product: added };
       }
+      return res;
     } catch (err) {
       console.warn('Backend product creation notice:', err.message);
+      return { success: false, message: err.message, requiresSubscription: /subscription/i.test(err.message || '') };
     }
   };
 
@@ -747,9 +749,12 @@ export function VendorProvider({ children }) {
       if (res?.success && res?.product) {
         const updated = { ...res.product, id: res.product._id || res.product.id };
         setProducts(prev => prev.map(p => (p.id === id || p._id === id) ? updated : p));
+        return { success: true, product: updated };
       }
+      return res;
     } catch (err) {
       console.warn('Product update failed:', err);
+      return { success: false, message: err.message, requiresSubscription: /subscription/i.test(err.message || '') };
     }
   };
 
