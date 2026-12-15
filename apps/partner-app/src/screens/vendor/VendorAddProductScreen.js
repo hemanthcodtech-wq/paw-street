@@ -325,10 +325,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [serviceCategory, setServiceCategory] = useState(initialServiceCat);
   const [customServiceCategory, setCustomServiceCategory] = useState('');
   const [supportedPetType, setSupportedPetType] = useState(
-    editingProduct?.petType || SERVICE_PET_TYPES[0]
+    editingProduct?.petType || (/groom|spa/i.test(String(initialServiceCat || '')) ? '' : SERVICE_PET_TYPES[0])
   );
   const [visitingFee, setVisitingFee] = useState(
-    editingProduct?.visitingFee ? String(editingProduct.visitingFee) : '99'
+    editingProduct?.visitingFee ? String(editingProduct.visitingFee) : ''
   );
   const isChannelEligibleService = /vet|clinic|groom|spa|vaccin/i.test(String(serviceCategory || ''));
   const isVetService = mode === 'services' && /vet|clinic|vaccin/i.test(String(serviceCategory || ''));
@@ -987,7 +987,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                           style={[styles.channelCard, active && styles.channelCardActive]}
                           onPress={() => {
                             setDeliveryChannel(ch.id);
-                            if (ch.id === 'clinic') setVisitingFee('0');
+                            if (ch.id === 'clinic') setVisitingFee('');
                           }}
                         >
                           <Ionicons

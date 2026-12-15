@@ -863,7 +863,7 @@ export default function VendorProductsPage() {
       price: '',
       mrp: '',
       durationMinutes: '',
-      petType: 'Dogs & Cats',
+      petType: /groom|spa/i.test(String(defaultCat || '')) ? '' : 'Dogs & Cats',
       visitingFee: '',
       image: '',
       description: '',
@@ -909,8 +909,8 @@ export default function VendorProductsPage() {
       price: srv.price,
       mrp: srv.mrp || srv.price,
       durationMinutes: srv.durationMinutes || 45,
-      petType: srv.petType || 'Dogs & Cats',
-      visitingFee: srv.visitingFee ?? (srv.deliveryMode === 'home_service' || srv.deliveryMode === 'both' ? 99 : 0),
+      petType: srv.petType || (/groom|spa/i.test(String(srv.category || srv.serviceCategory || '')) ? '' : 'Dogs & Cats'),
+      visitingFee: srv.visitingFee ? srv.visitingFee : '',
       image: srv.image || '',
       description: srv.description || '',
       featuresText: (srv.features || []).join('\n'),
@@ -2410,7 +2410,7 @@ export default function VendorProductsPage() {
                         type="radio"
                         name="deliveryMode"
                         checked={serviceFormData.deliveryMode === 'home_service'}
-                        onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'home_service', visitingFee: serviceFormData.visitingFee || 99 })}
+                        onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'home_service', visitingFee: serviceFormData.visitingFee || '' })}
                         className="text-amber-500 focus:ring-amber-400"
                       />
                       <div>
@@ -2430,7 +2430,7 @@ export default function VendorProductsPage() {
                         type="radio"
                         name="deliveryMode"
                         checked={serviceFormData.deliveryMode === 'clinic_visit'}
-                        onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'clinic_visit', visitingFee: 0 })}
+                        onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'clinic_visit', visitingFee: '' })}
                         className="text-amber-500 focus:ring-amber-400"
                       />
                       <div>
@@ -2450,7 +2450,7 @@ export default function VendorProductsPage() {
                         type="radio"
                         name="deliveryMode"
                         checked={serviceFormData.deliveryMode === 'both'}
-                        onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'both', visitingFee: serviceFormData.visitingFee || 99 })}
+                        onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'both', visitingFee: serviceFormData.visitingFee || '' })}
                         className="text-emerald-500 focus:ring-emerald-400"
                       />
                       <div>
