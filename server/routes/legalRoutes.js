@@ -72,7 +72,7 @@ const DEFAULT_VENDOR_REFUND = [
 
 const ensureDoc = async (type) => {
   let doc = await LegalDoc.findOne({ type });
-  if (!doc || doc.points.length === 0) {
+  if (!doc) {
     let defaults;
     if (type === 'refund') {
       defaults = DEFAULT_REFUND;

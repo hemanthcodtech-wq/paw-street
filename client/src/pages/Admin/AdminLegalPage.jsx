@@ -1,7 +1,17 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { FileText, ShieldCheck, RotateCcw, Plus, Edit2, Trash2, Save, X, RefreshCw } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+
+const ADMIN_LEGAL_TABS = [
+  { type: 'refund', label: 'Customer Refund Policy', to: '/admin/refund' },
+  { type: 'vendor_refund', label: 'Vendor Refund Policy', to: '/admin/vendor-refund' },
+  { type: 'terms', label: 'Customer Terms', to: '/admin/terms' },
+  { type: 'privacy', label: 'Customer Privacy', to: '/admin/privacy' },
+  { type: 'vendor_terms', label: 'Vendor Terms', to: '/admin/vendor-terms' },
+  { type: 'vendor_privacy', label: 'Vendor Privacy', to: '/admin/vendor-privacy' }
+];
 
 const LEGAL_META = {
   terms: { title: 'Customer Terms & Conditions', target: 'Website & User App', Icon: FileText },
@@ -22,6 +32,7 @@ export default function AdminLegalPage({ type = 'terms' }) {
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
 
   const meta = LEGAL_META[type] || LEGAL_META.terms;
   const pageTitle = meta.title;
@@ -32,13 +43,16 @@ export default function AdminLegalPage({ type = 'terms' }) {
   const fetchPoints = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/legal/${type}`);
+      const res = await fetch(`${API_BASE_URL}/legal/${type}?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.points)) {
         setPoints(data.points);
+      } else {
+        setStatusMsg({ type: 'error', text: data?.message || 'Failed to load policy points.' });
       }
     } catch (err) {
       console.error('Failed to fetch legal points:', err);
+      setStatusMsg({ type: 'error', text: 'Failed to connect to server.' });
     } finally {
       setLoading(false);
     }
@@ -48,12 +62,14 @@ export default function AdminLegalPage({ type = 'terms' }) {
     fetchPoints();
     setEditingId(null);
     setShowAddForm(false);
+    setStatusMsg({ type: '', text: '' });
   }, [type]);
 
   const handleAddPoint = async (e) => {
     e.preventDefault();
     if (!newTitle.trim() || !newDesc.trim()) return;
     setSaving(true);
+    setStatusMsg({ type: '', text: '' });
     try {
       const res = await fetch(`${API_BASE_URL}/legal/${type}/points`, {
         method: 'POST',
@@ -69,7 +85,12 @@ export default function AdminLegalPage({ type = 'terms' }) {
         setNewTitle('');
         setNewDesc('');
         setShowAddForm(false);
+        setStatusMsg({ type: 'success', text: 'Policy point added & synced live.' });
+      } else {
+        setStatusMsg({ type: 'error', text: data?.message || 'Failed to add policy point.' });
       }
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error while adding policy point.' });
     } finally {
       setSaving(false);
     }
@@ -78,6 +99,7 @@ export default function AdminLegalPage({ type = 'terms' }) {
   const handleUpdatePoint = async (pointId) => {
     if (!editTitle.trim() || !editDesc.trim()) return;
     setSaving(true);
+    setStatusMsg({ type: '', text: '' });
     try {
       const res = await fetch(`${API_BASE_URL}/legal/${type}/points/${pointId}`, {
         method: 'PUT',
@@ -91,7 +113,12 @@ export default function AdminLegalPage({ type = 'terms' }) {
       if (data.success) {
         setPoints(data.points);
         setEditingId(null);
+        setStatusMsg({ type: 'success', text: 'Policy point updated live across website & app.' });
+      } else {
+        setStatusMsg({ type: 'error', text: data?.message || 'Failed to update policy point.' });
       }
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error while updating policy point.' });
     } finally {
       setSaving(false);
     }
@@ -100,6 +127,7 @@ export default function AdminLegalPage({ type = 'terms' }) {
   const handleDeletePoint = async (pointId) => {
     if (!window.confirm('Delete this point?')) return;
     setSaving(true);
+    setStatusMsg({ type: '', text: '' });
     try {
       const res = await fetch(`${API_BASE_URL}/legal/${type}/points/${pointId}`, {
         method: 'DELETE',
@@ -110,7 +138,12 @@ export default function AdminLegalPage({ type = 'terms' }) {
       const data = await res.json();
       if (data.success) {
         setPoints(data.points);
+        setStatusMsg({ type: 'success', text: 'Policy point deleted.' });
+      } else {
+        setStatusMsg({ type: 'error', text: data?.message || 'Failed to delete policy point.' });
       }
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error while deleting policy point.' });
     } finally {
       setSaving(false);
     }
@@ -118,6 +151,37 @@ export default function AdminLegalPage({ type = 'terms' }) {
 
   return (
     <div className="space-y-6">
+      {/* Quick Policy Document Switcher */}
+      <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-2xs">
+        {ADMIN_LEGAL_TABS.map((tab) => {
+          const active = tab.type === type;
+          return (
+            <Link
+              key={tab.type}
+              to={tab.to}
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                active
+                  ? 'bg-slate-900 text-[#FFB703] shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </Link>
+          );
+        })}
+      </div>
+
+      {statusMsg.text && (
+        <div
+          className={`px-4 py-3 rounded-2xl text-xs font-bold border ${
+            statusMsg.type === 'error'
+              ? 'bg-rose-50 text-rose-800 border-rose-200'
+              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+          }`}
+        >
+          {statusMsg.text}
+        </div>
+      )}
       <div className="bg-slate-900 text-white rounded-3xl p-6 shadow-lg border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-[#FFB703]/20 text-[#FFB703] flex items-center justify-center">
