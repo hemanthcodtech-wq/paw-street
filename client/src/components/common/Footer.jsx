@@ -1,16 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ShieldCheck,
-  Truck,
-  Clock,
-  Award,
-  Phone,
   Mail,
-  MapPin,
   Heart,
-  Globe,
-  Share2
+  Globe
 } from 'lucide-react';
 import Logo from './Logo';
 import { api } from '../../services/api';
@@ -47,46 +40,9 @@ export default function Footer() {
     };
   }, []);
   return (
-    <footer className="bg-slate-900 text-slate-300 pt-14 pb-24 md:pb-12 border-t border-slate-800">
-      {/* Platform Value Pillars */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 border-b border-slate-800">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center md:text-left">
-          <div className="flex flex-col items-center md:items-start p-4 rounded-2xl bg-slate-800/40 border border-slate-700/50">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center mb-3">
-              <Clock className="w-5 h-5" />
-            </div>
-            <h4 className="font-heading font-bold text-white text-sm">15-20 Min Delivery</h4>
-            <p className="text-xs text-slate-400 mt-1">Instant delivery from verified local pet stores near you</p>
-          </div>
-
-          <div className="flex flex-col items-center md:items-start p-4 rounded-2xl bg-slate-800/40 border border-slate-700/50">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-3">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <h4 className="font-heading font-bold text-white text-sm">100% Genuine Products</h4>
-            <p className="text-xs text-slate-400 mt-1">Directly sourced & verified veterinary brands & food</p>
-          </div>
-
-          <div className="flex flex-col items-center md:items-start p-4 rounded-2xl bg-slate-800/40 border border-slate-700/50">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center mb-3">
-              <Award className="w-5 h-5" />
-            </div>
-            <h4 className="font-heading font-bold text-white text-sm">Certified Groomers & Vets</h4>
-            <p className="text-xs text-slate-400 mt-1">Book top-rated grooming salons & veterinary clinics</p>
-          </div>
-
-          <div className="flex flex-col items-center md:items-start p-4 rounded-2xl bg-slate-800/40 border border-slate-700/50">
-            <div className="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center mb-3">
-              <Truck className="w-5 h-5" />
-            </div>
-            <h4 className="font-heading font-bold text-white text-sm">Live GPS Order Tracking</h4>
-            <p className="text-xs text-slate-400 mt-1">Real-time rider tracking from store checkout to door</p>
-          </div>
-        </div>
-      </div>
-
+    <footer className="bg-slate-900 text-slate-300 pt-10 pb-24 md:pb-12 border-t border-slate-800">
       {/* Main Footer Links */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 pt-2">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-8">
           
           {/* Brand info */}
