@@ -65,7 +65,7 @@ export default function Footer() {
               <Logo size="lg" />
             </div>
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
-              The Paw Street (PAW NEAR) is India's leading multi-vendor pet ecommerce & services platform. Connecting pet parents with nearby trusted pet stores, groomers, clinics, and boarding centers with lightning-fast delivery.
+              PAWS NEAR is India's leading multi-vendor pet ecommerce & services platform. Connecting pet parents with nearby trusted pet stores, groomers, clinics, and boarding centers with lightning-fast delivery.
             </p>
             <div className="flex items-center gap-3 pt-2">
               <a href="#" className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-900 transition-colors flex items-center justify-center text-slate-300 text-xs font-bold" title="Instagram">
@@ -130,7 +130,7 @@ export default function Footer() {
 
       {/* Bottom copyright */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 border-t border-slate-800 text-center md:flex md:items-center md:justify-between text-xs text-slate-500">
-        <p>© 2026 PAW NEAR. All rights reserved. Everything Your Pet Needs, Near You.</p>
+        <p>© 2026 PAWS NEAR. All rights reserved. Everything Your Pet Needs, Near You.</p>
         <p className="mt-2 md:mt-0 flex items-center justify-center gap-1">
           Made with <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 inline" /> for happy pets & pet parents.
         </p>

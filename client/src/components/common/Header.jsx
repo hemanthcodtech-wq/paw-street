@@ -48,17 +48,20 @@ export default function Header() {
   };
 
   const navLinks = [
-    { name: 'All Products', path: '/products' },
-    { name: 'Pet Food', path: '/category/food' },
-    { name: 'Pets for Sale', path: '/category/pet-sale' },
-    { name: 'Accessories', path: '/category/accessories' },
-    { name: 'Grooming', path: '/services?tab=grooming' },
+    { name: 'Home', path: '/' },
+    { name: 'Pet Store', path: '/products' },
     { name: 'Veterinary Clinic', path: '/services?tab=clinic' },
+    { name: 'Pet Grooming', path: '/services?tab=grooming' },
     { name: 'Pet Boarding', path: '/services?tab=boarding' },
-    { name: 'Mobile Pet Van Services', path: '/mobile-pet-van' }
+    { name: 'Mobile Pet Van', path: '/mobile-pet-van' },
+    { name: 'Lost Pet Alert', path: '/lost-pet' }
   ];
 
   const isNavLinkActive = (linkPath) => {
+    if (linkPath === '/') return location.pathname === '/';
+    if (linkPath === '/products') {
+      return location.pathname === '/products' || location.pathname.startsWith('/category/');
+    }
     if (linkPath.startsWith('/services')) {
       if (location.pathname !== '/services') return false;
       const currentTab = new URLSearchParams(location.search).get('tab') || 'grooming';

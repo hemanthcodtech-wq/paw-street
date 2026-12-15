@@ -9,6 +9,7 @@ const ProductsPage = lazy(() => import('../pages/Products/ProductsPage'));
 const ProductDetailPage = lazy(() => import('../pages/ProductDetail/ProductDetailPage'));
 const ServicesPage = lazy(() => import('../pages/Services/ServicesPage'));
 const MobilePetVanPage = lazy(() => import('../pages/Services/MobilePetVanPage'));
+const LostPetPage = lazy(() => import('../pages/LostPet/LostPetPage'));
 const StoresPage = lazy(() => import('../pages/Stores/StoresPage'));
 const CartPage = lazy(() => import('../pages/Cart/CartPage'));
 const CheckoutPage = lazy(() => import('../pages/Checkout/CheckoutPage'));
@@ -70,6 +71,7 @@ export default function AppRouter() {
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/mobile-pet-van" element={<MobilePetVanPage />} />
+          <Route path="/lost-pet" element={<LostPetPage />} />
           <Route path="/stores" element={<StoresPage />} />
           <Route path="/store/:storeId" element={<StoresPage />} />
           <Route path="/cart" element={<CartPage />} />

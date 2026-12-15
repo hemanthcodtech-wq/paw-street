@@ -83,7 +83,7 @@ const APP_BASE_SERVICES = [
     key: 'Lost Pet Alert',
     name: 'Lost Pet Alert',
     subtitle: '10km radius community SOS',
-    to: '/services?sos=1',
+    to: '/lost-pet',
     Icon: Megaphone,
     iconBg: 'bg-rose-100 text-rose-700',
     cardBg: 'hover:border-rose-300'
@@ -306,7 +306,7 @@ export default function HomePage() {
               Near You!
             </h1>
             <p className="text-slate-600 text-[11px] sm:text-sm md:text-base max-w-[180px] sm:max-w-md leading-snug font-normal">
-              Shop food, accessories, medicines &amp; more. Care. Love. Paw Near.
+              Shop food, accessories, medicines &amp; more. Care. Love. Paws Near.
             </p>
             <div className="pt-2 sm:pt-4">
               <Link

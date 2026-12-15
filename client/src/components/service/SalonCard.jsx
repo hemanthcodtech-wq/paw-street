@@ -29,11 +29,11 @@ export default function SalonCard({ salon, onBook }) {
     >
       <div className="flex items-center gap-3.5 sm:gap-4 flex-1 min-w-0">
         {/* Salon / Clinic Photo Thumbnail */}
-        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl relative overflow-hidden bg-slate-100 shrink-0 border border-slate-100">
+        <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl relative overflow-hidden bg-slate-50 shrink-0 border border-slate-100 flex items-center justify-center p-1">
           <img
             src={salon.image}
             alt={salon.name}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
           />
         </div>
 
@@ -48,9 +48,14 @@ export default function SalonCard({ salon, onBook }) {
                 🩺 Vet Clinic
               </span>
             )}
+            {salon.type === 'boarding' && (
+              <span className="bg-sky-50 text-sky-800 text-[10px] font-black px-2 py-0.5 rounded-full border border-sky-200/60">
+                🏠 Pet Boarding
+              </span>
+            )}
             {salon.type === 'grooming' && (
-              <span className="bg-amber-50 text-amber-900 text-[10px] font-black px-2 py-0.5 rounded-full border border-amber-200/60">
-                ✂️ Grooming & Spa
+              <span className="bg-violet-50 text-violet-900 text-[10px] font-black px-2 py-0.5 rounded-full border border-violet-200/60">
+                ✂️ Pet Grooming
               </span>
             )}
           </div>
@@ -105,7 +110,17 @@ export default function SalonCard({ salon, onBook }) {
       <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 gap-2 shrink-0">
         <div className="text-left sm:text-right">
           <span className="text-[10px] text-slate-400 font-medium block">Starting from</span>
-          <span className="font-heading font-black text-slate-900 text-base sm:text-lg">₹{minPrice}</span>
+          <div className="flex items-baseline gap-1.5 sm:justify-end">
+            <span className="font-heading font-black text-slate-900 text-base sm:text-lg">₹{minPrice}</span>
+            {Number(service?.originalPrice) > minPrice && (
+              <>
+                <span className="text-[11px] text-slate-400 line-through">₹{service.originalPrice}</span>
+                <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                  {Math.round(((Number(service.originalPrice) - minPrice) / Number(service.originalPrice)) * 100)}% OFF
+                </span>
+              </>
+            )}
+          </div>
         </div>
 
         <button

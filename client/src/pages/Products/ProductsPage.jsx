@@ -87,25 +87,40 @@ export default function ProductsPage() {
   const [activeSubcategory, setActiveSubcategory] = useState('All');
   const [selectedPetType, setSelectedPetType] = useState('All');
   const [selectedSort, setSelectedSort] = useState('popular');
-  const [selectedType, setSelectedType] = useState('all'); // 'all' | 'product' | 'service'
-  const [priceMax, setPriceMax] = useState(10000);
+  const [priceMax, setPriceMax] = useState(50000);
   const [instantDeliveryOnly, setInstantDeliveryOnly] = useState(false);
   const [viewMode, setViewMode] = useState('grid');
   const [showMobileFilterModal, setShowMobileFilterModal] = useState(false);
 
-  // Fetch products from backend API
+  const isPetSaleRoute = useMemo(() => {
+    const lc = activeCategory.toLowerCase();
+    return lc === 'pet-sale' || lc.includes('pets for sale') || lc.includes('pet for sale');
+  }, [activeCategory]);
+  const [shopTab, setShopTab] = useState(isPetSaleRoute ? 'pets' : 'essentials');
+
+  useEffect(() => {
+    if (isPetSaleRoute) {
+      setShopTab('pets');
+    } else if (activeCategory) {
+      setShopTab('essentials');
+    }
+  }, [isPetSaleRoute, activeCategory]);
+
+  // Fetch retail products from backend API (mirrors User App Pet Store Shop)
   const fetchProducts = useCallback(async () => {
     setIsLoading(true);
     setError('');
     try {
       const params = new URLSearchParams();
       if (searchQuery) params.set('search', searchQuery);
-      if (selectedType !== 'all') params.set('type', selectedType);
       if (activeVendorId) params.set('vendorId', activeVendorId);
 
       const res = await api.getProducts(params.toString());
       if (res?.success && Array.isArray(res.products)) {
-        setProducts(res.products.map(normalizeProduct));
+        const retailOnly = res.products.filter(
+          (p) => p && p.type !== 'service' && !String(p.category || '').toLowerCase().startsWith('service')
+        );
+        setProducts(retailOnly.map(normalizeProduct));
       } else {
         setError('Could not load products. Please try again.');
       }
@@ -114,7 +129,7 @@ export default function ProductsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery, selectedType, activeVendorId]);
+  }, [searchQuery, activeVendorId]);
 
   useEffect(() => {
     fetchProducts();
@@ -125,7 +140,14 @@ export default function ProductsPage() {
       .then((r) => r.json())
       .then((d) => {
         if (d?.success && Array.isArray(d.productCategories) && d.productCategories.length > 0) {
-          setLiveAdminCategories(d.productCategories.filter((c) => c && String(c).toLowerCase() !== 'all'));
+          const clean = d.productCategories.filter((c) => {
+            const lc = String(c || '').trim().toLowerCase();
+            return c && lc !== 'all' && lc !== 'grooming' && !lc.includes('pets for sale') && !lc.includes('pet-sale');
+          });
+          if (!clean.some((c) => String(c).toLowerCase().includes('accessor'))) {
+            clean.push('Accessories');
+          }
+          setLiveAdminCategories(clean);
         }
       })
       .catch(() => {});
@@ -146,16 +168,22 @@ export default function ProductsPage() {
       list = list.filter(p => String(p.vendorId || p.vendor || '') === String(activeVendorId));
     }
 
-    // Category match (loose: check both id and name, including pet-sale alias)
-    if (activeCategory && activeCategory !== 'all') {
-      const targetCat = activeCategory.toLowerCase();
-      list = list.filter(p => {
-        const cat = (p.category || '').toLowerCase();
-        if (targetCat === 'pet-sale' || targetCat.includes('pets for sale') || targetCat.includes('pet for sale')) {
-          return cat.includes('pet-sale') || cat.includes('pets for sale') || cat.includes('pet for sale');
-        }
-        return cat.includes(targetCat) || targetCat.includes(cat);
-      });
+    const isPetSaleItem = (p) => {
+      const cat = String(p.category || '').toLowerCase();
+      return cat.includes('pet-sale') || cat.includes('pets for sale') || cat.includes('pet for sale');
+    };
+
+    if (shopTab === 'pets') {
+      list = list.filter(isPetSaleItem);
+    } else {
+      list = list.filter((p) => !isPetSaleItem(p));
+      if (activeCategory && activeCategory !== 'all') {
+        const targetCat = activeCategory.toLowerCase();
+        list = list.filter((p) => {
+          const cat = (p.category || '').toLowerCase();
+          return cat.includes(targetCat) || targetCat.includes(cat);
+        });
+      }
     }
 
     // Subcategory
@@ -193,23 +221,24 @@ export default function ProductsPage() {
     });
 
     return list;
-  }, [products, activeCategory, activeSubcategory, selectedPetType, priceMax, instantDeliveryOnly, selectedSort]);
+  }, [products, shopTab, activeVendorId, activeCategory, activeSubcategory, selectedPetType, priceMax, instantDeliveryOnly, selectedSort]);
 
   const currentCategoryObj = CATEGORIES.find(c => c.id === activeCategory);
   const pageTitle = activeVendorId && activeStoreName
     ? `${activeStoreName} Catalog`
+    : shopTab === 'pets'
+    ? 'Pets for Sale'
     : searchQuery
     ? `Results for "${searchQuery}"`
     : currentCategoryObj
     ? currentCategoryObj.name
-    : 'All Pet Products & Services';
+    : 'Pet Store';
 
   const resetFilters = () => {
     setActiveSubcategory('All');
     setSelectedPetType('All');
-    setPriceMax(10000);
+    setPriceMax(50000);
     setInstantDeliveryOnly(false);
-    setSelectedType('all');
   };
 
   return (
@@ -245,18 +274,17 @@ export default function ProductsPage() {
             </button>
           )}
 
-        {/* Type Switcher: Products vs Services */}
+        {/* Pet Store Tab Switcher matching User App: Pet Essentials vs Pets for Sale */}
         <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
           {[
-            { id: 'all', label: '🐾 All' },
-            { id: 'product', label: '📦 Products' },
-            { id: 'service', label: '✂️ Services' },
+            { id: 'essentials', label: '🛍️ Pet Essentials' },
+            { id: 'pets', label: '🐾 Pets for Sale' },
           ].map(t => (
             <button
               key={t.id}
-              onClick={() => setSelectedType(t.id)}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                selectedType === t.id
+              onClick={() => setShopTab(t.id)}
+              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
+                shopTab === t.id
                   ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
@@ -415,7 +443,7 @@ export default function ProductsPage() {
             <input
               type="range"
               min={100}
-              max={10000}
+              max={50000}
               step={100}
               value={priceMax}
               onChange={(e) => setPriceMax(Number(e.target.value))}
@@ -423,7 +451,7 @@ export default function ProductsPage() {
             />
             <div className="flex justify-between text-[10px] text-slate-400 mt-1">
               <span>₹100</span>
-              <span>₹10,000+</span>
+              <span>₹50,000+</span>
             </div>
           </div>
 
@@ -458,7 +486,7 @@ export default function ProductsPage() {
                       </Link>
                     );
                   })
-                : CATEGORIES.map((cat) => (
+                : CATEGORIES.filter((cat) => cat.id !== 'grooming' && cat.id !== 'pet-sale').map((cat) => (
                     <Link
                       key={cat.id}
                       to={`/category/${cat.id}`}
@@ -610,7 +638,7 @@ export default function ProductsPage() {
               <input
                 type="range"
                 min={100}
-                max={10000}
+                max={50000}
                 step={100}
                 value={priceMax}
                 onChange={(e) => setPriceMax(Number(e.target.value))}

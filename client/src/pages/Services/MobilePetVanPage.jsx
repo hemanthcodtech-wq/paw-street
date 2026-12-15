@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Truck, MapPin, Star, ArrowLeft, CheckCircle2, Calendar, Clock } from 'lucide-react';
 import api from '../../services/api';
+import { useLocationContext } from '../../context/LocationContext';
 
 const formatTime24To12 = (hhmm) => {
   if (!hhmm || !hhmm.includes(':')) return hhmm || '';
@@ -42,6 +43,7 @@ const getDefaultItemForSvc = (svc) => {
 
 export default function MobilePetVanPage() {
   const navigate = useNavigate();
+  const { selectedLocation } = useLocationContext();
   const todayIso = new Date().toISOString().split('T')[0];
   const [stores, setStores] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -64,7 +66,9 @@ export default function MobilePetVanPage() {
         .finally(() => setLoading(false));
     };
 
-    if (navigator.geolocation) {
+    if (selectedLocation?.lat && selectedLocation?.lng) {
+      fetchNearby(selectedLocation.lat, selectedLocation.lng);
+    } else if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => fetchNearby(pos.coords.latitude, pos.coords.longitude),
         () => fetchNearby(null, null),
@@ -73,7 +77,7 @@ export default function MobilePetVanPage() {
     } else {
       fetchNearby(null, null);
     }
-  }, []);
+  }, [selectedLocation?.lat, selectedLocation?.lng]);
 
   const toggleSvcTier = (svc, tierObj) => {
     const key = `${svc.subServiceId || svc.name}::${tierObj.k}`;
