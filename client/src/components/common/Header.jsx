@@ -138,6 +138,17 @@ export default function Header() {
 
           {/* Right Action Icons */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Desktop PawBot Button */}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('open-pawbot'))}
+              className="hidden md:inline-flex items-center gap-1.5 bg-[#023047] hover:bg-slate-800 text-white px-3 py-2 rounded-xl text-xs font-extrabold transition-colors shadow-2xs"
+              title="Open PawBot Support"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#FFB703]" />
+              <span>PawBot</span>
+            </button>
+
             {/* Quick Search Button */}
             <Link
               to="/products"

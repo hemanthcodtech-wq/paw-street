@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bot, X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { api } from '../../services/api';
 
 const formatTime = () =>
@@ -248,133 +248,124 @@ export default function ChatBotWidget() {
     }
   };
 
+  if (!isOpen) return null;
+
   return (
-    <>
-      {/* Floating PawBot Toggle Button */}
-      <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40">
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="relative group bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white p-3.5 sm:p-4 rounded-full shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95 flex items-center justify-center border-2 border-white"
-          title="PawBot Support"
-        >
-          {isOpen ? <X className="w-6 h-6" /> : <Bot className="w-6 h-6 animate-pulse-subtle" />}
-          {!isOpen && (
-            <span className="absolute -top-1 -right-1 flex h-4 w-4">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 border-2 border-white" />
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* App-Exact PawBot Support Chat Modal */}
-      {isOpen && (
-        <div className="fixed bottom-20 md:bottom-24 right-3 sm:right-6 z-50 w-[94vw] sm:w-[390px] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[540px] max-h-[82vh]">
-          {/* Header matching App ChatBotScreen */}
-          <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-heading font-black text-sm text-slate-900">PawBot Support</span>
-                <span className={`w-2 h-2 rounded-full ${ended ? 'bg-slate-400' : 'bg-emerald-500'}`} />
-              </div>
-              <p className="text-[11px] font-bold text-slate-400 tracking-wide">{ticketId}</p>
-            </div>
-
+    <div className="fixed inset-0 z-50 md:inset-auto md:bottom-6 md:right-6 md:w-[400px] md:h-[580px] md:max-h-[84vh] bg-white md:rounded-3xl shadow-2xl md:border md:border-slate-200 overflow-hidden flex flex-col">
+      {/* Header matching App ChatBotScreen */}
+      <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setIsOpen(false)}
+            className="md:hidden w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-800 shrink-0"
+            aria-label="Back"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={ended ? handleStartNewChat : () => triggerEndChat('👋 End Chat')}
-                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-black text-[11px]"
-              >
-                {ended ? 'Start New' : 'End Chat'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <span className="font-heading font-black text-sm text-slate-900">PawBot Support</span>
+              <span className={`w-2 h-2 rounded-full ${ended ? 'bg-slate-400' : 'bg-emerald-500'}`} />
             </div>
-          </div>
-
-          {/* Chat Stream */}
-          <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#F8FAFC] text-xs">
-            <div className="text-center pb-1">
-              <span className="inline-block px-3 py-1 rounded-full bg-slate-200/70 text-[10px] font-bold text-slate-600">
-                {formatDateBanner()}
-              </span>
-            </div>
-
-            {messages.map((item) =>
-              item.sender === 'user' ? (
-                <div key={item.id} className="flex justify-end">
-                  <div className="max-w-[82%] bg-[#023047] text-white px-3.5 py-2.5 rounded-2xl rounded-tr-xs shadow-2xs space-y-0.5">
-                    <p className="font-semibold leading-relaxed whitespace-pre-line">{item.text}</p>
-                    {!!item.time && <p className="text-[9px] text-slate-300 text-right">{item.time}</p>}
-                  </div>
-                </div>
-              ) : (
-                <div key={item.id} className="bg-white border border-slate-200 rounded-2xl rounded-tl-xs p-3.5 shadow-2xs max-w-[92%] space-y-2.5">
-                  <div>
-                    <p className="text-[10px] font-black text-amber-700 uppercase tracking-wider mb-1">PawBot Support</p>
-                    <p className="text-slate-800 leading-relaxed whitespace-pre-line font-medium">{item.text}</p>
-                    {!!item.time && <p className="text-[9px] text-slate-400 mt-1">{item.time}</p>}
-                  </div>
-
-                  {Array.isArray(item.options) && item.options.length > 0 && (
-                    <div className="space-y-1.5 pt-1">
-                      {item.options.map((opt) => {
-                        const disabled = !item.active || ended || isTyping;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => handleOptionClick(opt)}
-                            className={`w-full text-left px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
-                              disabled
-                                ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-default'
-                                : opt.muted
-                                  ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
-                                  : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-slate-900'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )
-            )}
-
-            {isTyping && (
-              <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2 w-fit text-[11px] font-bold text-slate-500">
-                PawBot is typing...
-              </div>
-            )}
-
-            {ended && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 text-center space-y-2.5">
-                <p className="text-xs font-bold text-slate-600">
-                  Chat ended. Need more help? Start a fresh session anytime.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleStartNewChat}
-                  className="px-4 py-2 rounded-xl bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs"
-                >
-                  Start New Conversation
-                </button>
-              </div>
-            )}
-
-            <div ref={messagesEndRef} />
+            <p className="text-[11px] font-bold text-slate-400 tracking-wide">{ticketId}</p>
           </div>
         </div>
-      )}
-    </>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={ended ? handleStartNewChat : () => triggerEndChat('👋 End Chat')}
+            className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-black text-[11px]"
+          >
+            {ended ? 'Start New' : 'End Chat'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsOpen(false)}
+            className="hidden md:flex w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 items-center justify-center text-slate-600"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Chat Stream */}
+      <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#F8FAFC] text-xs">
+        <div className="text-center pb-1">
+          <span className="inline-block px-3 py-1 rounded-full bg-slate-200/70 text-[10px] font-bold text-slate-600">
+            {formatDateBanner()}
+          </span>
+        </div>
+
+        {messages.map((item) =>
+          item.sender === 'user' ? (
+            <div key={item.id} className="flex justify-end">
+              <div className="max-w-[82%] bg-[#023047] text-white px-3.5 py-2.5 rounded-2xl rounded-tr-xs shadow-2xs space-y-0.5">
+                <p className="font-semibold leading-relaxed whitespace-pre-line">{item.text}</p>
+                {!!item.time && <p className="text-[9px] text-slate-300 text-right">{item.time}</p>}
+              </div>
+            </div>
+          ) : (
+            <div key={item.id} className="bg-white border border-slate-200 rounded-2xl rounded-tl-xs p-3.5 shadow-2xs max-w-[92%] space-y-2.5">
+              <div>
+                <p className="text-[10px] font-black text-amber-700 uppercase tracking-wider mb-1">PawBot Support</p>
+                <p className="text-slate-800 leading-relaxed whitespace-pre-line font-medium">{item.text}</p>
+                {!!item.time && <p className="text-[9px] text-slate-400 mt-1">{item.time}</p>}
+              </div>
+
+              {Array.isArray(item.options) && item.options.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  {item.options.map((opt) => {
+                    const disabled = !item.active || ended || isTyping;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleOptionClick(opt)}
+                        className={`w-full text-left px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                          disabled
+                            ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-default'
+                            : opt.muted
+                              ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+                              : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )
+        )}
+
+        {isTyping && (
+          <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2 w-fit text-[11px] font-bold text-slate-500">
+            PawBot is typing...
+          </div>
+        )}
+
+        {ended && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 text-center space-y-2.5">
+            <p className="text-xs font-bold text-slate-600">
+              Chat ended. Need more help? Start a fresh session anytime.
+            </p>
+            <button
+              type="button"
+              onClick={handleStartNewChat}
+              className="px-4 py-2 rounded-xl bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs"
+            >
+              Start New Conversation
+            </button>
+          </div>
+        )}
+
+        <div ref={messagesEndRef} />
+      </div>
+    </div>
   );
 }
