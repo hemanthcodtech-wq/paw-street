@@ -19,9 +19,9 @@ import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
 import SafeScreen from '../components/SafeScreen';
+import { buildFullColonyAddress } from '../services/geocoding';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-const PET_TYPES = ['Dog', 'Cat', 'Bird', 'Rabbit', 'Other'];
 
 export default function LostPetScreen({ navigation }) {
   const { user, token, selectedLocation } = useAuth();
@@ -35,7 +35,7 @@ export default function LostPetScreen({ navigation }) {
   });
 
   const [petImage, setPetImage] = useState('');
-  const [petType, setPetType] = useState('Dog');
+  const [petType, setPetType] = useState('');
   const [breed, setBreed] = useState('');
   const [rewardPrice, setRewardPrice] = useState('');
   const [lastSeenAddress, setLastSeenAddress] = useState('');
@@ -71,21 +71,17 @@ export default function LostPetScreen({ navigation }) {
         Alert.alert('Invalid Link', data?.message || 'Could not extract location from this Google Maps link.');
         return;
       }
-      setLostCoords({ lat: Number(data.lat), lng: Number(data.lng) });
-      setUserCoords({ lat: Number(data.lat), lng: Number(data.lng) });
+      const pLat = Number(Number(data.lat).toFixed(6));
+      const pLng = Number(Number(data.lng).toFixed(6));
+      setLostCoords({ lat: pLat, lng: pLng });
       if (data.formattedAddress) {
         setLastSeenAddress(data.formattedAddress);
       } else {
-        try {
-          const geo = await Location.reverseGeocodeAsync({ latitude: Number(data.lat), longitude: Number(data.lng) });
-          if (geo?.[0]) {
-            const g = geo[0];
-            const parts = [g.name, g.street, g.district || g.subregion, g.city, g.region, g.postalCode].filter(Boolean);
-            setLastSeenAddress(parts.length > 0 ? parts.join(', ') : `${data.lat}, ${data.lng}`);
-          }
-        } catch (_) {
-          setLastSeenAddress(`${data.lat}, ${data.lng}`);
-        }
+        const deviceGeo = await Location.reverseGeocodeAsync({ latitude: pLat, longitude: pLng })
+          .then((g) => g?.[0] || null)
+          .catch(() => null);
+        const resolved = await buildFullColonyAddress(pLat, pLng, deviceGeo);
+        setLastSeenAddress(resolved.formattedAddress);
       }
       Alert.alert('Pinned!', 'Location extracted from Google Maps link.');
     } catch (_) {
@@ -126,13 +122,11 @@ export default function LostPetScreen({ navigation }) {
     );
   };
 
-  const showBreedField = petType === 'Dog' || petType === 'Cat';
-
   const fetchNearbyAlerts = useCallback(async (latOverride, lngOverride) => {
     setLoading(true);
     try {
-      let lat = latOverride ?? userCoords.lat ?? selectedLocation?.lat;
-      let lng = lngOverride ?? userCoords.lng ?? selectedLocation?.lng;
+      let lat = latOverride ?? selectedLocation?.lat ?? userCoords.lat;
+      let lng = lngOverride ?? selectedLocation?.lng ?? userCoords.lng;
 
       if (!lat || !lng) {
         const perm = await Location.requestForegroundPermissionsAsync();
@@ -142,11 +136,23 @@ export default function LostPetScreen({ navigation }) {
             lat = pos.coords.latitude;
             lng = pos.coords.longitude;
             setUserCoords({ lat, lng });
+            if (token) {
+              fetch(`${API_URL}/auth/profile`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ lat, lng }),
+              }).catch(() => {});
+            }
           }
         }
       }
 
-      const qs = lat && lng ? `?lat=${lat}&lng=${lng}&radius=10` : '?radius=10';
+      if (!lat || !lng) {
+        setAlerts([]);
+        return;
+      }
+
+      const qs = `?lat=${lat}&lng=${lng}&radius=10`;
       const res = await fetch(`${API_URL}/lost-pets/nearby${qs}`);
       const data = await res.json();
       setAlerts(data?.success && Array.isArray(data.alerts) ? data.alerts : []);
@@ -155,7 +161,7 @@ export default function LostPetScreen({ navigation }) {
     } finally {
       setLoading(false);
     }
-  }, [userCoords.lat, userCoords.lng, selectedLocation?.lat, selectedLocation?.lng]);
+  }, [userCoords.lat, userCoords.lng, selectedLocation?.lat, selectedLocation?.lng, token]);
 
   useEffect(() => {
     fetchNearbyAlerts();
@@ -188,19 +194,17 @@ export default function LostPetScreen({ navigation }) {
         return;
       }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const { latitude, longitude } = pos.coords;
-      setLostCoords({ lat: latitude, lng: longitude });
-      setUserCoords({ lat: latitude, lng: longitude });
-      let formatted = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-      try {
-        const geo = await Location.reverseGeocodeAsync({ latitude, longitude });
-        if (geo?.[0]) {
-          const g = geo[0];
-          const parts = [g.name, g.street, g.district || g.subregion, g.city, g.region, g.postalCode].filter(Boolean);
-          if (parts.length > 0) formatted = parts.join(', ');
-        }
-      } catch (_) {}
-      setLastSeenAddress(formatted);
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      setLostCoords({ lat, lng });
+      setMapsLink(`https://www.google.com/maps?q=${lat},${lng}`);
+
+      const deviceGeo = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng })
+        .then((g) => g?.[0] || null)
+        .catch(() => null);
+      const resolved = await buildFullColonyAddress(lat, lng, deviceGeo);
+      setLastSeenAddress(resolved.formattedAddress);
+      setMapsLink(resolved.mapsLink);
     } catch (err) {
       Alert.alert('Location Error', err.message || 'Could not detect GPS location.');
     } finally {
@@ -210,6 +214,10 @@ export default function LostPetScreen({ navigation }) {
 
   const handleReportSubmit = async () => {
     if (submitting) return;
+    if (!petType.trim()) {
+      Alert.alert('Required', 'Please enter Pet Type (e.g. Dog, Cat).');
+      return;
+    }
     if (!lastSeenAddress.trim() || !contactPhone.trim()) {
       Alert.alert('Required', 'Please enter Lost Location and Contact Phone.');
       return;
@@ -218,6 +226,7 @@ export default function LostPetScreen({ navigation }) {
     try {
       const lat = lostCoords.lat || userCoords.lat || selectedLocation?.lat || 17.4156;
       const lng = lostCoords.lng || userCoords.lng || selectedLocation?.lng || 78.4350;
+      const cleanType = petType.trim();
       const res = await fetch(`${API_URL}/lost-pets/report`, {
         method: 'POST',
         headers: {
@@ -225,9 +234,9 @@ export default function LostPetScreen({ navigation }) {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          petName: showBreedField && breed.trim() ? `${breed.trim()} (${petType})` : `Lost ${petType}`,
-          petType,
-          breed: showBreedField ? breed.trim() : '',
+          petName: breed.trim() ? `${breed.trim()} (${cleanType})` : `Lost ${cleanType}`,
+          petType: cleanType,
+          breed: breed.trim(),
           rewardAmount: Number(rewardPrice) || 0,
           lastSeenAddress: lastSeenAddress.trim(),
           lat,
@@ -250,13 +259,14 @@ export default function LostPetScreen({ navigation }) {
         AsyncStorage.setItem('paw_my_lost_pet_ids', JSON.stringify(nextIds)).catch(() => {});
       }
       setPetImage('');
+      setPetType('');
       setBreed('');
       setRewardPrice('');
       setLastSeenAddress('');
       setMapsLink('');
       setDescription('');
       setMode('browse');
-      await fetchNearbyAlerts(lat, lng);
+      await fetchNearbyAlerts();
       Alert.alert('🚨 Alert Broadcasted!', 'All nearby users within 10 km have been notified!');
     } catch (err) {
       Alert.alert('Error', err.message || 'Network error');
@@ -376,33 +386,22 @@ export default function LostPetScreen({ navigation }) {
             </TouchableOpacity>
 
             <Text style={styles.label}>Pet Type *</Text>
-            <View style={styles.typeRow}>
-              {PET_TYPES.map((t) => (
-                <TouchableOpacity
-                  key={t}
-                  style={[styles.typeChip, petType === t && styles.typeChipActive]}
-                  onPress={() => {
-                    setPetType(t);
-                    if (t !== 'Dog' && t !== 'Cat') setBreed('');
-                  }}
-                >
-                  <Text style={[styles.typeText, petType === t && { color: '#B45309' }]}>{t}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Dog, Cat, Bird, Rabbit..."
+              placeholderTextColor="#94A3B8"
+              value={petType}
+              onChangeText={setPetType}
+            />
 
-            {showBreedField && (
-              <>
-                <Text style={styles.label}>Breed ({petType})</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder={petType === 'Dog' ? 'e.g. Golden Retriever, Beagle' : 'e.g. Persian, Indie Cat'}
-                  placeholderTextColor="#94A3B8"
-                  value={breed}
-                  onChangeText={setBreed}
-                />
-              </>
-            )}
+            <Text style={styles.label}>Breed (Optional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Golden Retriever, Beagle, Persian, Indie"
+              placeholderTextColor="#94A3B8"
+              value={breed}
+              onChangeText={setBreed}
+            />
 
             <Text style={styles.label}>Reward Price (₹) (Optional)</Text>
             <TextInput

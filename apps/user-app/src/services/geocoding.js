@@ -167,3 +167,65 @@ export const reverseGeocodeCoords = async (lat, lng) => {
     formattedAddress: `${nearest.area}, ${nearest.city} (${nearest.pincode})`
   };
 };
+
+export const buildFullColonyAddress = async (lat, lng, deviceGeo = null) => {
+  const pLat = Number(Number(lat).toFixed(6));
+  const pLng = Number(Number(lng).toFixed(6));
+  const geo = await reverseGeocodeCoords(pLat, pLng).catch(() => null);
+
+  const isUseful = (val) => {
+    const s = String(val || '').trim();
+    if (!s) return false;
+    if (/unnamed road/i.test(s)) return false;
+    if (/^[0-9A-Z]{4,8}\+[0-9A-Z]{2,4}$/i.test(s)) return false;
+    return true;
+  };
+
+  const candidates = [];
+  if (deviceGeo) {
+    [
+      deviceGeo.name,
+      deviceGeo.street,
+      deviceGeo.sublocality,
+    ].forEach((c) => { if (isUseful(c)) candidates.push(String(c).trim()); });
+  }
+  if (geo?.area) {
+    String(geo.area).split(',').forEach((c) => {
+      if (isUseful(c)) candidates.push(c.trim());
+    });
+  }
+  if (geo?.formattedAddress) {
+    String(geo.formattedAddress).split(',').forEach((c) => {
+      if (isUseful(c)) candidates.push(c.trim());
+    });
+  }
+  if (deviceGeo) {
+    [
+      deviceGeo.district || deviceGeo.subregion,
+      deviceGeo.city,
+      deviceGeo.region,
+      deviceGeo.postalCode,
+    ].forEach((c) => { if (isUseful(c)) candidates.push(String(c).trim()); });
+  } else {
+    if (isUseful(geo?.city)) candidates.push(String(geo.city).trim());
+    if (isUseful(geo?.pincode)) candidates.push(String(geo.pincode).trim());
+  }
+
+  const deduped = [];
+  for (const part of candidates) {
+    const low = part.toLowerCase();
+    const alreadyExists = deduped.some((d) => {
+      const dl = d.toLowerCase();
+      return dl === low || dl.includes(low);
+    });
+    if (!alreadyExists) deduped.push(part);
+  }
+
+  return {
+    formattedAddress: deduped.join(', ') || geo?.formattedAddress || `${pLat}, ${pLng}`,
+    mapsLink: `https://www.google.com/maps?q=${pLat},${pLng}`,
+    area: geo?.area || deviceGeo?.sublocality || deviceGeo?.district || '',
+    lat: pLat,
+    lng: pLng,
+  };
+};

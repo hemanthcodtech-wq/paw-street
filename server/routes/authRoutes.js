@@ -1295,10 +1295,12 @@ router.post('/resolve-maps-link', async (req, res) => {
 // @desc    Persist user/vendor profile updates (avatar, name, phone, email) in MongoDB
 router.put('/profile', protect, async (req, res) => {
   try {
-    const { name, phone, avatar, storeName, address, operatingHours } = req.body;
+    const { name, phone, avatar, storeName, address, operatingHours, lat, lng } = req.body;
     const updates = {};
     if (name !== undefined) updates.name = name;
     if (phone !== undefined) updates.phone = phone;
+    if (lat !== undefined && !isNaN(Number(lat))) updates.lat = Number(lat);
+    if (lng !== undefined && !isNaN(Number(lng))) updates.lng = Number(lng);
     if (avatar !== undefined) {
       updates.avatar = avatar;
       updates.storeImage = avatar;

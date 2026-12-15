@@ -18,9 +18,9 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
+import { buildFullColonyAddress } from '../services/geocoding';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-const PET_TYPES = ['Dog', 'Cat', 'Bird', 'Rabbit', 'Other'];
 
 export default function LostPetSOSModal({ visible, onClose, selectedLocation }) {
   const insets = useSafeAreaInsets();
@@ -38,7 +38,7 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
 
   // Report Form State
   const [petImage, setPetImage] = useState('');
-  const [petType, setPetType] = useState('Dog');
+  const [petType, setPetType] = useState('');
   const [breed, setBreed] = useState('');
   const [rewardPrice, setRewardPrice] = useState('');
   const [lastSeenAddress, setLastSeenAddress] = useState('');
@@ -48,13 +48,11 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const showBreedField = petType === 'Dog' || petType === 'Cat';
-
   const fetchNearbyAlerts = useCallback(async (latOverride, lngOverride) => {
     setLoading(true);
     try {
-      let lat = latOverride ?? userCoords.lat ?? selectedLocation?.lat;
-      let lng = lngOverride ?? userCoords.lng ?? selectedLocation?.lng;
+      let lat = latOverride ?? selectedLocation?.lat ?? userCoords.lat;
+      let lng = lngOverride ?? selectedLocation?.lng ?? userCoords.lng;
 
       if (!lat || !lng) {
         const perm = await Location.requestForegroundPermissionsAsync();
@@ -63,18 +61,22 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
           lat = pos.coords.latitude;
           lng = pos.coords.longitude;
           setUserCoords({ lat, lng });
-          // Sync user's latest lat/lng to backend for 10 km push targeting
           if (token) {
             fetch(`${API_URL}/auth/profile`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
               body: JSON.stringify({ lat, lng }),
-            }).catch(() => {});
+            }).catch(() => { });
           }
         }
       }
 
-      const qs = lat && lng ? `?lat=${lat}&lng=${lng}&radius=10` : '?radius=10';
+      if (!lat || !lng) {
+        setAlerts([]);
+        return;
+      }
+
+      const qs = `?lat=${lat}&lng=${lng}&radius=10`;
       const res = await fetch(`${API_URL}/lost-pets/nearby${qs}`);
       const data = await res.json();
       if (data?.success && Array.isArray(data.alerts)) {
@@ -122,20 +124,15 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
         return;
       }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const { latitude, longitude } = pos.coords;
-      setLostCoords({ lat: latitude, lng: longitude });
-      setUserCoords({ lat: latitude, lng: longitude });
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      setLostCoords({ lat, lng });
 
-      let formatted = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-      try {
-        const geo = await Location.reverseGeocodeAsync({ latitude, longitude });
-        if (geo && geo[0]) {
-          const g = geo[0];
-          const parts = [g.name, g.street, g.district || g.subregion, g.city, g.region, g.postalCode].filter(Boolean);
-          if (parts.length > 0) formatted = parts.join(', ');
-        }
-      } catch (_) {}
-      setLastSeenAddress(formatted);
+      const deviceGeo = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng })
+        .then((g) => g?.[0] || null)
+        .catch(() => null);
+      const resolved = await buildFullColonyAddress(lat, lng, deviceGeo);
+      setLastSeenAddress(resolved.formattedAddress);
     } catch (err) {
       Alert.alert('Location Error', err.message || 'Could not fetch current GPS location.');
     } finally {
@@ -145,6 +142,10 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
 
   const handleReportSubmit = async () => {
     if (submitting) return;
+    if (!petType.trim()) {
+      Alert.alert('Required', 'Please enter Pet Type (e.g. Dog, Cat).');
+      return;
+    }
     if (!lastSeenAddress.trim()) {
       Alert.alert('Location Required', 'Please tap "Locate Me" or enter the last seen location.');
       return;
@@ -158,6 +159,7 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
     try {
       const lat = lostCoords.lat || userCoords.lat || selectedLocation?.lat || 17.4156;
       const lng = lostCoords.lng || userCoords.lng || selectedLocation?.lng || 78.4350;
+      const cleanType = petType.trim();
 
       const res = await fetch(`${API_URL}/lost-pets/report`, {
         method: 'POST',
@@ -166,9 +168,9 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          petName: showBreedField && breed.trim() ? `${breed.trim()} (${petType})` : `Lost ${petType}`,
-          petType,
-          breed: showBreedField ? breed.trim() : '',
+          petName: breed.trim() ? `${breed.trim()} (${cleanType})` : `Lost ${cleanType}`,
+          petType: cleanType,
+          breed: breed.trim(),
           rewardAmount: Number(rewardPrice) || 0,
           lastSeenAddress: lastSeenAddress.trim(),
           lat,
@@ -187,12 +189,13 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
 
       // Reset form and switch to Lost Near You
       setPetImage('');
+      setPetType('');
       setBreed('');
       setRewardPrice('');
       setLastSeenAddress('');
       setDescription('');
       setMode('browse');
-      await fetchNearbyAlerts(lat, lng);
+      await fetchNearbyAlerts();
 
       Alert.alert(
         '🚨 Lost Pet Alert Sent!',
@@ -325,36 +328,22 @@ export default function LostPetSOSModal({ visible, onClose, selectedLocation }) 
                 </TouchableOpacity>
 
                 <Text style={styles.label}>Pet Type *</Text>
-                <View style={styles.typeRow}>
-                  {PET_TYPES.map((t) => {
-                    const active = petType === t;
-                    return (
-                      <TouchableOpacity
-                        key={t}
-                        style={[styles.typeChip, active && styles.typeChipActive]}
-                        onPress={() => {
-                          setPetType(t);
-                          if (t !== 'Dog' && t !== 'Cat') setBreed('');
-                        }}
-                      >
-                        <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>{t}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Dog, Cat, Bird, Rabbit..."
+                  placeholderTextColor="#94A3B8"
+                  value={petType}
+                  onChangeText={setPetType}
+                />
 
-                {showBreedField && (
-                  <>
-                    <Text style={styles.label}>Breed ({petType})</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder={petType === 'Dog' ? 'e.g. Golden Retriever, Beagle' : 'e.g. Persian, Indie Cat'}
-                      placeholderTextColor="#94A3B8"
-                      value={breed}
-                      onChangeText={setBreed}
-                    />
-                  </>
-                )}
+                <Text style={styles.label}>Breed (Optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Golden Retriever, Beagle, Persian, Indie"
+                  placeholderTextColor="#94A3B8"
+                  value={breed}
+                  onChangeText={setBreed}
+                />
 
                 <Text style={styles.label}>Reward Price (₹) (Optional)</Text>
                 <TextInput

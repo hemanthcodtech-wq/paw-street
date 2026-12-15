@@ -21,11 +21,14 @@ const haversineKm = (lat1, lon1, lat2, lon2) => {
 const notifyNearbyUsers = async (alert) => {
   try {
     if (!alert.lat || !alert.lng) return;
-    const users = await User.find({ expoPushToken: { $exists: true, $ne: '' } }).select('expoPushToken lat lng');
+    const users = await User.find({ expoPushToken: { $exists: true, $ne: '' } }).select('expoPushToken lat lng pinnedLocation');
     const messages = [];
     for (const u of users) {
       if (!u.expoPushToken || !u.expoPushToken.startsWith('ExponentPushToken')) continue;
-      const dist = haversineKm(alert.lat, alert.lng, u.lat, u.lng);
+      const uLat = Number(u.pinnedLocation?.lat ?? u.lat);
+      const uLng = Number(u.pinnedLocation?.lng ?? u.lng);
+      if (!Number.isFinite(uLat) || !Number.isFinite(uLng) || uLat === 0 || uLng === 0) continue;
+      const dist = haversineKm(alert.lat, alert.lng, uLat, uLng);
       if (dist <= 10) {
         messages.push({
           to: u.expoPushToken,
@@ -52,25 +55,49 @@ router.get('/nearby', async (req, res) => {
   try {
     const userLat = Number(req.query.lat);
     const userLng = Number(req.query.lng);
-    const maxRadius = Number(req.query.radius) || 10; // strictly 10 km default
+    const maxRadius = Math.min(10, Math.max(1, Number(req.query.radius) || 10)); // strictly capped at 10 km
+
+    const hasValidViewerCoords =
+      Number.isFinite(userLat) &&
+      Number.isFinite(userLng) &&
+      userLat >= -90 &&
+      userLat <= 90 &&
+      userLng >= -180 &&
+      userLng <= 180 &&
+      userLat !== 0 &&
+      userLng !== 0;
+
+    if (!hasValidViewerCoords) {
+      return res.json({
+        success: true,
+        count: 0,
+        radiusKm: maxRadius,
+        requiresLocation: true,
+        alerts: []
+      });
+    }
 
     const pets = await LostPet.find({ status: { $ne: 'reunited' } }).sort({ createdAt: -1 });
 
     const enriched = pets
       .map((p) => {
-        const dist = userLat && userLng ? haversineKm(userLat, userLng, p.lat, p.lng) : 0;
+        const pLat = Number(p.lat);
+        const pLng = Number(p.lng);
+        const validAlertCoords = Number.isFinite(pLat) && Number.isFinite(pLng) && pLat !== 0 && pLng !== 0;
+        const dist = validAlertCoords ? haversineKm(userLat, userLng, pLat, pLng) : 9999;
         return {
           ...p.toObject(),
           distanceKm: dist,
-          distanceText: userLat && userLng ? `${dist} km away` : 'Nearby'
+          distanceText: `${dist} km away`
         };
       })
-      .filter((p) => !userLat || !userLng || p.distanceKm <= maxRadius)
+      .filter((p) => p.distanceKm <= maxRadius)
       .sort((a, b) => a.distanceKm - b.distanceKm);
 
     res.json({
       success: true,
       count: enriched.length,
+      radiusKm: maxRadius,
       alerts: enriched
     });
   } catch (err) {
@@ -124,10 +151,10 @@ router.post('/report', async (req, res) => {
     const newAlert = await LostPet.create({
       reporter: req.user?._id || null,
       petName: resolvedPetName,
-      petType: petType || 'Dog',
-      breed: breed || '',
-      color: color || '',
-      gender: gender || '',
+      petType: String(petType || 'Dog').trim() || 'Dog',
+      breed: String(breed || '').trim(),
+      color: String(color || '').trim(),
+      gender: String(gender || '').trim(),
       photos: resolvedPhotos,
       lastSeenAddress: resolvedAddress,
       lastSeenCity: lastSeenCity || 'Hyderabad',
