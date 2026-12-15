@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import './src/services/backgroundLocationService';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View, Text, Platform } from 'react-native';
+import { StyleSheet, View, Text, Platform, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { PartnerAuthProvider } from './src/context/PartnerAuthContext';
@@ -11,6 +11,7 @@ import PartnerNavigator from './src/navigation/PartnerNavigator';
 import DeviceFrame from './src/components/DeviceFrame';
 import BrandedAlertHost from './src/components/BrandedAlertHost';
 import { colors } from './src/theme/colors';
+import { checkOtaUpdate } from './src/utils/otaCheck';
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
   const styleId = 'paw-partner-style-reset';
@@ -48,6 +49,16 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 }
 
 export default function App() {
+  useEffect(() => {
+    checkOtaUpdate();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkOtaUpdate();
+    });
+    return () => {
+      if (sub && typeof sub.remove === 'function') sub.remove();
+    };
+  }, []);
+
   // Configure Google Sign In on app start
   useEffect(() => {
     if (Platform.OS !== 'web') {

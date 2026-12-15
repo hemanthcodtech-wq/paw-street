@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View, Text, Platform } from 'react-native';
+import { StyleSheet, View, Text, Platform, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { AuthProvider } from './src/context/AuthContext';
@@ -11,6 +11,7 @@ import DeviceFrame from './src/components/DeviceFrame';
 import BrandedAlertHost from './src/components/BrandedAlertHost';
 import { colors } from './src/theme/colors';
 import { hydrateWarmCachesFromStorage, preloadAllStorefrontData } from './src/utils/mediaPreloader';
+import { checkOtaUpdate } from './src/utils/otaCheck';
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
   const styleId = 'paw-user-style-reset';
@@ -67,6 +68,13 @@ export default function App() {
     hydrateWarmCachesFromStorage().finally(() => {
       preloadAllStorefrontData();
     });
+    checkOtaUpdate();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkOtaUpdate();
+    });
+    return () => {
+      if (sub && typeof sub.remove === 'function') sub.remove();
+    };
   }, []);
 
   // Configure Google Sign In on app start

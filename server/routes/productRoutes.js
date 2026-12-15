@@ -77,6 +77,84 @@ const defaultProducts = [
   }
 ];
 
+function normalizeProductDoc(doc, apiBase) {
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  const prodId = String(obj._id || '');
+  const ver = new Date(obj.updatedAt || obj.createdAt || 0).getTime() || 1;
+
+  const normalizeImg = (url, idx = null) => {
+    if (!url || typeof url !== 'string') return '';
+    if (url.includes('/images/prod_drools.jpg') || url.includes('/images/prod_pedigree.jpg') || url.includes('/images/store_grooming.jpg')) {
+      return '';
+    }
+    if (url.startsWith('data:')) {
+      const suffix = idx !== null ? `?idx=${idx}&v=${ver}` : `?v=${ver}`;
+      return `${apiBase}/api/products/${prodId}/image${suffix}`;
+    }
+    if (url.startsWith('/')) return `${apiBase}${url}`;
+    return url;
+  };
+
+  const normalizeVendorPhoto = (url, vendorId, field, vVer) => {
+    if (!url || typeof url !== 'string') return '';
+    if (url.startsWith('data:')) {
+      return `${apiBase}/api/media/vendor/${vendorId}/${field}?v=${vVer}`;
+    }
+    if (url.startsWith('/')) return `${apiBase}${url}`;
+    return url;
+  };
+
+  const img = normalizeImg(obj.primaryImage || obj.image || (Array.isArray(obj.images) ? obj.images[0] : ''));
+  const cleanImages = Array.isArray(obj.images)
+    ? obj.images.map((im, i) => normalizeImg(im, i)).filter(Boolean)
+    : [];
+
+  let cleanVendor = obj.vendor;
+  if (cleanVendor && typeof cleanVendor === 'object' && cleanVendor.photos) {
+    const vId = String(cleanVendor._id || '');
+    const vVer = new Date(cleanVendor.updatedAt || obj.updatedAt || 0).getTime() || ver;
+    cleanVendor = {
+      ...cleanVendor,
+      photos: {
+        storeFront: normalizeVendorPhoto(cleanVendor.photos.storeFront, vId, 'storeFront', vVer),
+        interior: normalizeVendorPhoto(cleanVendor.photos.interior, vId, 'interior', vVer),
+        logo: normalizeVendorPhoto(cleanVendor.photos.logo, vId, 'logo', vVer),
+        profilePic: normalizeVendorPhoto(cleanVendor.photos.profilePic, vId, 'profilePic', vVer),
+      }
+    };
+  }
+
+  const svcLoc = obj.serviceLocation && (obj.serviceLocation.lat != null || obj.serviceLocation.address)
+    ? obj.serviceLocation
+    : (obj.vendor?.location || {});
+  const isSvcPaused = obj.type === 'service' && (Boolean(obj.isPaused) || (typeof obj.stock === 'number' && obj.stock <= 0));
+  const resolvedServiceModes = obj.type === 'service'
+    ? (obj.deliveryChannel === 'both'
+        ? ['At-Home Service', 'Clinic / Spa Visit']
+        : obj.deliveryChannel === 'home'
+          ? ['At-Home Service']
+          : obj.deliveryChannel === 'clinic'
+            ? ['Clinic / Spa Visit']
+            : (Array.isArray(obj.serviceModes) && obj.serviceModes.length > 0 ? obj.serviceModes : ['At-Home Service']))
+    : obj.serviceModes;
+
+  return {
+    ...obj,
+    vendor: cleanVendor,
+    name: obj.name || obj.title,
+    title: obj.title || obj.name,
+    primaryImage: img,
+    image: img,
+    images: cleanImages.length > 0 ? cleanImages : (img ? [img] : []),
+    serviceModes: resolvedServiceModes,
+    isPaused: isSvcPaused,
+    isAcceptingBookings: !isSvcPaused,
+    isPopularEssential: Boolean(obj.isPopularEssential),
+    popularEssentialAddedAt: obj.popularEssentialAddedAt || obj.createdAt || null,
+    effectiveLocation: svcLoc
+  };
+}
+
 // @route   GET /api/products
 // @desc    Get all products with flexible filtering and search
 router.get('/', async (req, res) => {
@@ -115,80 +193,7 @@ router.get('/', async (req, res) => {
     }
 
     const apiBase = getRequestApiBase(req);
-
-    const normalizeImg = (url, prodId, ver, idx = null) => {
-      if (!url || typeof url !== 'string') return '';
-      if (url.includes('/images/prod_drools.jpg') || url.includes('/images/prod_pedigree.jpg') || url.includes('/images/store_grooming.jpg')) {
-        return '';
-      }
-      if (url.startsWith('data:')) {
-        const suffix = idx !== null ? `?idx=${idx}&v=${ver}` : `?v=${ver}`;
-        return `${apiBase}/api/products/${prodId}/image${suffix}`;
-      }
-      if (url.startsWith('/')) return `${apiBase}${url}`;
-      return url;
-    };
-
-    const normalizeVendorPhoto = (url, vendorId, field, ver) => {
-      if (!url || typeof url !== 'string') return '';
-      if (url.startsWith('data:')) {
-        return `${apiBase}/api/media/vendor/${vendorId}/${field}?v=${ver}`;
-      }
-      if (url.startsWith('/')) return `${apiBase}${url}`;
-      return url;
-    };
-
-    const normalizedProducts = products.map((doc) => {
-      const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
-      const prodId = String(obj._id || '');
-      const ver = new Date(obj.updatedAt || obj.createdAt || 0).getTime() || 1;
-      const img = normalizeImg(obj.primaryImage || obj.image || (Array.isArray(obj.images) ? obj.images[0] : ''), prodId, ver);
-      const cleanImages = Array.isArray(obj.images)
-        ? obj.images.map((im, i) => normalizeImg(im, prodId, ver, i)).filter(Boolean)
-        : [];
-      let cleanVendor = obj.vendor;
-      if (cleanVendor && typeof cleanVendor === 'object' && cleanVendor.photos) {
-        const vId = String(cleanVendor._id || '');
-        const vVer = new Date(cleanVendor.updatedAt || obj.updatedAt || 0).getTime() || ver;
-        cleanVendor = {
-          ...cleanVendor,
-          photos: {
-            storeFront: normalizeVendorPhoto(cleanVendor.photos.storeFront, vId, 'storeFront', vVer),
-            interior: normalizeVendorPhoto(cleanVendor.photos.interior, vId, 'interior', vVer),
-            logo: normalizeVendorPhoto(cleanVendor.photos.logo, vId, 'logo', vVer),
-            profilePic: normalizeVendorPhoto(cleanVendor.photos.profilePic, vId, 'profilePic', vVer),
-          }
-        };
-      }
-      const svcLoc = obj.serviceLocation && (obj.serviceLocation.lat != null || obj.serviceLocation.address)
-        ? obj.serviceLocation
-        : (obj.vendor?.location || {});
-      const isSvcPaused = obj.type === 'service' && (Boolean(obj.isPaused) || (typeof obj.stock === 'number' && obj.stock <= 0));
-      const resolvedServiceModes = obj.type === 'service'
-        ? (obj.deliveryChannel === 'both'
-            ? ['At-Home Service', 'Clinic / Spa Visit']
-            : obj.deliveryChannel === 'home'
-              ? ['At-Home Service']
-              : obj.deliveryChannel === 'clinic'
-                ? ['Clinic / Spa Visit']
-                : (Array.isArray(obj.serviceModes) && obj.serviceModes.length > 0 ? obj.serviceModes : ['At-Home Service']))
-        : obj.serviceModes;
-      return {
-        ...obj,
-        vendor: cleanVendor,
-        name: obj.name || obj.title,
-        title: obj.title || obj.name,
-        primaryImage: img,
-        image: img,
-        images: cleanImages.length > 0 ? cleanImages : (img ? [img] : []),
-        serviceModes: resolvedServiceModes,
-        isPaused: isSvcPaused,
-        isAcceptingBookings: !isSvcPaused,
-        isPopularEssential: Boolean(obj.isPopularEssential),
-        popularEssentialAddedAt: obj.popularEssentialAddedAt || obj.createdAt || null,
-        effectiveLocation: svcLoc
-      };
-    });
+    const normalizedProducts = products.map((doc) => normalizeProductDoc(doc, apiBase));
 
     res.json({
       success: true,
@@ -234,15 +239,10 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'This pet has already been sold.' });
     }
 
-    const obj = typeof product.toObject === 'function' ? product.toObject() : { ...product };
-    const isSvcPaused = obj.type === 'service' && (Boolean(obj.isPaused) || (typeof obj.stock === 'number' && obj.stock <= 0));
+    const apiBase = getRequestApiBase(req);
     res.json({
       success: true,
-      product: {
-        ...obj,
-        isPaused: isSvcPaused,
-        isAcceptingBookings: !isSvcPaused,
-      }
+      product: normalizeProductDoc(product, apiBase)
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

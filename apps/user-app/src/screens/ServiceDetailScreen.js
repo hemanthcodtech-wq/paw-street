@@ -422,7 +422,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
         <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
           {/* Service Hero Image */}
           {service.image ? (
-            <Image source={{ uri: service.image }} style={styles.heroImg} />
+            <Image source={{ uri: service.image }} style={styles.heroImg} fadeDuration={0} />
           ) : (
             <View style={[styles.heroImg, styles.heroFallback]}>
               <Ionicons name="paw-outline" size={48} color="#CBD5E1" />
@@ -848,7 +848,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 16.5, fontWeight: '900', color: '#0F172A' },
   scrollBody: { paddingBottom: 110 },
-  heroImg: { width: '100%', height: 240, resizeMode: 'cover' },
+  heroImg: { width: '100%', height: 240, resizeMode: 'contain', backgroundColor: '#FFFFFF' },
   heroFallback: { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
   content: { padding: 16 },
   topMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
