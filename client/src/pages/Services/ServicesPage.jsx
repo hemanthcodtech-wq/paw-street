@@ -32,13 +32,14 @@ function serviceToSalonItem(product) {
   const vendorLocation = product.vendor?.location || {};
   const vendorPhotos = product.vendor?.photos || {};
   const vendorModes = product.vendor?.serviceDeliveryModes || {};
-  const mode = product.serviceModes?.length
-    ? product.serviceModes
-    : product.deliveryMode === 'both'
-      ? ['At-Home Service', 'Clinic / Spa Visit']
-      : product.deliveryMode === 'home_service'
-        ? ['At-Home Service']
-        : ['Clinic / Spa Visit'];
+  const rawMode = product.deliveryMode || product.deliveryChannel;
+  const mode = rawMode === 'both'
+    ? ['At-Home Service', 'Clinic / Spa Visit']
+    : (rawMode === 'home_service' || rawMode === 'home')
+      ? ['At-Home Service']
+      : (rawMode === 'clinic_visit' || rawMode === 'clinic')
+        ? ['Clinic / Spa Visit']
+        : (product.serviceModes?.length ? product.serviceModes : ['Clinic / Spa Visit']);
   const homeServiceEnabled = mode.includes('At-Home Service');
   const clinicVisitEnabled = mode.includes('Clinic / Spa Visit');
   const category = String(product.category || '').toLowerCase();

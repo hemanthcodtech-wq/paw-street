@@ -66,7 +66,9 @@ export default function BookingModal({ salon, isOpen, onClose }) {
 
   const [selectedPet, setSelectedPet] = useState(pets[0]?.id || 'pet-1');
   const [selectedService, setSelectedService] = useState(salon?.services[0]?.id || null);
-  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const [selectedVariantsMap, setSelectedVariantsMap] = useState(() =>
+    Array.isArray(salon?.services?.[0]?.variants) && salon.services[0].variants.length > 0 ? { 0: 1 } : {}
+  );
   const [serviceType, setServiceType] = useState(initialServiceType); // 'home' | 'clinic'
   const [selectedDate, setSelectedDate] = useState(initialDates[0].fullLabel);
   const [selectedSlot, setSelectedSlot] = useState('03:00 PM');
@@ -220,11 +222,37 @@ export default function BookingModal({ salon, isOpen, onClose }) {
   const serviceVariants = Array.isArray(activeServiceObj?.variants)
     ? activeServiceObj.variants.filter((v) => v && v.label && Number(v.price) > 0)
     : [];
-  const activeVariantObj = serviceVariants[selectedVariantIdx] || serviceVariants[0] || null;
+  const selectedVariantEntries = Object.entries(selectedVariantsMap)
+    .map(([idxStr, qty]) => {
+      const v = serviceVariants[Number(idxStr)];
+      return v && qty > 0 ? { idx: Number(idxStr), qty: Number(qty), ...v } : null;
+    })
+    .filter(Boolean);
+  const selectedVariantsSubtotal = selectedVariantEntries.reduce((sum, entry) => sum + Number(entry.price) * entry.qty, 0);
+  const selectedVariantsLabel = selectedVariantEntries
+    .map((e) => (e.qty > 1 ? `${e.label} x${e.qty}` : e.label))
+    .join(', ');
+  const toggleVariantSelection = (idx) => {
+    setSelectedVariantsMap((prev) => {
+      const next = { ...prev };
+      if (next[idx]) delete next[idx];
+      else next[idx] = 1;
+      return next;
+    });
+  };
+  const adjustVariantQty = (idx, delta) => {
+    setSelectedVariantsMap((prev) => {
+      const nextQty = Number(prev[idx] || 0) + delta;
+      const next = { ...prev };
+      if (nextQty <= 0) delete next[idx];
+      else next[idx] = nextQty;
+      return next;
+    });
+  };
   const computedBasePrice = isBoardingService
     ? unitRate * Math.max(1, durationCount)
-    : activeVariantObj
-      ? Number(activeVariantObj.price)
+    : serviceVariants.length > 0
+      ? selectedVariantsSubtotal
       : Number(activeServiceObj?.price || 0);
   const visitingFee = !isBoardingService && serviceType === 'home'
     ? Number(activeServiceObj.visitingFee ?? salon.homeVisitingFee ?? 0)
@@ -287,6 +315,10 @@ export default function BookingModal({ salon, isOpen, onClose }) {
   const handleConfirm = async (e) => {
     e.preventDefault();
     if (isActiveServicePaused) return;
+    if (!isBoardingService && serviceVariants.length > 0 && selectedVariantEntries.length === 0) {
+      alert('Please select at least one Breed / Size package.');
+      return;
+    }
 
     if (!user?.isLoggedIn) {
       setIsAuthModalOpen(true);
@@ -343,7 +375,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
           ? 'vet_consultation'
           : (serviceType === 'home' ? 'home_service' : 'clinic_visit'),
       serviceCategory: isBoardingService ? 'Pet Boarding' : isVetService ? 'Veterinary Clinic' : (salon.type === 'clinic' ? 'Veterinary Clinic' : 'Pet Grooming'),
-      serviceName: activeVariantObj ? `${activeServiceObj.name} (${activeVariantObj.label})` : activeServiceObj.name,
+      serviceName: selectedVariantsLabel ? `${activeServiceObj.name} (${selectedVariantsLabel})` : activeServiceObj.name,
       petName: `${activePetObj.name} (${activePetObj.breed})`,
       customerName: user?.name || 'Pet Parent',
       customerPhone: user?.phone || '+91 98450 11223',
@@ -357,7 +389,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         {
           id: serviceId,
           product: serviceId,
-          name: activeVariantObj ? `${activeServiceObj.name} (${activeVariantObj.label})` : activeServiceObj.name,
+          name: selectedVariantsLabel ? `${activeServiceObj.name} (${selectedVariantsLabel})` : activeServiceObj.name,
           quantity: 1,
           price: computedBasePrice,
           image: activeServiceObj.image || salon.image || '/images/cat_grooming.jpg',
@@ -884,7 +916,8 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                         key={svc.id}
                         onClick={() => {
                           setSelectedService(svc.id);
-                          setSelectedVariantIdx(0);
+                          const hasV = Array.isArray(svc.variants) && svc.variants.length > 0;
+                          setSelectedVariantsMap(hasV ? { 0: 1 } : {});
                         }}
                         className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
                           isSelected
@@ -898,9 +931,9 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                         </div>
                         <div className="text-right shrink-0">
                           <span className="text-sm font-black text-slate-900">
-                            ₹{activeVariantObj && isSelected ? Number(activeVariantObj.price) : svc.price}
+                            ₹{serviceVariants.length > 0 && isSelected ? selectedVariantsSubtotal : svc.price}
                           </span>
-                          {!activeVariantObj && svc.originalPrice && (
+                          {!(serviceVariants.length > 0) && svc.originalPrice && (
                             <span className="text-[10px] text-slate-400 line-through block">
                               ₹{svc.originalPrice}
                             </span>
@@ -912,26 +945,54 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 </div>
 
                 {!isBoardingService && serviceVariants.length > 0 && (
-                  <div className="mt-3 p-3 rounded-2xl bg-amber-50/60 border border-amber-200">
-                    <label className="block text-[10px] font-black text-amber-950 uppercase tracking-wider mb-2">
-                      Select Breed / Size Package
+                  <div className="mt-3 p-3 rounded-2xl bg-amber-50/60 border border-amber-200 space-y-2">
+                    <label className="block text-[10px] font-black text-amber-950 uppercase tracking-wider">
+                      Select Breed / Size Packages (Multi-Select)
                     </label>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="space-y-1.5">
                       {serviceVariants.map((v, idx) => {
-                        const isSel = (selectedVariantIdx < serviceVariants.length ? selectedVariantIdx : 0) === idx;
+                        const qty = Number(selectedVariantsMap[idx] || 0);
+                        const isSel = qty > 0;
                         return (
-                          <button
+                          <div
                             key={`${v.label}-${idx}`}
-                            type="button"
-                            onClick={() => setSelectedVariantIdx(idx)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            onClick={() => toggleVariantSelection(idx)}
+                            className={`px-3 py-2 rounded-xl border cursor-pointer flex items-center justify-between transition-all ${
                               isSel
-                                ? 'bg-[#E5A015] border-[#E5A015] text-slate-950 font-black shadow-xs'
-                                : 'bg-white border-amber-200 text-slate-700 hover:border-amber-400'
+                                ? 'bg-white border-[#E5A015] ring-1 ring-[#E5A015]'
+                                : 'bg-white/80 border-amber-200 hover:border-amber-400'
                             }`}
                           >
-                            {v.label} • ₹{v.price}
-                          </button>
+                            <div className="flex items-center gap-2 text-xs">
+                              <input
+                                type="checkbox"
+                                checked={isSel}
+                                onChange={() => {}}
+                                className="accent-amber-500 rounded"
+                              />
+                              <span className="font-bold text-slate-900">{v.label}</span>
+                              <span className="font-black text-amber-700">₹{v.price}</span>
+                            </div>
+                            {isSel && (
+                              <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  onClick={() => adjustVariantQty(idx, -1)}
+                                  className="w-6 h-6 rounded-md bg-amber-100 text-amber-900 font-black text-xs"
+                                >
+                                  -
+                                </button>
+                                <span className="text-xs font-black min-w-[16px] text-center">{qty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => adjustVariantQty(idx, 1)}
+                                  className="w-6 h-6 rounded-md bg-amber-500 text-white font-black text-xs"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>

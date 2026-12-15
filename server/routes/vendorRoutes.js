@@ -702,12 +702,15 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
 
     const finalTitle = title || name || 'New Pet Item';
     const isService = type === 'service';
+    const rawDeliveryMode = deliveryMode || req.body.deliveryChannel;
     const normalizedServiceModes = isService
-      ? (Array.isArray(serviceModes)
+      ? (Array.isArray(serviceModes) && serviceModes.length > 0
         ? serviceModes
-        : deliveryMode === 'both'
+        : rawDeliveryMode === 'both'
           ? ['At-Home Service', 'Clinic / Spa Visit']
-          : deliveryMode === 'home_service' ? ['At-Home Service'] : ['Clinic / Spa Visit'])
+          : (rawDeliveryMode === 'home_service' || rawDeliveryMode === 'home')
+            ? ['At-Home Service']
+            : ['Clinic / Spa Visit'])
       : [];
 
     const cleanedVariants = Array.isArray(req.body.variants)
@@ -867,13 +870,14 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
       }
     }
     if (updates.image && !updates.primaryImage) updates.primaryImage = updates.image;
-    if (product.type === 'service' && updates.deliveryMode) {
-      updates.serviceModes = updates.deliveryMode === 'both'
+    const updDelivery = updates.deliveryMode || updates.deliveryChannel;
+    if (product.type === 'service' && updDelivery) {
+      updates.serviceModes = updDelivery === 'both'
         ? ['At-Home Service', 'Clinic / Spa Visit']
-        : updates.deliveryMode === 'home_service'
+        : (updDelivery === 'home_service' || updDelivery === 'home')
           ? ['At-Home Service']
           : ['Clinic / Spa Visit'];
-      if (updates.deliveryMode === 'clinic_visit') updates.visitingFee = 0;
+      if (updDelivery === 'clinic_visit' || updDelivery === 'clinic') updates.visitingFee = 0;
       delete updates.deliveryMode;
     }
     if (product.type === 'service') {

@@ -164,6 +164,15 @@ router.get('/', async (req, res) => {
         ? obj.serviceLocation
         : (obj.vendor?.location || {});
       const isSvcPaused = obj.type === 'service' && (Boolean(obj.isPaused) || (typeof obj.stock === 'number' && obj.stock <= 0));
+      const resolvedServiceModes = obj.type === 'service'
+        ? (obj.deliveryChannel === 'both'
+            ? ['At-Home Service', 'Clinic / Spa Visit']
+            : obj.deliveryChannel === 'home'
+              ? ['At-Home Service']
+              : obj.deliveryChannel === 'clinic'
+                ? ['Clinic / Spa Visit']
+                : (Array.isArray(obj.serviceModes) && obj.serviceModes.length > 0 ? obj.serviceModes : ['At-Home Service']))
+        : obj.serviceModes;
       return {
         ...obj,
         vendor: cleanVendor,
@@ -172,6 +181,7 @@ router.get('/', async (req, res) => {
         primaryImage: img,
         image: img,
         images: cleanImages.length > 0 ? cleanImages : (img ? [img] : []),
+        serviceModes: resolvedServiceModes,
         isPaused: isSvcPaused,
         isAcceptingBookings: !isSvcPaused,
         isPopularEssential: Boolean(obj.isPopularEssential),

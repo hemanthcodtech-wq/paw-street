@@ -52,7 +52,32 @@ const normalizeSlotKey = (s) =>
 export default function ServiceDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const service = route?.params?.service || {};
+  const initialService = route?.params?.service || {};
+  const [service, setService] = useState(initialService);
+
+  useEffect(() => {
+    const svcId = String(initialService.id || initialService._id || '');
+    if (!/^[a-f\d]{24}$/i.test(svcId)) return;
+    fetch(`${API_URL}/products/${svcId}`, { headers: { 'Cache-Control': 'no-cache' } })
+      .then((r) => r.json())
+      .then((d) => {
+        const fresh = d?.product;
+        if (!d?.success || !fresh) return;
+        setService((prev) => ({
+          ...prev,
+          ...fresh,
+          id: String(fresh._id || fresh.id || prev.id || ''),
+          title: fresh.title || fresh.name || prev.title,
+          variants: Array.isArray(fresh.variants) ? fresh.variants : (prev.variants || []),
+          availableSlots: Array.isArray(fresh.availableSlots) ? fresh.availableSlots : (prev.availableSlots || []),
+          deliveryChannel: fresh.deliveryChannel || prev.deliveryChannel || 'clinic',
+          visitingFee: fresh.visitingFee !== undefined ? Number(fresh.visitingFee) : Number(prev.visitingFee || 0),
+          isPaused: Boolean(fresh.isPaused),
+          isAcceptingBookings: fresh.isAcceptingBookings !== undefined ? Boolean(fresh.isAcceptingBookings) : !fresh.isPaused,
+        }));
+      })
+      .catch(() => {});
+  }, [initialService.id, initialService._id]);
 
   const isVetService = /vet|clinic|vaccin/i.test(String(service.category || service.title || ''));
   const isBoardingService = /board|hostel|daycare/i.test(String(service.category || service.title || ''));
@@ -145,16 +170,67 @@ export default function ServiceDetailScreen({ navigation, route }) {
     const raw = Array.isArray(service.variants) ? service.variants : [];
     return raw.filter((v) => v && v.label && Number(v.price) > 0);
   }, [service.variants]);
-  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
-  const activeVariant = serviceVariants[selectedVariantIdx] || null;
+  const [selectedVariantsMap, setSelectedVariantsMap] = useState(() =>
+    Array.isArray(initialService?.variants) && initialService.variants.length > 0 ? { 0: 1 } : {}
+  );
+
+  useEffect(() => {
+    if (serviceVariants.length > 0 && Object.keys(selectedVariantsMap).length === 0) {
+      setSelectedVariantsMap({ 0: 1 });
+    }
+  }, [serviceVariants.length]);
+
+  const selectedVariantEntries = useMemo(
+    () =>
+      Object.entries(selectedVariantsMap)
+        .map(([idxStr, qty]) => {
+          const v = serviceVariants[Number(idxStr)];
+          return v && qty > 0 ? { idx: Number(idxStr), qty: Number(qty), ...v } : null;
+        })
+        .filter(Boolean),
+    [selectedVariantsMap, serviceVariants]
+  );
+
+  const packagesSubtotal = useMemo(
+    () => selectedVariantEntries.reduce((sum, entry) => sum + Number(entry.price) * entry.qty, 0),
+    [selectedVariantEntries]
+  );
+
+  const selectedPackagesLabel = useMemo(
+    () =>
+      selectedVariantEntries
+        .map((e) => (e.qty > 1 ? `${e.label} x${e.qty}` : e.label))
+        .join(', '),
+    [selectedVariantEntries]
+  );
+
+  const toggleVariantSelection = (idx) => {
+    setSelectedVariantsMap((prev) => {
+      const next = { ...prev };
+      if (next[idx]) delete next[idx];
+      else next[idx] = 1;
+      return next;
+    });
+  };
+
+  const adjustVariantQty = (idx, delta) => {
+    setSelectedVariantsMap((prev) => {
+      const cur = Number(prev[idx] || 0);
+      const nextQty = cur + delta;
+      const next = { ...prev };
+      if (nextQty <= 0) delete next[idx];
+      else next[idx] = nextQty;
+      return next;
+    });
+  };
 
   const unitRate = useMemo(() => {
     if (!isBoardingService) {
-      return activeVariant ? Number(activeVariant.price) : Number(service.price || 0);
+      return serviceVariants.length > 0 ? packagesSubtotal : Number(service.price || 0);
     }
     const tier = roomType === 'AC' ? boardingPricing?.ac : boardingPricing?.nonAc;
     return Number(tier?.[durationUnit] || service.price || 0);
-  }, [isBoardingService, activeVariant, roomType, durationUnit, boardingPricing, service.price]);
+  }, [isBoardingService, serviceVariants.length, packagesSubtotal, roomType, durationUnit, boardingPricing, service.price]);
 
   const activeVisitingFee =
     !isBoardingService && service.deliveryChannel !== 'clinic' && (service.deliveryChannel === 'home' || chosenChannel === 'home')
@@ -192,12 +268,6 @@ export default function ServiceDetailScreen({ navigation, route }) {
         ? 'At-Home Doorstep & In-Clinic Visit'
         : 'At-Home Doorstep Service';
 
-  const featuresList = Array.isArray(service.features) && service.features.length > 0
-    ? service.features
-    : service.description
-      ? service.description.split(/[•\n]/).map((s) => s.trim()).filter(Boolean)
-      : [];
-
   const isServicePaused =
     Boolean(service.isPaused) ||
     service.isAcceptingBookings === false ||
@@ -206,6 +276,10 @@ export default function ServiceDetailScreen({ navigation, route }) {
   const handleBookAppointment = async () => {
     if (isServicePaused) {
       Alert.alert('Appointments Unavailable', 'Appointments are currently not available.');
+      return;
+    }
+    if (!isBoardingService && serviceVariants.length > 0 && selectedVariantEntries.length === 0) {
+      Alert.alert('Select Package', 'Please select at least one Breed / Size package.');
       return;
     }
     if (isBoardingService && boardingSlots.length > 0) {
@@ -257,15 +331,15 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 product: service.id,
                 name: isBoardingService
                   ? `${service.title} (${roomType} · ${durationCount} ${durationUnit}${durationCount > 1 ? 's' : ''})`
-                  : activeVariant
-                    ? `${service.title} (${activeVariant.label})`
+                  : selectedPackagesLabel
+                    ? `${service.title} (${selectedPackagesLabel})`
                     : service.title,
                 price: totalPrice,
                 quantity: 1,
                 type: 'service',
                 vendorId: service.vendorId || '',
                 vendorName: service.provider || '',
-                serviceMode: activeVariant ? `${effectiveServiceMode} • ${activeVariant.label}` : effectiveServiceMode,
+                serviceMode: selectedPackagesLabel ? `${effectiveServiceMode} • ${selectedPackagesLabel}` : effectiveServiceMode,
               },
             ],
             shippingAddress: {
@@ -386,13 +460,15 @@ export default function ServiceDetailScreen({ navigation, route }) {
             {/* Pricing Card */}
             <View style={styles.priceCard}>
               <View style={styles.priceRow}>
-                <Text style={styles.price}>₹{activeVariant ? Number(activeVariant.price) : (service.price || 0)}</Text>
-                {!activeVariant && service.mrp && Number(service.mrp) > Number(service.price) && (
+                <Text style={styles.price}>
+                  ₹{serviceVariants.length > 0 ? packagesSubtotal : (service.price || 0)}
+                </Text>
+                {serviceVariants.length === 0 && service.mrp && Number(service.mrp) > Number(service.price) && (
                   <Text style={styles.mrp}>₹{service.mrp}</Text>
                 )}
-                {activeVariant && (
-                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#B45309' }}>
-                    • {activeVariant.label}
+                {!!selectedPackagesLabel && (
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#B45309', flex: 1 }}>
+                    • {selectedPackagesLabel}
                   </Text>
                 )}
               </View>
@@ -405,19 +481,66 @@ export default function ServiceDetailScreen({ navigation, route }) {
 
             {!isBoardingService && serviceVariants.length > 0 && (
               <View style={[styles.section, { marginTop: 14 }]}>
-                <Text style={styles.sectionTitle}>Select Breed / Size Package</Text>
-                <View style={styles.chipRow}>
+                <Text style={styles.sectionTitle}>Select Breed / Size Packages (Multi-Select)</Text>
+                <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: -6, marginBottom: 10 }}>
+                  Select one or more breed sizes based on how many pets need grooming.
+                </Text>
+                <View style={{ gap: 8 }}>
                   {serviceVariants.map((v, idx) => {
-                    const isSel = selectedVariantIdx === idx;
+                    const qty = Number(selectedVariantsMap[idx] || 0);
+                    const isSel = qty > 0;
                     return (
                       <TouchableOpacity
                         key={`${v.label}-${idx}`}
-                        style={[styles.chip, isSel && styles.chipActive]}
-                        onPress={() => setSelectedVariantIdx(idx)}
+                        activeOpacity={0.85}
+                        onPress={() => toggleVariantSelection(idx)}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          backgroundColor: isSel ? '#FFFBEB' : '#FFFFFF',
+                          borderWidth: 1.5,
+                          borderColor: isSel ? '#F59E0B' : '#E2E8F0',
+                          borderRadius: 12,
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                        }}
                       >
-                        <Text style={[styles.chipText, isSel && { color: '#FFFFFF' }]}>
-                          {v.label} • ₹{v.price}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                          <Ionicons
+                            name={isSel ? 'checkbox' : 'square-outline'}
+                            size={20}
+                            color={isSel ? '#D97706' : '#94A3B8'}
+                          />
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>
+                              {v.label}
+                            </Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#B45309' }}>
+                              ₹{v.price}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {isSel && (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <TouchableOpacity
+                              onPress={() => adjustVariantQty(idx, -1)}
+                              style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <Text style={{ fontSize: 16, fontWeight: '900', color: '#92400E' }}>-</Text>
+                            </TouchableOpacity>
+                            <Text style={{ fontSize: 13.5, fontWeight: '900', color: '#0F172A', minWidth: 18, textAlign: 'center' }}>
+                              {qty}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={() => adjustVariantQty(idx, 1)}
+                              style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#F59E0B', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <Text style={{ fontSize: 16, fontWeight: '900', color: '#FFFFFF' }}>+</Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
                       </TouchableOpacity>
                     );
                   })}
@@ -426,21 +549,24 @@ export default function ServiceDetailScreen({ navigation, route }) {
             )}
 
             {!isBoardingService && service.deliveryChannel === 'both' && (
-              <View style={[styles.chipRow, { marginTop: 10 }]}>
-                {[
-                  { id: 'home', label: '🏡 At-Home Doorstep' },
-                  { id: 'clinic', label: '🏥 In-Clinic Visit' },
-                ].map((opt) => (
-                  <TouchableOpacity
-                    key={opt.id}
-                    style={[styles.chip, chosenChannel === opt.id && styles.chipActive]}
-                    onPress={() => setChosenChannel(opt.id)}
-                  >
-                    <Text style={[styles.chipText, chosenChannel === opt.id && { color: '#FFFFFF' }]}>
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+              <View style={[styles.section, { marginTop: 14 }]}>
+                <Text style={styles.sectionTitle}>Choose Service Mode</Text>
+                <View style={styles.chipRow}>
+                  {[
+                    { id: 'home', label: '🏡 At-Home Doorstep' },
+                    { id: 'clinic', label: '🏥 In-Clinic Visit' },
+                  ].map((opt) => (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.chip, chosenChannel === opt.id && styles.chipActive]}
+                      onPress={() => setChosenChannel(opt.id)}
+                    >
+                      <Text style={[styles.chipText, chosenChannel === opt.id && { color: '#FFFFFF' }]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
             )}
 
@@ -470,21 +596,6 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 <Text style={styles.sectionTitle}>Service Description</Text>
                 <View style={styles.featuresCard}>
                   <Text style={styles.featureText}>{service.description}</Text>
-                </View>
-              </View>
-            )}
-
-            {/* Features & Inclusions */}
-            {featuresList.length > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Features & Inclusions</Text>
-                <View style={styles.featuresCard}>
-                  {featuresList.map((feat, idx) => (
-                    <View key={idx} style={styles.featureRow}>
-                      <Ionicons name="checkmark-circle" size={16} color="#059669" />
-                      <Text style={styles.featureText}>{feat}</Text>
-                    </View>
-                  ))}
                 </View>
               </View>
             )}
