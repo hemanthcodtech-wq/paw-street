@@ -126,6 +126,7 @@ function normalizeServiceList(rawList, userLat, userLng, fallbackCategory, filte
         description: p.description || '',
         consultationContact: p.consultationContact || null,
         availableSlots: Array.isArray(p.availableSlots) ? p.availableSlots : [],
+        variants: Array.isArray(p.variants) ? p.variants : [],
         boardingConfig: p.boardingConfig || null,
         isPaused: Boolean(p.isPaused) || (typeof p.stock === 'number' && p.stock <= 0),
         isAcceptingBookings: p.isAcceptingBookings !== undefined
@@ -265,22 +266,32 @@ export default function ServiceCategoryScreen({ navigation, route }) {
     );
   };
 
-  const renderGroomingMeta = (item) => (
-    <View style={styles.extraMetaRow}>
-      <View style={[styles.metaChip, { backgroundColor: '#F5F3FF', borderColor: '#DDD6FE' }]}>
-        <Text style={[styles.metaChipText, { color: '#6D28D9' }]}>
-          {item.deliveryChannel === 'clinic'
-            ? 'Salon / In-Clinic'
-            : item.deliveryChannel === 'both'
-              ? 'At-Home & Salon'
-              : 'At-Home Doorstep'}
-        </Text>
+  const renderGroomingMeta = (item) => {
+    const vars = Array.isArray(item.variants) ? item.variants.filter((v) => v && v.label && Number(v.price) > 0) : [];
+    return (
+      <View style={styles.extraMetaRow}>
+        <View style={[styles.metaChip, { backgroundColor: '#F5F3FF', borderColor: '#DDD6FE' }]}>
+          <Text style={[styles.metaChipText, { color: '#6D28D9' }]}>
+            {item.deliveryChannel === 'clinic'
+              ? 'Salon / In-Clinic'
+              : item.deliveryChannel === 'both'
+                ? 'At-Home & Salon'
+                : 'At-Home Doorstep'}
+          </Text>
+        </View>
+        <View style={styles.metaChip}>
+          <Text style={styles.metaChipText}>{item.petType || 'Dogs & Cats'}</Text>
+        </View>
+        {vars.map((v, i) => (
+          <View key={i} style={[styles.metaChip, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+            <Text style={[styles.metaChipText, { color: '#92400E' }]}>
+              {v.label}: ₹{v.price}
+            </Text>
+          </View>
+        ))}
       </View>
-      <View style={styles.metaChip}>
-        <Text style={styles.metaChipText}>{item.petType || 'Dogs & Cats'}</Text>
-      </View>
-    </View>
-  );
+    );
+  };
 
   const lowerCat = String(categoryName || '').toLowerCase();
   const isVet = lowerCat.includes('vet') || lowerCat.includes('clinic');
@@ -351,6 +362,9 @@ export default function ServiceCategoryScreen({ navigation, route }) {
             item.vendorLocation?.address ||
             item.vendorLocation?.city ||
             'Hyderabad';
+          const groomingVars = Array.isArray(item.variants)
+            ? item.variants.filter((v) => v && v.label && Number(v.price) > 0)
+            : [];
           const displayPrice =
             isBoarding && item.boardingConfig?.pricing
               ? Number(
@@ -359,7 +373,9 @@ export default function ServiceCategoryScreen({ navigation, route }) {
                     item.price ||
                     0
                 )
-              : Number(item.price || 0);
+              : groomingVars.length > 0
+                ? Math.min(...groomingVars.map((v) => Number(v.price)))
+                : Number(item.price || 0);
           const isUnavailable =
             Boolean(item.isPaused) ||
             item.isAcceptingBookings === false ||
@@ -427,7 +443,13 @@ export default function ServiceCategoryScreen({ navigation, route }) {
               <View style={styles.cardFooter}>
                 <View>
                   <Text style={styles.priceLabel}>
-                    {isBoarding ? 'Starting per day' : isVet ? 'Slot / Consultation Fee' : 'Package Price'}
+                    {isBoarding
+                      ? 'Starting per day'
+                      : isVet
+                        ? 'Slot / Consultation Fee'
+                        : Array.isArray(item.variants) && item.variants.length > 0
+                          ? 'Starting from'
+                          : 'Package Price'}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
                     <Text style={[styles.priceValue, { color: isUnavailable ? '#94A3B8' : theme.accent }]}>₹{displayPrice}</Text>

@@ -89,6 +89,7 @@ function serviceToSalonItem(product) {
       serviceType,
       consultationContact: product.consultationContact || null,
       availableSlots: Array.isArray(product.availableSlots) ? product.availableSlots : [],
+      variants: Array.isArray(product.variants) ? product.variants : [],
       boardingConfig: product.boardingConfig || null,
       isPaused: isServicePaused,
       isAcceptingBookings: !isServicePaused,

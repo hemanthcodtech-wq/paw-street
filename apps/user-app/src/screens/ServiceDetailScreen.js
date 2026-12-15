@@ -141,11 +141,20 @@ export default function ServiceDetailScreen({ navigation, route }) {
 
   const [selectedBoardingSlot, setSelectedBoardingSlot] = useState(null);
 
+  const serviceVariants = useMemo(() => {
+    const raw = Array.isArray(service.variants) ? service.variants : [];
+    return raw.filter((v) => v && v.label && Number(v.price) > 0);
+  }, [service.variants]);
+  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const activeVariant = serviceVariants[selectedVariantIdx] || null;
+
   const unitRate = useMemo(() => {
-    if (!isBoardingService) return Number(service.price || 0);
+    if (!isBoardingService) {
+      return activeVariant ? Number(activeVariant.price) : Number(service.price || 0);
+    }
     const tier = roomType === 'AC' ? boardingPricing?.ac : boardingPricing?.nonAc;
     return Number(tier?.[durationUnit] || service.price || 0);
-  }, [isBoardingService, roomType, durationUnit, boardingPricing, service.price]);
+  }, [isBoardingService, activeVariant, roomType, durationUnit, boardingPricing, service.price]);
 
   const activeVisitingFee =
     !isBoardingService && service.deliveryChannel !== 'clinic' && (service.deliveryChannel === 'home' || chosenChannel === 'home')
@@ -154,7 +163,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
 
   const totalPrice = isBoardingService
     ? unitRate * Math.max(1, durationCount)
-    : Number(service.price || 0) + activeVisitingFee;
+    : unitRate + activeVisitingFee;
 
   const resolvedLocation = useMemo(() => {
     const sl = service.serviceLocation;
@@ -248,13 +257,15 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 product: service.id,
                 name: isBoardingService
                   ? `${service.title} (${roomType} · ${durationCount} ${durationUnit}${durationCount > 1 ? 's' : ''})`
-                  : service.title,
+                  : activeVariant
+                    ? `${service.title} (${activeVariant.label})`
+                    : service.title,
                 price: totalPrice,
                 quantity: 1,
                 type: 'service',
                 vendorId: service.vendorId || '',
                 vendorName: service.provider || '',
-                serviceMode: effectiveServiceMode,
+                serviceMode: activeVariant ? `${effectiveServiceMode} • ${activeVariant.label}` : effectiveServiceMode,
               },
             ],
             shippingAddress: {
@@ -375,9 +386,14 @@ export default function ServiceDetailScreen({ navigation, route }) {
             {/* Pricing Card */}
             <View style={styles.priceCard}>
               <View style={styles.priceRow}>
-                <Text style={styles.price}>₹{service.price || 0}</Text>
-                {service.mrp && Number(service.mrp) > Number(service.price) && (
+                <Text style={styles.price}>₹{activeVariant ? Number(activeVariant.price) : (service.price || 0)}</Text>
+                {!activeVariant && service.mrp && Number(service.mrp) > Number(service.price) && (
                   <Text style={styles.mrp}>₹{service.mrp}</Text>
+                )}
+                {activeVariant && (
+                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#B45309' }}>
+                    • {activeVariant.label}
+                  </Text>
                 )}
               </View>
               {activeVisitingFee > 0 && (
@@ -386,6 +402,28 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 </Text>
               )}
             </View>
+
+            {!isBoardingService && serviceVariants.length > 0 && (
+              <View style={[styles.section, { marginTop: 14 }]}>
+                <Text style={styles.sectionTitle}>Select Breed / Size Package</Text>
+                <View style={styles.chipRow}>
+                  {serviceVariants.map((v, idx) => {
+                    const isSel = selectedVariantIdx === idx;
+                    return (
+                      <TouchableOpacity
+                        key={`${v.label}-${idx}`}
+                        style={[styles.chip, isSel && styles.chipActive]}
+                        onPress={() => setSelectedVariantIdx(idx)}
+                      >
+                        <Text style={[styles.chipText, isSel && { color: '#FFFFFF' }]}>
+                          {v.label} • ₹{v.price}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
 
             {!isBoardingService && service.deliveryChannel === 'both' && (
               <View style={[styles.chipRow, { marginTop: 10 }]}>

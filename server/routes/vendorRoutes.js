@@ -717,13 +717,15 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
             label: String(v.label).trim(),
             price: Number(v.price),
             mrp: Number(v.mrp) || Number(v.price),
-            stock: v.stock !== undefined && v.stock !== '' ? Math.max(0, Number(v.stock) || 0) : 0
+            stock: isService ? 99 : (v.stock !== undefined && v.stock !== '' ? Math.max(0, Number(v.stock) || 0) : 0)
           }))
       : [];
     const rawStockInput = stockCount !== undefined && stockCount !== '' ? stockCount : req.body.stock;
-    const resolvedStock = cleanedVariants.length > 0
-      ? cleanedVariants.reduce((sum, v) => sum + v.stock, 0)
-      : (rawStockInput !== undefined && rawStockInput !== '' ? Math.max(0, Number(rawStockInput) || 0) : (isService ? 999 : 10));
+    const resolvedStock = isService
+      ? (req.body.isPaused ? 0 : (rawStockInput !== undefined && rawStockInput !== '' ? Math.max(0, Number(rawStockInput) || 0) : 99))
+      : cleanedVariants.length > 0
+        ? cleanedVariants.reduce((sum, v) => sum + v.stock, 0)
+        : (rawStockInput !== undefined && rawStockInput !== '' ? Math.max(0, Number(rawStockInput) || 0) : 10);
 
     const showInPopular = !isService && Boolean(req.body.isPopularEssential);
 
@@ -856,9 +858,11 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
           label: String(v.label).trim(),
           price: Number(v.price),
           mrp: Number(v.mrp) || Number(v.price),
-          stock: v.stock !== undefined && v.stock !== '' ? Math.max(0, Number(v.stock) || 0) : 0
+          stock: product.type === 'service'
+            ? 99
+            : (v.stock !== undefined && v.stock !== '' ? Math.max(0, Number(v.stock) || 0) : 0)
         }));
-      if (updates.variants.length > 0) {
+      if (updates.variants.length > 0 && product.type !== 'service') {
         updates.stock = updates.variants.reduce((sum, v) => sum + v.stock, 0);
       }
     }

@@ -260,6 +260,7 @@ export default function VendorProductsPage() {
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [productPricingMode, setProductPricingMode] = useState(null); // null | 'manual' | 'sizes'
   const descTextareaRef = useRef(null);
+  const svcDescTextareaRef = useRef(null);
 
   const normalizePastedPlainText = (raw = '') =>
     String(raw)
@@ -339,9 +340,14 @@ export default function VendorProductsPage() {
     }
   };
 
-  const applyDescriptionFormat = (mode) => {
-    const current = productFormData.description || '';
-    const el = descTextareaRef.current;
+  const applyDescriptionFormat = (mode, target = 'product') => {
+    const isServiceDesc = target === 'service';
+    const current = isServiceDesc ? (serviceFormData.description || '') : (productFormData.description || '');
+    const setTargetDesc = (val) => {
+      if (isServiceDesc) setServiceFormData((prev) => ({ ...prev, description: val }));
+      else setProductFormData((prev) => ({ ...prev, description: val }));
+    };
+    const el = isServiceDesc ? svcDescTextareaRef.current : descTextareaRef.current;
     const start = el ? el.selectionStart : 0;
     const end = el ? el.selectionEnd : current.length;
     const hasSelection = el && end > start;
@@ -350,7 +356,7 @@ export default function VendorProductsPage() {
 
     if (!current.trim()) {
       const starter = mode === 'numbered' ? '1. ' : mode === 'bullet' ? '• ' : '';
-      setProductFormData((prev) => ({ ...prev, description: starter }));
+      setTargetDesc(starter);
       setTimeout(() => el?.focus(), 0);
       return;
     }
@@ -377,11 +383,11 @@ export default function VendorProductsPage() {
       .join('\n');
 
     const updated = current.slice(0, rangeStart) + transformed + current.slice(rangeEnd);
-    setProductFormData((prev) => ({ ...prev, description: updated }));
+    setTargetDesc(updated);
     setTimeout(() => el?.focus(), 0);
   };
 
-  const handleDescriptionPaste = (e) => {
+  const handleDescriptionPaste = (e, target = 'product') => {
     const html = e.clipboardData?.getData('text/html') || '';
     const plain = e.clipboardData?.getData('text/plain') || '';
     const htmlConverted = html ? convertHtmlClipboardToFormattedText(html) : '';
@@ -389,25 +395,29 @@ export default function VendorProductsPage() {
     if (!finalInsert) return;
 
     e.preventDefault();
+    const isServiceDesc = target === 'service';
     const el = e.target;
-    const current = productFormData.description || '';
+    const current = isServiceDesc ? (serviceFormData.description || '') : (productFormData.description || '');
     const start = el.selectionStart ?? current.length;
     const end = el.selectionEnd ?? current.length;
     const nextText = current.slice(0, start) + finalInsert + current.slice(end);
-    setProductFormData((prev) => ({ ...prev, description: nextText }));
+    if (isServiceDesc) setServiceFormData((prev) => ({ ...prev, description: nextText }));
+    else setProductFormData((prev) => ({ ...prev, description: nextText }));
     const nextPos = start + finalInsert.length;
+    const refObj = isServiceDesc ? svcDescTextareaRef : descTextareaRef;
     setTimeout(() => {
-      if (descTextareaRef.current) {
-        descTextareaRef.current.selectionStart = nextPos;
-        descTextareaRef.current.selectionEnd = nextPos;
+      if (refObj.current) {
+        refObj.current.selectionStart = nextPos;
+        refObj.current.selectionEnd = nextPos;
       }
     }, 0);
   };
 
-  const handleDescriptionKeyDown = (e) => {
+  const handleDescriptionKeyDown = (e, target = 'product') => {
     if (e.key !== 'Enter') return;
+    const isServiceDesc = target === 'service';
     const el = e.target;
-    const current = productFormData.description || '';
+    const current = isServiceDesc ? (serviceFormData.description || '') : (productFormData.description || '');
     const start = el.selectionStart ?? current.length;
     const end = el.selectionEnd ?? current.length;
     const lineStart = current.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
@@ -419,15 +429,17 @@ export default function VendorProductsPage() {
 
     e.preventDefault();
     const bodyText = numMatch ? numMatch[3] : bulletMatch[2];
+    const refObj = isServiceDesc ? svcDescTextareaRef : descTextareaRef;
     if (!bodyText.trim()) {
       // Double-Enter on empty item exits list cleanly
       const nextText = current.slice(0, lineStart) + '\n' + current.slice(end);
-      setProductFormData((prev) => ({ ...prev, description: nextText }));
+      if (isServiceDesc) setServiceFormData((prev) => ({ ...prev, description: nextText }));
+      else setProductFormData((prev) => ({ ...prev, description: nextText }));
       const nextPos = lineStart + 1;
       setTimeout(() => {
-        if (descTextareaRef.current) {
-          descTextareaRef.current.selectionStart = nextPos;
-          descTextareaRef.current.selectionEnd = nextPos;
+        if (refObj.current) {
+          refObj.current.selectionStart = nextPos;
+          refObj.current.selectionEnd = nextPos;
         }
       }, 0);
       return;
@@ -435,12 +447,13 @@ export default function VendorProductsPage() {
 
     const prefix = numMatch ? `\n${Number(numMatch[1]) + 1}. ` : '\n• ';
     const nextText = current.slice(0, start) + prefix + current.slice(end);
-    setProductFormData((prev) => ({ ...prev, description: nextText }));
+    if (isServiceDesc) setServiceFormData((prev) => ({ ...prev, description: nextText }));
+    else setProductFormData((prev) => ({ ...prev, description: nextText }));
     const nextPos = start + prefix.length;
     setTimeout(() => {
-      if (descTextareaRef.current) {
-        descTextareaRef.current.selectionStart = nextPos;
-        descTextareaRef.current.selectionEnd = nextPos;
+      if (refObj.current) {
+        refObj.current.selectionStart = nextPos;
+        refObj.current.selectionEnd = nextPos;
       }
     }, 0);
   };
@@ -566,7 +579,8 @@ export default function VendorProductsPage() {
     visitingFee: '',
     image: '',
     description: '',
-    featuresText: 'Professional Gentle Care\nSanitized Equipment\nDoorstep Service',
+    featuresText: '',
+    variants: [{ label: '', price: '' }],
     consultationContact: { name: '', phone: '', email: '' },
     availableSlots: [
       { id: 'slot-1', fromTime: '09:00 AM', toTime: '10:00 AM', label: '09:00 AM - 10:00 AM' },
@@ -852,16 +866,9 @@ export default function VendorProductsPage() {
       petType: 'Dogs & Cats',
       visitingFee: '',
       image: '',
-      description: defaultCat === 'Boarding'
-        ? 'Safe, hygienic, temperature-controlled pet hostel & daycare with 24/7 caretaker supervision.'
-        : defaultCat === 'Veterinary'
-          ? 'Certified veterinary doctor consultation, health checkup, and vaccination care.'
-          : 'Comprehensive pet grooming & spa delivered by certified professionals.',
-      featuresText: defaultCat === 'Boarding'
-        ? '24/7 Caretaker Supervision\nFresh Meals & Clean Bedding\nDaily Photo & Video Updates'
-        : defaultCat === 'Veterinary'
-          ? 'Licensed Veterinarian Checkup\nVitals & Coat Assessment\nDigital Prescription & Health Record'
-          : 'Certified Professional Care\nSanitized Clinical Kit\nWarm Hydrobath & Gentle Drying',
+      description: '',
+      featuresText: '',
+      variants: [{ label: '', price: '' }],
       consultationContact: {
         name: vendor?.storeName || '',
         phone: vendor?.phone || '',
@@ -907,6 +914,9 @@ export default function VendorProductsPage() {
       image: srv.image || '',
       description: srv.description || '',
       featuresText: (srv.features || []).join('\n'),
+      variants: Array.isArray(srv.variants) && srv.variants.length > 0
+        ? srv.variants.map((v) => ({ label: v.label || '', price: v.price ? String(v.price) : '' }))
+        : [{ label: '', price: '' }],
       consultationContact: {
         name: srv.consultationContact?.name || srv.name || '',
         phone: srv.consultationContact?.phone || vendor?.phone || '',
@@ -953,13 +963,25 @@ export default function VendorProductsPage() {
     e.preventDefault();
     const isVet = /vet|clinic|vaccin/i.test(String(serviceFormData.category || ''));
     const isBoarding = /board|hostel|daycare/i.test(String(serviceFormData.category || ''));
-    const features = serviceFormData.featuresText
-      .split('\n')
-      .map(f => f.trim())
-      .filter(Boolean);
+    const isGrooming = /groom|spa/i.test(String(serviceFormData.category || ''));
 
     let computedPrice = Number(serviceFormData.price) || 0;
-    if (isBoarding) {
+    let cleanedGroomVariants = [];
+    if (isGrooming) {
+      cleanedGroomVariants = (Array.isArray(serviceFormData.variants) ? serviceFormData.variants : [])
+        .filter((v) => v && String(v.label || '').trim() && Number(v.price) > 0)
+        .map((v) => ({
+          label: String(v.label).trim(),
+          price: Number(v.price),
+          mrp: Number(v.price),
+          stock: 99
+        }));
+      if (cleanedGroomVariants.length === 0) {
+        alert('Please enter at least one Breed / Size and Amount (₹).');
+        return;
+      }
+      computedPrice = Math.min(...cleanedGroomVariants.map((v) => v.price));
+    } else if (isBoarding) {
       const p = serviceFormData.boardingConfig?.pricing || {};
       const rates = [
         Number(p.nonAc?.day),
@@ -980,9 +1002,10 @@ export default function VendorProductsPage() {
       ...serviceFormData,
       name: isVet ? (serviceFormData.name?.trim() || serviceFormData.consultationContact?.name || 'Veterinary Consultation') : serviceFormData.name,
       price: computedPrice,
-      mrp: isBoarding ? computedPrice : (Number(serviceFormData.mrp) || computedPrice),
+      mrp: isBoarding || isGrooming ? computedPrice : (Number(serviceFormData.mrp) || computedPrice),
       visitingFee: serviceFormData.deliveryMode === 'clinic_visit' ? 0 : (Number(serviceFormData.visitingFee) || 0),
-      features,
+      features: [],
+      ...(isGrooming ? { variants: cleanedGroomVariants } : {}),
       serviceCategory: serviceFormData.category,
       category: `Service - ${serviceFormData.category}`
     };
@@ -2068,30 +2091,30 @@ export default function VendorProductsPage() {
                     <label className="block font-bold text-slate-700">
                       {isPetSaleForm ? 'Pet Description' : 'Product Description'}
                     </label>
-                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
                       <button
                         type="button"
-                        onClick={() => applyDescriptionFormat('numbered')}
-                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 text-slate-800 border border-slate-200 text-[11px] font-bold transition-colors"
+                        onClick={() => applyDescriptionFormat('numbered', 'product')}
+                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-50 text-slate-800 border border-slate-200 text-[10px] font-bold transition-colors whitespace-nowrap"
                         title="Format as 1, 2, 3 numbered points"
                       >
                         1. Numbered
                       </button>
                       <button
                         type="button"
-                        onClick={() => applyDescriptionFormat('bullet')}
-                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 text-slate-800 border border-slate-200 text-[11px] font-bold transition-colors"
+                        onClick={() => applyDescriptionFormat('bullet', 'product')}
+                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-50 text-slate-800 border border-slate-200 text-[10px] font-bold transition-colors whitespace-nowrap"
                         title="Format as bullet points"
                       >
                         • Bullets
                       </button>
                       <button
                         type="button"
-                        onClick={() => applyDescriptionFormat('paragraph')}
-                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 text-slate-700 border border-slate-200 text-[11px] font-bold transition-colors"
+                        onClick={() => applyDescriptionFormat('paragraph', 'product')}
+                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-50 text-slate-700 border border-slate-200 text-[10px] font-bold transition-colors whitespace-nowrap"
                         title="Format as plain paragraph"
                       >
-                        ¶ Paragraph
+                        ¶ Para
                       </button>
                     </div>
                   </div>
@@ -2756,19 +2779,142 @@ export default function VendorProductsPage() {
                   <label className="block font-bold text-slate-700 mb-1">
                     Supported Pet Type *
                   </label>
-                  <select
-                    required
-                    value={serviceFormData.petType}
-                    onChange={(e) => setServiceFormData({ ...serviceFormData, petType: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
-                  >
-                    <option value="Dogs & Cats">Dogs & Cats</option>
-                    <option value="Dog">Dogs only</option>
-                    <option value="Cat">Cats only</option>
-                  </select>
+                  {/groom|spa/i.test(String(serviceFormData.category || '')) ? (
+                    <input
+                      type="text"
+                      required
+                      value={serviceFormData.petType || ''}
+                      onChange={(e) => setServiceFormData({ ...serviceFormData, petType: e.target.value })}
+                      placeholder="e.g. Dogs Only, Dogs & Cats, Cats"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                    />
+                  ) : (
+                    <select
+                      required
+                      value={serviceFormData.petType}
+                      onChange={(e) => setServiceFormData({ ...serviceFormData, petType: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
+                    >
+                      <option value="Dogs & Cats">Dogs & Cats</option>
+                      <option value="Dog">Dogs only</option>
+                      <option value="Cat">Cats only</option>
+                    </select>
+                  )}
                 </div>
 
-                <div className={`grid gap-3 ${/groom|spa/i.test(String(serviceFormData.category || '')) ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {/groom|spa/i.test(String(serviceFormData.category || '')) ? (
+                  <div className="space-y-3">
+                    {serviceFormData.deliveryMode !== 'clinic_visit' && (
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">
+                          Visiting Fee (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={serviceFormData.visitingFee || ''}
+                          onChange={(e) => setServiceFormData({ ...serviceFormData, visitingFee: e.target.value })}
+                          placeholder="99"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold text-amber-800"
+                        />
+                      </div>
+                    )}
+
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-amber-950 text-xs">Breed / Size Packages *</p>
+                          <p className="text-[11px] text-amber-800">Enter Breed or Size (e.g. Small Breed) and Amount (₹)</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setServiceFormData((p) => ({
+                              ...p,
+                              variants: [...(Array.isArray(p.variants) ? p.variants : []), { label: '', price: '' }]
+                            }))
+                          }
+                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-[11px]"
+                        >
+                          + Add
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {['Small Breed', 'Medium Breed', 'Large Breed', 'Extra Large Breed'].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() =>
+                              setServiceFormData((p) => {
+                                const list = Array.isArray(p.variants) ? p.variants : [];
+                                if (list.some((x) => String(x.label || '').trim().toLowerCase() === preset.toLowerCase())) return p;
+                                const emptyIdx = list.findIndex((x) => !String(x.label || '').trim() && !String(x.price || '').trim());
+                                if (emptyIdx >= 0) {
+                                  return {
+                                    ...p,
+                                    variants: list.map((x, idx) => (idx === emptyIdx ? { ...x, label: preset } : x))
+                                  };
+                                }
+                                return { ...p, variants: [...list, { label: preset, price: '' }] };
+                              })
+                            }
+                            className="px-2 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold text-[10px] hover:bg-amber-100"
+                          >
+                            + {preset}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="space-y-2">
+                        {(Array.isArray(serviceFormData.variants) ? serviceFormData.variants : []).map((v, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={v.label || ''}
+                              onChange={(e) =>
+                                setServiceFormData((p) => ({
+                                  ...p,
+                                  variants: p.variants.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item))
+                                }))
+                              }
+                              placeholder="Breed / Size (e.g. Small Breed)"
+                              className="flex-1 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              value={v.price || ''}
+                              onChange={(e) =>
+                                setServiceFormData((p) => ({
+                                  ...p,
+                                  variants: p.variants.map((item, i) => (i === idx ? { ...item, price: e.target.value } : item))
+                                }))
+                              }
+                              placeholder="Amount ₹ *"
+                              className="w-28 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs font-bold"
+                            />
+                            {serviceFormData.variants.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setServiceFormData((p) => ({
+                                    ...p,
+                                    variants: p.variants.filter((_, i) => i !== idx)
+                                  }))
+                                }
+                                className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                <div className="grid gap-3 grid-cols-2">
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">
                       Base Price (₹) *
@@ -2797,35 +2943,8 @@ export default function VendorProductsPage() {
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
                     />
                   </div>
-
-                  {/groom|spa/i.test(String(serviceFormData.category || '')) && serviceFormData.deliveryMode !== 'clinic_visit' ? (
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Visiting Fee (₹)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={serviceFormData.visitingFee || ''}
-                        onChange={(e) => setServiceFormData({ ...serviceFormData, visitingFee: e.target.value })}
-                        placeholder="99"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold text-amber-800"
-                      />
-                    </div>
-                  ) : /groom|spa/i.test(String(serviceFormData.category || '')) ? (
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Facility
-                      </label>
-                      <input
-                        type="text"
-                        disabled
-                        value="In-Clinic Suite"
-                        className="w-full bg-slate-100 border border-slate-200 rounded-xl p-3 text-xs text-slate-500"
-                      />
-                    </div>
-                  ) : null}
                 </div>
+                )}
                   </>
                 )}
 
@@ -2906,15 +3025,43 @@ export default function VendorProductsPage() {
                 />
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Features & Inclusions (One per line)
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label className="block font-bold text-slate-700">
+                      Service Description
+                    </label>
+                    <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => applyDescriptionFormat('numbered', 'service')}
+                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-50 text-slate-800 border border-slate-200 text-[10px] font-bold transition-colors whitespace-nowrap"
+                      >
+                        1. Numbered
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyDescriptionFormat('bullet', 'service')}
+                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-50 text-slate-800 border border-slate-200 text-[10px] font-bold transition-colors whitespace-nowrap"
+                      >
+                        • Bullets
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyDescriptionFormat('paragraph', 'service')}
+                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-50 text-slate-700 border border-slate-200 text-[10px] font-bold transition-colors whitespace-nowrap"
+                      >
+                        ¶ Para
+                      </button>
+                    </div>
+                  </div>
                   <textarea
-                    rows="3"
-                    value={serviceFormData.featuresText}
-                    onChange={(e) => setServiceFormData({ ...serviceFormData, featuresText: e.target.value })}
-                    placeholder="Warm Hydrobath with Herbal Shampoo&#10;Blow Dry & Coat Brush&#10;Nail Trim & Ear Cleansing"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                    ref={svcDescTextareaRef}
+                    rows="4"
+                    value={serviceFormData.description || ''}
+                    onChange={(e) => setServiceFormData({ ...serviceFormData, description: e.target.value })}
+                    onPaste={(e) => handleDescriptionPaste(e, 'service')}
+                    onKeyDown={(e) => handleDescriptionKeyDown(e, 'service')}
+                    placeholder="Paste or type package details, process, products used — use 1. Numbered, • Bullets, or ¶ Para above..."
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 leading-relaxed"
                   />
                 </div>
               </div>

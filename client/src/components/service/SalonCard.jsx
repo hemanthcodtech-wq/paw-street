@@ -2,8 +2,13 @@ import React from 'react';
 import { Star, MapPin, Sparkles, ChevronRight, Home, Building, Calendar, ArrowRight } from 'lucide-react';
 
 export default function SalonCard({ salon, onBook }) {
-  const minPrice = Math.min(...(salon.services || []).map(s => s.price));
   const service = salon.services?.[0];
+  const serviceVars = Array.isArray(service?.variants)
+    ? service.variants.filter((v) => v && v.label && Number(v.price) > 0)
+    : [];
+  const minPrice = serviceVars.length > 0
+    ? Math.min(...serviceVars.map((v) => Number(v.price)))
+    : Math.min(...(salon.services || []).map(s => s.price));
   const isUnavailable = Boolean(
     salon.isPaused ||
     service?.isPaused ||
@@ -82,6 +87,11 @@ export default function SalonCard({ salon, onBook }) {
                 <span>🏥 In-Clinic Appointment</span>
               </span>
             )}
+            {serviceVars.map((v, i) => (
+              <span key={i} className="bg-amber-50 text-amber-900 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-200">
+                {v.label}: ₹{v.price}
+              </span>
+            ))}
           </div>
           {isUnavailable && (
             <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-extrabold text-rose-700">

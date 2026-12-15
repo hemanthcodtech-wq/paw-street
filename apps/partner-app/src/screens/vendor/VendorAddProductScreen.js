@@ -238,26 +238,26 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
   const renderDescriptionEditor = (labelText, placeholderText, numberOfLines = 4) => (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 14, marginBottom: 6 }}>
         <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>{labelText}</Text>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
           <TouchableOpacity
             onPress={() => applyDescFormat('numbered')}
-            style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3.5, borderRadius: 6, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' }}
           >
-            <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400E' }}>1. Numbered</Text>
+            <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400E' }}>1. Numbered</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => applyDescFormat('bullet')}
-            style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3.5, borderRadius: 6, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
           >
-            <Text style={{ fontSize: 11, fontWeight: '800', color: '#1E293B' }}>• Bullets</Text>
+            <Text style={{ fontSize: 10, fontWeight: '800', color: '#1E293B' }}>• Bullets</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => applyDescFormat('paragraph')}
-            style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3.5, borderRadius: 6, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
           >
-            <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>¶ Para</Text>
+            <Text style={{ fontSize: 10, fontWeight: '800', color: '#475569' }}>¶ Para</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -333,7 +333,17 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const isChannelEligibleService = /vet|clinic|groom|spa|vaccin/i.test(String(serviceCategory || ''));
   const isVetService = mode === 'services' && /vet|clinic|vaccin/i.test(String(serviceCategory || ''));
   const isBoardingService = mode === 'services' && /board|hostel|daycare/i.test(String(serviceCategory || ''));
+  const isGroomingService = mode === 'services' && /groom|spa/i.test(String(serviceCategory || ''));
   const needsServiceLocation = isVetService || isBoardingService;
+  const [groomingVariants, setGroomingVariants] = useState(() => {
+    if (editingProduct && Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0) {
+      return editingProduct.variants.map((v) => ({
+        label: v.label || '',
+        price: v.price ? String(v.price) : '',
+      }));
+    }
+    return [{ label: '', price: '' }];
+  });
 
   // Veterinary Clinic Consultancy Contact & Slots
   const [vetName, setVetName] = useState(
@@ -611,15 +621,38 @@ export default function VendorAddProductScreen({ navigation, route }) {
           Alert.alert('Required', 'Please add at least one AC or Non-AC boarding slot.');
           return;
         }
+      } else if (isGroomingService) {
+        if (!name.trim()) {
+          Alert.alert('Required', 'Please enter Service Package Title.');
+          return;
+        }
+        if (!supportedPetType.trim()) {
+          Alert.alert('Required', 'Please enter Supported Pet Type.');
+          return;
+        }
+        const validGroom = groomingVariants.filter((v) => v.label.trim() && Number(v.price) > 0);
+        if (validGroom.length === 0) {
+          Alert.alert('Required', 'Please add at least one Breed / Size package with an Amount (₹).');
+          return;
+        }
       } else if (!name.trim() || !price.trim()) {
         Alert.alert('Required', 'Please enter Service Package Title and Base Price.');
         return;
       }
 
-      const featuresList = featuresText
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const cleanedGroomVariants = isGroomingService
+        ? groomingVariants
+            .filter((v) => v.label.trim() && Number(v.price) > 0)
+            .map((v) => ({
+              label: v.label.trim(),
+              price: Number(v.price),
+              mrp: Number(v.price),
+              stock: 99,
+            }))
+        : [];
+      const groomMinPrice = cleanedGroomVariants.length > 0
+        ? Math.min(...cleanedGroomVariants.map((v) => v.price))
+        : 0;
 
       const boardingMinPrice = isBoardingService
         ? Math.min(
@@ -634,6 +667,12 @@ export default function VendorAddProductScreen({ navigation, route }) {
           )
         : 0;
 
+      const resolvedServicePrice = isBoardingService
+        ? (Number.isFinite(boardingMinPrice) ? boardingMinPrice : 0)
+        : isGroomingService
+          ? groomMinPrice
+          : Number(price);
+
       payload = {
         name: isVetService ? (name.trim() || vetName.trim()) : name.trim(),
         type: 'service',
@@ -641,17 +680,18 @@ export default function VendorAddProductScreen({ navigation, route }) {
         serviceCategory: resolvedSvcCat,
         isCustomCategory: isCustomSvc,
         deliveryChannel: isChannelEligibleService ? deliveryChannel : 'clinic',
-        petType: supportedPetType,
-        price: isBoardingService ? (Number.isFinite(boardingMinPrice) ? boardingMinPrice : 0) : Number(price),
-        mrp: isBoardingService
-          ? (Number.isFinite(boardingMinPrice) ? boardingMinPrice : 0)
+        petType: supportedPetType.trim() || 'Dogs & Cats',
+        price: resolvedServicePrice,
+        mrp: isBoardingService || isGroomingService
+          ? resolvedServicePrice
           : mrp
             ? Number(mrp)
-            : Number(price),
+            : resolvedServicePrice,
         visitingFee: isChannelEligibleService && deliveryChannel !== 'clinic' && visitingFee ? Number(visitingFee) : 0,
         stock: 99,
-        features: featuresList,
-        description: description.trim() || featuresList.join(' • '),
+        ...(isGroomingService ? { variants: cleanedGroomVariants } : {}),
+        features: [],
+        description: description.trim(),
         image: image || '',
         ...(isVetService
           ? {
@@ -1327,48 +1367,160 @@ export default function VendorAddProductScreen({ navigation, route }) {
                   )}
 
                   <Text style={styles.label}>Supported Pet Type *</Text>
-                  <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
-                    <Text style={styles.selectText}>{supportedPetType}</Text>
-                    <Ionicons name="chevron-down" size={18} color="#6B7280" />
-                  </TouchableOpacity>
+                  {isGroomingService ? (
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. Dogs Only, Dogs & Cats, Cats"
+                      placeholderTextColor="#9CA3AF"
+                      value={supportedPetType}
+                      onChangeText={setSupportedPetType}
+                    />
+                  ) : (
+                    <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
+                      <Text style={styles.selectText}>{supportedPetType}</Text>
+                      <Ionicons name="chevron-down" size={18} color="#6B7280" />
+                    </TouchableOpacity>
+                  )}
 
-                  <View style={styles.row}>
-                    <View style={[styles.col, { marginRight: 8 }]}>
-                      <Text style={styles.label}>Base Price (₹) *</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="999"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        value={price}
-                        onChangeText={setPrice}
-                      />
-                    </View>
-                    <View style={[styles.col, isChannelEligibleService && deliveryChannel !== 'clinic' ? { marginRight: 8 } : null]}>
-                      <Text style={styles.label}>Strike MRP (₹)</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="1299"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        value={mrp}
-                        onChangeText={setMrp}
-                      />
-                    </View>
-                    {isChannelEligibleService && deliveryChannel !== 'clinic' && (
-                      <View style={styles.col}>
-                        <Text style={styles.label}>Visiting Fee (₹)</Text>
+                  {isGroomingService ? (
+                    <>
+                      {isChannelEligibleService && deliveryChannel !== 'clinic' && (
+                        <>
+                          <Text style={styles.label}>Visiting Fee (₹)</Text>
+                          <TextInput
+                            style={styles.input}
+                            placeholder="99"
+                            placeholderTextColor="#9CA3AF"
+                            keyboardType="numeric"
+                            value={visitingFee}
+                            onChangeText={setVisitingFee}
+                          />
+                        </>
+                      )}
+
+                      <View style={styles.variantsSection}>
+                        <View style={styles.variantsHeader}>
+                          <View style={{ flex: 1, paddingRight: 8 }}>
+                            <Text style={styles.variantsTitle}>Breed / Size Packages *</Text>
+                            <Text style={styles.variantsSub}>
+                              Enter Breed or Size (e.g. Small Breed) and Amount (₹)
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            style={styles.addVariantBtn}
+                            onPress={() => setGroomingVariants((prev) => [...prev, { label: '', price: '' }])}
+                          >
+                            <Ionicons name="add" size={15} color="#FFFFFF" />
+                            <Text style={styles.addVariantText}>Add</Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                          {['Small Breed', 'Medium Breed', 'Large Breed', 'Extra Large Breed'].map((preset) => (
+                            <TouchableOpacity
+                              key={preset}
+                              style={{
+                                backgroundColor: '#FFFFFF',
+                                borderWidth: 1,
+                                borderColor: '#FCD34D',
+                                paddingHorizontal: 8,
+                                paddingVertical: 4,
+                                borderRadius: 8,
+                              }}
+                              onPress={() => {
+                                setGroomingVariants((prev) => {
+                                  if (prev.some((x) => x.label.trim().toLowerCase() === preset.toLowerCase())) return prev;
+                                  const emptyIdx = prev.findIndex((x) => !x.label.trim() && !x.price.trim());
+                                  if (emptyIdx >= 0) {
+                                    return prev.map((x, idx) => (idx === emptyIdx ? { ...x, label: preset } : x));
+                                  }
+                                  return [...prev, { label: preset, price: '' }];
+                                });
+                              }}
+                            >
+                              <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#92400E' }}>+ {preset}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+
+                        {groomingVariants.map((gv, idx) => (
+                          <View key={idx} style={[styles.variantCard, { padding: 10 }]}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <TextInput
+                                style={[styles.input, { flex: 1.4 }]}
+                                placeholder="Breed / Size (e.g. Small Breed)"
+                                placeholderTextColor="#9CA3AF"
+                                value={gv.label}
+                                onChangeText={(txt) =>
+                                  setGroomingVariants((prev) =>
+                                    prev.map((item, i) => (i === idx ? { ...item, label: txt } : item))
+                                  )
+                                }
+                              />
+                              <TextInput
+                                style={[styles.input, { flex: 0.9 }]}
+                                placeholder="Amount ₹ *"
+                                placeholderTextColor="#9CA3AF"
+                                keyboardType="numeric"
+                                value={gv.price}
+                                onChangeText={(txt) =>
+                                  setGroomingVariants((prev) =>
+                                    prev.map((item, i) => (i === idx ? { ...item, price: txt } : item))
+                                  )
+                                }
+                              />
+                              {groomingVariants.length > 1 && (
+                                <TouchableOpacity
+                                  style={styles.removeVariantBtn}
+                                  onPress={() => setGroomingVariants((prev) => prev.filter((_, i) => i !== idx))}
+                                >
+                                  <Ionicons name="trash-outline" size={17} color="#DC2626" />
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+                    </>
+                  ) : (
+                    <View style={styles.row}>
+                      <View style={[styles.col, { marginRight: 8 }]}>
+                        <Text style={styles.label}>Base Price (₹) *</Text>
                         <TextInput
                           style={styles.input}
-                          placeholder="99"
+                          placeholder="999"
                           placeholderTextColor="#9CA3AF"
                           keyboardType="numeric"
-                          value={visitingFee}
-                          onChangeText={setVisitingFee}
+                          value={price}
+                          onChangeText={setPrice}
                         />
                       </View>
-                    )}
-                  </View>
+                      <View style={[styles.col, isChannelEligibleService && deliveryChannel !== 'clinic' ? { marginRight: 8 } : null]}>
+                        <Text style={styles.label}>Strike MRP (₹)</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="1299"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={mrp}
+                          onChangeText={setMrp}
+                        />
+                      </View>
+                      {isChannelEligibleService && deliveryChannel !== 'clinic' && (
+                        <View style={styles.col}>
+                          <Text style={styles.label}>Visiting Fee (₹)</Text>
+                          <TextInput
+                            style={styles.input}
+                            placeholder="99"
+                            placeholderTextColor="#9CA3AF"
+                            keyboardType="numeric"
+                            value={visitingFee}
+                            onChangeText={setVisitingFee}
+                          />
+                        </View>
+                      )}
+                    </View>
+                  )}
                 </>
               )}
 
@@ -1710,18 +1862,6 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 'Paste or type package details, process, products used — use 1. Numbered, • Bullets, or ¶ Para...',
                 4
               )}
-
-              <Text style={styles.label}>Features & Inclusions (One per line)</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                placeholder={'Warm Hydrobath with Herbal Shampoo\nBlow Dry & Coat Brush\nNail Trim & Ear Cleansing'}
-                placeholderTextColor="#9CA3AF"
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-                value={featuresText}
-                onChangeText={setFeaturesText}
-              />
             </>
           )}
 

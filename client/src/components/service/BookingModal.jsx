@@ -66,6 +66,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
 
   const [selectedPet, setSelectedPet] = useState(pets[0]?.id || 'pet-1');
   const [selectedService, setSelectedService] = useState(salon?.services[0]?.id || null);
+  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
   const [serviceType, setServiceType] = useState(initialServiceType); // 'home' | 'clinic'
   const [selectedDate, setSelectedDate] = useState(initialDates[0].fullLabel);
   const [selectedSlot, setSelectedSlot] = useState('03:00 PM');
@@ -216,7 +217,15 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     const picked = Number(rates?.[durationUnit] || 0);
     return picked > 0 ? picked : Number(activeServiceObj?.price || 0);
   })();
-  const computedBasePrice = isBoardingService ? unitRate * Math.max(1, durationCount) : Number(activeServiceObj?.price || 0);
+  const serviceVariants = Array.isArray(activeServiceObj?.variants)
+    ? activeServiceObj.variants.filter((v) => v && v.label && Number(v.price) > 0)
+    : [];
+  const activeVariantObj = serviceVariants[selectedVariantIdx] || serviceVariants[0] || null;
+  const computedBasePrice = isBoardingService
+    ? unitRate * Math.max(1, durationCount)
+    : activeVariantObj
+      ? Number(activeVariantObj.price)
+      : Number(activeServiceObj?.price || 0);
   const visitingFee = !isBoardingService && serviceType === 'home'
     ? Number(activeServiceObj.visitingFee ?? salon.homeVisitingFee ?? 0)
     : 0;
@@ -334,7 +343,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
           ? 'vet_consultation'
           : (serviceType === 'home' ? 'home_service' : 'clinic_visit'),
       serviceCategory: isBoardingService ? 'Pet Boarding' : isVetService ? 'Veterinary Clinic' : (salon.type === 'clinic' ? 'Veterinary Clinic' : 'Pet Grooming'),
-      serviceName: activeServiceObj.name,
+      serviceName: activeVariantObj ? `${activeServiceObj.name} (${activeVariantObj.label})` : activeServiceObj.name,
       petName: `${activePetObj.name} (${activePetObj.breed})`,
       customerName: user?.name || 'Pet Parent',
       customerPhone: user?.phone || '+91 98450 11223',
@@ -348,7 +357,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         {
           id: serviceId,
           product: serviceId,
-          name: activeServiceObj.name,
+          name: activeVariantObj ? `${activeServiceObj.name} (${activeVariantObj.label})` : activeServiceObj.name,
           quantity: 1,
           price: computedBasePrice,
           image: activeServiceObj.image || salon.image || '/images/cat_grooming.jpg',
@@ -873,7 +882,10 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                     return (
                       <div
                         key={svc.id}
-                        onClick={() => setSelectedService(svc.id)}
+                        onClick={() => {
+                          setSelectedService(svc.id);
+                          setSelectedVariantIdx(0);
+                        }}
                         className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
                           isSelected
                             ? 'border-[#E5A015] bg-amber-50/70 shadow-xs ring-1 ring-[#E5A015]'
@@ -885,8 +897,10 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                           {svc.desc && <p className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">{svc.desc}</p>}
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="text-sm font-black text-slate-900">₹{svc.price}</span>
-                          {svc.originalPrice && (
+                          <span className="text-sm font-black text-slate-900">
+                            ₹{activeVariantObj && isSelected ? Number(activeVariantObj.price) : svc.price}
+                          </span>
+                          {!activeVariantObj && svc.originalPrice && (
                             <span className="text-[10px] text-slate-400 line-through block">
                               ₹{svc.originalPrice}
                             </span>
@@ -896,6 +910,33 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                     );
                   })}
                 </div>
+
+                {!isBoardingService && serviceVariants.length > 0 && (
+                  <div className="mt-3 p-3 rounded-2xl bg-amber-50/60 border border-amber-200">
+                    <label className="block text-[10px] font-black text-amber-950 uppercase tracking-wider mb-2">
+                      Select Breed / Size Package
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {serviceVariants.map((v, idx) => {
+                        const isSel = (selectedVariantIdx < serviceVariants.length ? selectedVariantIdx : 0) === idx;
+                        return (
+                          <button
+                            key={`${v.label}-${idx}`}
+                            type="button"
+                            onClick={() => setSelectedVariantIdx(idx)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                              isSel
+                                ? 'bg-[#E5A015] border-[#E5A015] text-slate-950 font-black shadow-xs'
+                                : 'bg-white border-amber-200 text-slate-700 hover:border-amber-400'
+                            }`}
+                          >
+                            {v.label} • ₹{v.price}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Step 4: Add-Ons */}
