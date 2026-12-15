@@ -369,16 +369,16 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* 1B. Desktop View Hero ("Everything Your Pet Needs, Near You!" + Compact App Banners on Right) */}
-      <section className="hidden md:block relative overflow-hidden bg-[#FDF8EE] -mx-3.5 sm:-mx-6 lg:-mx-8 px-6 lg:px-8 py-8 lg:py-10 rounded-b-3xl">
-        <div className="max-w-7xl mx-auto flex flex-row items-center justify-between gap-8 relative z-10">
-          <div className="w-1/2 flex flex-col justify-center space-y-4">
-            <h1 className="font-heading font-black text-slate-900 text-4xl lg:text-5xl xl:text-6xl leading-[1.12] tracking-tight">
+      {/* 1B. Desktop View Hero ("Everything Your Pet Needs, Near You!" + Wide Crisp App Banners on Right) */}
+      <section className="hidden md:block relative overflow-hidden bg-[#FDF8EE] -mx-3.5 sm:-mx-6 lg:-mx-8 px-6 lg:px-8 py-7 lg:py-9 rounded-b-3xl">
+        <div className="max-w-7xl mx-auto flex flex-row items-center justify-between gap-6 lg:gap-8 relative z-10">
+          <div className="w-[42%] lg:w-[40%] shrink-0 flex flex-col justify-center space-y-4">
+            <h1 className="font-heading font-black text-slate-900 text-4xl lg:text-5xl xl:text-[56px] leading-[1.1] tracking-tight">
               Everything Your <br />
               <span className="text-[#E5A015]">Pet Needs,</span> <br />
               Near You!
             </h1>
-            <p className="text-slate-600 text-sm lg:text-base max-w-md leading-snug font-normal">
+            <p className="text-slate-600 text-sm lg:text-base max-w-sm leading-snug font-normal">
               Shop food, accessories, medicines &amp; more. Care. Love. Paws Near.
             </p>
             <div className="pt-2">
@@ -391,18 +391,18 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Compact App Banners Box replacing static dog/cat image */}
-          <div className="w-1/2 flex flex-col items-end">
-            <div className="relative w-full max-w-[440px] aspect-[2/1] rounded-2xl overflow-hidden bg-white shadow-md border border-amber-200/80">
+          {/* Wide Crisp App Banners Box utilizing full right space cleanly */}
+          <div className="flex-1 flex flex-col items-end min-w-0">
+            <div className="relative w-full max-w-[700px] h-[250px] lg:h-[295px] xl:h-[320px] rounded-3xl overflow-hidden bg-white shadow-md border border-amber-200/80">
               <Link to="/products" className="block w-full h-full">
                 {currentBanner?.imageUrl ? (
                   <img
                     src={currentBanner.imageUrl}
                     alt="PAWS NEAR Banner"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain bg-[#FFFBEB]"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center p-2 bg-[#FDF8EE]">
+                  <div className="w-full h-full flex items-center justify-center p-4 bg-[#FDF8EE]">
                     <img
                       src="/images/hero_pets_transparent.png"
                       alt="PAWS NEAR"
@@ -411,18 +411,10 @@ export default function HomePage() {
                   </div>
                 )}
               </Link>
-
-              <Link
-                to="/products"
-                className="absolute bottom-2.5 right-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-lg shadow-md inline-flex items-center gap-1 transition-colors"
-              >
-                <ShoppingBag className="w-3 h-3" />
-                <span>Shop Now →</span>
-              </Link>
             </div>
 
             {banners.length > 1 && (
-              <div className="w-full max-w-[440px] flex justify-center items-center gap-1.5 mt-2.5">
+              <div className="w-full max-w-[700px] flex justify-center items-center gap-1.5 mt-2.5">
                 {banners.map((b, i) => (
                   <button
                     key={b.id || i}
