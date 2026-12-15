@@ -1,21 +1,22 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, LayoutGrid, ShoppingBag, Heart, User } from 'lucide-react';
+import { PawPrint, LayoutGrid, Scissors, Store, ShoppingCart, User } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
 export default function BottomNav() {
-  const { wishlist } = useCart();
+  const { itemCount } = useCart();
 
   const navItems = [
-    { label: 'Home', path: '/', icon: Home },
-    { label: 'Categories', path: '/products', icon: LayoutGrid },
-    { label: 'Orders', path: '/account/orders', icon: ShoppingBag },
-    { label: 'Wishlist', path: '/account/wishlist', icon: Heart, badge: wishlist.length },
-    { label: 'Account', path: '/account', icon: User }
+    { label: 'Home', path: '/', icon: PawPrint },
+    { label: 'Shop', path: '/products', icon: LayoutGrid },
+    { label: 'Services', path: '/services', icon: Scissors },
+    { label: 'Stores', path: '/stores', icon: Store },
+    { label: 'Cart', path: '/cart', icon: ShoppingCart, badge: itemCount },
+    { label: 'Profile', path: '/account', icon: User }
   ];
 
   return (
-    <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] px-1 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       <nav className="flex items-center justify-around">
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -23,10 +24,11 @@ export default function BottomNav() {
             <NavLink
               key={item.label}
               to={item.path}
+              end={item.path === '/'}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center py-1 px-2.5 rounded-2xl transition-all relative select-none min-w-[54px] ${
+                `flex flex-col items-center justify-center py-1 px-1.5 rounded-2xl transition-all relative select-none min-w-[48px] ${
                   isActive
-                    ? 'text-slate-950 font-black'
+                    ? 'text-[#D97706] font-black'
                     : 'text-slate-500 hover:text-slate-800 font-medium'
                 }`
               }
@@ -34,16 +36,18 @@ export default function BottomNav() {
               {({ isActive }) => (
                 <>
                   <div className="relative">
-                    <div className={`p-1.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-[#FFB703] text-slate-950 scale-105 shadow-xs ring-2 ring-amber-300/50' : 'hover:bg-slate-100'}`}>
-                      <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.8px]'}`} />
+                    <div className={`p-1.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-amber-50 text-[#D97706] scale-105' : 'hover:bg-slate-100'}`}>
+                      <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.8px]'}`} />
                     </div>
                     {item.badge > 0 && (
-                      <span className="absolute -top-1 -right-1.5 bg-rose-500 text-white text-[9px] font-black min-w-[16px] h-4 rounded-full flex items-center justify-center border-2 border-white shadow-xs">
+                      <span className="absolute -top-1 -right-1.5 bg-[#FFB703] text-slate-950 text-[9px] font-black min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center border-2 border-white shadow-xs">
                         {item.badge}
                       </span>
                     )}
                   </div>
-                  <span className={`text-[10px] mt-0.5 tracking-tight ${isActive ? 'font-black text-slate-950' : 'font-medium text-slate-500'}`}>{item.label}</span>
+                  <span className={`text-[10px] mt-0.5 tracking-tight ${isActive ? 'font-black text-[#D97706]' : 'font-medium text-slate-500'}`}>
+                    {item.label}
+                  </span>
                 </>
               )}
             </NavLink>
