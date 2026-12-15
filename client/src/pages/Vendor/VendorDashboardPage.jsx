@@ -35,23 +35,23 @@ export default function VendorDashboardPage() {
   const hasPetVan = hasBType(['van']);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       
       {/* Welcome Banner with Store Highlights */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-3xl p-6 sm:p-8 text-white relative overflow-hidden shadow-xl border border-slate-800">
+      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl sm:rounded-3xl p-4 sm:p-8 text-white relative overflow-hidden shadow-lg sm:shadow-xl border border-slate-800">
         <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
         
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+          <div className="space-y-1.5 sm:space-y-2">
             <div className="flex items-center gap-2">
               <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                 Store Dashboard
               </span>
-              <span className="text-xs text-slate-400">
+              <span className="text-[11px] sm:text-xs text-slate-400">
                 {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}
               </span>
             </div>
-            <h1 className="font-heading font-black text-2xl sm:text-3xl text-white tracking-tight">
+            <h1 className="font-heading font-black text-xl sm:text-3xl text-white tracking-tight">
               Welcome back, {vendor.fullName.split(' ')[0]}! 👋
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
@@ -64,10 +64,10 @@ export default function VendorDashboardPage() {
           </div>
 
           {/* Quick Primary Actions */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
             <Link
               to="/vendor/products?action=new"
-              className="px-4 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center gap-1.5 active:scale-95"
+              className="col-span-2 sm:col-span-1 px-3.5 sm:px-4 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 active:scale-95"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
               <span>Add Product / Service</span>
@@ -75,17 +75,17 @@ export default function VendorDashboardPage() {
             {hasPetVan && (
               <Link
                 to="/vendor/pet-van-services"
-                className="px-4 py-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-bold text-xs sm:text-sm rounded-xl border border-amber-400/30 transition-colors flex items-center gap-1.5"
+                className="px-3 sm:px-4 py-2 sm:py-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-bold text-xs sm:text-sm rounded-xl border border-amber-400/30 transition-colors flex items-center justify-center gap-1.5"
               >
                 <span>🚐 Mobile Pet Van</span>
               </Link>
             )}
             <Link
               to="/vendor/orders"
-              className="px-4 py-2.5 bg-slate-700/80 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm rounded-xl border border-slate-600 transition-colors flex items-center gap-1.5"
+              className="px-3 sm:px-4 py-2 sm:py-2.5 bg-slate-700/80 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm rounded-xl border border-slate-600 transition-colors flex items-center justify-center gap-1.5"
             >
               <ShoppingBag className="w-4 h-4 text-amber-400" />
-              <span>Live Orders Board</span>
+              <span>Live Orders</span>
             </Link>
           </div>
         </div>
@@ -106,9 +106,8 @@ export default function VendorDashboardPage() {
             <div className="text-xl sm:text-2xl font-black text-slate-900 font-heading">
               ₹{metrics.todayRevenue.toLocaleString('en-IN')}
             </div>
-            <p className="text-[11px] text-emerald-600 font-bold flex items-center gap-1 mt-0.5">
-              <span>+18%</span>
-              <span className="text-slate-400 font-normal">vs yesterday</span>
+            <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+              <span>{orders.length} total order{orders.length === 1 ? '' : 's'}</span>
             </p>
           </div>
         </div>

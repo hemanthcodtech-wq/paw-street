@@ -18,7 +18,11 @@ import {
   Zap,
   ArrowRight,
   Camera,
-  Loader2
+  Loader2,
+  HelpCircle,
+  FileText,
+  ChevronRight,
+  RefreshCw
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
@@ -128,7 +132,7 @@ export default function AccountPage() {
   const wishlistedProducts = PRODUCTS.filter(p => wishlist.includes(p.id));
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-20 md:pb-12">
+    <div className="max-w-6xl mx-auto space-y-6 pb-24 md:pb-12">
       
       {/* Top User Profile Header */}
       <div className="bg-white rounded-3xl p-4 sm:p-6 md:p-8 border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
@@ -645,6 +649,42 @@ export default function AccountPage() {
               )}
             </div>
           )}
+
+          {/* Mobile App Support, Legal Policies & Sign Out Card matching AccountScreen */}
+          <div className="md:hidden bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden divide-y divide-slate-100">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('open-pawbot'))}
+              className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors"
+            >
+              <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+                <HelpCircle className="w-4 h-4 text-slate-700" />
+                <span>Help &amp; Pet Care Support (PawBot)</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+            <Link to="/terms" className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
+              <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+                <FileText className="w-4 h-4 text-slate-700" />
+                <span>Terms &amp; Conditions</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </Link>
+            <Link to="/privacy" className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
+              <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+                <ShieldCheck className="w-4 h-4 text-slate-700" />
+                <span>Privacy Policy</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </Link>
+            <Link to="/refund-policy" className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
+              <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+                <RefreshCw className="w-4 h-4 text-slate-700" />
+                <span>Refund Policy</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </Link>
+          </div>
         </main>
       </div>
     </div>

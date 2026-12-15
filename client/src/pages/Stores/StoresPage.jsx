@@ -10,10 +10,12 @@ import {
   Phone, 
   Search, 
   CheckCircle2,
-  ArrowRight
+  ArrowRight,
+  Navigation
 } from 'lucide-react';
 import { api } from '../../services/api';
 import ProductCard from '../../components/product/ProductCard';
+import { useLocationContext } from '../../context/LocationContext';
 
 export default function StoresPage() {
   const { storeId } = useParams();
@@ -23,6 +25,8 @@ export default function StoresPage() {
   const [store, setStore] = useState(null);
   const [storeProducts, setStoreProducts] = useState([]);
   const [selectedStoreCat, setSelectedStoreCat] = useState('All');
+  const [filterNearbyOnly, setFilterNearbyOnly] = useState(false);
+  const { selectedLocation, setIsLocationModalOpen } = useLocationContext();
   const [loading, setLoading] = useState(true);
 
   const normalizeStore = (v) => {
@@ -146,7 +150,7 @@ export default function StoresPage() {
     );
 
     return (
-      <div className="space-y-8 pb-12">
+      <div className="space-y-6 pb-24 md:pb-12">
         {/* Store Profile Header */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs relative overflow-hidden">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -287,21 +291,46 @@ export default function StoresPage() {
   }
 
   // Directory of all stores
+  const parseDistKm = (d) => {
+    const num = parseFloat(String(d || '').replace(/[^\d.]/g, ''));
+    return Number.isFinite(num) ? num : 999;
+  };
   const filteredStores = stores.filter(s =>
     s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     s.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
     s.address.toLowerCase().includes(searchQuery.toLowerCase())
   );
+  const nearbyStores = filteredStores.filter((s) => parseDistKm(s.distance) <= 10);
+  const displayStores = filterNearbyOnly ? nearbyStores : filteredStores;
 
   return (
-    <div className="space-y-6 pb-12">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading font-black text-slate-900 text-2xl sm:text-3xl">
-            Nearby Verified Pet Stores
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Instant 15-20 min delivery from local pet shops & pharmacies in Hyderabad
+    <div className="space-y-5 pb-24 md:pb-12">
+      {/* Header matching StoresScreen in User App on mobile */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="font-heading font-black text-slate-900 text-2xl sm:text-3xl">
+              <span className="md:hidden">Pet Stores</span>
+              <span className="hidden md:inline">Nearby Verified Pet Stores</span>
+            </h1>
+            <button
+              type="button"
+              onClick={() => setIsLocationModalOpen(true)}
+              className="md:hidden inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-1 rounded-full text-[11px] font-bold max-w-[160px] truncate"
+            >
+              <MapPin className="w-3 h-3 text-amber-600 shrink-0" />
+              <span className="truncate">{selectedLocation?.area || 'Change Pin'}</span>
+            </button>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500">
+            <span className="md:hidden">
+              {filterNearbyOnly
+                ? `Showing stores within 10 km of ${selectedLocation?.area || 'your location'}`
+                : `All partner stores • ${filteredStores.length} listed`}
+            </span>
+            <span className="hidden md:inline">
+              Instant 15-20 min delivery from local pet shops &amp; pharmacies near you
+            </span>
           </p>
         </div>
 
@@ -317,8 +346,73 @@ export default function StoresPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredStores.map((store) => (
+      {/* All Stores vs Nearby Filter Tabs (App Parity) */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setFilterNearbyOnly(false)}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold border transition ${
+            !filterNearbyOnly
+              ? 'bg-[#023047] text-white border-[#023047] shadow-2xs'
+              : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'
+          }`}
+        >
+          <Store className="w-3.5 h-3.5" />
+          <span>All Stores ({filteredStores.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterNearbyOnly(true)}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold border transition ${
+            filterNearbyOnly
+              ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-2xs'
+              : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'
+          }`}
+        >
+          <Navigation className="w-3.5 h-3.5" />
+          <span>Nearby ({nearbyStores.length})</span>
+        </button>
+      </div>
+
+      {/* Mobile 2-Column App-Style Grid */}
+      <div className="grid grid-cols-2 gap-3 md:hidden">
+        {displayStores.map((store) => (
+          <Link
+            key={store.id}
+            to={`/store/${store.id}`}
+            className="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-2xs flex flex-col justify-between active:scale-[0.98] transition-transform"
+          >
+            <div>
+              <div className="w-full h-24 rounded-xl bg-slate-50 border border-slate-100 p-1.5 flex items-center justify-center relative mb-2.5 overflow-hidden">
+                <img
+                  src={store.image}
+                  alt={store.name}
+                  className="w-full h-full object-contain"
+                />
+                <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded-md text-[10px] font-black border border-amber-200">
+                  <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
+                  {store.rating}
+                </span>
+              </div>
+              <h3 className="font-heading font-extrabold text-slate-900 text-xs leading-snug line-clamp-1">
+                {store.name}
+              </h3>
+              <p className="text-[10px] text-slate-500 truncate mt-0.5">{store.address || store.category}</p>
+            </div>
+            <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-bold">
+              <span className="text-slate-600 flex items-center gap-0.5 truncate">
+                <MapPin className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                {store.distance}
+              </span>
+              <span className="text-emerald-600 shrink-0">{store.eta}</span>
+            </div>
+          </Link>
+        ))}
+      </div>
+
+      {/* Desktop Detailed Grid */}
+      <div className="hidden md:grid grid-cols-1 md:grid-cols-2 gap-4">
+        {displayStores.map((store) => (
           <div
             key={store.id}
             className="bg-white rounded-3xl p-5 border border-slate-200/80 hover:border-amber-400 hover:shadow-lg transition-all flex flex-col justify-between group"

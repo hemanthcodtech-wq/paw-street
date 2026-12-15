@@ -80,7 +80,7 @@ export default function CartPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-20 md:pb-12">
+    <div className="max-w-6xl mx-auto space-y-6 pb-32 md:pb-12">
       
       {/* Top Breadcrumb & Title */}
       <div className="flex items-center justify-between">
@@ -335,6 +335,28 @@ export default function CartPage() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Mobile App-Style Sticky Checkout Bar above BottomNav */}
+      <div className="md:hidden fixed bottom-[64px] left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+        <div>
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Grand Total</span>
+          <span className="text-lg font-black text-slate-900">₹{finalTotal}</span>
+        </div>
+        <button
+          onClick={() => {
+            if (!user || !user.isLoggedIn) {
+              showToast('🔒 Please sign in to proceed to checkout!');
+              setIsAuthModalOpen(true);
+              return;
+            }
+            navigate('/checkout');
+          }}
+          className="px-5 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] active:scale-95 text-slate-950 font-black text-xs rounded-xl shadow-xs inline-flex items-center gap-1.5"
+        >
+          <span>Checkout</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
       </div>
     </div>
   );

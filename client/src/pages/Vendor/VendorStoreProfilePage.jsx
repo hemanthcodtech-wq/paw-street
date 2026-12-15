@@ -13,7 +13,10 @@ import {
   Phone,
   Mail,
   Building,
-  DollarSign
+  DollarSign,
+  ChevronRight,
+  LogOut,
+  RefreshCw
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
 
@@ -338,6 +341,52 @@ export default function VendorStoreProfilePage() {
             <span className="text-[11px] font-bold text-slate-700 block text-center">Store Profile / Brand Logo</span>
           </div>
         </div>
+      </div>
+
+      {/* Partner Legal Policies & Sign Out Card (matching Partner App VendorProfileScreen) */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden divide-y divide-slate-100">
+        <Link to="/vendor-terms" className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
+          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+            <FileText className="w-4 h-4 text-slate-700" />
+            <span>Vendor Terms &amp; Conditions</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </Link>
+        <Link to="/vendor-privacy" className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
+          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+            <ShieldCheck className="w-4 h-4 text-slate-700" />
+            <span>Vendor Privacy Policy</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </Link>
+        <Link to="/vendor-refund-policy" className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
+          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+            <RefreshCw className="w-4 h-4 text-slate-700" />
+            <span>Vendor Refund Policy</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </Link>
+        <Link
+          to="/vendor/login"
+          onClick={() => {
+            localStorage.removeItem('paw_vendor_token');
+            localStorage.removeItem('paw_token');
+            localStorage.removeItem('paw_user');
+            localStorage.removeItem('paw_vendor_profile');
+            localStorage.removeItem('paw_vendor_products');
+            localStorage.removeItem('paw_vendor_services');
+            localStorage.removeItem('paw_vendor_orders');
+            localStorage.removeItem('paw_vendor_delivery_boys');
+            window.dispatchEvent(new Event('paw_vendor_auth_change'));
+          }}
+          className="w-full px-5 py-3.5 flex items-center justify-between text-rose-600 hover:bg-rose-50 transition-colors"
+        >
+          <div className="flex items-center gap-3 text-xs font-extrabold">
+            <LogOut className="w-4 h-4" />
+            <span>Sign Out of Partner Account</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-rose-400" />
+        </Link>
       </div>
 
     </div>

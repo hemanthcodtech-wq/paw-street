@@ -1,12 +1,16 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Stethoscope,
   Scissors,
   Building,
   Search,
   RefreshCw,
-  Home
+  Home,
+  Store,
+  Truck,
+  Megaphone,
+  ArrowLeft
 } from 'lucide-react';
 import SalonCard from '../../components/service/SalonCard';
 import BookingModal from '../../components/service/BookingModal';
@@ -157,11 +161,82 @@ const TAB_THEME = {
   }
 };
 
+const BASE_HUB_TILES = [
+  {
+    key: 'Pet Store',
+    title: 'Pet Store',
+    description: 'Food, accessories, meds & pets',
+    Icon: Store,
+    bg: 'bg-amber-100/80 border-amber-200',
+    iconBg: 'bg-amber-600',
+    titleColor: 'text-amber-950',
+    badgeText: 'Visit Shop →',
+    to: '/products',
+  },
+  {
+    key: 'Veterinary Clinic',
+    title: 'Veterinary Clinic',
+    description: 'Doctor consult & medical care',
+    Icon: Stethoscope,
+    bg: 'bg-emerald-100/80 border-emerald-200',
+    iconBg: 'bg-emerald-600',
+    titleColor: 'text-emerald-950',
+    badgeText: 'Book Clinic →',
+    to: '/services?tab=clinic',
+  },
+  {
+    key: 'Pet Grooming',
+    title: 'Pet Grooming',
+    description: 'Wash, haircut, bath & spa',
+    Icon: Scissors,
+    bg: 'bg-violet-100/80 border-violet-200',
+    iconBg: 'bg-violet-600',
+    titleColor: 'text-violet-950',
+    badgeText: 'Packages →',
+    to: '/services?tab=grooming',
+  },
+  {
+    key: 'Pet Boarding',
+    title: 'Pet Boarding',
+    description: 'AC/Non-AC hostel & sitting',
+    Icon: Home,
+    bg: 'bg-blue-100/80 border-blue-200',
+    iconBg: 'bg-blue-600',
+    titleColor: 'text-blue-950',
+    badgeText: 'Check Hostels →',
+    to: '/services?tab=boarding',
+  },
+  {
+    key: 'Mobile Pet Van Services',
+    title: 'Mobile Pet Van Services',
+    description: 'Doorstep AC spa & vet van',
+    Icon: Truck,
+    bg: 'bg-orange-100/80 border-orange-200',
+    iconBg: 'bg-orange-600',
+    titleColor: 'text-orange-950',
+    badgeText: 'Book Slot →',
+    to: '/mobile-pet-van',
+  },
+  {
+    key: 'Lost Pet Alert',
+    title: 'Lost Pet Alert',
+    description: '10km radius community SOS',
+    Icon: Megaphone,
+    bg: 'bg-rose-100/80 border-rose-200',
+    iconBg: 'bg-rose-600',
+    titleColor: 'text-rose-950',
+    badgeText: 'SOS Alert →',
+    to: '/lost-pet',
+  },
+];
+
 export default function ServicesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedLocation } = useLocationContext();
 
-  const rawTab = searchParams.get('tab') || 'grooming';
+  const rawTabParam = searchParams.get('tab');
+  const showMobileHub = !rawTabParam;
+  const rawTab = rawTabParam || 'grooming';
   const activeCategoryTab = rawTab === 'clinic' ? 'clinic' : rawTab === 'boarding' ? 'boarding' : 'grooming';
 
   const [locationChannelFilter, setLocationChannelFilter] = useState('all');
@@ -231,7 +306,56 @@ export default function ServicesPage() {
   const ThemeIcon = theme.Icon;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-12">
+    <div className="max-w-7xl mx-auto space-y-6 pb-24 md:pb-12">
+      {/* Mobile App "Our Services" 2-Column Hub (when tapping Services tab directly without ?tab=) */}
+      {showMobileHub && (
+        <div className="md:hidden space-y-4">
+          <div className="pt-1">
+            <h1 className="font-heading font-black text-slate-900 text-2xl">Our Services</h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Choose a service to browse verified vendors, packages & booking slots
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {BASE_HUB_TILES.map((tile) => {
+              const TileIcon = tile.Icon;
+              return (
+                <Link
+                  key={tile.key}
+                  to={tile.to}
+                  className={`rounded-2xl p-3.5 border ${tile.bg} min-h-[158px] flex flex-col justify-between shadow-2xs active:scale-[0.98] transition-transform`}
+                >
+                  <div className={`w-9 h-9 rounded-full ${tile.iconBg} text-white flex items-center justify-center mb-2`}>
+                    <TileIcon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className={`font-heading font-black text-sm leading-snug ${tile.titleColor}`}>{tile.title}</h3>
+                    <p className="text-[11px] text-slate-600 leading-snug mt-0.5 line-clamp-2">{tile.description}</p>
+                  </div>
+                  <span className={`inline-block self-start mt-2.5 px-2.5 py-1 rounded-lg text-[10px] font-extrabold text-white ${tile.iconBg}`}>
+                    {tile.badgeText}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Desktop View (always) & Mobile Category Detail View (when ?tab= is chosen) */}
+      <div className={`${showMobileHub ? 'hidden md:block' : 'block'} space-y-6`}>
+        {!showMobileHub && (
+          <div className="md:hidden">
+            <Link
+              to="/services"
+              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>All Services</span>
+            </Link>
+          </div>
+        )}
+
       {/* Top Category Switcher + Title */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -239,7 +363,7 @@ export default function ServicesPage() {
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{theme.subtitle}</p>
         </div>
 
-        <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0 self-start md:self-center">
+        <div className="flex items-center overflow-x-auto max-w-full bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0 self-start md:self-center">
           {[
             { id: 'clinic', label: 'Veterinary Clinic', Icon: Stethoscope, color: 'text-emerald-600' },
             { id: 'grooming', label: 'Pet Grooming', Icon: Scissors, color: 'text-violet-600' },
@@ -252,7 +376,7 @@ export default function ServicesPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabChange(tab.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                className={`px-3 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap ${
                   active ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -293,7 +417,7 @@ export default function ServicesPage() {
         </div>
 
         {activeCategoryTab !== 'boarding' && (
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+          <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs gap-1">
             {[
               { id: 'all', label: 'All Options' },
               { id: 'home', label: '🏡 At-Home Doorstep' },
@@ -368,6 +492,7 @@ export default function ServicesPage() {
           onClose={() => setSelectedSalon(null)}
         />
       )}
+      </div>
     </div>
   );
 }
