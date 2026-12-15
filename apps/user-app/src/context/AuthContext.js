@@ -107,6 +107,7 @@ export function AuthProvider({ children }) {
         }
 
         const authTok =
+          (await AsyncStorage.getItem('paw_user_token')) ||
           (await AsyncStorage.getItem('paw_token')) ||
           (await AsyncStorage.getItem('token'));
         if (authTok && (expoPushToken || (lat && lng))) {

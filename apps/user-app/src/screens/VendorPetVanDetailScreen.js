@@ -206,6 +206,7 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
     setBooking(true);
     try {
       const token =
+        (await AsyncStorage.getItem('paw_user_token')) ||
         (await AsyncStorage.getItem('paw_token')) ||
         (await AsyncStorage.getItem('token'));
       if (!token) {
