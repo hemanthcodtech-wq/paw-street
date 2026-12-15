@@ -2,36 +2,18 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sparkles,
-  Zap,
-  ShieldCheck,
-  Star,
-  MapPin,
   ChevronRight,
   Truck,
   Store,
   Stethoscope,
   Scissors,
   Home,
-  Megaphone
+  Megaphone,
+  ShoppingBag
 } from 'lucide-react';
-import { PRODUCTS } from '../../data/products';
-import { STORES } from '../../data/stores';
 import ProductCard from '../../components/product/ProductCard';
 import BookingModal from '../../components/service/BookingModal';
-import { useLocationContext } from '../../context/LocationContext';
 import { api } from '../../services/api';
-
-function haversineKm(lat1, lng1, lat2, lng2) {
-  const toRad = (v) => (v * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
-    Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 const APP_BASE_SERVICES = [
   {
@@ -71,8 +53,8 @@ const APP_BASE_SERVICES = [
     cardBg: 'hover:border-blue-300'
   },
   {
-    key: 'Mobile Pet Van Services',
-    name: 'Mobile Pet Van Services',
+    key: 'Mobile Pet Van',
+    name: 'Mobile Pet Van',
     subtitle: 'Doorstep AC spa & vet van',
     to: '/mobile-pet-van',
     Icon: Truck,
@@ -100,12 +82,12 @@ function mapServiceToWebCard(svc) {
       (b.key === 'Veterinary Clinic' && lower.includes('vet')) ||
       (b.key === 'Pet Grooming' && lower.includes('groom')) ||
       (b.key === 'Pet Boarding' && lower.includes('board')) ||
-      (b.key === 'Mobile Pet Van Services' && lower.includes('van'))
+      (b.key === 'Mobile Pet Van' && lower.includes('van'))
   );
   if (preset) {
     return {
       ...preset,
-      name: rawName || preset.name,
+      name: preset.name,
       subtitle: svc?.description ? String(svc.description) : preset.subtitle
     };
   }
@@ -120,66 +102,108 @@ function mapServiceToWebCard(svc) {
   };
 }
 
-function ProductShowcaseRow({ title, viewAllTo, products, emptyMessage }) {
-  return (
-    <section className="space-y-3 sm:space-y-4 mt-8">
-      <div className="flex items-center justify-between">
-        <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
-          {title}
-        </h2>
-        <Link
-          to={viewAllTo}
-          className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-full"
-        >
-          <span>View All</span>
-          <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-        </Link>
-      </div>
+function buildBookingSalonFromService(srv) {
+  const vendorObj = typeof srv.vendor === 'object' && srv.vendor ? srv.vendor : null;
+  const vendorId = vendorObj?._id || srv.vendor || srv.vendorId || '';
+  const vendorStoreName = vendorObj?.storeName || srv.vendorName || srv.provider || 'PAWS NEAR Service Partner';
+  const loc = srv.serviceLocation?.lat ? srv.serviceLocation : vendorObj?.location || {};
+  const rawMode = srv.deliveryMode || srv.deliveryChannel;
+  const mode =
+    rawMode === 'both'
+      ? ['At-Home Service', 'Clinic / Spa Visit']
+      : rawMode === 'home_service' || rawMode === 'home'
+        ? ['At-Home Service']
+        : rawMode === 'clinic_visit' || rawMode === 'clinic'
+          ? ['Clinic / Spa Visit']
+          : ['Clinic / Spa Visit'];
+  const cat = String(srv.serviceCategory || srv.category || '').toLowerCase();
+  const serviceType = /vet|clinic|doctor|vaccin|consult/i.test(cat)
+    ? 'clinic'
+    : /board|hostel|daycare/i.test(cat)
+      ? 'boarding'
+      : 'grooming';
 
-      {products.length > 0 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
-          {products.slice(0, 5).map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      ) : (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-xs sm:text-sm text-slate-500">
-          {emptyMessage}
-        </div>
-      )}
-    </section>
-  );
+  return {
+    id: `${srv._id || srv.id}`,
+    vendorId: vendorId ? vendorId.toString() : '',
+    name: vendorStoreName,
+    type: serviceType,
+    tagline: srv.description || 'Verified pet care service near you',
+    address: [loc.address, loc.city].filter(Boolean).join(', ') || 'Hyderabad',
+    serviceLocation: loc?.lat ? loc : null,
+    rating: vendorObj?.rating || srv.rating || 4.8,
+    reviewsCount: srv.reviewsCount || 0,
+    distance: loc.city || 'Nearby',
+    image: srv.primaryImage || srv.image || srv.images?.[0] || '/images/cat_grooming.jpg',
+    homeServiceEnabled: mode.includes('At-Home Service'),
+    clinicVisitEnabled: mode.includes('Clinic / Spa Visit'),
+    homeVisitingFee: srv.visitingFee ?? vendorObj?.serviceDeliveryModes?.homeServiceFee ?? 0,
+    isPaused: Boolean(srv.isPaused) || srv.isAcceptingBookings === false,
+    isAcceptingBookings: !(Boolean(srv.isPaused) || srv.isAcceptingBookings === false),
+    services: [
+      {
+        id: srv._id || srv.id,
+        _id: srv._id || srv.id,
+        vendorId: vendorId ? vendorId.toString() : '',
+        vendorName: vendorStoreName,
+        name: srv.title || srv.name,
+        desc: srv.description || '',
+        price: Number(srv.price || 0),
+        originalPrice: Number(srv.mrp || srv.price || 0),
+        image: srv.primaryImage || srv.image || srv.images?.[0] || '/images/cat_grooming.jpg',
+        petType: srv.petType || 'Dogs & Cats',
+        serviceModes: mode,
+        deliveryMode: srv.deliveryMode,
+        visitingFee: srv.visitingFee ?? vendorObj?.serviceDeliveryModes?.homeServiceFee ?? 0,
+        serviceType,
+        consultationContact: srv.consultationContact || null,
+        availableSlots: Array.isArray(srv.availableSlots) ? srv.availableSlots : [],
+        variants: Array.isArray(srv.variants) ? srv.variants : [],
+        boardingConfig: srv.boardingConfig || null,
+        isPaused: Boolean(srv.isPaused) || srv.isAcceptingBookings === false,
+        isAcceptingBookings: !(Boolean(srv.isPaused) || srv.isAcceptingBookings === false),
+        serviceLocation: loc?.lat ? loc : null
+      }
+    ]
+  };
 }
 
 export default function HomePage() {
-  const { selectedLocation, setIsLocationModalOpen } = useLocationContext();
   const [selectedSalonForBooking, setSelectedSalonForBooking] = React.useState(null);
   const [cms, setCms] = React.useState(null);
+  const [banners, setBanners] = React.useState([]);
+  const [activeBannerIndex, setActiveBannerIndex] = React.useState(0);
   const [appServices, setAppServices] = React.useState(APP_BASE_SERVICES);
-  const [catalogProducts, setCatalogProducts] = React.useState(PRODUCTS);
-  const [homeStores, setHomeStores] = React.useState(STORES);
-  const [showNearbyStores, setShowNearbyStores] = React.useState(false);
+  const [catalogProducts, setCatalogProducts] = React.useState([]);
 
   React.useEffect(() => {
     let ignore = false;
-    api.getPlatformCms().then(res => {
+
+    api.getPlatformCms().then((res) => {
       if (!ignore && res?.success && res.cms) {
         setCms(res.cms);
       }
     }).catch(() => {});
 
     const apiBase = api.getBaseUrl();
+    fetch(`${apiBase}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!ignore && d?.success && Array.isArray(d.banners)) {
+          setBanners(d.banners.filter((b) => b && b.imageUrl));
+        }
+      })
+      .catch(() => {});
+
     fetch(`${apiBase}/platform/onboarding-config?t=${Date.now()}`, { cache: 'no-store' })
-      .then(r => r.json())
-      .then(d => {
+      .then((r) => r.json())
+      .then((d) => {
         const remote = d?.config?.services;
         if (!ignore && Array.isArray(remote) && remote.length > 0) {
-          const tiles = remote
-            .filter(s => s && s.enabled !== false)
-            .map(mapServiceToWebCard);
-          const hasLostPet = tiles.some(t => t.key === 'Lost Pet Alert');
+          const tiles = remote.filter((s) => s && s.enabled !== false).map(mapServiceToWebCard);
+          const hasLostPet = tiles.some((t) => t.key === 'Lost Pet Alert');
           if (!hasLostPet) {
-            const lostTile = APP_BASE_SERVICES.find(b => b.key === 'Lost Pet Alert');
+            const lostTile = APP_BASE_SERVICES.find((b) => b.key === 'Lost Pet Alert');
             if (lostTile) tiles.push(lostTile);
           }
           setAppServices(tiles);
@@ -187,35 +211,23 @@ export default function HomePage() {
       })
       .catch(() => {});
 
-    api.getVendors().then(res => {
-      if (!ignore && res?.success && Array.isArray(res.vendors)) {
-        setHomeStores(res.vendors.map(vendor => ({
-          id: vendor._id || vendor.id,
-          name: vendor.storeName || vendor.name || 'Local Pet Store',
-          rating: vendor.rating || 4.8,
-          reviewsCount: vendor.reviewsCount || vendor.totalOrders || 0,
-          city: vendor.location?.city || 'Hyderabad',
-          lat: vendor.location?.lat ?? null,
-          lng: vendor.location?.lng ?? null,
-          eta: vendor.isStoreOpen === false ? 'Closed' : '15 min',
-          image: vendor.photos?.storeFront || vendor.photos?.logo || '/images/hero_pets.jpg'
-        })));
-      }
-    }).catch(() => {});
-
-    api.getProducts().then(res => {
+    api.getProducts().then((res) => {
       if (!ignore && res?.success && Array.isArray(res.products)) {
-        setCatalogProducts(res.products.map(product => ({
-          ...product,
-          id: product._id || product.id,
-          _id: product._id || product.id,
-          name: product.title || product.name,
-          image: product.primaryImage || product.image || product.images?.[0] || '/images/prod_drools.jpg',
-          storeName: product.vendorName || product.storeName || 'PAW NEAR Direct',
-          vendorId: product.vendor?._id || product.vendor || product.vendorId || '',
-          inStock: typeof product.stock === 'number' ? product.stock > 0 : product.inStock !== false,
-          tags: Array.isArray(product.tags) ? product.tags : []
-        })));
+        setCatalogProducts(
+          res.products.map((product) => ({
+            ...product,
+            id: product._id || product.id,
+            _id: product._id || product.id,
+            name: product.title || product.name,
+            brand: product.vendor?.storeName || product.vendorName || product.brand || 'PAWS NEAR',
+            provider: product.vendor?.storeName || product.vendorName || product.provider || 'Verified Pet Center',
+            image: product.primaryImage || product.image || product.images?.[0] || '/images/prod_drools.jpg',
+            storeName: product.vendor?.storeName || product.vendorName || product.storeName || 'PAWS NEAR Direct',
+            vendorId: product.vendor?._id || product.vendor || product.vendorId || '',
+            inStock: typeof product.stock === 'number' ? product.stock > 0 : product.inStock !== false,
+            tags: Array.isArray(product.tags) ? product.tags : []
+          }))
+        );
       }
     }).catch(() => {});
 
@@ -224,54 +236,72 @@ export default function HomePage() {
     };
   }, []);
 
-  const hasUserPin = selectedLocation?.lat != null && selectedLocation?.lng != null;
-  const storesToDisplay = React.useMemo(() => {
-    const withDist = homeStores.map(store => {
-      if (hasUserPin && store.lat != null && store.lng != null) {
-        const km = haversineKm(Number(selectedLocation.lat), Number(selectedLocation.lng), Number(store.lat), Number(store.lng));
-        return { ...store, distanceKm: km };
-      }
-      return { ...store, distanceKm: null };
-    });
-
-    const filtered = hasUserPin
-      ? withDist.filter(s => s.distanceKm == null || s.distanceKm <= 15)
-      : withDist;
-
-    return filtered.sort((a, b) => {
-      if (a.distanceKm != null && b.distanceKm != null) return a.distanceKm - b.distanceKm;
-      if (a.distanceKm != null) return -1;
-      if (b.distanceKm != null) return 1;
-      return 0;
-    });
-  }, [homeStores, hasUserPin, selectedLocation?.lat, selectedLocation?.lng]);
-
-  const handleNearbyClick = () => {
-    if (!showNearbyStores && !hasUserPin) {
-      setIsLocationModalOpen(true);
+  // Rotate banners cleanly like App Home
+  React.useEffect(() => {
+    if (banners.length <= 1) {
+      setActiveBannerIndex(0);
+      return;
     }
-    setShowNearbyStores(prev => !prev);
-  };
+    const timer = setInterval(() => {
+      setActiveBannerIndex((prev) => (prev + 1) % banners.length);
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [banners.length]);
 
-  const nonServiceProducts = React.useMemo(
-    () => catalogProducts.filter(p => p.type !== 'service' && !p.isService),
+  const retailProducts = React.useMemo(
+    () => catalogProducts.filter((p) => p.type !== 'service' && !p.isService && !String(p.category || '').toLowerCase().startsWith('service')),
     [catalogProducts]
   );
 
-  const petFoodProducts = React.useMemo(
-    () => nonServiceProducts.filter(p => String(p.category || '').toLowerCase().includes('food')).slice(0, 5),
-    [nonServiceProducts]
+  // Popular Pet Essentials (vendor-marked products, newest first — exact parity with App)
+  const popularEssentialsList = React.useMemo(() => {
+    return retailProducts
+      .filter((p) => {
+        const c = String(p.category || '').toLowerCase();
+        if (c.includes('pets for sale') || c.includes('pet-sale')) return false;
+        return Boolean(p.isPopularEssential);
+      })
+      .sort((a, b) => {
+        const tA = new Date(a.popularEssentialAddedAt || a.updatedAt || a.createdAt || 0).getTime() || 0;
+        const tB = new Date(b.popularEssentialAddedAt || b.updatedAt || b.createdAt || 0).getTime() || 0;
+        return tB - tA;
+      });
+  }, [retailProducts]);
+
+  // Split into up to 5 horizontal rows for Mobile view matching User App
+  const popularEssentialRows = React.useMemo(() => {
+    if (popularEssentialsList.length === 0) return [];
+    const maxRows = 5;
+    const perRow = Math.max(2, Math.ceil(popularEssentialsList.length / maxRows));
+    const rows = [];
+    for (let i = 0; i < popularEssentialsList.length && rows.length < maxRows; i += perRow) {
+      rows.push(popularEssentialsList.slice(i, i + perRow));
+    }
+    return rows;
+  }, [popularEssentialsList]);
+
+  // Pets for Sale (up to 10 items, 2 horizontal rows of 5 on Mobile matching User App)
+  const petsForSaleList = React.useMemo(() => {
+    return retailProducts
+      .filter((p) => {
+        const c = String(p.category || '').toLowerCase();
+        return c.includes('pets for sale') || c.includes('pet-sale') || c.includes('pet for sale');
+      })
+      .slice(0, 10);
+  }, [retailProducts]);
+
+  const petSaleRows = React.useMemo(
+    () => [petsForSaleList.slice(0, 5), petsForSaleList.slice(5, 10)].filter((r) => r.length > 0),
+    [petsForSaleList]
   );
 
-  const petsForSaleProducts = React.useMemo(
-    () => nonServiceProducts.filter(p => {
-      const cat = String(p.category || '').toLowerCase();
-      return cat.includes('pet-sale') || cat.includes('pets for sale') || cat.includes('pet for sale');
-    }).slice(0, 5),
-    [nonServiceProducts]
+  // Live Pet Care Services (exact parity with App "Book Pet Care Services")
+  const liveServices = React.useMemo(
+    () => catalogProducts.filter((p) => p.type === 'service' || p.isService).slice(0, 8),
+    [catalogProducts]
   );
 
-  const activeCoupons = (cms?.coupons || []).filter(c => c.isActive !== false);
+  const activeCoupons = (cms?.coupons || []).filter((c) => c.isActive !== false);
   const activeAnnouncement =
     cms?.topAnnouncement?.isActive === true &&
     String(cms?.topAnnouncement?.text || '').trim() &&
@@ -279,8 +309,10 @@ export default function HomePage() {
       ? cms.topAnnouncement
       : null;
 
+  const currentBanner = banners.length > 0 ? banners[activeBannerIndex % banners.length] : null;
+
   return (
-    <div className="space-y-6 sm:space-y-8 md:space-y-12 pb-16 md:pb-12">
+    <div className="space-y-6 sm:space-y-8 md:space-y-10 pb-16 md:pb-12">
       {activeAnnouncement && (
         <Link
           to={activeAnnouncement.link || '/products'}
@@ -290,204 +322,298 @@ export default function HomePage() {
         </Link>
       )}
 
-      {/* 1. Hero Section ("Everything Your Pet Needs, Near You!") */}
-      <section className="relative overflow-hidden bg-[#FDF8EE] -mx-3.5 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-6 sm:py-10 md:py-12 mb-4">
-        <div className="absolute top-2 right-4 sm:top-6 sm:right-6 pointer-events-none opacity-25 text-amber-500 z-0">
-          <svg className="w-16 h-16 sm:w-24 sm:h-24 fill-amber-500" viewBox="0 0 24 24">
-            <path d="M12 8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zm-4.5.5a2 2 0 100-4 2 2 0 000 4zm9 0a2 2 0 100-4 2 2 0 000 4zM5.5 12a1.8 1.8 0 100-3.6 1.8 1.8 0 000 3.6zm13 0a1.8 1.8 0 100-3.6 1.8 1.8 0 000 3.6zM12 10.5c-3.2 0-6 2.2-6 5.5 0 2.8 2.5 5 6 5s6-2.2 6-5.5c0-3.3-2.8-5.5-6-5.5z" />
-          </svg>
+      {/* 1A. Mobile View Top Banner — Exact User App Mobile Banner */}
+      <section className="md:hidden">
+        <div className="relative w-full h-[190px] rounded-2xl overflow-hidden bg-slate-900 shadow-sm">
+          <Link to="/products" className="block w-full h-full">
+            {currentBanner?.imageUrl ? (
+              <img
+                src={currentBanner.imageUrl}
+                alt="PAWS NEAR"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full bg-[#FDF8EE] flex items-center justify-center p-4">
+                <img
+                  src="/images/hero_pets_transparent.png"
+                  alt="PAWS NEAR"
+                  className="h-full w-auto object-contain"
+                />
+              </div>
+            )}
+          </Link>
+
+          <Link
+            to="/products"
+            className="absolute bottom-3 right-3 bg-[#FFB703] text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl shadow-md inline-flex items-center gap-1.5"
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span>Shop Now →</span>
+          </Link>
         </div>
 
-        <div className="max-w-7xl mx-auto flex flex-row items-center justify-between relative z-10">
-          <div className="w-[55%] sm:w-1/2 flex flex-col justify-center space-y-2 sm:space-y-4 py-2 sm:py-4">
-            <h1 className="font-heading font-black text-slate-900 text-[22px] leading-[1.15] sm:text-4xl md:text-5xl lg:text-6xl tracking-tight">
+        {banners.length > 1 && (
+          <div className="flex justify-center items-center gap-1.5 mt-2">
+            {banners.map((b, i) => (
+              <button
+                key={b.id || i}
+                type="button"
+                aria-label={`Banner ${i + 1}`}
+                onClick={() => setActiveBannerIndex(i)}
+                className={`h-1.5 rounded-full transition-all ${
+                  activeBannerIndex % banners.length === i ? 'w-5 bg-slate-900' : 'w-1.5 bg-slate-300'
+                }`}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 1B. Desktop View Hero ("Everything Your Pet Needs, Near You!" + Compact App Banners on Right) */}
+      <section className="hidden md:block relative overflow-hidden bg-[#FDF8EE] -mx-3.5 sm:-mx-6 lg:-mx-8 px-6 lg:px-8 py-8 lg:py-10 rounded-b-3xl">
+        <div className="max-w-7xl mx-auto flex flex-row items-center justify-between gap-8 relative z-10">
+          <div className="w-1/2 flex flex-col justify-center space-y-4">
+            <h1 className="font-heading font-black text-slate-900 text-4xl lg:text-5xl xl:text-6xl leading-[1.12] tracking-tight">
               Everything Your <br />
               <span className="text-[#E5A015]">Pet Needs,</span> <br />
               Near You!
             </h1>
-            <p className="text-slate-600 text-[11px] sm:text-sm md:text-base max-w-[180px] sm:max-w-md leading-snug font-normal">
+            <p className="text-slate-600 text-sm lg:text-base max-w-md leading-snug font-normal">
               Shop food, accessories, medicines &amp; more. Care. Love. Paws Near.
             </p>
-            <div className="pt-2 sm:pt-4">
+            <div className="pt-2">
               <Link
                 to="/products"
-                className="px-5 py-2 sm:px-7 sm:py-3 bg-[#E5A015] hover:bg-[#D49010] active:scale-95 text-slate-950 font-bold text-xs sm:text-base rounded-lg sm:rounded-xl shadow-xs hover:shadow-md transition-all inline-flex items-center"
+                className="px-7 py-3 bg-[#E5A015] hover:bg-[#D49010] active:scale-95 text-slate-950 font-bold text-base rounded-xl shadow-xs hover:shadow-md transition-all inline-flex items-center"
               >
                 Shop Now
               </Link>
             </div>
           </div>
 
-          <div className="w-[45%] sm:w-1/2 relative flex justify-end items-end h-[160px] sm:h-[280px] md:h-[360px]">
-            <img
-              src="/images/hero_pets_transparent.png"
-              alt="Golden Retriever Dog and Cat"
-              className="absolute bottom-[-10%] sm:bottom-0 right-[-10%] sm:right-0 h-[115%] sm:h-full w-auto object-contain transform origin-bottom transition-transform duration-500 max-w-none"
-            />
+          {/* Compact App Banners Box replacing static dog/cat image */}
+          <div className="w-1/2 flex flex-col items-end">
+            <div className="relative w-full max-w-[440px] aspect-[2/1] rounded-2xl overflow-hidden bg-white shadow-md border border-amber-200/80">
+              <Link to="/products" className="block w-full h-full">
+                {currentBanner?.imageUrl ? (
+                  <img
+                    src={currentBanner.imageUrl}
+                    alt="PAWS NEAR Banner"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center p-2 bg-[#FDF8EE]">
+                    <img
+                      src="/images/hero_pets_transparent.png"
+                      alt="PAWS NEAR"
+                      className="h-full w-auto object-contain"
+                    />
+                  </div>
+                )}
+              </Link>
+
+              <Link
+                to="/products"
+                className="absolute bottom-2.5 right-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-lg shadow-md inline-flex items-center gap-1 transition-colors"
+              >
+                <ShoppingBag className="w-3 h-3" />
+                <span>Shop Now →</span>
+              </Link>
+            </div>
+
+            {banners.length > 1 && (
+              <div className="w-full max-w-[440px] flex justify-center items-center gap-1.5 mt-2.5">
+                {banners.map((b, i) => (
+                  <button
+                    key={b.id || i}
+                    type="button"
+                    aria-label={`Banner ${i + 1}`}
+                    onClick={() => setActiveBannerIndex(i)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      activeBannerIndex % banners.length === i ? 'w-5 bg-slate-900' : 'w-1.5 bg-slate-300'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/* 2. Platform Services matching App Services ("What does your pet need?") */}
+      {/* 2. Popular Pet Services (3x2 on Mobile matching User App, 6-col on Desktop) */}
       <section className="space-y-3 sm:space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
-            What does your pet need?
+            Popular Pet Services
           </h2>
           <Link
             to="/services"
-            className="text-xs sm:text-sm font-medium text-slate-700 hover:text-[#E5A015] flex items-center gap-1 group transition-colors"
+            className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors"
           >
-            <span>Explore Services</span>
-            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            <span>Explore More →</span>
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4">
+        <div className="grid grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-4">
           {appServices.map((srv) => {
             const IconComponent = srv.Icon || Sparkles;
             return (
               <Link
                 key={srv.key}
                 to={srv.to}
-                className={`group bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-100 ${srv.cardBg || 'hover:border-amber-300'} shadow-sm hover:shadow-md transition-all duration-300 flex flex-col items-center text-center`}
+                className={`group bg-white rounded-2xl p-2.5 sm:p-4 border border-amber-200/80 ${srv.cardBg || 'hover:border-amber-300'} shadow-xs hover:shadow-md transition-all duration-200 flex flex-col items-center justify-between text-center min-h-[104px] sm:min-h-[128px]`}
               >
-                <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl ${srv.iconBg || 'bg-amber-100 text-amber-700'} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform duration-300`}>
-                  <IconComponent className="w-6 h-6 sm:w-7 sm:h-7" />
-                </div>
-                <h3 className="font-heading font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#E5A015] transition-colors line-clamp-1">
+                <h3 className="font-heading font-extrabold text-[11px] sm:text-sm text-slate-900 group-hover:text-[#E5A015] transition-colors leading-tight line-clamp-2">
                   {srv.name}
                 </h3>
-                {!!srv.subtitle && (
-                  <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-snug">
-                    {srv.subtitle}
-                  </p>
-                )}
+                <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl ${srv.iconBg || 'bg-amber-100 text-amber-700'} flex items-center justify-center mt-2 group-hover:scale-105 transition-transform`}>
+                  <IconComponent className="w-6 h-6 sm:w-7 sm:h-7" />
+                </div>
               </Link>
             );
           })}
         </div>
       </section>
 
-      {/* 3. Top Vendors Nearby (only shows 4-5 stores when Nearby button is clicked) */}
-      <section className="space-y-3 sm:space-y-4 mt-8">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
+      {/* 3. Popular Pet Essentials (Vendor-marked products, newest first — matches User App Home) */}
+      {popularEssentialsList.length > 0 && (
+        <section className="space-y-3 sm:space-y-4">
+          <div className="flex items-center justify-between">
             <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
-              Top vendors nearby
+              Popular Pet Essentials
             </h2>
-            <button
-              type="button"
-              onClick={handleNearbyClick}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all border ${
-                showNearbyStores
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 border-amber-400 shadow-xs'
-              }`}
+            <Link
+              to="/products"
+              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors"
             >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>Nearby</span>
-            </button>
+              <span>See All →</span>
+            </Link>
           </div>
-          <Link
-            to="/stores"
-            className="text-xs sm:text-sm font-medium text-slate-700 hover:text-[#E5A015] flex items-center gap-1 group transition-colors"
-          >
-            <span>View all</span>
-            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-          </Link>
-        </div>
 
-        {showNearbyStores ? (
-          <div className="flex overflow-x-auto gap-3 sm:gap-4 pb-2 snap-x hide-scrollbar -mx-2 px-2">
-            {storesToDisplay.slice(0, 5).map((store, i) => {
-              const isFirst = i === 0;
-              const logoBg = isFirst ? 'bg-amber-400' : 'bg-teal-500';
-              const logoText = isFirst ? 'text-slate-900' : 'text-white';
+          {/* Mobile View: Horizontal Rows matching App */}
+          <div className="md:hidden space-y-3">
+            {popularEssentialRows.map((rowItems, rIdx) => (
+              <div key={`ess-row-${rIdx}`} className="flex overflow-x-auto gap-2.5 pb-1 hide-scrollbar">
+                {rowItems.map((product) => (
+                  <div key={product.id} className="w-[46%] min-w-[162px] shrink-0">
+                    <ProductCard product={product} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
 
+          {/* Desktop View: Crisp 5-Column Grid */}
+          <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {popularEssentialsList.slice(0, 15).map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 4. Pets for Sale (Matches User App Home) */}
+      {petsForSaleList.length > 0 && (
+        <section className="space-y-3 sm:space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
+              🐾 Pets for Sale
+            </h2>
+            <Link
+              to="/category/pet-sale"
+              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors"
+            >
+              <span>View More →</span>
+            </Link>
+          </div>
+
+          {/* Mobile View: 2 Horizontal Scrollable Rows */}
+          <div className="md:hidden space-y-3">
+            {petSaleRows.map((rowItems, rIdx) => (
+              <div key={`pet-row-${rIdx}`} className="flex overflow-x-auto gap-2.5 pb-1 hide-scrollbar">
+                {rowItems.map((product) => (
+                  <div key={product.id} className="w-[46%] min-w-[162px] shrink-0">
+                    <ProductCard product={product} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop View: Crisp 5-Column Grid */}
+          <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {petsForSaleList.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 5. Book Pet Care Services (Matches User App Home) */}
+      {liveServices.length > 0 && (
+        <section className="space-y-3 sm:space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
+              Book Pet Care Services
+            </h2>
+            <Link
+              to="/services"
+              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors"
+            >
+              <span>All Services →</span>
+            </Link>
+          </div>
+
+          <div className="flex md:grid md:grid-cols-3 lg:grid-cols-4 overflow-x-auto md:overflow-visible gap-3 sm:gap-4 pb-1 hide-scrollbar">
+            {liveServices.map((srv) => {
+              const isPaused =
+                Boolean(srv.isPaused) ||
+                srv.isAcceptingBookings === false ||
+                (typeof srv.stock === 'number' && srv.stock <= 0);
               return (
-                <Link
-                  to={`/store/${store.id}`}
-                  key={store.id}
-                  className="w-[260px] sm:w-[290px] snap-start flex-shrink-0 bg-white rounded-[20px] border border-slate-200 p-3 flex gap-3 items-center shadow-sm hover:shadow-md transition-shadow"
+                <div
+                  key={srv.id}
+                  onClick={() => {
+                    if (!isPaused) setSelectedSalonForBooking(buildBookingSalonFromService(srv));
+                  }}
+                  className={`w-[220px] md:w-auto shrink-0 bg-white rounded-2xl border p-3.5 flex flex-col justify-between gap-3 transition-all ${
+                    isPaused
+                      ? 'border-rose-200 bg-rose-50/20 cursor-not-allowed'
+                      : 'border-slate-200 hover:border-[#E5A015] hover:shadow-md cursor-pointer'
+                  }`}
                 >
-                  <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-center text-[10px] leading-tight shrink-0 shadow-inner ${logoBg} ${logoText} overflow-hidden`}>
-                    {isFirst ? (
-                      <div className="flex flex-col items-center">
-                        <div className="flex gap-0.5 mb-0.5">
-                          <span className="text-xs">🐶</span>
-                          <span className="text-xs">🐱</span>
-                        </div>
-                        <span className="font-black tracking-tight leading-none px-1 truncate max-w-[44px]">{store.name.split(' ')[0]}</span>
-                      </div>
-                    ) : (
-                      <span className="px-1 text-xs truncate max-w-[44px]">{store.name.split(' ')[0]}</span>
-                    )}
-                  </div>
-
-                  <div className="flex-1 flex flex-col justify-center min-w-0">
-                    <div className="flex items-center gap-1">
-                      <h4 className="font-bold text-slate-900 text-sm truncate">{store.name}</h4>
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 fill-emerald-100 shrink-0" />
+                  <div className="space-y-2.5">
+                    <div className="w-full h-36 rounded-xl bg-slate-50 border border-slate-100 overflow-hidden flex items-center justify-center p-1">
+                      <img
+                        src={srv.image}
+                        alt={srv.name}
+                        className="w-full h-full object-contain"
+                      />
                     </div>
-                    <div className="flex items-center gap-1 text-[10px] text-slate-500 mt-0.5 whitespace-nowrap">
-                      <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
-                      <span className="font-bold text-slate-700">{store.rating}</span>
-                      <span>({store.reviewsCount > 999 ? '1.2k' : store.reviewsCount})</span>
-                      <span className="w-1 h-1 rounded-full bg-slate-300 mx-0.5"></span>
-                      <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                      <span>{store.distanceKm != null ? `${store.distanceKm.toFixed(1)} km` : store.city}</span>
-                    </div>
-                    <div className="flex items-center gap-1 mt-1.5 text-emerald-600 font-bold text-[10px] bg-emerald-50 w-fit px-1.5 py-0.5 rounded-md">
-                      <Zap className="w-3 h-3 fill-emerald-600" />
-                      <span>{store.eta === 'Closed' ? 'Closed' : `${store.eta} delivery`}</span>
+                    <div>
+                      <h3 className="font-heading font-black text-slate-900 text-sm line-clamp-1">{srv.name}</h3>
+                      <p className={`text-xs mt-0.5 line-clamp-1 ${isPaused ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>
+                        {isPaused ? 'Appointments currently not available' : srv.provider}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-slate-100 bg-slate-50 p-0.5 flex items-center justify-center">
-                    <img src={store.image} alt={store.name} className="w-full h-full object-contain" />
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <span className="font-heading font-black text-slate-900 text-sm">From ₹{srv.price || 0}</span>
+                    <span
+                      className={`px-3 py-1 rounded-lg text-xs font-black ${
+                        isPaused ? 'bg-rose-100 text-rose-700' : 'bg-[#FFB703] text-slate-950'
+                      }`}
+                    >
+                      {isPaused ? 'Unavailable' : 'Book'}
+                    </span>
                   </div>
-                </Link>
+                </div>
               );
             })}
-            {storesToDisplay.length === 0 && (
-              <p className="w-full py-6 text-center text-sm text-slate-400">
-                No approved vendors found within 15 km of your pinned location.
-              </p>
-            )}
           </div>
-        ) : (
-          <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm text-slate-500 font-medium text-center sm:text-left">
-              Click <strong className="text-slate-800">Nearby</strong> above to load verified pet stores closest to your location.
-            </p>
-            <button
-              type="button"
-              onClick={handleNearbyClick}
-              className="px-4 py-2 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shrink-0"
-            >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>Show Nearby Stores</span>
-            </button>
-          </div>
-        )}
-      </section>
-
-      {/* 4. Pet Food Section (4-5 items + View All to Shop Page) */}
-      <ProductShowcaseRow
-        title="Pet Food"
-        viewAllTo="/products?category=Food"
-        products={petFoodProducts}
-        emptyMessage="No pet food items added yet."
-      />
-
-      {/* 5. Pets For Sale Section (4-5 items + View All to Shop Page) */}
-      <ProductShowcaseRow
-        title="Pets For Sale"
-        viewAllTo="/products?category=Pets%20for%20Sale"
-        products={petsForSaleProducts}
-        emptyMessage="No pets listed for sale yet."
-      />
+        </section>
+      )}
 
       {selectedSalonForBooking && (
         <BookingModal
