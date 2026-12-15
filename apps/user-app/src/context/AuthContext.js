@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
@@ -31,6 +31,7 @@ export function AuthProvider({ children }) {
     label: ''
   });
   const [loading, setLoading] = useState(true);
+  const explicitLoggedOutRef = useRef(false);
 
   const isValidSavedLocation = (loc) =>
     Boolean(loc && ((loc.lat != null && loc.lng != null) || (loc.area && loc.area !== 'Select Location')));
@@ -128,6 +129,22 @@ export function AuthProvider({ children }) {
 
   const loadSavedSession = async () => {
     try {
+      const explicitOut = await AsyncStorage.getItem('paw_explicit_logout');
+      if (explicitOut === 'true') {
+        explicitLoggedOutRef.current = true;
+        await AsyncStorage.multiRemove([
+          'paw_user_token',
+          'paw_user_profile',
+          'paw_token',
+          'token',
+          'paw_user'
+        ]).catch(() => {});
+        setUser(null);
+        setIsLoggedIn(false);
+        setPets([]);
+        return;
+      }
+
       const [savedUser, savedLocRaw, tok1, tok2, tok3] = await Promise.all([
         AsyncStorage.getItem('paw_user_profile'),
         AsyncStorage.getItem('paw_saved_location'),
@@ -177,6 +194,7 @@ export function AuthProvider({ children }) {
         })
           .then((r) => r.json())
           .then(async (res) => {
+            if (explicitLoggedOutRef.current) return;
             const remoteUser = res?.user || res?.data;
             const rp = remoteUser?.pinnedLocation;
             if (isValidSavedLocation(rp)) {
@@ -228,6 +246,8 @@ export function AuthProvider({ children }) {
   const login = async (emailOrPhone, password) => {
     const res = await api.login(emailOrPhone, password);
     if (res.success && res.user) {
+      explicitLoggedOutRef.current = false;
+      await AsyncStorage.removeItem('paw_explicit_logout').catch(() => {});
       setUser(res.user);
       setIsLoggedIn(true);
       setPets(Array.isArray(res.user.pets) ? res.user.pets : []);
@@ -239,6 +259,8 @@ export function AuthProvider({ children }) {
   };
 
   const loginWithTokenAndUser = async (token, userData) => {
+    explicitLoggedOutRef.current = false;
+    await AsyncStorage.removeItem('paw_explicit_logout').catch(() => {});
     setUser(userData);
     setIsLoggedIn(true);
     setPets(Array.isArray(userData.pets) ? userData.pets : []);
@@ -249,6 +271,8 @@ export function AuthProvider({ children }) {
 
   const register = async (userData) => {
     const res = await api.register(userData);
+    explicitLoggedOutRef.current = false;
+    await AsyncStorage.removeItem('paw_explicit_logout').catch(() => {});
     const savedUser = {
       ...res.user,
       pets: userData.petName ? [{
@@ -272,21 +296,32 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    try {
-      await GoogleSignin.signOut();
-    } catch (e) {}
-    try {
-      await AsyncStorage.multiRemove([
-        'paw_user_token',
-        'paw_user_profile',
-        'paw_token',
-        'token',
-        'paw_user'
-      ]);
-    } catch (e) {}
+    explicitLoggedOutRef.current = true;
     setIsLoggedIn(false);
     setUser(null);
     setPets([]);
+
+    const authKeys = [
+      'paw_user_token',
+      'paw_user_profile',
+      'paw_token',
+      'token',
+      'paw_user'
+    ];
+    try {
+      await AsyncStorage.setItem('paw_explicit_logout', 'true');
+    } catch (e) {}
+    try {
+      await AsyncStorage.multiRemove(authKeys);
+    } catch (e) {
+      await Promise.all(authKeys.map((k) => AsyncStorage.removeItem(k).catch(() => {})));
+    }
+    try {
+      await Promise.race([
+        GoogleSignin.signOut().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
+    } catch (e) {}
   };
 
   const addPet = async (petData) => {

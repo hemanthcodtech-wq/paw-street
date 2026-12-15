@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "com.pawnear.user",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#FAF7F2"
@@ -31,7 +32,8 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/5032f132-1d36-4600-bdc8-7385f668db8c"
+      "url": "https://u.expo.dev/5032f132-1d36-4600-bdc8-7385f668db8c",
+      "fallbackToCacheTimeout": 10000
     },
     "owner": "neelaakhil143",
     "extra": {

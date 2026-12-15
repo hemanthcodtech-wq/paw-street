@@ -18,6 +18,22 @@ export function PartnerAuthProvider({ children }) {
 
   const loadSavedSession = async () => {
     try {
+      const explicitOut = await AsyncStorage.getItem('paw_partner_explicit_logout');
+      if (explicitOut === 'true') {
+        await AsyncStorage.multiRemove([
+          'paw_partner_token',
+          'paw_partner_user',
+          'paw_partner_role',
+          'partnerToken',
+          'paw_vendor_token',
+          'token'
+        ]).catch(() => {});
+        setPartnerUser(null);
+        setPartnerToken(null);
+        setIsLoggedIn(false);
+        return;
+      }
+
       const [savedRole, savedUser, savedToken] = await Promise.all([
         AsyncStorage.getItem('paw_partner_role'),
         AsyncStorage.getItem('paw_partner_user'),
@@ -55,6 +71,7 @@ export function PartnerAuthProvider({ children }) {
   const loginPartner = async (email, password, role) => {
     const res = await partnerApi.partnerLogin(email, password, role);
     if (res.success && res.user) {
+      await AsyncStorage.removeItem('paw_partner_explicit_logout').catch(() => {});
       const tok = await AsyncStorage.getItem('paw_partner_token');
       setPartnerRole(role);
       setPartnerUser(res.user);
@@ -68,6 +85,7 @@ export function PartnerAuthProvider({ children }) {
 
   const loginPartnerWithTokenAndUser = async (token, user, role) => {
     const targetRole = role || 'vendor';
+    await AsyncStorage.removeItem('paw_partner_explicit_logout').catch(() => {});
     setPartnerRole(targetRole);
     setPartnerUser(user);
     setPartnerToken(token);
@@ -107,6 +125,7 @@ export function PartnerAuthProvider({ children }) {
       };
     }
 
+    await AsyncStorage.removeItem('paw_partner_explicit_logout').catch(() => {});
     setPartnerRole(role);
     setPartnerUser(newUser);
     if (res.token) setPartnerToken(res.token);
@@ -135,26 +154,35 @@ export function PartnerAuthProvider({ children }) {
   };
 
   const logoutPartner = async () => {
+    setPartnerUser(null);
+    setPartnerToken(null);
+    setIsLoggedIn(false);
+
+    const authKeys = [
+      'paw_partner_token',
+      'paw_partner_user',
+      'paw_partner_role',
+      'partnerToken',
+      'paw_vendor_token',
+      'token',
+      'paw_vendor_products_cache'
+    ];
     try {
-      await GoogleSignin.signOut();
+      await AsyncStorage.setItem('paw_partner_explicit_logout', 'true');
     } catch (e) {}
     try {
       const allKeys = await AsyncStorage.getAllKeys();
       const cacheKeys = allKeys.filter((k) => k.startsWith('paw_vendor_products_cache'));
-      await AsyncStorage.multiRemove([
-        'paw_partner_token',
-        'paw_partner_user',
-        'paw_partner_role',
-        'partnerToken',
-        'paw_vendor_token',
-        'token',
-        'paw_vendor_products_cache',
-        ...cacheKeys
+      await AsyncStorage.multiRemove([...authKeys, ...cacheKeys]);
+    } catch (e) {
+      await Promise.all(authKeys.map((k) => AsyncStorage.removeItem(k).catch(() => {})));
+    }
+    try {
+      await Promise.race([
+        GoogleSignin.signOut().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 600)),
       ]);
     } catch (e) {}
-    setPartnerUser(null);
-    setPartnerToken(null);
-    setIsLoggedIn(false);
   };
 
   return (

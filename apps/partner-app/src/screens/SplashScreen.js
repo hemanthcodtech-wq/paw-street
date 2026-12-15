@@ -8,6 +8,19 @@ export default function SplashScreen({ navigation }) {
 
   const navigateNext = async () => {
     try {
+      const explicitOut = await AsyncStorage.getItem('paw_partner_explicit_logout');
+      if (explicitOut === 'true') {
+        await AsyncStorage.multiRemove([
+          'paw_partner_token',
+          'paw_partner_user',
+          'paw_partner_role',
+          'partnerToken',
+          'paw_vendor_token',
+          'token'
+        ]).catch(() => {});
+        navigation.replace('PartnerWelcome');
+        return;
+      }
       const token = await AsyncStorage.getItem('paw_partner_token');
       const user = await AsyncStorage.getItem('paw_partner_user');
       if (token && user) {

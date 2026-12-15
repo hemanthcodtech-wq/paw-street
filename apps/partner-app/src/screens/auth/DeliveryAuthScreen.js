@@ -117,7 +117,10 @@ export default function DeliveryAuthScreen({ navigation }) {
 
     const sub = Linking.addEventListener('url', handleUrlEvent);
     Linking.getInitialURL().then((initUrl) => {
-      if (initUrl) handleAuthUrl(initUrl);
+      if (initUrl && globalThis.__pawLastRiderInitUrl !== initUrl) {
+        globalThis.__pawLastRiderInitUrl = initUrl;
+        handleAuthUrl(initUrl);
+      }
     });
 
     return () => {
@@ -199,8 +202,14 @@ export default function DeliveryAuthScreen({ navigation }) {
 
   return (
     <SafeScreen backgroundColor="#FAF7F2">
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView enabled={Platform.OS === 'ios'} style={{ flex: 1 }} behavior="padding">
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 48 }]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        showsVerticalScrollIndicator={false}
+      >
       {/* Top Header with Back Navigation */}
       <View style={styles.topNavRow}>
         <TouchableOpacity

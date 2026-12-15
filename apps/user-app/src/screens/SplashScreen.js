@@ -8,6 +8,18 @@ export default function SplashScreen({ navigation }) {
 
   const navigateNext = async () => {
     try {
+      const explicitOut = await AsyncStorage.getItem('paw_explicit_logout');
+      if (explicitOut === 'true') {
+        await AsyncStorage.multiRemove([
+          'paw_user_token',
+          'paw_user_profile',
+          'paw_token',
+          'token',
+          'paw_user'
+        ]).catch(() => {});
+        navigation.replace('Auth');
+        return;
+      }
       const token = await AsyncStorage.getItem('paw_user_token');
       const user = await AsyncStorage.getItem('paw_user_profile');
       if (token && user) {

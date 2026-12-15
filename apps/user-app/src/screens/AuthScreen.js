@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Linking, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+
+let lastConsumedAuthUrl = null;
 
 export default function AuthScreen({ navigation }) {
   const { login, register, loginWithTokenAndUser } = useAuth();
@@ -14,9 +16,14 @@ export default function AuthScreen({ navigation }) {
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [petName, setPetName] = useState('');
-  const [petBreed, setPetBreed] = useState('');
   const [loading, setLoading] = useState(false);
+  const scrollRef = useRef(null);
+
+  const scrollToOffset = (y) => {
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y, animated: true });
+    }, 160);
+  };
 
   const handleAuthUrl = useCallback((url) => {
     if (!url) return;
@@ -59,7 +66,10 @@ export default function AuthScreen({ navigation }) {
 
     const sub = Linking.addEventListener('url', handleUrlEvent);
     Linking.getInitialURL().then((initUrl) => {
-      if (initUrl) handleAuthUrl(initUrl);
+      if (initUrl && lastConsumedAuthUrl !== initUrl) {
+        lastConsumedAuthUrl = initUrl;
+        handleAuthUrl(initUrl);
+      }
     });
 
     return () => {
@@ -160,7 +170,7 @@ export default function AuthScreen({ navigation }) {
     }
     setLoading(true);
     try {
-      await register({ name, email, password, phone, petName: petName || 'My Pet', breed: petBreed || 'Companion' });
+      await register({ name, email, password, phone });
       navigation.replace('MainTabs');
     } catch (e) {
       Alert.alert('Sign Up Failed', e.message);
@@ -171,7 +181,14 @@ export default function AuthScreen({ navigation }) {
 
   return (
     <SafeScreen backgroundColor="#FAF7F2">
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 64 }]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        showsVerticalScrollIndicator={false}
+      >
       {/* Logo at the top */}
       <View style={styles.logoContainer}>
         <Image 
@@ -204,6 +221,7 @@ export default function AuthScreen({ navigation }) {
                 placeholderTextColor={colors.textMuted}
                 value={name}
                 onChangeText={setName}
+                onFocus={() => scrollToOffset(40)}
               />
             </View>
 
@@ -218,6 +236,7 @@ export default function AuthScreen({ navigation }) {
                 autoCapitalize="none"
                 value={email}
                 onChangeText={setEmail}
+                onFocus={() => scrollToOffset(110)}
               />
             </View>
 
@@ -231,30 +250,8 @@ export default function AuthScreen({ navigation }) {
                 keyboardType="phone-pad"
                 value={phone}
                 onChangeText={setPhone}
+                onFocus={() => scrollToOffset(180)}
               />
-            </View>
-
-            <View style={styles.petRow}>
-              <View style={{ flex: 1, marginRight: 6 }}>
-                <Text style={styles.label}>Pet Name (Optional)</Text>
-                <TextInput
-                  style={styles.textInputSimple}
-                  placeholder="e.g. Bruno"
-                  placeholderTextColor={colors.textMuted}
-                  value={petName}
-                  onChangeText={setPetName}
-                />
-              </View>
-              <View style={{ flex: 1, marginLeft: 6 }}>
-                <Text style={styles.label}>Pet Breed</Text>
-                <TextInput
-                  style={styles.textInputSimple}
-                  placeholder="e.g. Retriever / Persian"
-                  placeholderTextColor={colors.textMuted}
-                  value={petBreed}
-                  onChangeText={setPetBreed}
-                />
-              </View>
             </View>
 
             <Text style={styles.label}>Create Password</Text>
@@ -267,6 +264,7 @@ export default function AuthScreen({ navigation }) {
                 secureTextEntry={!showPassword}
                 value={password}
                 onChangeText={setPassword}
+                onFocus={() => scrollToOffset(250)}
               />
               <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
                 <Ionicons name={showPassword ? "eye-off" : "eye"} size={18} color={colors.textSecondary} />
@@ -297,6 +295,7 @@ export default function AuthScreen({ navigation }) {
                 autoCapitalize="none"
                 value={email}
                 onChangeText={setEmail}
+                onFocus={() => scrollToOffset(80)}
               />
             </View>
 
@@ -310,6 +309,7 @@ export default function AuthScreen({ navigation }) {
                 secureTextEntry={!showPassword}
                 value={password}
                 onChangeText={setPassword}
+                onFocus={() => scrollToOffset(160)}
               />
               <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
                 <Ionicons name={showPassword ? "eye-off" : "eye"} size={18} color={colors.textSecondary} />
@@ -436,19 +436,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 13,
     color: '#0F172A',
-  },
-  petRow: {
-    flexDirection: 'row',
-  },
-  textInputSimple: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    color: '#0F172A',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   primaryBtn: {
     backgroundColor: '#FB8500',

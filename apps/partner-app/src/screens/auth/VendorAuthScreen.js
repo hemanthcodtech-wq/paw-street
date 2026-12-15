@@ -150,7 +150,10 @@ export default function VendorAuthScreen({ navigation }) {
 
     const sub = Linking.addEventListener('url', handleUrlEvent);
     Linking.getInitialURL().then((initUrl) => {
-      if (initUrl) handleAuthUrl(initUrl);
+      if (initUrl && globalThis.__pawLastVendorInitUrl !== initUrl) {
+        globalThis.__pawLastVendorInitUrl = initUrl;
+        handleAuthUrl(initUrl);
+      }
     });
 
     return () => {
@@ -708,13 +711,15 @@ export default function VendorAuthScreen({ navigation }) {
   return (
     <SafeScreen backgroundColor="#FAF7F2">
       <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        enabled={Platform.OS === 'ios'}
+        behavior="padding"
         style={{ flex: 1 }}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
         <ScrollView 
-          contentContainerStyle={styles.scroll} 
+          style={{ flex: 1 }}
+          contentContainerStyle={[styles.scroll, { paddingBottom: 48 }]} 
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
         >
       {/* Top Header with Back Navigation */}

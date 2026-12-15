@@ -6,9 +6,11 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useOrder } from '../context/OrderContext';
 import { colors } from '../theme/colors';
+import { useKeyboardInset } from '../components/SafeScreen';
 
 export default function CheckoutScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const { kbBottom, onContainerLayout } = useKeyboardInset(true);
   const { cartItems, total, deliveryFee, clearCart } = useCart();
   const { selectedLocation, user } = useAuth();
   const { placeOrder } = useOrder();
@@ -59,8 +61,8 @@ export default function CheckoutScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 110 + Math.max(insets.bottom, 12) }]}>
+    <View onLayout={onContainerLayout} style={[styles.container, { paddingBottom: kbBottom }]}>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, { paddingBottom: 110 + Math.max(insets.bottom, 12) }]}>
         {/* Delivery Address Card */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>

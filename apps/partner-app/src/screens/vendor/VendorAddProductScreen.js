@@ -828,11 +828,11 @@ export default function VendorAddProductScreen({ navigation, route }) {
       </View>
 
       <KeyboardAvoidingView
+        enabled={Platform.OS === 'ios'}
         style={{ flex: 1 }}
         behavior="padding"
-        keyboardVerticalOffset={Platform.OS === 'android' ? 80 : 0}
       >
-        <ScrollView contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {mode !== 'services' && (
             <>
               <Text style={styles.label}>Category / Subcategory *</Text>
