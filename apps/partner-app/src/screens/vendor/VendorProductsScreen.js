@@ -232,6 +232,44 @@ export default function VendorProductsScreen({ navigation }) {
     }
   }, [showRetailTab, showVetTab, showGroomingTab, showBoardingTab, customBusinessServices.join(',')]);
 
+  const matchesProductCategory = (p, filterVal) => {
+    const f = String(filterVal || '').trim().toLowerCase();
+    if (!f || f === 'all categories' || f === 'all') return true;
+    if (f === 'pets for sale' || f === 'pet-sale') return isPetSaleItem(p);
+    if (isPetSaleItem(p)) return false;
+
+    const rawCat = String(p?.category || '').trim().toLowerCase();
+    const rawSub = String(p?.subcategory || p?.subCategory || '').trim().toLowerCase();
+    const combined = `${rawCat} ${rawSub}`.trim();
+
+    if (combined.includes(f)) return true;
+    if (rawCat && rawCat !== 'general' && f.includes(rawCat)) return true;
+    if (rawSub && rawSub !== 'general' && f.includes(rawSub)) return true;
+
+    const CATEGORY_ALIASES = {
+      food: ['food', 'nutrition', 'kibble', 'meal', 'diet', 'dry food', 'wet food', 'pet food'],
+      treats: ['treat', 'chew', 'biscuit', 'snack', 'jerky'],
+      grooming: ['groom', 'shampoo', 'conditioner', 'brush', 'comb', 'wipe', 'spray', 'bath', 'soap'],
+      toys: ['toy', 'ball', 'plush', 'scratcher', 'rope', 'teaser'],
+      beds: ['bed', 'cushion', 'mattress', 'kennel', 'house', 'mat'],
+      medicine: ['medicin', 'pharma', 'health', 'supplement', 'tablet', 'syrup', 'drop', 'vitamin', 'deworm'],
+      accessories: ['accessor', 'collar', 'leash', 'harness', 'bowl', 'feeder', 'carrier', 'belt', 'tag'],
+    };
+
+    for (const [key, kws] of Object.entries(CATEGORY_ALIASES)) {
+      if (f.includes(key) || kws.some((k) => f.includes(k))) {
+        if (kws.some((k) => combined.includes(k))) return true;
+        // Fallback for items saved under generic category like 'Pet Store' or empty
+        if (!rawCat || rawCat === 'general' || rawCat === 'pet store' || rawCat === 'other') {
+          const itemTitle = `${p?.name || ''} ${p?.title || ''}`.toLowerCase();
+          if (kws.some((k) => itemTitle.includes(k))) return true;
+        }
+        return false;
+      }
+    }
+    return false;
+  };
+
   const filteredProducts = products.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
     const matchSearch =
@@ -253,12 +291,7 @@ export default function VendorProductsScreen({ navigation }) {
                 : activeSection === 'services'
                   ? isServiceItem(p)
                   : isRetailItem(p);
-    const matchCat =
-      selectedCategory === 'All Categories'
-        ? true
-        : selectedCategory === 'Pets for Sale'
-          ? isPetSaleItem(p)
-          : (p.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
+    const matchCat = matchesProductCategory(p, selectedCategory);
     const effStock =
       Array.isArray(p.variants) && p.variants.length > 0 && p.variants.some((v) => v && v.stock !== undefined)
         ? p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
@@ -643,16 +676,18 @@ export default function VendorProductsScreen({ navigation }) {
       {/* Category Filter Dropdown */}
       <Modal visible={catModalOpen} transparent animationType="fade" onRequestClose={() => setCatModalOpen(false)}>
         <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 24 }} activeOpacity={1} onPress={() => setCatModalOpen(false)}>
-          <View style={{ backgroundColor: colors.surface, borderRadius: 18, padding: 16 }}>
-            {FILTER_CATEGORIES.map((c) => (
-              <TouchableOpacity
-                key={c}
-                style={{ paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: selectedCategory === c ? '#FFF7ED' : 'transparent' }}
-                onPress={() => { setSelectedCategory(c); setCatModalOpen(false); }}
-              >
-                <Text style={{ fontSize: 14, fontWeight: selectedCategory === c ? '800' : '600', color: selectedCategory === c ? colors.vendor : colors.textPrimary }}>{c}</Text>
-              </TouchableOpacity>
-            ))}
+          <View style={{ backgroundColor: colors.surface, borderRadius: 18, padding: 16, maxHeight: '70%' }}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {FILTER_CATEGORIES.map((c) => (
+                <TouchableOpacity
+                  key={c}
+                  style={{ paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: selectedCategory === c ? '#FFF7ED' : 'transparent' }}
+                  onPress={() => { setSelectedCategory(c); setCatModalOpen(false); }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: selectedCategory === c ? '800' : '600', color: selectedCategory === c ? colors.vendor : colors.textPrimary }}>{c}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         </TouchableOpacity>
       </Modal>

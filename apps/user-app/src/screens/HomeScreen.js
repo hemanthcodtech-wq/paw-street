@@ -301,9 +301,7 @@ export default function HomeScreen({ navigation }) {
         const currentBanner = banners[activeBannerIndex % banners.length] || banners[0];
         return (
           <View style={{ marginBottom: 18, paddingHorizontal: 16 }}>
-            <TouchableOpacity
-              activeOpacity={0.92}
-              onPress={() => navigation.navigate('CatalogTab')}
+            <View
               style={{
                 width: bannerWidth,
                 height: 190,
@@ -313,24 +311,40 @@ export default function HomeScreen({ navigation }) {
                 backgroundColor: currentBanner?.bgColor || '#0F172A',
               }}
             >
-              {banners.map((b, idx) =>
-                b?.imageUrl ? (
-                  <Image
-                    key={b.id || idx}
-                    source={{ uri: b.imageUrl }}
-                    resizeMode="cover"
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: bannerWidth,
-                      height: 190,
-                      opacity: idx === (activeBannerIndex % banners.length) ? 1 : 0,
-                    }}
-                  />
-                ) : null
-              )}
-            </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.92}
+                onPress={() => navigation.navigate('CatalogTab')}
+                style={{ width: bannerWidth, height: 190 }}
+              >
+                {banners.map((b, idx) =>
+                  b?.imageUrl ? (
+                    <Image
+                      key={b.id || idx}
+                      source={{ uri: b.imageUrl }}
+                      resizeMode="cover"
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: bannerWidth,
+                        height: 190,
+                        opacity: idx === (activeBannerIndex % banners.length) ? 1 : 0,
+                      }}
+                    />
+                  ) : null
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.86}
+                onPress={() => navigation.navigate('CatalogTab')}
+                style={styles.bannerFloatingShopBtn}
+              >
+                <Ionicons name="bag-handle" size={14} color="#0F172A" />
+                <Text style={styles.bannerFloatingShopBtnText}>Shop Now</Text>
+                <Ionicons name="arrow-forward" size={13} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
 
             {banners.length > 1 && (
               <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 8 }}>
@@ -963,6 +977,32 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.4)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
+  },
+  bannerFloatingShopBtn: {
+    position: 'absolute',
+    bottom: 12,
+    right: 12,
+    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFB703',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.92)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  bannerFloatingShopBtnText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: 0.2,
   },
   specialServicesSection: {
     marginTop: 20,

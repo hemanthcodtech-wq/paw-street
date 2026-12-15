@@ -1001,6 +1001,61 @@ export default function VendorProductsPage() {
     return c === 'pet-sale' || c.includes('pets for sale') || c.includes('pet-sale');
   };
 
+  const matchesVendorCategory = (p, filterVal) => {
+    const f = String(filterVal || '').trim().toLowerCase();
+    if (!f || f === 'all' || f === 'all categories') return true;
+    if (f === 'pet-sale' || f === 'pets for sale') return isPetSaleProd(p);
+    if (isPetSaleProd(p)) return false;
+
+    const rawCat = String(p?.category || '').trim().toLowerCase();
+    const rawSub = String(p?.subcategory || p?.subCategory || '').trim().toLowerCase();
+    const combined = `${rawCat} ${rawSub}`.trim();
+
+    if (combined.includes(f)) return true;
+    if (rawCat && rawCat !== 'general' && f.includes(rawCat)) return true;
+    if (rawSub && rawSub !== 'general' && f.includes(rawSub)) return true;
+
+    const CATEGORY_ALIASES = {
+      food: ['food', 'nutrition', 'kibble', 'meal', 'diet', 'dry food', 'wet food', 'pet food'],
+      treats: ['treat', 'chew', 'biscuit', 'snack', 'jerky'],
+      grooming: ['groom', 'shampoo', 'conditioner', 'brush', 'comb', 'wipe', 'spray', 'bath', 'soap'],
+      toys: ['toy', 'ball', 'plush', 'scratcher', 'rope', 'teaser'],
+      beds: ['bed', 'cushion', 'mattress', 'kennel', 'house', 'mat'],
+      medicine: ['medicin', 'pharma', 'health', 'supplement', 'tablet', 'syrup', 'drop', 'vitamin', 'deworm'],
+      accessories: ['accessor', 'collar', 'leash', 'harness', 'bowl', 'feeder', 'carrier', 'belt', 'tag'],
+    };
+
+    for (const [key, kws] of Object.entries(CATEGORY_ALIASES)) {
+      if (f.includes(key) || kws.some((k) => f.includes(k))) {
+        if (kws.some((k) => combined.includes(k))) return true;
+        if (!rawCat || rawCat === 'general' || rawCat === 'pet store' || rawCat === 'other') {
+          const itemTitle = `${p?.name || ''} ${p?.title || ''}`.toLowerCase();
+          if (kws.some((k) => itemTitle.includes(k))) return true;
+        }
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const filterCategoryOptions = React.useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    const addOpt = (val, label) => {
+      const key = String(val || '').trim().toLowerCase();
+      if (!key || key === 'all' || key === 'pet-sale' || key === 'pets for sale' || seen.has(key)) return;
+      seen.add(key);
+      out.push({ value: val, label: label || val });
+    };
+    (adminCategories || []).forEach((c) => addOpt(c, c));
+    (products || []).forEach((p) => {
+      if (!isPetSaleProd(p) && p?.category) {
+        addOpt(p.category, p.category);
+      }
+    });
+    return out;
+  }, [adminCategories, products]);
+
   // Filtered Products
   const filteredProducts = products.filter(p => {
     const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -1010,11 +1065,7 @@ export default function VendorProductsPage() {
     const matchesCategory =
       activeCatalogMode === 'pet-sale'
         ? true
-        : categoryFilter === 'all'
-          ? true
-          : categoryFilter === 'pet-sale'
-            ? isPetSaleProd(p)
-            : String(p.category || '').toLowerCase().includes(String(categoryFilter).toLowerCase());
+        : matchesVendorCategory(p, categoryFilter);
     const effStock =
       Array.isArray(p.variants) && p.variants.length > 0 && p.variants.some((v) => v && v.stock !== undefined)
         ? p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
@@ -1202,12 +1253,9 @@ export default function VendorProductsPage() {
                 className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-amber-400"
               >
                 <option value="all">All Categories</option>
-                <option value="food">Pet Food</option>
-                <option value="treats">Treats</option>
-                <option value="accessories">Accessories</option>
-                <option value="grooming">Grooming & Shampoos</option>
-                <option value="medicine">Medicine & Pharmacy</option>
-                <option value="toys">Toys & Beds</option>
+                {filterCategoryOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
                 <option value="pet-sale">Pets for Sale</option>
               </select>
 
