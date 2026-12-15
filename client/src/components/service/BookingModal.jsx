@@ -48,9 +48,14 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     const weekday = date.toLocaleDateString('en-US', { weekday: 'short' });
     const dayMonth = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const dayNum = String(date.getDate()).padStart(2, '0');
+
     return {
       label: index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : weekday,
       date: dayMonth,
+      iso: `${y}-${m}-${dayNum}`,
       fullLabel: `${index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : weekday}, ${dayMonth}`
     };
   });
@@ -76,12 +81,34 @@ export default function BookingModal({ salon, isOpen, onClose }) {
   const [bookingComplete, setBookingComplete] = useState(false);
   const [createdBooking, setCreatedBooking] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [bookedSlots, setBookedSlots] = useState([]);
 
   useEffect(() => {
     if (isOpen && (!user || !user.isLoggedIn)) {
       window.location.assign('/login');
     }
   }, [isOpen, user]);
+
+  useEffect(() => {
+    if (!isOpen || !salon) return;
+    const activeSvc = salon.services?.find(s => s.id === selectedService) || salon.services?.[0];
+    const vId = salon.vendorId || salon.vendor || activeSvc?.vendorId || activeSvc?.vendor || '';
+    const dateObj = initialDates.find(d => `${d.label}, ${d.date}` === selectedDate) || initialDates[0];
+    if (!vId || !dateObj?.iso) {
+      setBookedSlots([]);
+      return;
+    }
+    api
+      .request(`/orders/booked-slots?vendorId=${encodeURIComponent(String(vId))}&date=${encodeURIComponent(dateObj.iso)}&t=${Date.now()}`)
+      .then((res) => {
+        if (res?.success && Array.isArray(res.bookedSlots)) {
+          setBookedSlots(res.bookedSlots);
+        } else {
+          setBookedSlots([]);
+        }
+      })
+      .catch(() => setBookedSlots([]));
+  }, [isOpen, salon, selectedService, selectedDate]);
 
   if (!isOpen || !salon || !user || !user.isLoggedIn) return null;
 
@@ -142,10 +169,19 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         .filter(Boolean)
     : [];
 
-  const slots = vendorSlots.length > 0
+  const normalizeSlotStr = (str) =>
+    String(str || '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/\s*(?:to|→|–|-)\s*/gi, ' - ')
+      .toLowerCase();
+
+  const rawSlots = vendorSlots.length > 0
     ? vendorSlots
     : ['09:30 AM', '11:00 AM', '01:30 PM', '03:00 PM', '04:30 PM', '06:00 PM'];
-  const effectiveSelectedSlot = slots.includes(selectedSlot) ? selectedSlot : slots[0];
+  const bookedSet = new Set(bookedSlots.map(normalizeSlotStr));
+  const slots = rawSlots.filter((s) => !bookedSet.has(normalizeSlotStr(s)));
+  const effectiveSelectedSlot = slots.includes(selectedSlot) ? selectedSlot : (slots[0] || '');
 
   const boardingCfg = activeServiceObj?.boardingConfig || {};
   const acRates = boardingCfg?.pricing?.ac || {};
@@ -246,6 +282,11 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     }
     if (isBoardingService && boardingSlotsList.length > 0 && !effectiveBoardingSlot) {
       window.alert(`No free ${roomType} hostel slots available right now. Please select the other room type or check back later.`);
+      return;
+    }
+
+    if (!isBoardingService && !effectiveSelectedSlot) {
+      window.alert('All slots for this date are already booked. Please select another date.');
       return;
     }
 
@@ -364,6 +405,8 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         appointment: {
           mode: bookingPayload.orderType,
           scheduledSlot: bookingPayload.scheduledSlot,
+          bookingDate: (dates.find(d => `${d.label}, ${d.date}` === selectedDate) || dates[0])?.iso || '',
+          slotLabel: isBoardingService ? '' : effectiveSelectedSlot,
           petName: bookingPayload.petName,
           serviceCategory: bookingPayload.serviceCategory,
           serviceName: bookingPayload.serviceName,
@@ -398,7 +441,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         });
       }
     } catch (err) {
-      if (isBoardingService && /occupied|slot|unavailable/i.test(err?.message || '')) {
+      if (/occupied|slot|unavailable|already booked/i.test(err?.message || '')) {
         window.alert(err.message);
         setIsProcessing(false);
         return;
@@ -915,25 +958,31 @@ export default function BookingModal({ salon, isOpen, onClose }) {
 
                 {/* Slots */}
                 {!isBoardingService && (
-                  <div className="grid grid-cols-3 gap-2">
-                    {slots.map((s) => {
-                      const isSelected = effectiveSelectedSlot === s;
-                      return (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => setSelectedSlot(s)}
-                          className={`py-2 px-1 text-xs font-bold rounded-xl transition-all border ${
-                            isSelected
-                              ? 'border-[#E5A015] bg-amber-50 text-slate-950 ring-1 ring-[#E5A015]'
-                              : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                          }`}
-                        >
-                          {s}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  slots.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                      All slots for this date are already booked. Please select another date.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2">
+                      {slots.map((s) => {
+                        const isSelected = effectiveSelectedSlot === s;
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => setSelectedSlot(s)}
+                            className={`py-2 px-1 text-xs font-bold rounded-xl transition-all border ${
+                              isSelected
+                                ? 'border-[#E5A015] bg-amber-50 text-slate-950 ring-1 ring-[#E5A015]'
+                                : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+                            }`}
+                          >
+                            {s}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )
                 )}
               </div>
 

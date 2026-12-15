@@ -648,7 +648,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
           : mrp
             ? Number(mrp)
             : Number(price),
-        visitingFee: isChannelEligibleService && visitingFee ? Number(visitingFee) : 0,
+        visitingFee: isChannelEligibleService && deliveryChannel !== 'clinic' && visitingFee ? Number(visitingFee) : 0,
         stock: 99,
         features: featuresList,
         description: description.trim() || featuresList.join(' • '),
@@ -945,7 +945,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
                         <TouchableOpacity
                           key={ch.id}
                           style={[styles.channelCard, active && styles.channelCardActive]}
-                          onPress={() => setDeliveryChannel(ch.id)}
+                          onPress={() => {
+                            setDeliveryChannel(ch.id);
+                            if (ch.id === 'clinic') setVisitingFee('0');
+                          }}
                         >
                           <Ionicons
                             name={ch.icon}
@@ -1014,7 +1017,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                   />
 
                   <View style={styles.row}>
-                    <View style={[styles.col, { marginRight: 8 }]}>
+                    <View style={[styles.col, deliveryChannel !== 'clinic' ? { marginRight: 8 } : null]}>
                       <Text style={styles.label}>Slot Booking Fee (₹) *</Text>
                       <TextInput
                         style={styles.input}
@@ -1025,30 +1028,32 @@ export default function VendorAddProductScreen({ navigation, route }) {
                         onChangeText={setPrice}
                       />
                     </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Home Visit Fee (₹)</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="99"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        value={visitingFee}
-                        onChangeText={setVisitingFee}
-                      />
-                    </View>
+                    {deliveryChannel !== 'clinic' && (
+                      <View style={styles.col}>
+                        <Text style={styles.label}>Home Visit Fee (₹)</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="99"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          value={visitingFee}
+                          onChangeText={setVisitingFee}
+                        />
+                      </View>
+                    )}
                   </View>
 
                   {/* Available From - To Slots Builder */}
                   <View style={styles.variantsSection}>
                     <Text style={styles.variantsTitle}>Available Time Slots (From → To)</Text>
                     <Text style={styles.variantsSub}>
-                      Add or remove your clinic consultation slots. Customers choose from these timings.
+                      Add flexible consultation slots (e.g. 09:00 AM → 10:00 AM or 09:30 AM → 10:00 AM). Booked slots are hidden from other customers automatically.
                     </Text>
 
                     <View style={[styles.row, { marginTop: 10, alignItems: 'center' }]}>
                       <TextInput
                         style={[styles.input, { flex: 1, marginRight: 6 }]}
-                        placeholder="From (e.g. 09:00 AM)"
+                        placeholder="From (e.g. 09:30 AM)"
                         placeholderTextColor="#9CA3AF"
                         value={slotFromTime}
                         onChangeText={setSlotFromTime}
@@ -1339,7 +1344,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                         onChangeText={setPrice}
                       />
                     </View>
-                    <View style={[styles.col, isChannelEligibleService ? { marginRight: 8 } : null]}>
+                    <View style={[styles.col, isChannelEligibleService && deliveryChannel !== 'clinic' ? { marginRight: 8 } : null]}>
                       <Text style={styles.label}>Strike MRP (₹)</Text>
                       <TextInput
                         style={styles.input}
@@ -1350,7 +1355,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                         onChangeText={setMrp}
                       />
                     </View>
-                    {isChannelEligibleService && (
+                    {isChannelEligibleService && deliveryChannel !== 'clinic' && (
                       <View style={styles.col}>
                         <Text style={styles.label}>Visiting Fee (₹)</Text>
                         <TextInput

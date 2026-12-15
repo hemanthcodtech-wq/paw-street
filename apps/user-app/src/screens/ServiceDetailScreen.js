@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -18,8 +18,36 @@ import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-const DATES = ['Today', 'Tomorrow'];
 const SLOTS = ['09:00 AM - 10:30 AM', '11:00 AM - 12:30 PM', '02:00 PM - 03:30 PM', '04:30 PM - 06:00 PM'];
+
+const toLocalIso = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const buildDateOptions = () => {
+  const out = [];
+  const base = new Date();
+  for (let i = 0; i < 5; i++) {
+    const dt = new Date(base);
+    dt.setDate(base.getDate() + i);
+    const shortDay = dt.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+    out.push({
+      label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : shortDay,
+      iso: toLocalIso(dt),
+    });
+  }
+  return out;
+};
+
+const normalizeSlotKey = (s) =>
+  String(s || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\s*(?:to|→|–|-)\s*/gi, ' - ')
+    .toLowerCase();
 
 export default function ServiceDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
@@ -28,6 +56,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
 
   const isVetService = /vet|clinic|vaccin/i.test(String(service.category || service.title || ''));
   const isBoardingService = /board|hostel|daycare/i.test(String(service.category || service.title || ''));
+  const dateOptions = useMemo(() => buildDateOptions(), []);
 
   const vetSlotsList = useMemo(() => {
     if (Array.isArray(service.availableSlots) && service.availableSlots.length > 0) {
@@ -38,9 +67,58 @@ export default function ServiceDetailScreen({ navigation, route }) {
     return SLOTS;
   }, [service.availableSlots]);
 
-  const [selectedDate, setSelectedDate] = useState(DATES[0]);
+  const [selectedDateObj, setSelectedDateObj] = useState(dateOptions[0]);
+  const selectedDate = selectedDateObj.label;
+  const [bookedSlots, setBookedSlots] = useState([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
+  const availableSlots = useMemo(() => {
+    const bookedNorms = new Set(bookedSlots.map(normalizeSlotKey));
+    return vetSlotsList.filter((s) => !bookedNorms.has(normalizeSlotKey(s)));
+  }, [vetSlotsList, bookedSlots]);
+
   const [selectedSlot, setSelectedSlot] = useState(vetSlotsList[0] || SLOTS[0]);
+  const effectiveSelectedSlot = availableSlots.includes(selectedSlot) ? selectedSlot : (availableSlots[0] || '');
+
+  const [chosenChannel, setChosenChannel] = useState(() =>
+    service.deliveryChannel === 'clinic' ? 'clinic' : 'home'
+  );
   const [submitting, setSubmitting] = useState(false);
+
+  const loadBookedSlots = useCallback(async (isoDate) => {
+    if (isBoardingService || !service.vendorId) {
+      setBookedSlots([]);
+      return;
+    }
+    setLoadingSlots(true);
+    try {
+      const res = await fetch(
+        `${API_URL}/orders/booked-slots?vendorId=${encodeURIComponent(String(service.vendorId))}&date=${encodeURIComponent(isoDate)}&t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => null);
+      if (data?.success && Array.isArray(data.bookedSlots)) {
+        setBookedSlots(data.bookedSlots);
+      } else {
+        setBookedSlots([]);
+      }
+    } catch (_) {
+      setBookedSlots([]);
+    } finally {
+      setLoadingSlots(false);
+    }
+  }, [isBoardingService, service.vendorId]);
+
+  useEffect(() => {
+    loadBookedSlots(selectedDateObj.iso);
+  }, [selectedDateObj.iso, loadBookedSlots]);
+
+  useEffect(() => {
+    const unsub = navigation?.addListener?.('focus', () => {
+      loadBookedSlots(selectedDateObj.iso);
+    });
+    return unsub;
+  }, [navigation, selectedDateObj.iso, loadBookedSlots]);
 
   // Boarding State
   const boardingPricing = service.boardingConfig?.pricing || {};
@@ -69,9 +147,14 @@ export default function ServiceDetailScreen({ navigation, route }) {
     return Number(tier?.[durationUnit] || service.price || 0);
   }, [isBoardingService, roomType, durationUnit, boardingPricing, service.price]);
 
+  const activeVisitingFee =
+    !isBoardingService && service.deliveryChannel !== 'clinic' && (service.deliveryChannel === 'home' || chosenChannel === 'home')
+      ? Number(service.visitingFee || 0)
+      : 0;
+
   const totalPrice = isBoardingService
     ? unitRate * Math.max(1, durationCount)
-    : Number(service.price || 0) + Number(service.visitingFee || 0);
+    : Number(service.price || 0) + activeVisitingFee;
 
   const resolvedLocation = useMemo(() => {
     const sl = service.serviceLocation;
@@ -119,12 +202,26 @@ export default function ServiceDetailScreen({ navigation, route }) {
       }
     }
 
+    if (!isBoardingService && !effectiveSelectedSlot) {
+      Alert.alert('No Slot Selected', 'All slots for this date are already booked. Please choose another date.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const token = await AsyncStorage.getItem('paw_user_token');
+      const token =
+        (await AsyncStorage.getItem('paw_token')) ||
+        (await AsyncStorage.getItem('paw_user_token')) ||
+        (await AsyncStorage.getItem('token'));
       const chosenSlot = isBoardingService
         ? (selectedBoardingSlot || boardingSlots.find((s) => !s.isOccupied) || null)
         : null;
+
+      const effectiveServiceMode = isBoardingService
+        ? 'Pet Boarding'
+        : service.deliveryChannel === 'clinic' || (service.deliveryChannel === 'both' && chosenChannel === 'clinic')
+          ? 'Clinic Visit'
+          : 'At-Home Service';
 
       if (token) {
         const res = await fetch(`${API_URL}/orders`, {
@@ -148,7 +245,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 type: 'service',
                 vendorId: service.vendorId || '',
                 vendorName: service.provider || '',
-                serviceMode: isBoardingService ? 'Pet Boarding' : service.deliveryChannel === 'clinic' ? 'Clinic Visit' : 'At-Home Service',
+                serviceMode: effectiveServiceMode,
               },
             ],
             shippingAddress: {
@@ -165,10 +262,12 @@ export default function ServiceDetailScreen({ navigation, route }) {
             },
             payment: { method: 'RAZORPAY_ONLINE', status: 'paid' },
             appointment: {
-              mode: isBoardingService ? 'pet_boarding' : isVetService ? 'vet_consultation' : 'clinic_visit',
+              mode: isBoardingService ? 'pet_boarding' : isVetService ? 'vet_consultation' : (effectiveServiceMode === 'Clinic Visit' ? 'clinic_visit' : 'home_service'),
               scheduledSlot: isBoardingService
                 ? `${selectedDate} · ${durationCount} ${durationUnit}${durationCount > 1 ? 's' : ''} (${chosenSlot?.name || roomType})`
-                : `${selectedDate} (${selectedSlot})`,
+                : `${selectedDate} (${effectiveSelectedSlot})`,
+              bookingDate: selectedDateObj.iso,
+              slotLabel: isBoardingService ? '' : effectiveSelectedSlot,
               serviceCategory: service.category || '',
               serviceName: service.title || '',
               serviceLocation: resolvedLocation || undefined,
@@ -189,6 +288,9 @@ export default function ServiceDetailScreen({ navigation, route }) {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || data?.success === false) {
+          if (res.status === 409) {
+            loadBookedSlots(selectedDateObj.iso);
+          }
           Alert.alert('Booking Notice', data?.message || 'Could not complete booking.');
           setSubmitting(false);
           return;
@@ -199,7 +301,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
         isBoardingService ? 'Hostel Slot Booked! 🏨' : 'Appointment Booked! 🎉',
         isBoardingService
           ? `Slot "${selectedBoardingSlot?.name || boardingSlots.find((s) => !s.isOccupied)?.name || roomType}" reserved for ${durationCount} ${durationUnit}${durationCount > 1 ? 's' : ''} (₹${totalPrice}). Please drop off your pet at the Hostel Location.`
-          : `${service.title} with ${service.provider || 'Verified Pet Center'} is scheduled for ${selectedDate} (${selectedSlot}).`,
+          : `${service.title} with ${service.provider || 'Verified Pet Center'} is scheduled for ${selectedDate} (${effectiveSelectedSlot}).`,
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch (e) {
@@ -260,12 +362,31 @@ export default function ServiceDetailScreen({ navigation, route }) {
                   <Text style={styles.mrp}>₹{service.mrp}</Text>
                 )}
               </View>
-              {Number(service.visitingFee) > 0 && (
+              {activeVisitingFee > 0 && (
                 <Text style={styles.visitingFee}>
-                  + ₹{service.visitingFee} Home Visiting Fee (Total: ₹{totalPrice})
+                  + ₹{activeVisitingFee} Home Visiting Fee (Total: ₹{totalPrice})
                 </Text>
               )}
             </View>
+
+            {!isBoardingService && service.deliveryChannel === 'both' && (
+              <View style={[styles.chipRow, { marginTop: 10 }]}>
+                {[
+                  { id: 'home', label: '🏡 At-Home Doorstep' },
+                  { id: 'clinic', label: '🏥 In-Clinic Visit' },
+                ].map((opt) => (
+                  <TouchableOpacity
+                    key={opt.id}
+                    style={[styles.chip, chosenChannel === opt.id && styles.chipActive]}
+                    onPress={() => setChosenChannel(opt.id)}
+                  >
+                    <Text style={[styles.chipText, chosenChannel === opt.id && { color: '#FFFFFF' }]}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
 
             {/* Key Service Info */}
             <View style={styles.infoCard}>
@@ -427,17 +548,17 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 </View>
 
                 <Text style={[styles.sectionTitle, { marginTop: 14 }]}>3. Select Check-In Date & Hostel Slot</Text>
-                <View style={styles.chipRow}>
-                  {DATES.map((d) => (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {dateOptions.map((d) => (
                     <TouchableOpacity
-                      key={d}
-                      style={[styles.chip, selectedDate === d && styles.chipActive]}
-                      onPress={() => setSelectedDate(d)}
+                      key={d.iso}
+                      style={[styles.chip, selectedDateObj.iso === d.iso && styles.chipActive]}
+                      onPress={() => setSelectedDateObj(d)}
                     >
-                      <Text style={[styles.chipText, selectedDate === d && { color: '#FFFFFF' }]}>{d}</Text>
+                      <Text style={[styles.chipText, selectedDateObj.iso === d.iso && { color: '#FFFFFF' }]}>{d.label}</Text>
                     </TouchableOpacity>
                   ))}
-                </View>
+                </ScrollView>
                 {boardingSlots.length > 0 && (
                   <View style={[styles.chipRow, { marginTop: 10 }]}>
                     {boardingSlots.map((sl) => {
@@ -465,28 +586,38 @@ export default function ServiceDetailScreen({ navigation, route }) {
             ) : (
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Select Appointment Slot</Text>
-                <View style={styles.chipRow}>
-                  {DATES.map((d) => (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {dateOptions.map((d) => (
                     <TouchableOpacity
-                      key={d}
-                      style={[styles.chip, selectedDate === d && styles.chipActive]}
-                      onPress={() => setSelectedDate(d)}
+                      key={d.iso}
+                      style={[styles.chip, selectedDateObj.iso === d.iso && styles.chipActive]}
+                      onPress={() => setSelectedDateObj(d)}
                     >
-                      <Text style={[styles.chipText, selectedDate === d && { color: '#FFFFFF' }]}>{d}</Text>
+                      <Text style={[styles.chipText, selectedDateObj.iso === d.iso && { color: '#FFFFFF' }]}>{d.label}</Text>
                     </TouchableOpacity>
                   ))}
-                </View>
-                <View style={[styles.chipRow, { marginTop: 8 }]}>
-                  {vetSlotsList.map((s) => (
-                    <TouchableOpacity
-                      key={s}
-                      style={[styles.chip, selectedSlot === s && styles.chipActive]}
-                      onPress={() => setSelectedSlot(s)}
-                    >
-                      <Text style={[styles.chipText, selectedSlot === s && { color: '#FFFFFF' }]}>{s}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                </ScrollView>
+                {loadingSlots ? (
+                  <ActivityIndicator size="small" color={colors.primaryDark} style={{ marginTop: 12, alignSelf: 'flex-start' }} />
+                ) : availableSlots.length === 0 ? (
+                  <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#B91C1C' }}>
+                      All slots for {selectedDate} are already booked. Please select another date.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={[styles.chipRow, { marginTop: 10 }]}>
+                    {availableSlots.map((s) => (
+                      <TouchableOpacity
+                        key={s}
+                        style={[styles.chip, effectiveSelectedSlot === s && styles.chipActive]}
+                        onPress={() => setSelectedSlot(s)}
+                      >
+                        <Text style={[styles.chipText, effectiveSelectedSlot === s && { color: '#FFFFFF' }]}>{s}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -498,7 +629,11 @@ export default function ServiceDetailScreen({ navigation, route }) {
             <Text style={styles.footerLabel}>Total Payable</Text>
             <Text style={styles.footerPrice}>₹{totalPrice}</Text>
           </View>
-          <TouchableOpacity style={styles.bookBtn} onPress={handleBookAppointment} disabled={submitting}>
+          <TouchableOpacity
+            style={[styles.bookBtn, (!isBoardingService && availableSlots.length === 0) && { opacity: 0.55 }]}
+            onPress={handleBookAppointment}
+            disabled={submitting || (!isBoardingService && availableSlots.length === 0)}
+          >
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (

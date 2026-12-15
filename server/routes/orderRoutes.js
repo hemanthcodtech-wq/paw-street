@@ -10,6 +10,53 @@ const { sendOrderConfirmationEmail } = require('../config/email');
 const isMongoObjectId = (id) => id && /^[a-f\d]{24}$/i.test(id);
 const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const toLocalIsoDate = (d = new Date()) => {
+  const dt = new Date(d);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const day = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const normalizeSlotString = (raw) =>
+  String(raw || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\s*(?:to|→|–|-)\s*/gi, ' - ')
+    .toLowerCase();
+
+const extractSlotInfoFromOrder = (ord) => {
+  const scheduled = String(ord?.appointment?.scheduledSlot || '');
+  let bookingDate = String(ord?.appointment?.bookingDate || '').trim();
+  if (!bookingDate) {
+    const isoMatch = /\b(\d{4}-\d{2}-\d{2})\b/.exec(scheduled);
+    if (isoMatch) {
+      bookingDate = isoMatch[1];
+    } else {
+      const baseDate = ord?.createdAt ? new Date(ord.createdAt) : new Date();
+      if (/tomorrow/i.test(scheduled)) {
+        baseDate.setDate(baseDate.getDate() + 1);
+      }
+      bookingDate = toLocalIsoDate(baseDate);
+    }
+  }
+
+  let slotLabel = String(ord?.appointment?.slotLabel || '').trim();
+  if (!slotLabel && scheduled) {
+    const parenMatch = /\(([^)]+)\)\s*$/.exec(scheduled);
+    if (parenMatch && /\d{1,2}:\d{2}/.test(parenMatch[1])) {
+      slotLabel = parenMatch[1].trim();
+    } else if (scheduled.includes(',')) {
+      const afterComma = scheduled.split(',').pop().trim();
+      if (/\d{1,2}:\d{2}/.test(afterComma)) slotLabel = afterComma;
+    } else if (/\d{1,2}:\d{2}/.test(scheduled)) {
+      slotLabel = scheduled;
+    }
+  }
+
+  return { bookingDate, slotLabel };
+};
+
 const deductStockForOrder = async (order) => {
   if (!order || !order.items || !Array.isArray(order.items)) return;
 
@@ -172,8 +219,45 @@ router.post('/', protect, async (req, res) => {
       ? (serviceItem.serviceMode === 'Clinic Visit' ? 'clinic_visit' : 'home_service')
       : 'product_delivery');
 
-    // Check & lock Pet Boarding slot if selected
+    // Prevent double-booking of the same store's time slot on the same date (for non-boarding services)
     const bDetails = appointment?.boardingDetails;
+    const requestedSlotInfo = extractSlotInfoFromOrder({
+      createdAt: new Date(),
+      appointment: {
+        bookingDate: appointment?.bookingDate || '',
+        slotLabel: appointment?.slotLabel || '',
+        scheduledSlot: appointment?.scheduledSlot || '',
+      },
+    });
+    const targetVendorId = firstVendorItem?.vendorId ? String(firstVendorItem.vendorId) : '';
+    if (serviceItem && !bDetails && targetVendorId && requestedSlotInfo.slotLabel) {
+      const candidateOrders = await Order.find({
+        status: { $ne: 'cancelled' },
+        'items.type': 'service',
+        $or: [{ vendor: targetVendorId }, { 'items.vendorId': targetVendorId }],
+      })
+        .select('appointment createdAt')
+        .lean();
+
+      const normTargetSlot = normalizeSlotString(requestedSlotInfo.slotLabel);
+      const conflict = candidateOrders.some((ord) => {
+        if (ord?.appointment?.mode === 'pet_boarding') return false;
+        const info = extractSlotInfoFromOrder(ord);
+        return (
+          info.bookingDate === requestedSlotInfo.bookingDate &&
+          normalizeSlotString(info.slotLabel) === normTargetSlot
+        );
+      });
+
+      if (conflict) {
+        return res.status(409).json({
+          success: false,
+          message: 'This time slot is already booked for this store on the selected date. Please select another available slot.',
+        });
+      }
+    }
+
+    // Check & lock Pet Boarding slot if selected
     let lockedBoardingProduct = null;
     let lockedSlotIdx = -1;
     if (bDetails?.serviceId && isMongoObjectId(String(bDetails.serviceId)) && bDetails?.slotId) {
@@ -216,6 +300,8 @@ router.post('/', protect, async (req, res) => {
       appointment: {
         mode: appointmentMode,
         scheduledSlot: appointment?.scheduledSlot || '',
+        bookingDate: requestedSlotInfo.bookingDate || '',
+        slotLabel: requestedSlotInfo.slotLabel || '',
         petName: appointment?.petName || '',
         serviceCategory: appointment?.serviceCategory || '',
         serviceName: appointment?.serviceName || serviceItem?.title || '',
@@ -275,6 +361,44 @@ router.post('/', protect, async (req, res) => {
       success: true,
       message: 'Order created successfully!',
       order
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   GET /api/orders/booked-slots
+// @desc    Get already booked time slots for a vendor store on a given date (public)
+router.get('/booked-slots', async (req, res) => {
+  try {
+    const vendorId = String(req.query.vendorId || '').trim();
+    const targetDate = String(req.query.date || toLocalIsoDate()).trim();
+    if (!vendorId) {
+      return res.json({ success: true, date: targetDate, bookedSlots: [] });
+    }
+
+    const query = {
+      status: { $ne: 'cancelled' },
+      'items.type': 'service',
+      ...(isMongoObjectId(vendorId)
+        ? { $or: [{ vendor: vendorId }, { 'items.vendorId': vendorId }] }
+        : { 'items.vendorId': vendorId }),
+    };
+
+    const existing = await Order.find(query).select('appointment createdAt').lean();
+    const bookedSet = new Set();
+    existing.forEach((ord) => {
+      if (ord?.appointment?.mode === 'pet_boarding') return;
+      const info = extractSlotInfoFromOrder(ord);
+      if (info.bookingDate === targetDate && info.slotLabel) {
+        bookedSet.add(info.slotLabel);
+      }
+    });
+
+    res.json({
+      success: true,
+      date: targetDate,
+      bookedSlots: Array.from(bookedSet),
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

@@ -98,6 +98,8 @@ const orderSchema = new mongoose.Schema({
       default: ''
     },
     scheduledSlot: { type: String, default: '' },
+    bookingDate: { type: String, default: '' },
+    slotLabel: { type: String, default: '' },
     petName: { type: String, default: '' },
     serviceCategory: { type: String, default: '' },
     serviceName: { type: String, default: '' },
