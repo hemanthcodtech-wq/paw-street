@@ -1,12 +1,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORES } from '../data/mockData';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import { useAuth } from '../context/AuthContext';
 import { haversineDistanceKm } from '../services/geocoding';
 import { checkOtaUpdate } from '../utils/otaCheck';
+import {
+  getWarmSnapshot,
+  saveWarmStores,
+  prefetchImageUrls,
+  STORES_CACHE_KEY,
+} from '../utils/mediaPreloader';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const NEARBY_RADIUS_KM = 10;
@@ -14,15 +21,17 @@ const NEARBY_RADIUS_KM = 10;
 export default function StoresScreen({ navigation }) {
   const { selectedLocation, openLocationModal } = useAuth();
   const [filterNearbyOnly, setFilterNearbyOnly] = useState(false);
-  const [liveStores, setLiveStores] = useState(STORES);
+  const [liveStores, setLiveStores] = useState(() => getWarmSnapshot().stores || STORES);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadStores = useCallback(() => {
-    return fetch(`${API_URL}/stores?t=${Date.now()}`, { cache: 'no-store' })
+    return fetch(`${API_URL}/stores`, { headers: { 'Cache-Control': 'no-cache' } })
       .then((res) => res.json())
       .then((data) => {
         if (data?.success && Array.isArray(data.stores)) {
           setLiveStores(data.stores);
+          saveWarmStores(data.stores);
+          prefetchImageUrls(data.stores.map((s) => s.image));
         }
       })
       .catch(() => {});
@@ -39,6 +48,16 @@ export default function StoresScreen({ navigation }) {
   }, [loadStores]);
 
   useEffect(() => {
+    if (!getWarmSnapshot().stores) {
+      AsyncStorage.getItem(STORES_CACHE_KEY)
+        .then((raw) => {
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) setLiveStores(parsed);
+          }
+        })
+        .catch(() => {});
+    }
     loadStores();
     const unsub = navigation?.addListener?.('focus', loadStores);
     return unsub;
@@ -166,6 +185,7 @@ export default function StoresScreen({ navigation }) {
                           : item.image,
                       }}
                       style={styles.storeImg}
+                      fadeDuration={0}
                     />
                   ) : (
                     <View style={[styles.storeImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>

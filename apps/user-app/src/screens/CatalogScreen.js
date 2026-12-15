@@ -7,6 +7,12 @@ import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import { checkOtaUpdate } from '../utils/otaCheck';
+import {
+  getWarmSnapshot,
+  saveWarmCatalog,
+  prefetchImageUrls,
+  transformProductsPayload,
+} from '../utils/mediaPreloader';
 
 const API_URL = 'https://pawsnear.com/api';
 
@@ -49,7 +55,7 @@ export default function CatalogScreen({ navigation, route }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
-  const [liveProducts, setLiveProducts] = useState([]);
+  const [liveProducts, setLiveProducts] = useState(() => getWarmSnapshot().catalog || []);
   const [refreshing, setRefreshing] = useState(false);
   const mountedRef = useRef(true);
   const [variantProduct, setVariantProduct] = useState(null);
@@ -118,7 +124,7 @@ export default function CatalogScreen({ navigation, route }) {
 
   const loadCatalogData = useCallback(() => {
     const bust = Date.now();
-    const catsReq = fetch(`${API_URL}/platform/app-categories?t=${bust}`, { cache: 'no-store' })
+    const catsReq = fetch(`${API_URL}/platform/app-categories`, { headers: { 'Cache-Control': 'no-cache' } })
       .then((res) => res.json())
       .then((data) => {
         if (!mountedRef.current || !data?.success) return;
@@ -146,41 +152,14 @@ export default function CatalogScreen({ navigation, route }) {
       })
       .catch(() => { });
 
-    const prodsReq = fetch(`${API_URL}/products?t=${bust}`, { cache: 'no-store' })
+    const prodsReq = fetch(`${API_URL}/products`, { headers: { 'Cache-Control': 'no-cache' } })
       .then((res) => res.json())
       .then((data) => {
         if (!mountedRef.current) return;
-        const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
-        const onlyRetailProducts = list.filter(
-          (p) => p.type !== 'service' && !(p.category || '').toLowerCase().includes('service')
-        );
-        const mapped = onlyRetailProducts.map((p) => {
-          const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
-          const minVar = hasVars
-            ? p.variants.reduce(
-              (min, v) => (Number(v.price) > 0 && (!(Number(min.price) > 0) || Number(v.price) < Number(min.price)) ? v : min),
-              p.variants[0]
-            )
-            : null;
-          const resolvedPrice = minVar ? (Number(minVar.price) || 0) : (p.price || 0);
-          const resolvedMrp = minVar ? (Number(minVar.mrp) || resolvedPrice) : (p.mrp || resolvedPrice);
-          return {
-            ...p,
-            id: p._id || p.id,
-            name: p.name || p.title || 'Pet Product',
-            image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
-            brand: p.brand || p.vendorName || 'PAW NEAR',
-            vendorId: String(p.vendor?._id || p.vendor || p.vendorId || ''),
-            storeName: p.vendor?.storeName || p.vendorName || p.storeName || '',
-            petType: (p.petType || 'all').toLowerCase(),
-            category: p.category || 'Food',
-            weight: p.weight || p.packSize || '',
-            price: resolvedPrice,
-            mrp: resolvedMrp,
-          };
-        });
-        setLiveProducts(mapped);
-        AsyncStorage.setItem('paw_catalog_cache', JSON.stringify(mapped)).catch(() => { });
+        const { retail } = transformProductsPayload(data);
+        setLiveProducts(retail);
+        saveWarmCatalog(retail);
+        prefetchImageUrls(retail.slice(0, 40).map((p) => p.image));
       })
       .catch(() => { });
 
@@ -503,7 +482,7 @@ export default function CatalogScreen({ navigation, route }) {
                   >
                     <View style={styles.cardImgBox}>
                       {item.image ? (
-                        <Image source={{ uri: item.image }} style={styles.cardImg} />
+                        <Image source={{ uri: item.image }} style={styles.cardImg} fadeDuration={0} />
                       ) : (
                         <Ionicons name="paw-outline" size={28} color="#CBD5E1" />
                       )}

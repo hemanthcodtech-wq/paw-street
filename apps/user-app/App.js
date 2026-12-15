@@ -10,6 +10,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 import DeviceFrame from './src/components/DeviceFrame';
 import BrandedAlertHost from './src/components/BrandedAlertHost';
 import { colors } from './src/theme/colors';
+import { hydrateWarmCachesFromStorage, preloadAllStorefrontData } from './src/utils/mediaPreloader';
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
   const styleId = 'paw-user-style-reset';
@@ -61,6 +62,13 @@ function GlobalToast() {
 }
 
 export default function App() {
+  // Warm cached storefront data + prefetch banner & product images immediately on app start
+  useEffect(() => {
+    hydrateWarmCachesFromStorage().finally(() => {
+      preloadAllStorefrontData();
+    });
+  }, []);
+
   // Configure Google Sign In on app start
   useEffect(() => {
     if (Platform.OS !== 'web') {

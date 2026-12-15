@@ -11,6 +11,15 @@ import PetVanModal from '../components/PetVanModal';
 import LostPetSOSModal from '../components/LostPetSOSModal';
 import PetRelocationModal from '../components/PetRelocationModal';
 import { checkOtaUpdate } from '../utils/otaCheck';
+import {
+  getWarmSnapshot,
+  hydrateWarmCachesFromStorage,
+  saveWarmHome,
+  saveWarmCatalog,
+  prefetchImageUrls,
+  transformProductsPayload,
+  extractProductCategories,
+} from '../utils/mediaPreloader';
 
 export default function HomeScreen({ navigation }) {
   const {
@@ -24,13 +33,16 @@ export default function HomeScreen({ navigation }) {
     loading: authLoading
   } = useAuth();
   const { addToCart } = useCart();
+  const warmHome = getWarmSnapshot().home;
   const [selectedPetCategory, setSelectedPetCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
-  const [productCategories, setProductCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']);
-  const [banners, setBanners] = useState([]);
-  const [liveProducts, setLiveProducts] = useState([]);
-  const [liveServices, setLiveServices] = useState([]);
+  const [petCategories, setPetCategories] = useState(() => warmHome?.petCategories || PET_CATEGORIES);
+  const [productCategories, setProductCategories] = useState(
+    () => warmHome?.productCategories || ['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']
+  );
+  const [banners, setBanners] = useState(() => warmHome?.banners || []);
+  const [liveProducts, setLiveProducts] = useState(() => warmHome?.liveProducts || []);
+  const [liveServices, setLiveServices] = useState(() => warmHome?.liveServices || []);
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const borderSpinAnim = useRef(new Animated.Value(0)).current;
@@ -56,83 +68,40 @@ export default function HomeScreen({ navigation }) {
   const bannerWidth = Dimensions.get('window').width - 32;
 
   const refreshHomeData = useCallback(() => {
-    const bust = Date.now();
-    const catsReq = fetch(`https://pawsnear.com/api/platform/app-categories?t=${bust}`, { cache: 'no-store' })
+    const catsReq = fetch('https://pawsnear.com/api/platform/app-categories', { headers: { 'Cache-Control': 'no-cache' } })
       .then((res) => res.json())
       .then((data) => {
         if (!data?.success) return;
+        const partial = {};
         if (Array.isArray(data.petCategories) && data.petCategories.length > 0) {
           setPetCategories(data.petCategories);
+          partial.petCategories = data.petCategories;
         }
         if (Array.isArray(data.productCategories) && data.productCategories.length > 0) {
-          const cleanProdCats = data.productCategories.filter((c) => {
-            const lc = String(c || '').trim().toLowerCase();
-            return c && lc !== 'all' && !lc.includes('pets for sale');
-          });
-          if (!cleanProdCats.some((c) => String(c).toLowerCase().includes('accessor'))) {
-            cleanProdCats.push('Accessories');
-          }
+          const cleanProdCats = extractProductCategories(data.productCategories);
           setProductCategories(cleanProdCats);
+          partial.productCategories = cleanProdCats;
         }
         if (Array.isArray(data.banners)) {
           setBanners(data.banners);
-          data.banners.forEach((b) => {
-            if (b?.imageUrl) Image.prefetch(b.imageUrl).catch(() => {});
-          });
+          partial.banners = data.banners;
+          prefetchImageUrls(data.banners.map((b) => b?.imageUrl));
         }
+        if (Object.keys(partial).length > 0) saveWarmHome(partial);
       })
       .catch(() => {});
-    const prodsReq = fetch(`https://pawsnear.com/api/products?t=${bust}`, { cache: 'no-store' })
+    const prodsReq = fetch('https://pawsnear.com/api/products', { headers: { 'Cache-Control': 'no-cache' } })
       .then((res) => res.json())
       .then((data) => {
-        const list = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
-        const retail = [];
-        const services = [];
-        list.forEach((p) => {
-          const isSvc = p.type === 'service' || (p.category || '').toLowerCase().includes('service');
-          if (isSvc) {
-            services.push({
-              ...p,
-              id: p._id || p.id,
-              title: p.title || p.name || 'Pet Service',
-              category: p.serviceCategory || (p.category || '').replace(/^Service\s*-\s*/i, '') || 'Care Service',
-              provider: p.vendorName || p.vendor?.storeName || 'Verified Pet Center',
-              vendorId: p.vendor?._id || p.vendor || p.vendorId || '',
-              price: p.price || 0,
-              image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
-              consultationContact: p.consultationContact || null,
-              availableSlots: Array.isArray(p.availableSlots) ? p.availableSlots : [],
-              boardingConfig: p.boardingConfig || null,
-              serviceLocation: p.serviceLocation || null,
-              vendorLocation: p.vendor?.location || null,
-            });
-          } else {
-            const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
-            const minVar = hasVars
-              ? p.variants.reduce(
-                  (min, v) => (Number(v.price) > 0 && (!(Number(min.price) > 0) || Number(v.price) < Number(min.price)) ? v : min),
-                  p.variants[0]
-                )
-              : null;
-            const resolvedPrice = minVar ? (Number(minVar.price) || 0) : (p.price || 0);
-            const resolvedMrp = minVar ? (Number(minVar.mrp) || resolvedPrice) : (p.mrp || resolvedPrice);
-            retail.push({
-              ...p,
-              id: p._id || p.id,
-              name: p.name || p.title || 'Pet Product',
-              image: p.image || p.primaryImage || (Array.isArray(p.images) && p.images[0]) || '',
-              brand: p.brand || p.vendorName || 'PAW NEAR',
-              petType: (p.petType || 'all').toLowerCase(),
-              category: p.category || 'Food',
-              weight: p.weight || p.packSize || '',
-              price: resolvedPrice,
-              mrp: resolvedMrp,
-              originalPrice: resolvedMrp > resolvedPrice ? resolvedMrp : null,
-            });
-          }
-        });
+        const { retail, services } = transformProductsPayload(data);
         setLiveProducts(retail);
         setLiveServices(services);
+        saveWarmHome({ liveProducts: retail, liveServices: services });
+        saveWarmCatalog(retail);
+        prefetchImageUrls([
+          ...retail.slice(0, 40).map((p) => p.image),
+          ...services.slice(0, 20).map((s) => s.image),
+        ]);
       })
       .catch(() => {});
     return Promise.all([catsReq, prodsReq]);
@@ -149,12 +118,23 @@ export default function HomeScreen({ navigation }) {
   }, [refreshHomeData]);
 
   useEffect(() => {
+    if (!getWarmSnapshot().home) {
+      hydrateWarmCachesFromStorage().then((snap) => {
+        const h = snap?.home;
+        if (!h) return;
+        if (Array.isArray(h.petCategories) && h.petCategories.length > 0) setPetCategories(h.petCategories);
+        if (Array.isArray(h.productCategories) && h.productCategories.length > 0) setProductCategories(h.productCategories);
+        if (Array.isArray(h.banners)) setBanners(h.banners);
+        if (Array.isArray(h.liveProducts)) setLiveProducts(h.liveProducts);
+        if (Array.isArray(h.liveServices)) setLiveServices(h.liveServices);
+      });
+    }
     refreshHomeData();
     const unsubFocus = navigation?.addListener?.('focus', refreshHomeData);
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') refreshHomeData();
     });
-    const pollTimer = setInterval(refreshHomeData, 10000);
+    const pollTimer = setInterval(refreshHomeData, 45000);
     return () => {
       if (typeof unsubFocus === 'function') unsubFocus();
       if (appSub && typeof appSub.remove === 'function') appSub.remove();
@@ -338,6 +318,7 @@ export default function HomeScreen({ navigation }) {
                       key={b.id || idx}
                       source={{ uri: b.imageUrl }}
                       resizeMode="cover"
+                      fadeDuration={0}
                       style={{
                         position: 'absolute',
                         top: 0,
@@ -557,7 +538,7 @@ export default function HomeScreen({ navigation }) {
                   onPress={() => navigation.navigate('ProductDetail', { product: prod })}
                 >
                   {prod.image ? (
-                    <Image source={{ uri: prod.image }} style={styles.productImg} />
+                    <Image source={{ uri: prod.image }} style={styles.productImg} fadeDuration={0} />
                   ) : (
                     <View style={[styles.productImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
                       <Ionicons name="cube-outline" size={28} color="#CBD5E1" />
@@ -622,7 +603,7 @@ export default function HomeScreen({ navigation }) {
                   onPress={() => navigation.navigate('ProductDetail', { product: petItem })}
                 >
                   {petItem.image ? (
-                    <Image source={{ uri: petItem.image }} style={styles.productImg} />
+                    <Image source={{ uri: petItem.image }} style={styles.productImg} fadeDuration={0} />
                   ) : (
                     <View style={[styles.productImg, { backgroundColor: '#FFFBEB', alignItems: 'center', justifyContent: 'center' }]}>
                       <Ionicons name="paw" size={28} color="#F59E0B" />
@@ -682,7 +663,7 @@ export default function HomeScreen({ navigation }) {
                 onPress={() => navigation.navigate('ServiceDetail', { service: srv })}
               >
                 {srv.image ? (
-                  <Image source={{ uri: srv.image }} style={styles.serviceImg} />
+                  <Image source={{ uri: srv.image }} style={styles.serviceImg} fadeDuration={0} />
                 ) : (
                   <View style={[styles.serviceImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
                     <Ionicons name="paw-outline" size={26} color="#CBD5E1" />

@@ -3,6 +3,7 @@ const router = express.Router();
 const Product = require('../models/Product');
 const Vendor = require('../models/Vendor');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const { sendImageValue, getRequestApiBase } = require('../utils/imageResponse');
 
 // Initial seed sample products if DB is empty
 const defaultProducts = [
@@ -113,28 +114,64 @@ router.get('/', async (req, res) => {
       products = [];
     }
 
-    const normalizeImg = (url) => {
+    const apiBase = getRequestApiBase(req);
+
+    const normalizeImg = (url, prodId, ver, idx = null) => {
       if (!url || typeof url !== 'string') return '';
       if (url.includes('/images/prod_drools.jpg') || url.includes('/images/prod_pedigree.jpg') || url.includes('/images/store_grooming.jpg')) {
         return '';
       }
-      if (url.startsWith('/')) return `https://pawsnear.com${url}`;
+      if (url.startsWith('data:')) {
+        const suffix = idx !== null ? `?idx=${idx}&v=${ver}` : `?v=${ver}`;
+        return `${apiBase}/api/products/${prodId}/image${suffix}`;
+      }
+      if (url.startsWith('/')) return `${apiBase}${url}`;
+      return url;
+    };
+
+    const normalizeVendorPhoto = (url, vendorId, field, ver) => {
+      if (!url || typeof url !== 'string') return '';
+      if (url.startsWith('data:')) {
+        return `${apiBase}/api/media/vendor/${vendorId}/${field}?v=${ver}`;
+      }
+      if (url.startsWith('/')) return `${apiBase}${url}`;
       return url;
     };
 
     const normalizedProducts = products.map((doc) => {
       const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
-      const img = normalizeImg(obj.primaryImage || obj.image || (Array.isArray(obj.images) ? obj.images[0] : ''));
+      const prodId = String(obj._id || '');
+      const ver = new Date(obj.updatedAt || obj.createdAt || 0).getTime() || 1;
+      const img = normalizeImg(obj.primaryImage || obj.image || (Array.isArray(obj.images) ? obj.images[0] : ''), prodId, ver);
+      const cleanImages = Array.isArray(obj.images)
+        ? obj.images.map((im, i) => normalizeImg(im, prodId, ver, i)).filter(Boolean)
+        : [];
+      let cleanVendor = obj.vendor;
+      if (cleanVendor && typeof cleanVendor === 'object' && cleanVendor.photos) {
+        const vId = String(cleanVendor._id || '');
+        const vVer = new Date(cleanVendor.updatedAt || obj.updatedAt || 0).getTime() || ver;
+        cleanVendor = {
+          ...cleanVendor,
+          photos: {
+            storeFront: normalizeVendorPhoto(cleanVendor.photos.storeFront, vId, 'storeFront', vVer),
+            interior: normalizeVendorPhoto(cleanVendor.photos.interior, vId, 'interior', vVer),
+            logo: normalizeVendorPhoto(cleanVendor.photos.logo, vId, 'logo', vVer),
+            profilePic: normalizeVendorPhoto(cleanVendor.photos.profilePic, vId, 'profilePic', vVer),
+          }
+        };
+      }
       const svcLoc = obj.serviceLocation && (obj.serviceLocation.lat != null || obj.serviceLocation.address)
         ? obj.serviceLocation
         : (obj.vendor?.location || {});
       const isSvcPaused = obj.type === 'service' && (Boolean(obj.isPaused) || (typeof obj.stock === 'number' && obj.stock <= 0));
       return {
         ...obj,
+        vendor: cleanVendor,
         name: obj.name || obj.title,
         title: obj.title || obj.name,
         primaryImage: img,
         image: img,
+        images: cleanImages.length > 0 ? cleanImages : (img ? [img] : []),
         isPaused: isSvcPaused,
         isAcceptingBookings: !isSvcPaused,
         isPopularEssential: Boolean(obj.isPopularEssential),
@@ -150,6 +187,22 @@ router.get('/', async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   GET /api/products/:id/image
+// @desc    Serve cached binary image for a product (converts stored base64 into lightweight HTTP URLs)
+router.get('/:id/image', async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id).select('primaryImage images').lean();
+    if (!product) return res.status(404).end();
+    const idx = req.query.idx !== undefined ? Number(req.query.idx) : null;
+    const raw = idx !== null && Number.isInteger(idx) && Array.isArray(product.images)
+      ? product.images[idx]
+      : (product.primaryImage || (Array.isArray(product.images) ? product.images[0] : ''));
+    return sendImageValue(res, raw);
+  } catch (error) {
+    return res.status(404).end();
   }
 });
 

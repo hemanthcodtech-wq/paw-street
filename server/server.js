@@ -109,6 +109,7 @@ app.use(async (req, res, next) => {
 
 // Mount Application Routes
 const { protect, authorizeRoles } = require('./middleware/authMiddleware');
+const { sendImageValue, getRequestApiBase } = require('./utils/imageResponse');
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/products', require('./routes/productRoutes'));
 app.use('/api/platform', require('./routes/platformRoutes'));
@@ -350,19 +351,44 @@ app.get('/api/platform/reverse-geocode', async (req, res) => {
 });
 
 // Public Stores endpoint (all approved partner stores live from MongoDB Vendor + User coords)
+app.get('/api/media/vendor/:vendorId/:field', async (req, res) => {
+  try {
+    const allowed = ['storeFront', 'interior', 'logo', 'profilePic'];
+    const field = allowed.includes(req.params.field) ? req.params.field : '';
+    if (!field) return res.status(404).end();
+    const Vendor = require('./models/Vendor');
+    const vendor = await Vendor.findById(req.params.vendorId).select(`photos.${field}`).lean();
+    return sendImageValue(res, vendor?.photos?.[field]);
+  } catch (_) {
+    return res.status(404).end();
+  }
+});
+
+app.get('/api/media/user/:userId/:field', async (req, res) => {
+  try {
+    const allowed = ['storeImage', 'avatar'];
+    const field = allowed.includes(req.params.field) ? req.params.field : '';
+    if (!field) return res.status(404).end();
+    const User = require('./models/User');
+    const u = await User.findById(req.params.userId).select(field).lean();
+    return sendImageValue(res, u?.[field]);
+  } catch (_) {
+    return res.status(404).end();
+  }
+});
+
 app.get('/api/stores', async (req, res) => {
   try {
     const Vendor = require('./models/Vendor');
     const User = require('./models/User');
+    const apiBase = getRequestApiBase(req);
 
-    const resolveMediaUrl = (raw) => {
+    const resolveMediaUrl = (raw, fallbackEndpoint = '') => {
       const s = String(raw || '').trim();
       if (!s) return '';
-      if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('data:')) return s;
-      const host = req.get('host') || 'pawsnear.com';
-      const proto = host.includes('pawsnear.com') ? 'https' : (req.get('x-forwarded-proto') || req.protocol || 'https');
-      const base = `${proto}://${host}`;
-      return s.startsWith('/') ? `${base}${s}` : `${base}/${s}`;
+      if (s.startsWith('data:')) return fallbackEndpoint || s;
+      if (s.startsWith('http://') || s.startsWith('https://')) return s;
+      return s.startsWith('/') ? `${apiBase}${s}` : `${apiBase}/${s}`;
     };
 
     const vendorDocs = await Vendor.find({ status: 'approved' })
@@ -386,16 +412,22 @@ app.get('/api/stores', async (req, res) => {
         ? Number(v.location.lng)
         : Number(v.user?.lng || v.location?.lng || 78.4350);
 
-      const cleanPhoto = (u) => {
-        const url = resolveMediaUrl(u);
+      const vId = v._id.toString();
+      const vVer = new Date(v.updatedAt || v.createdAt || 0).getTime() || 1;
+      const cleanPhoto = (u, field) => {
+        const ep = field ? `${apiBase}/api/media/vendor/${vId}/${field}?v=${vVer}` : '';
+        const url = resolveMediaUrl(u, ep);
         return url && !url.includes('/images/') ? url : '';
       };
 
-      const storeFrontUrl = cleanPhoto(v.photos?.storeFront);
-      const interiorUrl = cleanPhoto(v.photos?.interior);
-      const logoUrl = cleanPhoto(v.photos?.logo);
-      const profilePicUrl = cleanPhoto(v.photos?.profilePic);
-      const legacyUserImg = cleanPhoto(v.user?.storeImage) || cleanPhoto(v.user?.avatar);
+      const storeFrontUrl = cleanPhoto(v.photos?.storeFront, 'storeFront');
+      const interiorUrl = cleanPhoto(v.photos?.interior, 'interior');
+      const logoUrl = cleanPhoto(v.photos?.logo, 'logo');
+      const profilePicUrl = cleanPhoto(v.photos?.profilePic, 'profilePic');
+      const legacyUserId = v.user?._id?.toString() || '';
+      const legacyUserImg =
+        resolveMediaUrl(v.user?.storeImage, legacyUserId ? `${apiBase}/api/media/user/${legacyUserId}/storeImage?v=${vVer}` : '') ||
+        resolveMediaUrl(v.user?.avatar, legacyUserId ? `${apiBase}/api/media/user/${legacyUserId}/avatar?v=${vVer}` : '');
 
       const rawImg =
         storeFrontUrl ||
@@ -454,11 +486,14 @@ app.get('/api/stores', async (req, res) => {
 
     for (const u of extraUsers) {
       if (mappedVendorUserIds.has(u._id.toString())) continue;
+      const uId = u._id.toString();
       stores.push({
-        id: u._id.toString(),
-        userId: u._id.toString(),
+        id: uId,
+        userId: uId,
         name: u.storeName || u.name || 'Pet Store',
-        image: resolveMediaUrl(u.storeImage || u.avatar || ''),
+        image:
+          resolveMediaUrl(u.storeImage, `${apiBase}/api/media/user/${uId}/storeImage`) ||
+          resolveMediaUrl(u.avatar, `${apiBase}/api/media/user/${uId}/avatar`),
         address: u.address || u.city || 'Hyderabad',
         lat: typeof u.lat === 'number' ? u.lat : 17.4156,
         lng: typeof u.lng === 'number' ? u.lng : 78.4350,
