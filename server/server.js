@@ -139,7 +139,7 @@ let appCategories = {
     { id: 'fishes', name: 'Fishes', icon: 'water' },
     { id: 'small-pets', name: 'Small Pets', icon: 'happy' }
   ],
-  productCategories: ['All', 'Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories'],
+  productCategories: ['All', 'Pet Food', 'Treats', 'Toys', 'Beds', 'Medicine', 'Accessories'],
   banners: []
 };
 

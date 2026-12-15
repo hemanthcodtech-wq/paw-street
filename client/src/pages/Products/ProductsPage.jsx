@@ -246,6 +246,7 @@ export default function ProductsPage() {
             prodCat === selCat ||
             prodCat.includes(selCat) ||
             selCat.includes(prodCat) ||
+            (selCat.includes('food') && prodCat.includes('food')) ||
             (selCat.includes('accessor') && prodCat.includes('accessor'))
           );
         });

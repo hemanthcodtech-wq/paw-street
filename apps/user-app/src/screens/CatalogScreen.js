@@ -239,6 +239,7 @@ export default function CatalogScreen({ navigation, route }) {
           selCat === 'all' ||
           prodCat === selCat ||
           (selCat !== 'all' && prodCat.includes(selCat)) ||
+          (selCat.includes('food') && prodCat.includes('food')) ||
           (selCat === 'accessories' && prodCat.includes('accessor'));
         if (!matchCat) return false;
       }

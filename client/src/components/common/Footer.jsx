@@ -1,21 +1,51 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  ShieldCheck, 
-  Truck, 
-  Clock, 
-  Award, 
-  Phone, 
-  Mail, 
-  MapPin, 
+import {
+  ShieldCheck,
+  Truck,
+  Clock,
+  Award,
+  Phone,
+  Mail,
+  MapPin,
   Heart,
   Globe,
   Share2
 } from 'lucide-react';
 import Logo from './Logo';
+import { api } from '../../services/api';
 
+const DEFAULT_FOOTER_SHOP_CATEGORIES = [
+  'Pet Food',
+  'Treats',
+  'Toys',
+  'Beds',
+  'Medicine',
+  'Accessories'
+];
 
 export default function Footer() {
+  const [shopCategories, setShopCategories] = useState(DEFAULT_FOOTER_SHOP_CATEGORIES);
+
+  useEffect(() => {
+    let ignore = false;
+    fetch(`${api.getBaseUrl()}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (ignore || !d?.success || !Array.isArray(d.productCategories) || d.productCategories.length === 0) return;
+        const clean = d.productCategories
+          .filter((c) => {
+            const lc = String(c || '').trim().toLowerCase();
+            return c && lc !== 'all' && lc !== 'grooming' && !lc.includes('pets for sale') && !lc.includes('pet-sale');
+          })
+          .map((c) => (String(c).trim().toLowerCase() === 'food' ? 'Pet Food' : String(c).trim()));
+        if (clean.length > 0) setShopCategories(clean);
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, []);
   return (
     <footer className="bg-slate-900 text-slate-300 pt-14 pb-24 md:pb-12 border-t border-slate-800">
       {/* Platform Value Pillars */}
@@ -83,15 +113,20 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Quick Categories */}
+          {/* Shop Categories (synced live with Admin Panel → Categories & App Shop) */}
           <div>
             <h5 className="font-heading font-bold text-white text-sm mb-3">Shop Categories</h5>
             <ul className="space-y-2 text-xs text-slate-400">
-              <li><Link to="/category/food" className="hover:text-amber-400 transition-colors">Dog & Cat Food</Link></li>
-              <li><Link to="/category/accessories" className="hover:text-amber-400 transition-colors">Collars & Leashes</Link></li>
-              <li><Link to="/category/accessories" className="hover:text-amber-400 transition-colors">Chew Toys & Beds</Link></li>
-              <li><Link to="/category/medicine" className="hover:text-amber-400 transition-colors">Pet Pharmacy & Flea Care</Link></li>
-              <li><Link to="/category/grooming" className="hover:text-amber-400 transition-colors">Shampoos & Brushes</Link></li>
+              {shopCategories.map((cat) => (
+                <li key={cat}>
+                  <Link
+                    to={`/products?category=${encodeURIComponent(cat)}`}
+                    className="hover:text-amber-400 transition-colors"
+                  >
+                    {cat}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
