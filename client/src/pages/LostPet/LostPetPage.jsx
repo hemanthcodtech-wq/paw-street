@@ -16,11 +16,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocationContext } from '../../context/LocationContext';
 import { api } from '../../services/api';
 
-const MY_ALERTS_KEY = 'paw_my_lost_pet_ids';
+const getStoredIdsKey = (uid) => (uid ? `paw_my_lost_pet_ids_${uid}` : 'paw_my_lost_pet_ids_guest');
 
-function readStoredMyIds() {
+function readStoredMyIds(uid) {
   try {
-    const raw = localStorage.getItem(MY_ALERTS_KEY);
+    const raw = localStorage.getItem(getStoredIdsKey(uid));
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -28,8 +28,15 @@ function readStoredMyIds() {
   }
 }
 
+function getWebToken() {
+  return localStorage.getItem('paw_token') || localStorage.getItem('token') || '';
+}
+
 export default function LostPetPage() {
-  const { user, token } = useAuth();
+  const { user } = useAuth();
+  const token = getWebToken();
+  const currentUserId = String(user?._id || user?.id || '');
+  const storageKey = getStoredIdsKey(currentUserId);
   const { selectedLocation } = useLocationContext();
 
   const [mode, setMode] = useState('browse');
@@ -54,7 +61,11 @@ export default function LostPetPage() {
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
-  const [myAlertIds, setMyAlertIds] = useState(() => readStoredMyIds());
+  const [myAlertIds, setMyAlertIds] = useState(() => readStoredMyIds(currentUserId));
+
+  useEffect(() => {
+    setMyAlertIds(readStoredMyIds(currentUserId));
+  }, [currentUserId]);
 
   useEffect(() => {
     if (user?.phone && !contactPhone) {
@@ -72,34 +83,49 @@ export default function LostPetPage() {
     (pet) => {
       if (!pet) return false;
       const id = String(pet._id || pet.id || '');
+      const reporterId = pet.reporter && typeof pet.reporter === 'object'
+        ? String(pet.reporter._id || pet.reporter.id || '')
+        : String(pet.reporter || '');
+      if (currentUserId && reporterId) {
+        return reporterId === currentUserId;
+      }
       if (id && myAlertIds.includes(id)) return true;
-      if (user?.id && pet.reporter && String(pet.reporter) === String(user.id)) return true;
       const uPhone = String(user?.phone || '').replace(/\D/g, '').slice(-10);
       const pPhone = String(pet.contactPhone || '').replace(/\D/g, '').slice(-10);
-      if (uPhone && pPhone && uPhone === pPhone) return true;
+      if (uPhone.length >= 10 && pPhone.length >= 10 && uPhone === pPhone) return true;
       return false;
     },
-    [myAlertIds, user?.id, user?.phone]
+    [myAlertIds, currentUserId, user?.phone]
   );
 
   const fetchMyAlerts = useCallback(
     async (idsOverride) => {
       try {
+        const liveToken = getWebToken() || token;
         const ids = Array.isArray(idsOverride) ? idsOverride : myAlertIds;
         const params = new URLSearchParams();
         if (ids.length > 0) params.set('ids', ids.join(','));
         if (user?.phone) params.set('phone', user.phone);
         const qs = params.toString() ? `?${params.toString()}` : '';
         const res = await fetch(`${api.getBaseUrl()}/lost-pets/mine${qs}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
+          headers: liveToken ? { Authorization: `Bearer ${liveToken}` } : {}
         });
         const data = await res.json();
-        setMyAlerts(data?.success && Array.isArray(data.alerts) ? data.alerts : []);
+        const rawMine = data?.success && Array.isArray(data.alerts) ? data.alerts : [];
+        const strictlyMine = currentUserId
+          ? rawMine.filter((p) => {
+              const rId = p.reporter && typeof p.reporter === 'object'
+                ? String(p.reporter._id || p.reporter.id || '')
+                : String(p.reporter || '');
+              return !rId || rId === currentUserId;
+            })
+          : rawMine;
+        setMyAlerts(strictlyMine);
       } catch {
         // ignore network hiccup
       }
     },
-    [myAlertIds, token, user?.phone]
+    [myAlertIds, token, currentUserId, user?.phone]
   );
 
   const fetchNearbyAlerts = useCallback(
@@ -238,9 +264,10 @@ export default function LostPetPage() {
     if (!window.confirm('Mark this pet as found and remove the alert for all nearby users?')) return;
     const id = pet._id || pet.id;
     try {
+      const liveToken = getWebToken() || token;
       const res = await fetch(`${api.getBaseUrl()}/lost-pets/${id}/reunite`, {
         method: 'PATCH',
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+        headers: liveToken ? { Authorization: `Bearer ${liveToken}` } : {}
       });
       const data = await res.json();
       if (data?.success) {
@@ -248,7 +275,7 @@ export default function LostPetPage() {
         setMyAlerts((prev) => prev.filter((a) => String(a._id || a.id) !== String(id)));
         const nextIds = myAlertIds.filter((x) => x !== String(id));
         setMyAlertIds(nextIds);
-        localStorage.setItem(MY_ALERTS_KEY, JSON.stringify(nextIds));
+        localStorage.setItem(storageKey, JSON.stringify(nextIds));
         setStatusMessage('🎉 Alert closed! Pet marked as found.');
       } else {
         alert(data?.message || 'Could not close alert.');
@@ -308,7 +335,7 @@ export default function LostPetPage() {
       if (createdId) {
         nextIds = [...new Set([...myAlertIds, String(createdId)])];
         setMyAlertIds(nextIds);
-        localStorage.setItem(MY_ALERTS_KEY, JSON.stringify(nextIds));
+        localStorage.setItem(storageKey, JSON.stringify(nextIds));
       }
 
       setPetImage('');

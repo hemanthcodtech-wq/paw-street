@@ -14,8 +14,9 @@ const attachUserIfPresent = async (req, res, next) => {
         token,
         process.env.JWT_SECRET || 'pawnear_super_secure_jwt_token_secret_key_2026_pawstreet'
       );
-      if (decoded?.id && /^[a-f\d]{24}$/i.test(decoded.id)) {
-        req.user = await User.findById(decoded.id).select('_id phone name');
+      const userId = decoded?.id || decoded?._id || decoded?.userId;
+      if (userId && /^[a-f\d]{24}$/i.test(String(userId))) {
+        req.user = await User.findById(userId).select('_id phone name');
       }
     }
   } catch (_) {}
@@ -72,7 +73,7 @@ const notifyNearbyUsers = async (alert) => {
 };
 
 // @route   GET /api/lost-pets/mine
-// @desc    Get active lost pet alerts reported by the current user (shown in Report Lost Pet -> Reported List)
+// @desc    Get active lost pet alerts reported ONLY by the current user (shown in Report Lost Pet -> Reported List)
 router.get('/mine', attachUserIfPresent, async (req, res) => {
   try {
     const rawIds = String(req.query.ids || '')
@@ -80,29 +81,39 @@ router.get('/mine', attachUserIfPresent, async (req, res) => {
       .map((s) => s.trim())
       .filter((s) => /^[a-f\d]{24}$/i.test(s));
     const userPhone = normPhoneDigits(req.user?.phone || req.query.phone || '');
-
-    const orClauses = [];
-    if (req.user?._id) orClauses.push({ reporter: req.user._id });
-    if (rawIds.length > 0) orClauses.push({ _id: { $in: rawIds.map((id) => new mongoose.Types.ObjectId(id)) } });
+    const reqUserId = req.user?._id ? String(req.user._id) : '';
 
     let candidates = [];
-    if (orClauses.length > 0 || userPhone) {
-      const baseQuery = orClauses.length > 0
-        ? { status: { $ne: 'reunited' }, $or: orClauses }
-        : { status: { $ne: 'reunited' } };
-      const docs = await LostPet.find(baseQuery).sort({ createdAt: -1 });
+    if (reqUserId) {
+      const orClauses = [{ reporter: req.user._id }];
+      if (rawIds.length > 0) {
+        orClauses.push({
+          reporter: null,
+          _id: { $in: rawIds.map((id) => new mongoose.Types.ObjectId(id)) }
+        });
+      }
+      const docs = await LostPet.find({ status: { $ne: 'reunited' }, $or: orClauses }).sort({ createdAt: -1 });
       candidates = docs;
 
-      if (userPhone) {
-        const allActive = await LostPet.find({ status: { $ne: 'reunited' } }).sort({ createdAt: -1 });
+      if (userPhone.length >= 10) {
+        const legacyUnowned = await LostPet.find({ status: { $ne: 'reunited' }, reporter: null }).sort({ createdAt: -1 });
         const seen = new Set(candidates.map((d) => String(d._id)));
-        allActive.forEach((doc) => {
+        legacyUnowned.forEach((doc) => {
           if (!seen.has(String(doc._id)) && normPhoneDigits(doc.contactPhone) === userPhone) {
             candidates.push(doc);
             seen.add(String(doc._id));
           }
         });
       }
+
+      // Guarantee strict ownership isolation: never return alerts belonging to another reporter
+      candidates = candidates.filter((doc) => !doc.reporter || String(doc.reporter) === reqUserId);
+    } else if (rawIds.length > 0) {
+      candidates = await LostPet.find({
+        status: { $ne: 'reunited' },
+        reporter: null,
+        _id: { $in: rawIds.map((id) => new mongoose.Types.ObjectId(id)) }
+      }).sort({ createdAt: -1 });
     }
 
     res.json({

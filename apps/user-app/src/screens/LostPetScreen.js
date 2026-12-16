@@ -23,8 +23,24 @@ import { buildFullColonyAddress } from '../services/geocoding';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
+async function getActiveAuthToken() {
+  return (
+    (await AsyncStorage.getItem('paw_user_token')) ||
+    (await AsyncStorage.getItem('paw_token')) ||
+    (await AsyncStorage.getItem('token')) ||
+    null
+  );
+}
+
 export default function LostPetScreen({ navigation }) {
-  const { user, token, selectedLocation } = useAuth();
+  const { user, selectedLocation } = useAuth();
+  const [authToken, setAuthToken] = useState(null);
+  const currentUserId = String(user?._id || user?.id || '');
+  const storageKey = currentUserId ? `paw_my_lost_pet_ids_${currentUserId}` : 'paw_my_lost_pet_ids_guest';
+
+  useEffect(() => {
+    getActiveAuthToken().then(setAuthToken).catch(() => {});
+  }, [currentUserId]);
 
   const [mode, setMode] = useState('browse');
   const [alerts, setAlerts] = useState([]);
@@ -53,47 +69,62 @@ export default function LostPetScreen({ navigation }) {
     (pet) => {
       if (!pet) return false;
       const id = String(pet._id || pet.id || '');
+      const reporterId = pet.reporter && typeof pet.reporter === 'object'
+        ? String(pet.reporter._id || pet.reporter.id || '')
+        : String(pet.reporter || '');
+      if (currentUserId && reporterId) {
+        return reporterId === currentUserId;
+      }
       if (id && myAlertIds.includes(id)) return true;
-      if (user?.id && pet.reporter && String(pet.reporter) === String(user.id)) return true;
       const uPhone = String(user?.phone || '').replace(/\D/g, '').slice(-10);
       const pPhone = String(pet.contactPhone || '').replace(/\D/g, '').slice(-10);
-      if (uPhone && pPhone && uPhone === pPhone) return true;
+      if (uPhone.length >= 10 && pPhone.length >= 10 && uPhone === pPhone) return true;
       return false;
     },
-    [myAlertIds, user?.id, user?.phone]
+    [myAlertIds, currentUserId, user?.phone]
   );
 
   const fetchMyAlerts = useCallback(
     async (idsOverride) => {
       try {
+        const liveToken = authToken || (await getActiveAuthToken());
         const ids = Array.isArray(idsOverride) ? idsOverride : myAlertIds;
         const params = new URLSearchParams();
         if (ids.length > 0) params.set('ids', ids.join(','));
         if (user?.phone) params.set('phone', user.phone);
         const qs = params.toString() ? `?${params.toString()}` : '';
         const res = await fetch(`${API_URL}/lost-pets/mine${qs}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: liveToken ? { Authorization: `Bearer ${liveToken}` } : {},
         });
         const data = await res.json();
-        setMyAlerts(data?.success && Array.isArray(data.alerts) ? data.alerts : []);
+        const rawMine = data?.success && Array.isArray(data.alerts) ? data.alerts : [];
+        const strictlyMine = currentUserId
+          ? rawMine.filter((p) => {
+              const rId = p.reporter && typeof p.reporter === 'object'
+                ? String(p.reporter._id || p.reporter.id || '')
+                : String(p.reporter || '');
+              return !rId || rId === currentUserId;
+            })
+          : rawMine;
+        setMyAlerts(strictlyMine);
       } catch (_) {}
     },
-    [myAlertIds, token, user?.phone]
+    [myAlertIds, authToken, currentUserId, user?.phone]
   );
 
   useEffect(() => {
-    AsyncStorage.getItem('paw_my_lost_pet_ids')
+    AsyncStorage.getItem(storageKey)
       .then((v) => {
         const parsed = v ? JSON.parse(v) : [];
-        if (Array.isArray(parsed)) {
-          setMyAlertIds(parsed);
-          fetchMyAlerts(parsed);
-        } else {
-          fetchMyAlerts([]);
-        }
+        const cleanIds = Array.isArray(parsed) ? parsed : [];
+        setMyAlertIds(cleanIds);
+        fetchMyAlerts(cleanIds);
       })
-      .catch(() => fetchMyAlerts([]));
-  }, []);
+      .catch(() => {
+        setMyAlertIds([]);
+        fetchMyAlerts([]);
+      });
+  }, [storageKey]);
 
   const handlePinMapsLink = async () => {
     const trimmed = mapsLink.trim();
@@ -141,9 +172,10 @@ export default function LostPetScreen({ navigation }) {
           onPress: async () => {
             try {
               const id = pet._id || pet.id;
+              const liveToken = authToken || (await getActiveAuthToken());
               const res = await fetch(`${API_URL}/lost-pets/${id}/reunite`, {
                 method: 'PATCH',
-                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                headers: liveToken ? { Authorization: `Bearer ${liveToken}` } : {},
               });
               const data = await res.json();
               if (data?.success) {
@@ -151,7 +183,7 @@ export default function LostPetScreen({ navigation }) {
                 setMyAlerts((prev) => prev.filter((a) => String(a._id || a.id) !== String(id)));
                 const nextIds = myAlertIds.filter((x) => x !== String(id));
                 setMyAlertIds(nextIds);
-                AsyncStorage.setItem('paw_my_lost_pet_ids', JSON.stringify(nextIds)).catch(() => {});
+                AsyncStorage.setItem(storageKey, JSON.stringify(nextIds)).catch(() => {});
                 Alert.alert('🎉 Alert Closed!', 'Pet marked as found & hidden from all nearby users.');
               } else {
                 Alert.alert('Error', data?.message || 'Could not close alert.');
@@ -168,6 +200,7 @@ export default function LostPetScreen({ navigation }) {
   const fetchNearbyAlerts = useCallback(async (latOverride, lngOverride) => {
     setLoading(true);
     try {
+      const liveToken = authToken || (await getActiveAuthToken());
       let lat = latOverride ?? selectedLocation?.lat ?? userCoords.lat;
       let lng = lngOverride ?? selectedLocation?.lng ?? userCoords.lng;
 
@@ -179,10 +212,10 @@ export default function LostPetScreen({ navigation }) {
             lat = pos.coords.latitude;
             lng = pos.coords.longitude;
             setUserCoords({ lat, lng });
-            if (token) {
+            if (liveToken) {
               fetch(`${API_URL}/auth/profile`, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${liveToken}` },
                 body: JSON.stringify({ lat, lng }),
               }).catch(() => {});
             }
@@ -203,7 +236,7 @@ export default function LostPetScreen({ navigation }) {
       if (myAlertIds.length > 0) params.set('excludeIds', myAlertIds.join(','));
       if (user?.phone) params.set('excludePhone', user.phone);
       const res = await fetch(`${API_URL}/lost-pets/nearby?${params.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: liveToken ? { Authorization: `Bearer ${liveToken}` } : {},
       });
       const data = await res.json();
       const rawList = data?.success && Array.isArray(data.alerts) ? data.alerts : [];
@@ -213,7 +246,7 @@ export default function LostPetScreen({ navigation }) {
     } finally {
       setLoading(false);
     }
-  }, [userCoords.lat, userCoords.lng, selectedLocation?.lat, selectedLocation?.lng, token, myAlertIds, user?.phone, isOwnAlert]);
+  }, [userCoords.lat, userCoords.lng, selectedLocation?.lat, selectedLocation?.lng, authToken, myAlertIds, user?.phone, isOwnAlert]);
 
   useEffect(() => {
     fetchNearbyAlerts();
@@ -280,11 +313,12 @@ export default function LostPetScreen({ navigation }) {
       const lat = lostCoords.lat || userCoords.lat || selectedLocation?.lat || 17.4156;
       const lng = lostCoords.lng || userCoords.lng || selectedLocation?.lng || 78.4350;
       const cleanType = petType.trim();
+      const liveToken = authToken || (await getActiveAuthToken());
       const res = await fetch(`${API_URL}/lost-pets/report`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(liveToken ? { Authorization: `Bearer ${liveToken}` } : {}),
         },
         body: JSON.stringify({
           petName: breed.trim() ? `${breed.trim()} (${cleanType})` : `Lost ${cleanType}`,
@@ -310,7 +344,7 @@ export default function LostPetScreen({ navigation }) {
       if (createdId) {
         nextIds = [...new Set([...myAlertIds, String(createdId)])];
         setMyAlertIds(nextIds);
-        AsyncStorage.setItem('paw_my_lost_pet_ids', JSON.stringify(nextIds)).catch(() => {});
+        AsyncStorage.setItem(storageKey, JSON.stringify(nextIds)).catch(() => {});
       }
       setPetImage('');
       setPetType('');
