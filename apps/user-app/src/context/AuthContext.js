@@ -1,10 +1,31 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { Platform, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import * as Location from 'expo-location';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { api } from '../services/api';
+import { reverseGeocodeCoords } from '../services/geocoding';
+
+const AUTO_REPIN_DISTANCE_METERS = 500;
+
+const getDistanceMeters = (lat1, lon1, lat2, lon2) => {
+  const p1 = Number(lat1);
+  const l1 = Number(lon1);
+  const p2 = Number(lat2);
+  const l2 = Number(lon2);
+  if ([p1, l1, p2, l2].some((v) => !Number.isFinite(v))) return null;
+  const R = 6371000;
+  const dLat = (p2 - p1) * (Math.PI / 180);
+  const dLon = (l2 - l1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(p1 * (Math.PI / 180)) *
+      Math.cos(p2 * (Math.PI / 180)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -32,6 +53,15 @@ export function AuthProvider({ children }) {
   });
   const [loading, setLoading] = useState(true);
   const explicitLoggedOutRef = useRef(false);
+  const selectedLocationRef = useRef(selectedLocation);
+  const lastAutoLocCheckRef = useRef(0);
+  const lastLocalPinUpdateRef = useRef(0);
+  const autoLocBusyRef = useRef(false);
+  const appStateRef = useRef(AppState.currentState);
+
+  useEffect(() => {
+    selectedLocationRef.current = selectedLocation;
+  }, [selectedLocation]);
 
   const isValidSavedLocation = (loc) =>
     Boolean(loc && ((loc.lat != null && loc.lng != null) || (loc.area && loc.area !== 'Select Location')));
@@ -52,6 +82,7 @@ export function AuthProvider({ children }) {
           Authorization: `Bearer ${authTok}`,
         },
         body: JSON.stringify({
+          ...(loc.lat != null && loc.lng != null ? { lat: Number(loc.lat), lng: Number(loc.lng) } : {}),
           pinnedLocation: {
             area: loc.area || '',
             city: loc.city || '',
@@ -68,6 +99,88 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     loadSavedSession();
   }, []);
+
+  const checkAndAutoUpdateLocation = useCallback(async ({ promptPermissionIfMissing = false } = {}) => {
+    if (autoLocBusyRef.current) return;
+    const now = Date.now();
+    if (now - lastAutoLocCheckRef.current < 15000) return;
+
+    autoLocBusyRef.current = true;
+    lastAutoLocCheckRef.current = now;
+    try {
+      const perm = await Location.getForegroundPermissionsAsync();
+      let granted = perm.status === 'granted' || perm.granted;
+      if (!granted && promptPermissionIfMissing && perm.canAskAgain !== false) {
+        const req = await Location.requestForegroundPermissionsAsync().catch(() => null);
+        granted = Boolean(req?.status === 'granted' || req?.granted);
+      }
+      if (!granted) return;
+
+      let pos = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+      ]).catch(() => null);
+      if (!pos?.coords) {
+        pos = await Location.getLastKnownPositionAsync({ maxAge: 180000 }).catch(() => null);
+      }
+      if (!pos?.coords) return;
+
+      const curLat = Number(Number(pos.coords.latitude).toFixed(6));
+      const curLng = Number(Number(pos.coords.longitude).toFixed(6));
+      if (!Number.isFinite(curLat) || !Number.isFinite(curLng)) return;
+
+      const savedLoc = selectedLocationRef.current;
+      const distMeters =
+        savedLoc?.lat != null && savedLoc?.lng != null
+          ? getDistanceMeters(savedLoc.lat, savedLoc.lng, curLat, curLng)
+          : null;
+
+      // Silent auto-pin: first time (distMeters === null) OR moved >= 500m away
+      if (distMeters !== null && distMeters < AUTO_REPIN_DISTANCE_METERS) {
+        return;
+      }
+
+      const geo = await reverseGeocodeCoords(curLat, curLng).catch(() => null);
+      const nextLoc = {
+        label: 'Current Location',
+        area: geo?.area || 'Current Location',
+        city: geo?.city || 'Hyderabad',
+        pincode: geo?.pincode || '500034',
+        lat: curLat,
+        lng: curLng,
+        formattedAddress: geo?.formattedAddress || `${geo?.area || 'Current Location'}, ${geo?.city || 'Hyderabad'}`,
+      };
+
+      lastLocalPinUpdateRef.current = Date.now();
+      selectedLocationRef.current = nextLoc;
+      setSelectedLocation(nextLoc);
+      setHasPinnedLocation(true);
+      await AsyncStorage.setItem('paw_saved_location', JSON.stringify(nextLoc)).catch(() => {});
+      syncLocationToServer(nextLoc);
+    } catch (_) {
+    } finally {
+      autoLocBusyRef.current = false;
+    }
+  }, []);
+
+  // Trigger silent 500m GPS auto-pin on app open and when returning from background to foreground
+  useEffect(() => {
+    if (loading) return;
+    const saved = selectedLocationRef.current;
+    const needsFirstPin = !isValidSavedLocation(saved) || saved?.lat == null || saved?.lng == null;
+    checkAndAutoUpdateLocation({ promptPermissionIfMissing: needsFirstPin });
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (prevState !== 'active' && nextState === 'active') {
+        checkAndAutoUpdateLocation({ promptPermissionIfMissing: false });
+      }
+    });
+    return () => {
+      if (sub && typeof sub.remove === 'function') sub.remove();
+    };
+  }, [loading, isLoggedIn, checkAndAutoUpdateLocation]);
 
   // Register Expo Push Token & sync latest GPS coords for 10 km Lost Pet Alerts
   useEffect(() => {
@@ -196,9 +309,20 @@ export function AuthProvider({ children }) {
           .then((r) => r.json())
           .then(async (res) => {
             if (explicitLoggedOutRef.current) return;
+            // Prevent older server fetch from overwriting a fresher auto-pinned or manual pin
+            if (Date.now() - lastLocalPinUpdateRef.current < 20000) return;
             const remoteUser = res?.user || res?.data;
             const rp = remoteUser?.pinnedLocation;
             if (isValidSavedLocation(rp)) {
+              const localNow = selectedLocationRef.current;
+              const gapFromLocal =
+                localNow?.lat != null && localNow?.lng != null && rp.lat != null && rp.lng != null
+                  ? getDistanceMeters(localNow.lat, localNow.lng, rp.lat, rp.lng)
+                  : null;
+              if (localNow && isValidSavedLocation(localNow) && gapFromLocal !== null && gapFromLocal >= AUTO_REPIN_DISTANCE_METERS) {
+                syncLocationToServer(localNow);
+                return;
+              }
               const awsLoc = {
                 label: 'Saved Location',
                 area: rp.area || '',
@@ -357,6 +481,8 @@ export function AuthProvider({ children }) {
 
   const updateLocation = async (loc) => {
     if (!loc) return;
+    lastLocalPinUpdateRef.current = Date.now();
+    selectedLocationRef.current = loc;
     setSelectedLocation(loc);
     setHasPinnedLocation(true);
     setIsLocationModalOpen(false);
