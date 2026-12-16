@@ -28,8 +28,22 @@ export default function OrderTrackingScreen({ route }) {
 
   const dbOrderId = order?._id || order?.id;
   const codeOrderId = order?.orderId || order?.id;
-  const statusLower = String(order?.status || '').toLowerCase().replace(/\s+/g, '_');
-  const isLiveDelivery = ['assigned_rider', 'picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(statusLower);
+  const statusLower = String(order?.status || 'placed').toLowerCase().replace(/\s+/g, '_');
+  const isOutForDelivery = ['picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(statusLower);
+  const isRiderAssigned = ['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(statusLower);
+
+  const statusHeadline =
+    statusLower === 'delivered'
+      ? 'Order Delivered'
+      : statusLower === 'arrived'
+        ? 'Rider Arrived at Your Location'
+        : statusLower === 'out_for_delivery' || statusLower === 'picked_up'
+          ? 'Live Delivery Tracking'
+          : statusLower === 'assigned_rider' || statusLower === 'accepted'
+            ? 'Rider Assigned • Waiting for Pickup'
+            : statusLower === 'confirmed' || statusLower === 'store_preparing'
+              ? 'Order Confirmed • Waiting for Pickup'
+              : 'Order Placed • Awaiting Store Confirmation';
 
   const customerCoords = (() => {
     const sLat = order?.shippingAddress?.lat ?? selectedLocation?.lat;
@@ -140,11 +154,12 @@ export default function OrderTrackingScreen({ route }) {
   const riderPhone = order?.captainPhone || order?.riderPhone || '';
   const vehicleInfo = order?.captainVehicle || 'Delivery Partner';
 
-  const initialMapCenter = captainCoords || customerCoords || storeCoords;
+  const riderPinCoords = isOutForDelivery && captainCoords ? captainCoords : storeCoords;
+  const initialMapCenter = (isOutForDelivery ? captainCoords : null) || storeCoords || customerCoords;
 
   const handleRecenter = () => {
     setUserZoomedOrPanned(false);
-    const target = captainCoords || customerCoords || storeCoords;
+    const target = riderPinCoords || customerCoords || storeCoords;
     if (target && mapRef.current) {
       mapRef.current.animateToRegion({
         ...target,
@@ -155,7 +170,7 @@ export default function OrderTrackingScreen({ route }) {
   };
 
   const openRiderInMaps = () => {
-    const target = captainCoords || customerCoords;
+    const target = riderPinCoords || customerCoords;
     if (!target) return;
     Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${target.latitude},${target.longitude}`);
   };
@@ -163,116 +178,135 @@ export default function OrderTrackingScreen({ route }) {
   return (
     <SafeScreen backgroundColor={colors.background}>
       <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
-        {/* Live Map or Awaiting Dispatch */}
-        {isLiveDelivery ? (
-          <View style={styles.mapCard}>
-            <View style={styles.mapHeader}>
-              <View>
-                <Text style={styles.etaTitle}>
-                  {statusLower === 'delivered' ? 'Order Delivered' : 'Live Captain Tracking'}
-                </Text>
-                <Text style={styles.orderCodeLabel}>
-                  Order #{codeOrderId} {captainCoords ? `• ${captainSpeed} km/h` : ''}
-                </Text>
-              </View>
-              <View style={styles.liveBadge}>
-                <View style={styles.liveDot} />
-                <Text style={styles.liveText}>{statusLower === 'delivered' ? 'DONE' : 'LIVE'}</Text>
-              </View>
+        {/* Live Map Always Visible (Shows Store Home + Waiting for Pickup until Rider dispatches, then Live Rider GPS) */}
+        <View style={styles.mapCard}>
+          <View style={styles.mapHeader}>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={styles.etaTitle}>{statusHeadline}</Text>
+              <Text style={styles.orderCodeLabel}>
+                Order #{codeOrderId}
+                {isOutForDelivery && captainCoords ? ` • ${captainSpeed} km/h` : ''}
+              </Text>
             </View>
+            <View style={[styles.liveBadge, !isOutForDelivery && { backgroundColor: '#FEF3C7' }]}>
+              <View style={[styles.liveDot, !isOutForDelivery && { backgroundColor: '#D97706' }]} />
+              <Text style={[styles.liveText, !isOutForDelivery && { color: '#92400E' }]}>
+                {statusLower === 'delivered' ? 'DONE' : isOutForDelivery ? 'LIVE' : 'CONFIRMED'}
+              </Text>
+            </View>
+          </View>
 
-            {initialMapCenter ? (
-              <View style={styles.mapWrap}>
-                <MapView
-                  ref={mapRef}
-                  style={styles.map}
-                  initialRegion={{
-                    latitude: initialMapCenter.latitude,
-                    longitude: initialMapCenter.longitude,
-                    latitudeDelta: 0.018,
-                    longitudeDelta: 0.018
-                  }}
-                  onPanDrag={() => setUserZoomedOrPanned(true)}
-                >
-                  {storeCoords && (
-                    <Marker coordinate={storeCoords} title={order?.store?.name || 'Pet Store'} pinColor="#10B981" />
-                  )}
-                  {customerCoords && (
-                    <Marker coordinate={customerCoords} title="Your Delivery Pin" pinColor="#EF4444" />
-                  )}
-                  {captainCoords && customerCoords && (
-                    <Polyline
-                      coordinates={[captainCoords, customerCoords]}
-                      strokeColor="#F59E0B"
-                      strokeWidth={3}
-                      lineDashPattern={[6, 4]}
-                    />
-                  )}
-                  {captainCoords && (
-                    <Marker
-                      coordinate={captainCoords}
-                      title={riderName}
-                      description={`Speed: ${captainSpeed} km/h`}
-                      rotation={captainHeading}
-                      anchor={{ x: 0.5, y: 0.5 }}
-                    >
-                      <Image
-                        source={require('../../assets/rider-avatar.jpg')}
-                        style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#FFB703' }}
-                        resizeMode="cover"
-                      />
-                    </Marker>
-                  )}
-                </MapView>
-                {userZoomedOrPanned && (
-                  <TouchableOpacity style={styles.recenterBtn} onPress={handleRecenter}>
-                    <Ionicons name="locate" size={16} color="#0F172A" />
-                    <Text style={styles.recenterText}>Recenter</Text>
-                  </TouchableOpacity>
+          {initialMapCenter ? (
+            <View style={styles.mapWrap}>
+              <MapView
+                ref={mapRef}
+                style={styles.map}
+                initialRegion={{
+                  latitude: initialMapCenter.latitude,
+                  longitude: initialMapCenter.longitude,
+                  latitudeDelta: 0.018,
+                  longitudeDelta: 0.018
+                }}
+                onPanDrag={() => setUserZoomedOrPanned(true)}
+              >
+                {/* Store Home Icon Marker */}
+                {storeCoords && (
+                  <Marker
+                    coordinate={storeCoords}
+                    title={order?.store?.name || 'Pet Store'}
+                    description={isOutForDelivery ? 'Picked up from Store' : 'Waiting for Pickup at Store'}
+                    anchor={{ x: 0.5, y: 0.5 }}
+                  >
+                    <View style={{ alignItems: 'center' }}>
+                      <View style={{ backgroundColor: '#059669', width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFF', elevation: 4 }}>
+                        <Ionicons name="home" size={18} color="#FFF" />
+                      </View>
+                    </View>
+                  </Marker>
                 )}
-              </View>
-            ) : (
-              <Text style={styles.etaSub}>Waiting for captain GPS signal...</Text>
-            )}
 
-            {captainCoords ? (
-              <View style={styles.gpsMetaRow}>
-                <Text style={styles.gpsMetaText}>
-                  GPS: {captainCoords.latitude.toFixed(5)}, {captainCoords.longitude.toFixed(5)}
-                  {lastUpdatedAt ? ` • ${new Date(lastUpdatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}
-                </Text>
-                <TouchableOpacity onPress={openRiderInMaps}>
-                  <Text style={styles.openMapsLink}>Open in Maps ↗</Text>
+                {/* Customer Delivery Home Icon Marker */}
+                {customerCoords && (
+                  <Marker
+                    coordinate={customerCoords}
+                    title="Delivery Location"
+                    description={deliveryAddress}
+                    anchor={{ x: 0.5, y: 0.5 }}
+                  >
+                    <View style={{ alignItems: 'center' }}>
+                      <View style={{ backgroundColor: '#DC2626', width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFF', elevation: 4 }}>
+                        <Ionicons name="home" size={18} color="#FFF" />
+                      </View>
+                    </View>
+                  </Marker>
+                )}
+
+                {/* Dashed Route Line */}
+                {riderPinCoords && customerCoords && (
+                  <Polyline
+                    coordinates={[riderPinCoords, customerCoords]}
+                    strokeColor="#F59E0B"
+                    strokeWidth={3}
+                    lineDashPattern={[6, 4]}
+                  />
+                )}
+
+                {/* Rider Marker (Waiting at Store until dispatched, then moving live GPS) */}
+                {riderPinCoords && (
+                  <Marker
+                    coordinate={riderPinCoords}
+                    title={isOutForDelivery ? riderName : 'Delivery Rider'}
+                    description={isOutForDelivery ? `Speed: ${captainSpeed} km/h` : 'Waiting for Pickup at Store'}
+                    rotation={isOutForDelivery ? captainHeading : 0}
+                    anchor={{ x: 0.5, y: 0.5 }}
+                  >
+                    <Image
+                      source={require('../../assets/rider-avatar.jpg')}
+                      style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 2, borderColor: '#FFB703' }}
+                      resizeMode="cover"
+                    />
+                  </Marker>
+                )}
+              </MapView>
+              {userZoomedOrPanned && (
+                <TouchableOpacity style={styles.recenterBtn} onPress={handleRecenter}>
+                  <Ionicons name="locate" size={16} color="#0F172A" />
+                  <Text style={styles.recenterText}>Recenter</Text>
                 </TouchableOpacity>
-              </View>
-            ) : (
-              <Text style={styles.etaSub}>Captain is heading out — waiting for live GPS signal...</Text>
-            )}
+              )}
+            </View>
+          ) : (
+            <Text style={styles.etaSub}>Loading map coordinates...</Text>
+          )}
 
+          {isOutForDelivery && captainCoords ? (
+            <View style={styles.gpsMetaRow}>
+              <Text style={styles.gpsMetaText}>
+                GPS: {captainCoords.latitude.toFixed(5)}, {captainCoords.longitude.toFixed(5)}
+                {lastUpdatedAt ? ` • ${new Date(lastUpdatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}
+              </Text>
+              <TouchableOpacity onPress={openRiderInMaps}>
+                <Text style={styles.openMapsLink}>Open in Maps ↗</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <Text style={styles.etaSub}>
+              {isRiderAssigned
+                ? `${riderName} is assigned and heading to pick up your order from ${order?.store?.name || 'the store'}.`
+                : `Your order is confirmed at ${order?.store?.name || 'the store'}. Rider is currently waiting for pickup.`}
+            </Text>
+          )}
+
+          {otpCode !== '----' && (
             <View style={styles.otpBanner}>
-              <Text style={styles.otpLabel}>Delivery Verification Code</Text>
+              <Text style={styles.otpLabel}>Fixed Delivery Verification OTP</Text>
               <Text style={styles.otpValue}>{otpCode}</Text>
             </View>
-          </View>
-        ) : (
-          <View style={styles.etaCard}>
-            <View style={styles.etaHeader}>
-              <Text style={styles.etaTitle}>Awaiting Captain Dispatch</Text>
-            </View>
-            <Text style={styles.etaSub}>
-              Your order ({codeOrderId || 'Pending'}) is being prepared ({String(order?.status || 'placed').replace(/_/g, ' ')}). Live map tracking will appear once the captain starts delivery.
-            </Text>
-            {otpCode !== '----' && (
-              <View style={styles.otpBanner}>
-                <Text style={styles.otpLabel}>Delivery Verification Code</Text>
-                <Text style={styles.otpValue}>{otpCode}</Text>
-              </View>
-            )}
-          </View>
-        )}
+          )}
+        </View>
 
-        {/* Rider Info Card (Only shown when assigned) */}
-        {isLiveDelivery && (
+        {/* Rider Info Card */}
+        {isRiderAssigned && (
           <View style={styles.riderCard}>
             <Image
               source={require('../../assets/rider-avatar.jpg')}

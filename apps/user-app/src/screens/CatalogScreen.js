@@ -40,7 +40,7 @@ function getPetTypeIcon(idOrName) {
 }
 
 export default function CatalogScreen({ navigation, route }) {
-  const { addToCart, totalItemCount } = useCart();
+  const { cartItems, addToCart, updateQuantity, totalItemCount } = useCart();
   const [shopTab, setShopTab] = useState(() => {
     const cf = String(route?.params?.categoryFilter || '').toLowerCase();
     return cf.includes('pets for sale') || cf.includes('pet-sale') ? 'pets' : 'essentials';
@@ -559,13 +559,38 @@ export default function CatalogScreen({ navigation, route }) {
                         <Text style={styles.fullAddText}>View & Adopt</Text>
                       </TouchableOpacity>
                     ) : (
-                      <TouchableOpacity
-                        style={styles.fullAddBtn}
-                        onPress={() => handleQuickAdd(item)}
-                      >
-                        <Ionicons name="cart-outline" size={13} color="#FFF" />
-                        <Text style={styles.fullAddText}>Add to Cart</Text>
-                      </TouchableOpacity>
+                      (() => {
+                        const hasVars = Array.isArray(item.variants) && item.variants.length > 0;
+                        const matchingCartItems = cartItems.filter(
+                          (ci) => ci.id === item.id || String(ci.id).startsWith(`${item.id}__`)
+                        );
+                        const qtyInCart = matchingCartItems.reduce((s, ci) => s + Number(ci.quantity || 0), 0);
+                        const targetCartId = matchingCartItems[0]?.id || item.id;
+                        if (qtyInCart > 0 && !hasVars) {
+                          return (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 1, borderColor: '#FDE68A', paddingHorizontal: 6, paddingVertical: 4, marginTop: 6 }}>
+                              <TouchableOpacity onPress={() => updateQuantity(targetCartId, -1)} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
+                                <Ionicons name="remove" size={14} color="#0F172A" />
+                              </TouchableOpacity>
+                              <Text style={{ fontSize: 12, fontWeight: '900', color: '#0F172A' }}>{qtyInCart}</Text>
+                              <TouchableOpacity onPress={() => handleQuickAdd(item)} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
+                                <Ionicons name="add" size={14} color="#0F172A" />
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        }
+                        return (
+                          <TouchableOpacity
+                            style={styles.fullAddBtn}
+                            onPress={() => handleQuickAdd(item)}
+                          >
+                            <Ionicons name="cart-outline" size={13} color="#FFF" />
+                            <Text style={styles.fullAddText}>
+                              {qtyInCart > 0 ? `Added (${qtyInCart}) +` : 'Add to Cart'}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })()
                     )}
                   </TouchableOpacity>
                 )}

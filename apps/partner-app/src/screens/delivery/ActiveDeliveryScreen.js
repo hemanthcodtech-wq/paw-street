@@ -10,10 +10,17 @@ import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from 
 const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
 
 export default function ActiveDeliveryScreen({ navigation }) {
-  const { activeTask, pickupOrder, deliverOrder } = useDelivery();
+  const { activeTask, pickupOrder, markArrived, deliverOrder } = useDelivery();
   const [otpInput, setOtpInput] = useState('');
+  const [paymentMode, setPaymentMode] = useState('ONLINE');
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (activeTask) {
+      setPaymentMode(activeTask.isCod ? 'COD' : 'ONLINE');
+    }
+  }, [activeTask?.orderId, activeTask?.isCod]);
 
   const trackingOrderId = activeTask?._dbOrderId || activeTask?.orderId;
 
@@ -115,6 +122,14 @@ export default function ActiveDeliveryScreen({ navigation }) {
     );
   }
 
+  const openStoreMaps = () => {
+    const dest =
+      activeTask?.storeLat && activeTask?.storeLng
+        ? `${activeTask.storeLat},${activeTask.storeLng}`
+        : encodeURIComponent(activeTask?.pickupStore || activeTask?.pickupAddress || 'Hyderabad');
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}`);
+  };
+
   const handleDeliver = async () => {
     if (!otpInput.trim()) {
       setErrorMsg('Please enter customer 4-digit OTP');
@@ -122,7 +137,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
     }
     setSubmitting(true);
     try {
-      const res = await deliverOrder(otpInput);
+      const res = await deliverOrder(otpInput, paymentMode);
       if (!res.success) {
         setErrorMsg(res.message);
       } else {
@@ -156,17 +171,17 @@ export default function ActiveDeliveryScreen({ navigation }) {
           </View>
           <View style={[styles.stageLine, activeTask.status === 'picked_up' && styles.lineDone]} />
           <View style={[styles.stageDot, activeTask.status === 'picked_up' && styles.dotDone]}>
-            <Ionicons name={activeTask.status === 'picked_up' ? "checkmark" : "bicycle"} size={12} color={colors.white} />
+            <Ionicons name={activeTask.status === 'picked_up' ? 'checkmark' : 'bicycle'} size={12} color={colors.white} />
           </View>
-          <View style={styles.stageLine} />
-          <View style={styles.stageDot}>
-            <Ionicons name="flag" size={12} color={colors.textMuted} />
+          <View style={[styles.stageLine, activeTask.isArrived && styles.lineDone]} />
+          <View style={[styles.stageDot, activeTask.isArrived && styles.dotDone]}>
+            <Ionicons name="flag" size={12} color={colors.white} />
           </View>
         </View>
         <View style={styles.stageLabels}>
           <Text style={styles.stageLabel}>Store Pickup</Text>
           <Text style={styles.stageLabel}>In Transit</Text>
-          <Text style={styles.stageLabel}>Drop-off</Text>
+          <Text style={styles.stageLabel}>Arrived</Text>
         </View>
       </View>
 
@@ -182,18 +197,29 @@ export default function ActiveDeliveryScreen({ navigation }) {
         <Text style={styles.nameText}>{activeTask.pickupStore}</Text>
         <Text style={styles.addressText}>{activeTask.pickupAddress}</Text>
 
+        {activeTask.status === 'assigned' && (
+          <TouchableOpacity
+            style={styles.storeNavBtn}
+            onPress={openStoreMaps}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="map-outline" size={16} color={colors.textPrimary} />
+            <Text style={styles.storeNavBtnText}>Navigate to Store Location</Text>
+          </TouchableOpacity>
+        )}
+
         {activeTask.status === 'assigned' ? (
           <TouchableOpacity
             style={styles.pickupActionBtn}
             onPress={pickupOrder}
           >
             <Ionicons name="cube" size={16} color={colors.white} />
-            <Text style={styles.actionBtnText}>Confirm Store Pickup</Text>
+            <Text style={styles.actionBtnText}>Picked Up &amp; Start to Deliver Location</Text>
           </TouchableOpacity>
         ) : (
           <View style={styles.completedTag}>
             <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
-            <Text style={styles.completedTagText}>Package Collected from Store</Text>
+            <Text style={styles.completedTagText}>Picked Up • Live GPS Active</Text>
           </View>
         )}
       </View>
@@ -236,10 +262,60 @@ export default function ActiveDeliveryScreen({ navigation }) {
           <Text style={styles.paymentNoteText}>{activeTask.paymentType}</Text>
         </View>
 
-        {/* OTP Input Form */}
+        {activeTask.status === 'picked_up' && !activeTask.isArrived && (
+          <TouchableOpacity
+            style={styles.arrivedBtn}
+            onPress={markArrived}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="location" size={16} color={colors.white} />
+            <Text style={styles.actionBtnText}>Arrived at Location</Text>
+          </TouchableOpacity>
+        )}
+
+        {activeTask.isArrived && (
+          <View style={styles.completedTag}>
+            <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
+            <Text style={styles.completedTagText}>Marked Arrived at Customer Location</Text>
+          </View>
+        )}
+
+        {/* OTP & Payment Settlement Form */}
         <View style={styles.otpCard}>
-          <Text style={styles.otpHeading}>Customer Delivery OTP</Text>
-          <Text style={styles.otpHint}>Ask customer for the 4-digit code shown on their tracking screen</Text>
+          <Text style={styles.otpHeading}>Payment Collected Via</Text>
+          <View style={styles.paymentModeRow}>
+            {[
+              { key: 'ONLINE', label: 'Online / UPI Paid', icon: 'card-outline' },
+              { key: 'COD', label: 'Cash on Delivery', icon: 'cash-outline' },
+            ].map((mode) => {
+              const active = paymentMode === mode.key;
+              return (
+                <TouchableOpacity
+                  key={mode.key}
+                  style={[styles.paymentModePill, active && styles.paymentModePillActive]}
+                  onPress={() => setPaymentMode(mode.key)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons
+                    name={mode.icon}
+                    size={15}
+                    color={active ? colors.white : colors.textPrimary}
+                  />
+                  <Text
+                    style={[
+                      styles.paymentModeText,
+                      active && styles.paymentModeTextActive,
+                    ]}
+                  >
+                    {mode.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.otpHeading, { marginTop: 10 }]}>Customer Delivery OTP</Text>
+          <Text style={styles.otpHint}>Ask customer for the 4-digit code shown on their My Orders / Tracking screen</Text>
           <TextInput
             style={styles.otpInput}
             placeholder="e.g. 4821"
@@ -260,7 +336,9 @@ export default function ActiveDeliveryScreen({ navigation }) {
             disabled={submitting}
           >
             <Ionicons name="checkmark-done" size={18} color={colors.white} />
-            <Text style={styles.completeBtnText}>{submitting ? 'Completing...' : 'Verify OTP & Complete Delivery'}</Text>
+            <Text style={styles.completeBtnText}>
+              {submitting ? 'Completing...' : 'Finish Ride'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -491,6 +569,63 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontSize: 13,
     fontWeight: '800',
+  },
+  storeNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginTop: 8,
+    gap: 6,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  storeNavBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  arrivedBtn: {
+    backgroundColor: '#7C3AED',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 10,
+    marginBottom: 8,
+    gap: 6,
+  },
+  paymentModeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  paymentModePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  paymentModePillActive: {
+    backgroundColor: colors.delivery,
+    borderColor: colors.delivery,
+  },
+  paymentModeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  paymentModeTextActive: {
+    color: colors.white,
   },
   emptyContainer: {
     flex: 1,

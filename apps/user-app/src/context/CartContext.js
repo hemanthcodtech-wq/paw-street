@@ -1,16 +1,44 @@
-import React, { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COUPONS } from '../data/mockData';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+const CART_STORAGE_KEY = 'paw_user_cart_items_v1';
 
 const CartContext = createContext();
 
 export function CartProvider({ children }) {
   const [cartItems, setCartItems] = useState([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [liveCoupons, setLiveCoupons] = useState(COUPONS);
   const [deliverySpeed, setDeliverySpeed] = useState('standard'); // standard | express
   const [toastMessage, setToastMessage] = useState(null);
+  const hydratedRef = useRef(false);
+
+  // Hydrate persistent cart from AsyncStorage on app open so cart never disappears after exit
+  useEffect(() => {
+    AsyncStorage.getItem(CART_STORAGE_KEY)
+      .then((raw) => {
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setCartItems(parsed);
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        hydratedRef.current = true;
+        setCartHydrated(true);
+      });
+  }, []);
+
+  // Persist cartItems whenever modified after initial hydration
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    AsyncStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems)).catch(() => {});
+  }, [cartItems]);
 
   const refreshCoupons = useCallback(async () => {
     try {
@@ -79,6 +107,7 @@ export function CartProvider({ children }) {
   const clearCart = () => {
     setCartItems([]);
     setAppliedCoupon(null);
+    AsyncStorage.removeItem(CART_STORAGE_KEY).catch(() => {});
   };
 
   const subtotal = useMemo(() => {
@@ -128,6 +157,7 @@ export function CartProvider({ children }) {
     <CartContext.Provider
       value={{
         cartItems,
+        cartHydrated,
         addToCart,
         removeFromCart,
         updateQuantity,

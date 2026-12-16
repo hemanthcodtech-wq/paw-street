@@ -17,6 +17,7 @@ import ProductDetailScreen from '../screens/ProductDetailScreen';
 import ServicesScreen from '../screens/ServicesScreen';
 import StoresScreen from '../screens/StoresScreen';
 import StoreDetailScreen from '../screens/StoreDetailScreen';
+import MyOrdersScreen from '../screens/MyOrdersScreen';
 import CartScreen from '../screens/CartScreen';
 import CheckoutScreen from '../screens/CheckoutScreen';
 import OrderSuccessScreen from '../screens/OrderSuccessScreen';
@@ -68,6 +69,7 @@ function CustomBottomTabBar({ state, descriptors, navigation }) {
           if (route.name === 'HomeTab') iconName = isFocused ? 'paw' : 'paw-outline';
           else if (route.name === 'CatalogTab') iconName = isFocused ? 'grid' : 'grid-outline';
           else if (route.name === 'ServicesTab') iconName = isFocused ? 'cut' : 'cut-outline';
+          else if (route.name === 'OrdersTab') iconName = isFocused ? 'receipt' : 'receipt-outline';
           else if (route.name === 'StoresTab') iconName = isFocused ? 'storefront' : 'storefront-outline';
           else if (route.name === 'CartTab') iconName = isFocused ? 'bag-handle' : 'bag-handle-outline';
           else if (route.name === 'AccountTab') iconName = isFocused ? 'person' : 'person-outline';
@@ -118,6 +120,7 @@ function MainTabNavigator() {
       <Tab.Screen name="HomeTab" component={HomeScreen} options={{ tabBarLabel: 'Home' }} />
       <Tab.Screen name="CatalogTab" component={CatalogScreen} options={{ tabBarLabel: 'Shop' }} />
       <Tab.Screen name="ServicesTab" component={ServicesScreen} options={{ tabBarLabel: 'Services' }} />
+      <Tab.Screen name="OrdersTab" component={MyOrdersScreen} options={{ tabBarLabel: 'My Orders' }} />
       <Tab.Screen name="StoresTab" component={StoresScreen} options={{ tabBarLabel: 'Stores' }} />
       <Tab.Screen name="CartTab" component={CartScreen} options={{ tabBarLabel: 'Cart' }} />
       <Tab.Screen name="AccountTab" component={AccountScreen} options={{ tabBarLabel: 'Profile' }} />
@@ -197,8 +200,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   customTabLabel: {
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 9,
+    lineHeight: 13,
     textAlign: 'center',
   },
   tabBadge: {

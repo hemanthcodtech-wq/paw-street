@@ -27,7 +27,11 @@ export function DeliveryProvider({ children }) {
 
   const toTaskShape = (a) => {
     const dbStatus = String(a.dbStatus || a.status || '').toLowerCase();
-    const isPickedUp = dbStatus === 'picked_up' || dbStatus === 'out_for_delivery' || a.status === 'on_the_way_to_customer';
+    const isPickedUp =
+      dbStatus === 'picked_up' ||
+      dbStatus === 'out_for_delivery' ||
+      dbStatus === 'arrived' ||
+      a.status === 'on_the_way_to_customer';
     return {
       id: a.id || a._dbOrderId || a.orderId,
       _dbOrderId: a._dbOrderId || a._id || a.orderId,
@@ -44,9 +48,15 @@ export function DeliveryProvider({ children }) {
       estimatedFee: `₹${Number(a.estimatedPayout || 49)}`,
       otp: String(a.customerOtp || ''),
       paymentType: a.paymentType === 'COD' ? `Cash on Delivery (₹${a.codAmount || 0})` : 'Prepaid (Do not collect cash)',
+      isCod: a.paymentType === 'COD',
+      totalAmount: Number(a.codAmount || a.totalAmount || 0),
+      storeLat: a.store?.lat ?? null,
+      storeLng: a.store?.lng ?? null,
       itemsCount: Array.isArray(a.items) ? a.items.length : 1,
       status: isPickedUp ? 'picked_up' : 'assigned',
-      dbStatus
+      dbStatus,
+      rawDbStatus: dbStatus,
+      isArrived: dbStatus === 'arrived',
     };
   };
 
@@ -109,12 +119,15 @@ export function DeliveryProvider({ children }) {
     }
     const o = orderOrAssignment;
     const isCod = o.payment?.method === 'COD';
+    const rawStat = String(o.status || '').toLowerCase();
     const task = {
       id: o._id || o.orderId,
       _dbOrderId: String(o._id || o.orderId),
       orderId: o.orderId || String(o._id),
       pickupStore: o.items?.[0]?.vendorName || 'Pet Store',
       pickupAddress: 'Store Pickup Location',
+      storeLat: null,
+      storeLng: null,
       customerName: o.customerName || 'Pet Parent',
       customerPhone: o.customerPhone || '',
       dropAddress: o.shippingAddress ? `${o.shippingAddress.street}, ${o.shippingAddress.city}` : 'Delivery Address',
@@ -123,21 +136,35 @@ export function DeliveryProvider({ children }) {
       estimatedFee: `₹${Number(o.settlement?.riderPayoutAmount || Math.round((o.pricing?.deliveryFee || 49) * 0.6))}`,
       otp: String(o.deliveryOtp || ''),
       paymentType: isCod ? `Cash on Delivery (₹${o.pricing?.total || 0})` : 'Prepaid (Do not collect cash)',
+      isCod,
+      totalAmount: Number(o.pricing?.total || 0),
       itemsCount: Array.isArray(o.items) ? o.items.length : 1,
-      status: ['picked_up', 'out_for_delivery'].includes(String(o.status || '').toLowerCase()) ? 'picked_up' : 'assigned',
-      dbStatus: o.status
+      status: ['picked_up', 'out_for_delivery', 'arrived'].includes(rawStat) ? 'picked_up' : 'assigned',
+      dbStatus: o.status,
+      rawDbStatus: rawStat,
+      isArrived: rawStat === 'arrived',
     };
     setActiveTask(task);
     return task;
   };
 
-  const acceptOrder = (poolItem) => {
-    selectOrderForDelivery(poolItem);
+  const acceptOrder = async (poolItem) => {
+    const task = selectOrderForDelivery(poolItem);
+    const token = await getToken();
+    const targetId = task?._dbOrderId || task?.orderId;
+    if (token && targetId) {
+      await fetch(`${API_URL}/orders/${targetId}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status: 'accepted', notes: 'Delivery partner accepted the order and is heading to store.' })
+      }).catch(() => {});
+      await refreshDeliveryOrders();
+    }
   };
 
   const pickupOrder = async () => {
     if (!activeTask) return;
-    setActiveTask(prev => (prev ? { ...prev, status: 'picked_up', dbStatus: 'out_for_delivery' } : null));
+    setActiveTask(prev => (prev ? { ...prev, status: 'picked_up', dbStatus: 'out_for_delivery', rawDbStatus: 'out_for_delivery' } : null));
     const token = await getToken();
     const targetId = activeTask._dbOrderId || activeTask.orderId;
     if (token && targetId) {
@@ -149,7 +176,21 @@ export function DeliveryProvider({ children }) {
     }
   };
 
-  const deliverOrder = async (enteredOtp) => {
+  const markArrived = async () => {
+    if (!activeTask) return;
+    setActiveTask(prev => (prev ? { ...prev, status: 'picked_up', dbStatus: 'arrived', rawDbStatus: 'arrived', isArrived: true } : null));
+    const token = await getToken();
+    const targetId = activeTask._dbOrderId || activeTask.orderId;
+    if (token && targetId) {
+      await fetch(`${API_URL}/orders/${targetId}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status: 'arrived', notes: 'Rider arrived at customer delivery location.' })
+      }).catch(() => {});
+    }
+  };
+
+  const deliverOrder = async (enteredOtp, paymentCollectedMethod = 'ONLINE') => {
     if (!activeTask) return { success: false, message: 'No active delivery trip' };
     const cleanOtp = String(enteredOtp || '').trim();
     if (activeTask.otp && cleanOtp !== activeTask.otp) {
@@ -164,7 +205,12 @@ export function DeliveryProvider({ children }) {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ status: 'delivered', otp: cleanOtp, notes: 'Delivered to customer with OTP verification.' })
+        body: JSON.stringify({
+          status: 'delivered',
+          otp: cleanOtp,
+          paymentCollectedMethod: paymentCollectedMethod === 'COD' ? 'COD' : 'ONLINE',
+          notes: `Delivered to customer with OTP verification (${paymentCollectedMethod === 'COD' ? 'Cash on Delivery' : 'Online Payment'}).`
+        })
       });
       const data = await res.json();
       if (!res.ok || data?.success === false) {
@@ -189,6 +235,7 @@ export function DeliveryProvider({ children }) {
         selectOrderForDelivery,
         acceptOrder,
         pickupOrder,
+        markArrived,
         deliverOrder,
         todayTrips,
         todayEarnings,

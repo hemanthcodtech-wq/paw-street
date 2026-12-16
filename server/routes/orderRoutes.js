@@ -505,9 +505,36 @@ router.get('/', protect, async (req, res) => {
     if (email) {
       queryOr.push({ customerEmail: new RegExp(`^${escapeRegex(email)}$`, 'i') });
     }
-    const orders = queryOr.length
+    const rawOrders = queryOr.length
       ? await Order.find({ $or: queryOr }).sort({ createdAt: -1 }).limit(100)
       : [];
+
+    const vendorIds = [...new Set(rawOrders.map((o) => o.vendor?.toString()).filter((id) => id && isMongoObjectId(id)))];
+    const vendorDocs = vendorIds.length
+      ? await Vendor.find({ _id: { $in: vendorIds } }).select('storeName phone location')
+      : [];
+    const vendorMap = {};
+    vendorDocs.forEach((v) => {
+      vendorMap[v._id.toString()] = {
+        id: v._id.toString(),
+        name: v.storeName || 'Pet Store',
+        phone: v.phone || '',
+        address: v.location?.address || '',
+        city: v.location?.city || '',
+        lat: v.location?.lat ?? null,
+        lng: v.location?.lng ?? null
+      };
+    });
+
+    const orders = rawOrders.map((o) => {
+      const obj = o.toObject();
+      const vKey = o.vendor ? o.vendor.toString() : '';
+      return {
+        ...obj,
+        store: vendorMap[vKey] || null
+      };
+    });
+
     res.json({ success: true, count: orders.length, orders });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -518,7 +545,7 @@ router.get('/', protect, async (req, res) => {
 // @desc    Update live order pipeline status
 router.put('/:id/status', protect, async (req, res) => {
   try {
-    const { status, notes, otp } = req.body;
+    const { status, notes, otp, paymentCollectedMethod } = req.body;
     const idQuery = isMongoObjectId(req.params.id)
       ? { $or: [{ orderId: req.params.id }, { _id: req.params.id }] }
       : { orderId: req.params.id };
@@ -535,7 +562,12 @@ router.put('/:id/status', protect, async (req, res) => {
       if (expectedOtp && providedOtp !== expectedOtp) {
         return res.status(400).json({ success: false, message: 'Invalid customer delivery OTP' });
       }
-      if (order.payment?.method === 'COD') {
+      const chosenPayMode = String(paymentCollectedMethod || (order.payment?.method === 'COD' ? 'COD' : 'ONLINE')).toUpperCase();
+      if (chosenPayMode === 'COD' || chosenPayMode === 'ONLINE') {
+        order.payment.paymentCollectedMethod = chosenPayMode;
+      }
+      order.payment.status = 'paid';
+      if (order.payment?.method === 'COD' || chosenPayMode === 'COD') {
         order.payment.isCodCollected = true;
       }
     }
@@ -547,7 +579,7 @@ router.put('/:id/status', protect, async (req, res) => {
       notes: notes || `Status updated to ${status}`
     });
 
-    const isAcceptedOrAdvancing = ['confirmed', 'store_preparing', 'assigned_rider', 'picked_up', 'out_for_delivery', 'delivered'].includes(status);
+    const isAcceptedOrAdvancing = ['confirmed', 'store_preparing', 'assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(status);
     if (isAcceptedOrAdvancing && !order.stockDeducted) {
       await deductStockForOrder(order);
       order.stockDeducted = true;
@@ -560,12 +592,13 @@ router.put('/:id/status', protect, async (req, res) => {
 
     // Update rider availability/stats when delivered
     if (status === 'delivered') {
+      const isCashCollected = order.payment?.paymentCollectedMethod === 'COD' || order.payment?.method === 'COD';
       if (order.assignedRider) {
         const DeliveryPartner = require('../models/DeliveryPartner');
         await DeliveryPartner.findByIdAndUpdate(order.assignedRider, {
           $inc: {
             totalDeliveries: 1,
-            ...(order.payment?.method === 'COD' ? { cashInHand: Number(order.pricing?.total || 0) } : {})
+            ...(isCashCollected ? { cashInHand: Number(order.pricing?.total || 0) } : {})
           }
         }).catch(() => {});
       }

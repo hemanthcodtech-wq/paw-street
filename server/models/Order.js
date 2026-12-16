@@ -63,7 +63,8 @@ const orderSchema = new mongoose.Schema({
     razorpayPaymentId: { type: String, default: '' },
     razorpaySignature: { type: String, default: '' },
     isCodCollected: { type: Boolean, default: false },
-    codTenderedAmount: { type: Number, default: 0 }
+    codTenderedAmount: { type: Number, default: 0 },
+    paymentCollectedMethod: { type: String, enum: ['ONLINE', 'COD', ''], default: '' }
   },
   settlement: {
     status: {
@@ -84,7 +85,7 @@ const orderSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['placed', 'confirmed', 'store_preparing', 'assigned_rider', 'picked_up', 'out_for_delivery', 'delivered', 'cancelled'],
+    enum: ['placed', 'confirmed', 'store_preparing', 'assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered', 'cancelled'],
     default: 'placed'
   },
   stockDeducted: {

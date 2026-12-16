@@ -1076,15 +1076,17 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
 
       // Status mapping
       const mappedStatus =
-        o.status === 'placed' ? 'new' :
+        o.status === 'placed' || o.status === 'pending' ? 'new' :
         o.status === 'confirmed' || o.status === 'store_preparing' ? 'preparing' :
-        o.status === 'assigned_rider' || o.status === 'picked_up' ? 'ready' :
-        o.status === 'out_for_delivery' ? 'out_for_delivery' :
+        o.status === 'assigned_rider' || o.status === 'accepted' ? 'assigned' :
+        o.status === 'picked_up' || o.status === 'out_for_delivery' ? 'out_for_delivery' :
+        o.status === 'arrived' ? 'arrived' :
         o.status === 'delivered' ? 'delivered' : 'cancelled';
 
       return {
         _id: o._id,
         id: o.orderId || o._id.toString(),
+        rawStatus: o.status,
         orderType: isService ? appointmentMode : 'product_delivery',
         serviceCategory: isService ? (o.appointment?.serviceCategory || 'Veterinary & Grooming') : 'Retail Pet Care',
         serviceName: isService ? (o.appointment?.serviceName || serviceItem?.title || 'Pet Service') : null,
@@ -1092,6 +1094,7 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
         customerName: o.customerName || 'Pet Parent',
         customerPhone: o.customerPhone || '+91 98451 22334',
         customerAddress: o.shippingAddress?.street ? `${o.shippingAddress.street}, ${o.shippingAddress.city}` : 'Hyderabad Delivery Area',
+        deliveryAddress: o.shippingAddress?.street ? `${o.shippingAddress.street}, ${o.shippingAddress.city}` : 'Hyderabad Delivery Area',
         scheduledSlot: isService ? (o.appointment?.scheduledSlot || 'Today, Immediate Slot') : 'Instant 15-Min Delivery',
         items: displayItems.map(i => ({
           id: i.product?.toString() || 'item-1',
@@ -1101,22 +1104,36 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
           quantity: i.quantity,
           price: i.price
         })),
+        total: o.pricing?.total || 0,
         totalAmount: o.pricing?.total || 0,
         paymentMethod: o.payment?.method || 'UPI Prepaid',
         paymentStatus: o.payment?.status === 'paid' ? 'Paid' : 'Pending Payment',
         orderStatus: mappedStatus,
-        status: mappedStatus === 'delivered'
-          ? 'Delivered'
-          : mappedStatus === 'ready'
-            ? 'Ready for Pickup'
-            : mappedStatus === 'out_for_delivery'
-              ? 'Out for Delivery'
-              : mappedStatus === 'cancelled'
-                ? 'Cancelled'
-                : 'Preparing',
+        status:
+          o.status === 'placed' || o.status === 'pending'
+            ? 'Pending'
+            : o.status === 'confirmed'
+              ? 'Confirmed'
+              : o.status === 'store_preparing'
+                ? 'Preparing'
+                : o.status === 'assigned_rider' || o.status === 'accepted'
+                  ? 'Rider Assigned'
+                  : o.status === 'picked_up' || o.status === 'out_for_delivery'
+                    ? 'Out for Delivery'
+                    : o.status === 'arrived'
+                      ? 'Arrived'
+                      : o.status === 'delivered'
+                        ? 'Delivered'
+                        : 'Cancelled',
         stockDeducted: !!o.stockDeducted,
         assignedDeliveryBoyId: o.assignedDeliveryBoyId || null,
+        deliveryPartnerAssigned: o.riderName && o.riderName !== 'Assigned Captain' ? o.riderName : '',
+        riderName: o.riderName && o.riderName !== 'Assigned Captain' ? o.riderName : '',
+        riderPhone: o.riderPhone || '',
         placedAt: o.createdAt || new Date().toISOString(),
+        orderTime: o.createdAt
+          ? new Date(o.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+          : 'Just Now',
         notes: o.appointment?.notes || '',
         boardingDetails: o.appointment?.boardingDetails || null,
         serviceLocation: o.appointment?.serviceLocation || null
@@ -1173,10 +1190,14 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
     // Map vendor UI status to backend DB status
     const statusMap = {
       new: 'placed',
+      confirmed: 'confirmed',
+      Confirmed: 'confirmed',
       preparing: 'store_preparing',
       ready: 'assigned_rider',
+      'Ready for Pickup': 'assigned_rider',
       out_for_delivery: 'out_for_delivery',
       delivered: 'delivered',
+      Delivered: 'delivered',
       cancelled: 'cancelled'
     };
 
@@ -1238,7 +1259,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
     }
 
     // Deduct stock when order is accepted / preparing (or advanced) if not already deducted
-    const isAcceptedOrAdvancing = ['store_preparing', 'assigned_rider', 'picked_up', 'out_for_delivery', 'delivered'].includes(targetStatus);
+    const isAcceptedOrAdvancing = ['confirmed', 'store_preparing', 'assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(targetStatus);
     if (isAcceptedOrAdvancing && !order.stockDeducted) {
       await deductStockForOrder(order, vendor._id);
       order.stockDeducted = true;
@@ -1249,6 +1270,22 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
     }
 
     await order.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      const statusPayload = {
+        orderId: order._id.toString(),
+        code: order.orderId,
+        status: order.status,
+        riderName: order.riderName,
+        riderPhone: order.riderPhone,
+        updatedAt: new Date().toISOString()
+      };
+      io.to(`order_${order._id.toString()}`).emit('order_status_changed', statusPayload);
+      if (order.orderId) {
+        io.to(`order_${order.orderId}`).emit('order_status_changed', statusPayload);
+      }
+    }
 
     res.json({
       success: true,
@@ -1379,9 +1416,9 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
       }
     }
 
-    order.status = 'out_for_delivery';
+    order.status = 'assigned_rider';
     order.statusTimeline.push({
-      status: 'out_for_delivery',
+      status: 'assigned_rider',
       timestamp: new Date(),
       notes: `Assigned to ${riderSubdoc ? riderSubdoc.name : 'delivery team partner'} (ID: ${deliveryBoyId})`
     });

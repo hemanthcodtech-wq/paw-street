@@ -324,7 +324,7 @@ export default function VendorOrdersPage() {
                 </div>
 
                 {/* Status Advancement Actions */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {order.orderStatus === 'new' && (
                     <button
                       onClick={() => updateOrderStatus(order.id, 'preparing')}

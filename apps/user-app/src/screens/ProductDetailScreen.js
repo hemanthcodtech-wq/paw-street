@@ -9,13 +9,15 @@ import SafeScreen from '../components/SafeScreen';
 export default function ProductDetailScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const { product } = route.params;
-  const { addToCart, totalItemCount } = useCart();
-  const [qty, setQty] = useState(1);
+  const { cartItems, addToCart, updateQuantity, totalItemCount } = useCart();
   const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
   const [selectedVariant, setSelectedVariant] = useState(() => {
     if (!hasVariants) return null;
     return product.variants.find((v) => v.stock === undefined || Number(v.stock) > 0) || product.variants[0];
   });
+  const activeCartId = selectedVariant ? `${product.id}__${selectedVariant.label}` : product.id;
+  const activeCartItem = cartItems.find((i) => i.id === activeCartId);
+  const qtyInCart = Number(activeCartItem?.quantity || 0);
   const activePrice = selectedVariant ? Number(selectedVariant.price) : Number(product.price || 0);
   const activeMrp = selectedVariant
     ? Number(selectedVariant.mrp || selectedVariant.price || 0)
@@ -211,14 +213,34 @@ export default function ProductDetailScreen({ route, navigation }) {
         <View style={styles.qtySelector}>
           <TouchableOpacity
             style={styles.qtyBtn}
-            onPress={() => setQty(Math.max(1, qty - 1))}
+            onPress={() => {
+              if (qtyInCart > 0) updateQuantity(activeCartId, -1);
+            }}
           >
             <Ionicons name="remove" size={16} color={colors.textPrimary} />
           </TouchableOpacity>
-          <Text style={styles.qtyValue}>{qty}</Text>
+          <Text style={styles.qtyValue}>{qtyInCart}</Text>
           <TouchableOpacity
             style={styles.qtyBtn}
-            onPress={() => setQty(qty + 1)}
+            disabled={isOutOfStock}
+            onPress={() => {
+              if (isOutOfStock) return;
+              if (selectedVariant) {
+                addToCart(
+                  {
+                    ...product,
+                    id: `${product.id}__${selectedVariant.label}`,
+                    name: `${product.name} (${selectedVariant.label})`,
+                    price: Number(selectedVariant.price),
+                    mrp: Number(selectedVariant.mrp) || Number(selectedVariant.price),
+                    weight: selectedVariant.label,
+                  },
+                  1
+                );
+              } else {
+                addToCart(product, 1);
+              }
+            }}
           >
             <Ionicons name="add" size={16} color={colors.textPrimary} />
           </TouchableOpacity>
@@ -229,6 +251,10 @@ export default function ProductDetailScreen({ route, navigation }) {
           disabled={isOutOfStock}
           onPress={() => {
             if (isOutOfStock) return;
+            if (qtyInCart > 0) {
+              navigation.navigate('MainTabs', { screen: 'CartTab' });
+              return;
+            }
             if (selectedVariant) {
               addToCart(
                 {
@@ -239,16 +265,20 @@ export default function ProductDetailScreen({ route, navigation }) {
                   mrp: Number(selectedVariant.mrp) || Number(selectedVariant.price),
                   weight: selectedVariant.label,
                 },
-                qty
+                1
               );
             } else {
-              addToCart(product, qty);
+              addToCart(product, 1);
             }
           }}
         >
           <Ionicons name="bag-add" size={18} color="#FFF" />
           <Text style={styles.addToCartText}>
-            {isOutOfStock ? 'Out of Stock' : `Add to Cart • ₹${activePrice * qty}`}
+            {isOutOfStock
+              ? 'Out of Stock'
+              : qtyInCart > 0
+                ? `Go to Cart (${qtyInCart}) • ₹${activePrice * qtyInCart}`
+                : `Add to Cart • ₹${activePrice}`}
           </Text>
         </TouchableOpacity>
       </View>

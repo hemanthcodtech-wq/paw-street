@@ -323,14 +323,23 @@ export default function DeliveryDashboardScreen({ navigation }) {
                     {!isDelivered && (
                       <TouchableOpacity
                         style={{ backgroundColor: colors.delivery, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}
-                        onPress={() => {
-                          selectOrderForDelivery(order._assignment || order);
+                        onPress={async () => {
+                          const raw = String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase();
+                          if (raw === 'assigned_rider' || raw === 'placed') {
+                            await acceptOrder(order._assignment || order);
+                          } else {
+                            selectOrderForDelivery(order._assignment || order);
+                          }
                           refreshDeliveryOrders?.();
                           navigation.navigate('ActiveDelivery');
                         }}
                       >
                         <Ionicons name="navigate" size={14} color="#FFF" />
-                        <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>Track &amp; Deliver</Text>
+                        <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>
+                          {['assigned_rider', 'placed'].includes(String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase())
+                            ? 'Accept Order'
+                            : 'Track & Deliver'}
+                        </Text>
                       </TouchableOpacity>
                     )}
                   </View>

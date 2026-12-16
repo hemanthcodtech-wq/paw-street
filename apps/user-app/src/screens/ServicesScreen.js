@@ -13,10 +13,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Pet Store',
     description: 'Food, accessories, meds & pets',
     icon: 'storefront',
-    bg: '#FEF3C7',
-    border: '#FDE68A',
-    iconBg: '#D97706',
-    titleColor: '#78350F',
+    iconBg: '#FEF3C7',
+    iconColor: '#D97706',
     badgeText: 'Visit Shop →',
     actionType: 'route',
     routeName: 'CatalogTab',
@@ -27,10 +25,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Veterinary Clinic',
     description: 'Doctor consult & medical care',
     icon: 'medkit',
-    bg: '#D1FAE5',
-    border: '#A7F3D0',
-    iconBg: '#059669',
-    titleColor: '#064E3B',
+    iconBg: '#D1FAE5',
+    iconColor: '#059669',
     badgeText: 'Book Clinic →',
     actionType: 'category',
   },
@@ -40,10 +36,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Pet Grooming',
     description: 'Wash, haircut, bath & spa',
     icon: 'cut',
-    bg: '#EDE9FE',
-    border: '#DDD6FE',
-    iconBg: '#7C3AED',
-    titleColor: '#4C1D95',
+    iconBg: '#EDE9FE',
+    iconColor: '#7C3AED',
     badgeText: 'Packages →',
     actionType: 'category',
   },
@@ -53,10 +47,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Pet Boarding',
     description: 'AC/Non-AC hostel & sitting',
     icon: 'home',
-    bg: '#DBEAFE',
-    border: '#BFDBFE',
-    iconBg: '#2563EB',
-    titleColor: '#1E3A8A',
+    iconBg: '#DBEAFE',
+    iconColor: '#2563EB',
     badgeText: 'Check Hostels →',
     actionType: 'category',
   },
@@ -65,10 +57,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Mobile Pet Van Services',
     description: 'Doorstep AC spa & vet van',
     icon: 'bus',
-    bg: '#FFEDD5',
-    border: '#FED7AA',
-    iconBg: '#EA580C',
-    titleColor: '#7C2D12',
+    iconBg: '#FFEDD5',
+    iconColor: '#EA580C',
     badgeText: 'Book Slot →',
     actionType: 'route',
     routeName: 'MobilePetVanStores',
@@ -78,10 +68,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Lost Pet Alert',
     description: '10km radius community SOS',
     icon: 'megaphone',
-    bg: '#FEE2E2',
-    border: '#FECACA',
-    iconBg: '#DC2626',
-    titleColor: '#991B1B',
+    iconBg: '#FEE2E2',
+    iconColor: '#DC2626',
     badgeText: 'SOS Alert →',
     actionType: 'route',
     routeName: 'LostPet',
@@ -111,10 +99,8 @@ function mapAdminServiceToTile(svc) {
     title: rawName,
     description: svc?.description ? String(svc.description) : 'Specialized pet care service',
     icon: 'paw',
-    bg: '#F1F5F9',
-    border: '#CBD5E1',
-    iconBg: '#023047',
-    titleColor: '#0F172A',
+    iconBg: '#F1F5F9',
+    iconColor: '#023047',
     badgeText: 'Explore →',
     actionType: 'category',
   };
@@ -200,34 +186,25 @@ export default function ServicesScreen({ navigation }) {
           {platformServices.map((tile) => (
             <TouchableOpacity
               key={tile.key}
-              style={[
-                styles.serviceTile,
-                {
-                  backgroundColor: tile.bg,
-                  borderColor: tile.border,
-                },
-              ]}
+              style={styles.serviceTile}
               onPress={() => handleTilePress(tile)}
               activeOpacity={0.86}
             >
-              <View style={styles.tileTopRow}>
-                <View style={[styles.tileIconCircle, { backgroundColor: tile.iconBg }]}>
-                  <Ionicons name={tile.icon} size={20} color="#FFF" />
-                </View>
+              <Text style={styles.tileTitle} numberOfLines={2}>
+                {tile.title}
+              </Text>
+
+              <View style={[styles.tileIconBox, { backgroundColor: tile.iconBg }]}>
+                <Ionicons name={tile.icon} size={28} color={tile.iconColor} />
               </View>
 
-              <View>
-                <Text style={[styles.tileTitle, { color: tile.titleColor }]} numberOfLines={2}>
-                  {tile.title}
-                </Text>
-                <Text style={styles.tileDesc} numberOfLines={2}>
-                  {tile.description}
-                </Text>
-              </View>
+              <Text style={styles.tileDesc} numberOfLines={2}>
+                {tile.description}
+              </Text>
 
-              <View style={[styles.tileBadge, { backgroundColor: tile.iconBg }]}>
-                <Text style={styles.tileBadgeText}>{tile.badgeText}</Text>
-              </View>
+              <Text style={[styles.tileActionLink, { color: tile.iconColor }]}>
+                {tile.badgeText}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -268,46 +245,46 @@ const styles = StyleSheet.create({
   },
   serviceTile: {
     width: '48.3%',
+    backgroundColor: '#FFFFFF',
     borderRadius: 18,
-    padding: 15,
-    borderWidth: 1.5,
-    minHeight: 164,
-    justifyContent: 'space-between',
-  },
-  tileTopRow: {
-    flexDirection: 'row',
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    minHeight: 162,
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    shadowColor: '#023047',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  tileIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  tileIconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+    marginVertical: 8,
   },
   tileTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-    marginBottom: 4,
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    textAlign: 'center',
+    lineHeight: 17,
   },
   tileDesc: {
     fontSize: 11,
-    color: '#475569',
-    lineHeight: 16,
-    marginBottom: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 15,
+    marginBottom: 4,
   },
-  tileBadge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 9,
-  },
-  tileBadgeText: {
-    fontSize: 11,
+  tileActionLink: {
+    fontSize: 11.5,
     fontWeight: '800',
-    color: '#FFF',
+    marginTop: 2,
   },
 });
 

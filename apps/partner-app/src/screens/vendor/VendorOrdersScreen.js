@@ -1,240 +1,471 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import colors from '../../theme/colors';
 import { useVendor } from '../../context/VendorContext';
-import { colors } from '../../theme/colors';
-import SafeScreen from '../../components/SafeScreen';
+
+const ASSIGNED_STATUSES = [
+  'assigned_rider',
+  'rider assigned',
+  'accepted',
+  'picked_up',
+  'out_for_delivery',
+  'out for delivery',
+  'arrived',
+  'delivered',
+];
+
+const getRawStatus = (order) =>
+  String(order?.rawStatus || order?.orderStatus || order?.status || '').toLowerCase();
 
 export default function VendorOrdersScreen() {
-  const { vendorOrders, updateOrderStatus } = useVendor();
-  const [selectedFilter, setSelectedFilter] = useState('All');
+  const {
+    vendorOrders,
+    deliveryTeam,
+    updateOrderStatus,
+    assignOrderToRider,
+    refreshVendorData,
+  } = useVendor();
 
-  const filterTabs = ['All', 'Preparing', 'Ready for Pickup', 'Delivered'];
+  const [selectedFilter, setSelectedFilter] = useState('Pending Orders');
+  const [refreshing, setRefreshing] = useState(false);
+  const [assignModalOrder, setAssignModalOrder] = useState(null);
+  const [assigningId, setAssigningId] = useState(null);
 
-  const filteredOrders = vendorOrders.filter(ord => {
-    if (selectedFilter === 'All') return true;
-    const st = String(ord.status || ord.orderStatus || '').toLowerCase();
-    return st === selectedFilter.toLowerCase();
-  });
+  const pendingOrders = useMemo(
+    () =>
+      (vendorOrders || []).filter((o) => {
+        const raw = getRawStatus(o);
+        return !ASSIGNED_STATUSES.includes(raw) && raw !== 'cancelled';
+      }),
+    [vendorOrders]
+  );
 
-  const handleStatusChange = (orderId, newStatus) => {
-    updateOrderStatus(orderId, newStatus);
-    Alert.alert('Status Updated', `Order ${orderId} is now marked as "${newStatus}"`);
+  const assignedOrders = useMemo(
+    () =>
+      (vendorOrders || []).filter((o) => {
+        const raw = getRawStatus(o);
+        return ASSIGNED_STATUSES.includes(raw);
+      }),
+    [vendorOrders]
+  );
+
+  const displayedOrders =
+    selectedFilter === 'Pending Orders' ? pendingOrders : assignedOrders;
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshVendorData?.();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleStatusChange = async (orderId, nextStatus) => {
+    await updateOrderStatus(orderId, nextStatus);
+  };
+
+  const handleAssignRider = async (member) => {
+    if (!assignModalOrder || !member?._id) return;
+    setAssigningId(member._id);
+    try {
+      const ok = await assignOrderToRider(assignModalOrder.id, member._id);
+      if (ok) {
+        setAssignModalOrder(null);
+        setSelectedFilter('Assigned Orders');
+        Alert.alert(
+          'Rider Assigned',
+          `${member.name || 'Delivery partner'} has been assigned to order ${
+            assignModalOrder.orderNumber || assignModalOrder.id
+          }.`
+        );
+      } else {
+        Alert.alert('Assignment Failed', 'Could not assign this rider. Please try again.');
+      }
+    } finally {
+      setAssigningId(null);
+    }
+  };
+
+  const renderOrderCard = ({ item }) => {
+    const raw = getRawStatus(item);
+    const isPending = raw === 'placed' || raw === 'pending' || !raw;
+    const isAssigned = ASSIGNED_STATUSES.includes(raw);
+    const isDelivered = raw === 'delivered';
+    const isBoarding = Boolean(
+      item.boardingDetails?.slotId ||
+        item.boardingDetails?.roomType ||
+        item.orderType === 'pet_boarding'
+    );
+    const needsBoardingCheckout =
+      isBoarding && !item.boardingDetails?.checkedOut && !isDelivered && raw !== 'cancelled';
+
+    const orderTotal = Number(item.totalAmount ?? item.total ?? 0);
+    const riderLabel =
+      item.riderName || item.deliveryPartnerAssigned || 'Not Assigned';
+    const addressLabel =
+      item.customerAddress || item.deliveryAddress || 'Store Pickup / Local Address';
+
+    const statusColors =
+      isDelivered
+        ? { bg: '#DCFCE7', text: '#16A34A' }
+        : isAssigned
+        ? { bg: '#DBEAFE', text: '#1D4ED8' }
+        : raw === 'confirmed'
+        ? { bg: '#FEF3C7', text: '#D97706' }
+        : { bg: '#FFEDD5', text: '#EA580C' };
+
+    return (
+      <View style={styles.orderCard}>
+        <View style={styles.orderHeaderRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.orderIdText}>
+              {item.orderNumber || item.id}
+            </Text>
+            {!!item.orderTime && (
+              <Text style={styles.orderTimeText}>{item.orderTime}</Text>
+            )}
+          </View>
+          <View style={[styles.statusBadge, { backgroundColor: statusColors.bg }]}>
+            <Text style={[styles.statusBadgeText, { color: statusColors.text }]}>
+              {item.status || 'Pending'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.customerRow}>
+          <Ionicons name="person-outline" size={14} color={colors.textSecondary} />
+          <Text style={styles.customerText}>
+            {item.customerName || 'Customer'}
+            {item.customerPhone ? ` (${item.customerPhone})` : ''}
+          </Text>
+        </View>
+
+        <View style={styles.addressBox}>
+          <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
+          <Text style={styles.addressText} numberOfLines={2}>
+            {addressLabel}
+          </Text>
+        </View>
+
+        <View style={styles.itemsWrapper}>
+          {(item.items || []).map((prod, idx) => (
+            <View key={idx} style={styles.itemRow}>
+              <Text style={styles.itemName}>
+                • {prod.quantity || prod.qty || 1}x {prod.name || 'Item'}
+              </Text>
+              <Text style={styles.itemPrice}>
+                ₹{Number(prod.price || 0) * Number(prod.quantity || prod.qty || 1)}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.orderSummaryRow}>
+          <Text style={styles.totalText}>
+            Total: ₹{orderTotal} ({item.paymentMethod || 'ONLINE'})
+          </Text>
+          <Text style={styles.assignedRider}>
+            Rider: {riderLabel}
+            {item.riderPhone ? ` (${item.riderPhone})` : ''}
+          </Text>
+        </View>
+
+        <View style={styles.actionsColumn}>
+          {isPending && (
+            <TouchableOpacity
+              style={styles.actionBtnConfirm}
+              onPress={() => handleStatusChange(item.id, 'confirmed')}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="checkmark-circle" size={16} color={colors.white} />
+              <Text style={styles.actionBtnText}>Confirm Order</Text>
+            </TouchableOpacity>
+          )}
+
+          {!isPending && !isAssigned && !isDelivered && raw !== 'cancelled' && (
+            <TouchableOpacity
+              style={styles.actionBtnDispatch}
+              onPress={() => setAssignModalOrder(item)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="bicycle" size={16} color={colors.white} />
+              <Text style={styles.actionBtnText}>Assign Order to Delivery Fleet</Text>
+            </TouchableOpacity>
+          )}
+
+          {needsBoardingCheckout && (
+            <TouchableOpacity
+              style={styles.actionBtnCheckout}
+              onPress={() => handleStatusChange(item.id, 'Delivered')}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="log-out-outline" size={16} color={colors.white} />
+              <Text style={styles.actionBtnText}>Check Out Pet &amp; Free Slot</Text>
+            </TouchableOpacity>
+          )}
+
+          {isAssigned && !isDelivered && (
+            <View style={styles.assignedInfoBanner}>
+              <Ionicons name="navigate-circle" size={16} color="#1D4ED8" />
+              <Text style={styles.assignedInfoText}>
+                {raw === 'arrived'
+                  ? 'Rider arrived at customer location'
+                  : raw === 'out_for_delivery' || raw === 'picked_up'
+                  ? 'Rider picked up & out for delivery'
+                  : raw === 'accepted'
+                  ? 'Rider accepted order'
+                  : 'Assigned to rider • waiting for accept'}
+              </Text>
+            </View>
+          )}
+
+          {isDelivered && (
+            <View style={styles.deliveredFlag}>
+              <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
+              <Text style={styles.deliveredFlagText}>Delivered &amp; Completed</Text>
+            </View>
+          )}
+        </View>
+      </View>
+    );
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
-      <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Order Fulfillment</Text>
-        <Text style={styles.headerSubtitle}>Real-time store orders queue</Text>
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <View style={styles.headerBlock}>
+        <Text style={styles.screenTitle}>Order Fulfillment</Text>
+        <Text style={styles.screenSubtitle}>
+          Confirm pending orders and assign them to your delivery fleet
+        </Text>
+
+        <View style={styles.filterRow}>
+          {[
+            { key: 'Pending Orders', count: pendingOrders.length },
+            { key: 'Assigned Orders', count: assignedOrders.length },
+          ].map((tab) => {
+            const active = selectedFilter === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.filterPill, active && styles.filterPillActive]}
+                onPress={() => setSelectedFilter(tab.key)}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[
+                    styles.filterPillText,
+                    active && styles.filterPillTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.key} ({tab.count})
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
-      {/* Filter Tabs */}
-      <View style={styles.filterTabsRow}>
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          data={filterTabs}
-          keyExtractor={item => item}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[styles.tabBtn, selectedFilter === item && styles.tabBtnActive]}
-              onPress={() => setSelectedFilter(item)}
-            >
-              <Text style={[styles.tabText, selectedFilter === item && styles.tabTextActive]}>
-                {item}
-              </Text>
-            </TouchableOpacity>
-          )}
-        />
-      </View>
-
-      {/* Orders List */}
       <FlatList
-        data={filteredOrders}
-        keyExtractor={item => item.id}
+        data={displayedOrders}
+        keyExtractor={(item, idx) => String(item.id || item._id || idx)}
+        renderItem={renderOrderCard}
         contentContainerStyle={styles.listContent}
-        renderItem={({ item }) => (
-          <View style={styles.orderCard}>
-            <View style={styles.cardTop}>
-              <View>
-                <Text style={styles.orderId}>{item.id}</Text>
-                <Text style={styles.orderTime}>{item.orderTime}</Text>
-              </View>
-              <View style={[
-                styles.statusBadge,
-                item.status === 'Ready for Pickup' ? styles.badgeReady :
-                item.status === 'Preparing' ? styles.badgePreparing : styles.badgeDelivered
-              ]}>
-                <Text style={styles.statusBadgeText}>{item.status}</Text>
-              </View>
-            </View>
-
-            <View style={styles.customerBox}>
-              <Ionicons name="person-outline" size={14} color={colors.textSecondary} />
-              <Text style={styles.customerText}>{item.customerName} ({item.customerPhone})</Text>
-            </View>
-            <View style={styles.addressBox}>
-              <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
-              <Text style={styles.addressText}>{item.deliveryAddress}</Text>
-            </View>
-
-            {/* Items */}
-            <View style={styles.itemsWrapper}>
-              {item.items.map((it, idx) => (
-                <View key={idx} style={styles.itemRow}>
-                  <Text style={styles.itemName}>• {it.quantity}x {it.name}</Text>
-                  <Text style={styles.itemPrice}>₹{it.price}</Text>
-                </View>
-              ))}
-            </View>
-
-            <View style={styles.orderSummaryRow}>
-              <Text style={styles.totalText}>Total: ₹{item.total} ({item.paymentMethod})</Text>
-              <Text style={styles.assignedRider}>Rider: {item.deliveryPartnerAssigned}</Text>
-            </View>
-
-            {/* Action Buttons */}
-            <View style={styles.actionsRow}>
-              {item.status === 'Preparing' && (
-                <TouchableOpacity
-                  style={styles.actionBtnReady}
-                  onPress={() => handleStatusChange(item.id, 'Ready for Pickup')}
-                >
-                  <Ionicons name="checkmark-done" size={16} color={colors.white} />
-                  <Text style={styles.actionBtnText}>Mark Ready for Pickup</Text>
-                </TouchableOpacity>
-              )}
-
-              {item.status === 'Ready for Pickup' && (
-                <TouchableOpacity
-                  style={styles.actionBtnDispatch}
-                  onPress={() => handleStatusChange(item.id, 'Delivered')}
-                >
-                  <Ionicons name="paper-plane" size={16} color={colors.white} />
-                  <Text style={styles.actionBtnText}>Handover to Rider</Text>
-                </TouchableOpacity>
-              )}
-
-              {(item.boardingDetails?.slotId || item.boardingDetails?.roomType || item.orderType === 'pet_boarding') && !item.boardingDetails?.checkedOut && item.status !== 'Delivered' && item.orderStatus !== 'delivered' && item.orderStatus !== 'cancelled' && (
-                <TouchableOpacity
-                  style={[styles.actionBtnDispatch, { backgroundColor: '#059669' }]}
-                  onPress={() => handleStatusChange(item.id, 'Delivered')}
-                >
-                  <Ionicons name="log-out-outline" size={16} color={colors.white} />
-                  <Text style={styles.actionBtnText}>Check Out Pet & Free Slot</Text>
-                </TouchableOpacity>
-              )}
-
-              {item.status === 'Delivered' && (
-                <View style={styles.deliveredFlag}>
-                  <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
-                  <Text style={styles.deliveredFlagText}>Order Completed</Text>
-                </View>
-              )}
-            </View>
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.vendor}
+          />
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <Ionicons name="receipt-outline" size={44} color={colors.textSecondary} />
+            <Text style={styles.emptyTitle}>No {selectedFilter}</Text>
+            <Text style={styles.emptySubtitle}>
+              Pull down to refresh when new orders arrive.
+            </Text>
           </View>
-        )}
+        }
       />
-    </View>
-    </SafeScreen>
+
+      <Modal
+        visible={Boolean(assignModalOrder)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAssignModalOrder(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalTitle}>Assign to Delivery Fleet</Text>
+                <Text style={styles.modalSubtitle}>
+                  Order {assignModalOrder?.orderNumber || assignModalOrder?.id}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setAssignModalOrder(null)}>
+                <Ionicons name="close" size={24} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            {(!deliveryTeam || deliveryTeam.length === 0) ? (
+              <View style={styles.emptyFleetBox}>
+                <Ionicons name="bicycle-outline" size={38} color={colors.textSecondary} />
+                <Text style={styles.emptyFleetTitle}>No Delivery Partners Found</Text>
+                <Text style={styles.emptyFleetSub}>
+                  Add delivery partners in Store &gt; Delivery Fleet first so you can assign orders to them.
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                data={deliveryTeam}
+                keyExtractor={(m, idx) => String(m._id || idx)}
+                style={{ maxHeight: 340 }}
+                renderItem={({ item: member }) => {
+                  const busy = assigningId === member._id;
+                  return (
+                    <TouchableOpacity
+                      style={styles.fleetRow}
+                      onPress={() => handleAssignRider(member)}
+                      disabled={Boolean(assigningId)}
+                      activeOpacity={0.85}
+                    >
+                      <View style={styles.fleetAvatar}>
+                        <Ionicons name="bicycle" size={18} color={colors.delivery} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.fleetName}>
+                          {member.name || 'Delivery Partner'}
+                        </Text>
+                        <Text style={styles.fleetMeta}>
+                          {member.phone || 'No phone'} • {member.vehicleType || 'Two-Wheeler'}
+                        </Text>
+                      </View>
+                      {busy ? (
+                        <ActivityIndicator size="small" color={colors.delivery} />
+                      ) : (
+                        <View style={styles.fleetAssignPill}>
+                          <Text style={styles.fleetAssignPillText}>Assign</Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            )}
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#FFF9F2',
   },
-  header: {
+  headerBlock: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 12,
+    backgroundColor: '#FFF9F2',
   },
-  headerTitle: {
+  screenTitle: {
     fontSize: 22,
-    fontWeight: '900',
+    fontWeight: '800',
     color: colors.textPrimary,
   },
-  headerSubtitle: {
+  screenSubtitle: {
     fontSize: 12,
     color: colors.textSecondary,
     marginTop: 2,
+    marginBottom: 12,
   },
-  filterTabsRow: {
-    paddingHorizontal: 16,
-    marginBottom: 10,
+  filterRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  tabBtn: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+  filterPill: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: 14,
-    marginRight: 8,
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: colors.surfaceBorder,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  tabBtnActive: {
+  filterPillActive: {
     backgroundColor: colors.vendor,
     borderColor: colors.vendor,
   },
-  tabText: {
-    fontSize: 12,
+  filterPillText: {
+    fontSize: 13,
     fontWeight: '700',
-    color: colors.textSecondary,
+    color: colors.textPrimary,
   },
-  tabTextActive: {
+  filterPillTextActive: {
     color: colors.white,
   },
   listContent: {
     padding: 16,
+    paddingTop: 4,
+    paddingBottom: 90,
     gap: 12,
   },
   orderCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.white,
     borderRadius: 16,
-    padding: 16,
+    padding: 14,
     borderWidth: 1,
-    borderColor: colors.surfaceBorder,
+    borderColor: '#F3ECE2',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  cardTop: {
+  orderHeaderRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'flex-start',
+    justifyContent: 'space-between',
     marginBottom: 8,
   },
-  orderId: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: colors.textPrimary,
-  },
-  orderTime: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  badgeReady: {
-    backgroundColor: 'rgba(34, 197, 94, 0.2)',
-  },
-  badgePreparing: {
-    backgroundColor: 'rgba(245, 158, 11, 0.2)',
-  },
-  badgeDelivered: {
-    backgroundColor: 'rgba(100, 116, 139, 0.2)',
-  },
-  statusBadgeText: {
-    fontSize: 10,
+  orderIdText: {
+    fontSize: 16,
     fontWeight: '800',
     color: colors.textPrimary,
   },
-  customerBox: {
+  orderTimeText: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  customerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -247,11 +478,12 @@ const styles = StyleSheet.create({
   },
   addressBox: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 6,
-    marginVertical: 2,
+    marginVertical: 3,
   },
   addressText: {
+    flex: 1,
     fontSize: 11,
     color: colors.textSecondary,
   },
@@ -287,45 +519,169 @@ const styles = StyleSheet.create({
   assignedRider: {
     fontSize: 11,
     color: colors.delivery,
+    fontWeight: '600',
     marginTop: 2,
   },
-  actionsRow: {
-    flexDirection: 'row',
+  actionsColumn: {
+    flexDirection: 'column',
+    gap: 8,
   },
-  actionBtnReady: {
-    flex: 1,
+  actionBtnConfirm: {
     backgroundColor: colors.vendor,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
     borderRadius: 10,
     gap: 6,
   },
   actionBtnDispatch: {
-    flex: 1,
     backgroundColor: colors.delivery,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    gap: 6,
+  },
+  actionBtnCheckout: {
+    backgroundColor: '#059669',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
     borderRadius: 10,
     gap: 6,
   },
   actionBtnText: {
     color: colors.white,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '800',
+  },
+  assignedInfoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  assignedInfoText: {
+    color: '#1D4ED8',
+    fontSize: 12,
+    fontWeight: '700',
   },
   deliveredFlag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingVertical: 4,
   },
   deliveredFlagText: {
-    color: '#22C55E',
+    color: '#16A34A',
     fontSize: 12,
     fontWeight: '700',
   },
+  emptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 56,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  emptySubtitle: {
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 28,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  fleetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#F9FAFB',
+    marginBottom: 8,
+  },
+  fleetAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#E0F2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fleetName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  fleetMeta: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  fleetAssignPill: {
+    backgroundColor: colors.delivery,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  fleetAssignPillText: {
+    color: colors.white,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  emptyFleetBox: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    gap: 8,
+  },
+  emptyFleetTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  emptyFleetSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+  },
 });
-

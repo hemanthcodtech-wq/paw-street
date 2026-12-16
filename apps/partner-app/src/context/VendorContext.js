@@ -10,6 +10,7 @@ export function VendorProvider({ children }) {
   const { partnerUser, partnerRole, isLoggedIn } = usePartnerAuth();
   const [vendorOrders, setVendorOrders] = useState([]);
   const [products, setProducts] = useState([]);
+  const [deliveryTeam, setDeliveryTeam] = useState([]);
   const [isStoreOpen, setIsStoreOpen] = useState(true);
 
   const vendorScopeKey =
@@ -89,11 +90,14 @@ export function VendorProvider({ children }) {
     } catch (_) {}
 
     try {
-      const [prodRes, ordRes] = await Promise.all([
+      const [prodRes, ordRes, fleetRes] = await Promise.all([
         fetch(`${API_URL}/vendors/products`, {
           headers: { Authorization: `Bearer ${token}` },
         }),
         fetch(`${API_URL}/vendors/orders`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`${API_URL}/vendors/delivery-team`, {
           headers: { Authorization: `Bearer ${token}` },
         }),
       ]);
@@ -113,6 +117,18 @@ export function VendorProvider({ children }) {
         setVendorOrders(ordData.orders);
       } else {
         setVendorOrders([]);
+      }
+
+      const fleetData = await fleetRes.json().catch(() => null);
+      if (fleetRes.ok && fleetData?.success) {
+        const list = Array.isArray(fleetData.deliveryBoys)
+          ? fleetData.deliveryBoys
+          : Array.isArray(fleetData.deliveryTeam)
+            ? fleetData.deliveryTeam
+            : [];
+        setDeliveryTeam(list);
+      } else {
+        setDeliveryTeam([]);
       }
     } catch (_) {}
   }, [isLoggedIn, partnerRole, vendorScopeKey]);
@@ -284,6 +300,27 @@ export function VendorProvider({ children }) {
     } catch (_) {}
   };
 
+  const assignOrderToRider = async (orderId, deliveryBoyId) => {
+    const token = await getToken();
+    if (!token || !orderId || !deliveryBoyId) {
+      throw new Error('Missing assignment details');
+    }
+    const res = await fetch(`${API_URL}/vendors/orders/${orderId}/assign`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ deliveryBoyId }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.message || 'Could not assign delivery partner');
+    }
+    await refreshVendorData();
+    return data;
+  };
+
   const toggleStoreStatus = () => {
     setIsStoreOpen((prev) => !prev);
   };
@@ -293,6 +330,7 @@ export function VendorProvider({ children }) {
       value={{
         vendorOrders,
         products,
+        deliveryTeam,
         isStoreOpen,
         refreshVendorData,
         toggleStock,
@@ -300,6 +338,7 @@ export function VendorProvider({ children }) {
         updateProduct,
         deleteProduct,
         updateOrderStatus,
+        assignOrderToRider,
         toggleStoreStatus
       }}
     >
