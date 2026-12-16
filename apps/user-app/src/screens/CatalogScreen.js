@@ -40,7 +40,7 @@ function getPetTypeIcon(idOrName) {
 }
 
 export default function CatalogScreen({ navigation, route }) {
-  const { cartItems, addToCart, updateQuantity, totalItemCount } = useCart();
+  const { cartItems, addToCart, updateQuantity, totalItemCount, subtotal } = useCart();
   const [shopTab, setShopTab] = useState(() => {
     const cf = String(route?.params?.categoryFilter || '').toLowerCase();
     return cf.includes('pets for sale') || cf.includes('pet-sale') ? 'pets' : 'essentials';
@@ -659,6 +659,23 @@ export default function CatalogScreen({ navigation, route }) {
             </View>
           </TouchableOpacity>
         </Modal>
+        {/* Sticky Proceed to Checkout Bar when cart has items */}
+        {totalItemCount > 0 && (
+          <View style={styles.stickyCheckoutBar}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.stickyCheckoutCount}>{totalItemCount} item{totalItemCount > 1 ? 's' : ''} added</Text>
+              <Text style={styles.stickyCheckoutAmt}>Product Amount: ₹{subtotal}</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.stickyCheckoutBtn}
+              onPress={() => navigation.navigate('Checkout')}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.stickyCheckoutBtnText}>Proceed to Checkout</Text>
+              <Ionicons name="arrow-forward" size={15} color="#FFF" />
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     </SafeScreen>
   );
@@ -681,6 +698,42 @@ const styles = StyleSheet.create({
     fontSize: 19,
     fontWeight: '900',
     color: colors.textPrimary,
+  },
+  stickyCheckoutBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    borderRadius: 14,
+    gap: 10,
+  },
+  stickyCheckoutCount: {
+    color: '#FBBF24',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  stickyCheckoutAmt: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  stickyCheckoutBtn: {
+    backgroundColor: '#16A34A',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  stickyCheckoutBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
   cartIconWrapper: {
     width: 36,

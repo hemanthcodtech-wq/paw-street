@@ -27,6 +27,7 @@ export function CartProvider({ children }) {
 
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [liveCoupons, setLiveCoupons] = useState([]);
+  const [storeBilling, setStoreBilling] = useState({ deliveryCharge: 0, gstRate: 0 });
   const [toastMessage, setToastMessage] = useState(null);
 
   // Sync cart with localStorage
@@ -105,7 +106,12 @@ export function CartProvider({ children }) {
             quantity: quantity,
             image: product.image,
             storeName: product.storeName || 'Paws & Whiskers',
-            vendorId: product.vendor || product.vendorId || ''
+            vendorId: (() => {
+              const v = product.vendorId ?? product.vendor;
+              if (!v) return '';
+              if (typeof v === 'object') return String(v._id || v.id || '');
+              return String(v) === '[object Object]' ? '' : String(v);
+            })()
           }
         ];
       }
@@ -193,13 +199,68 @@ export function CartProvider({ children }) {
   const itemsTotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
   const mrpTotal = items.reduce((acc, item) => acc + (item.mrp || item.price * 1.25) * item.quantity, 0);
   const rawSavings = Math.max(0, mrpTotal - itemsTotal);
-  
-  const deliveryFee = itemsTotal >= 499 || itemsTotal === 0 ? 0 : 39;
-  const platformFee = items.length > 0 ? 9 : 0;
+
+  const primaryVendorId = (() => {
+    for (const it of items) {
+      const v = it.vendorId && typeof it.vendorId === 'object' ? (it.vendorId._id || it.vendorId.id) : it.vendorId;
+      if (v && /^[a-f\d]{24}$/i.test(String(v))) return String(v);
+    }
+    return '';
+  })();
+
+  useEffect(() => {
+    let cancelled = false;
+    if (items.length === 0) {
+      setStoreBilling({ deliveryCharge: 0, gstRate: 0 });
+      return;
+    }
+    const base = import.meta.env.VITE_API_URL || '/api';
+    (async () => {
+      try {
+        if (primaryVendorId) {
+          const r = await fetch(`${base}/vendors/billing/${primaryVendorId}`);
+          const d = await r.json().catch(() => null);
+          if (!cancelled && d?.success && d.billingSettings) {
+            setStoreBilling({
+              deliveryCharge: Math.max(0, Number(d.billingSettings.deliveryCharge) || 0),
+              gstRate: Math.max(0, Number(d.billingSettings.gstRate) || 0)
+            });
+            return;
+          }
+        }
+        const primaryName = items[0]?.storeName;
+        if (primaryName) {
+          const r = await fetch(`${base}/vendors`);
+          const d = await r.json().catch(() => null);
+          const m = (d?.vendors || []).find(
+            v => String(v.storeName || '').trim().toLowerCase() === String(primaryName).trim().toLowerCase()
+          );
+          if (!cancelled && m?.billingSettings) {
+            setStoreBilling({
+              deliveryCharge: Math.max(0, Number(m.billingSettings.deliveryCharge) || 0),
+              gstRate: Math.max(0, Number(m.billingSettings.gstRate) || 0)
+            });
+            return;
+          }
+        }
+        if (!cancelled) setStoreBilling({ deliveryCharge: 0, gstRate: 0 });
+      } catch (_) {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [items.length, primaryVendorId]);
+
+  const deliveryFee = items.length > 0 ? Math.max(0, Number(storeBilling.deliveryCharge) || 0) : 0;
+  const platformFee = 0;
   const couponDiscount = appliedCoupon ? Math.min(appliedCoupon.discount, itemsTotal) : 0;
+  const gstRate = items.length > 0 ? Math.max(0, Number(storeBilling.gstRate) || 0) : 0;
+  const productNet = Math.max(0, itemsTotal - couponDiscount);
+  // GST calculated strictly on Product Amount ONLY, never on Delivery Amount
+  const gstAmount = gstRate > 0 ? Math.round((productNet * gstRate) / 100) : 0;
   const totalSavings = rawSavings + couponDiscount;
-  
-  const finalTotal = Math.max(0, itemsTotal + deliveryFee + platformFee - couponDiscount);
+
+  const finalTotal = Math.max(0, productNet + gstAmount + deliveryFee);
 
   return (
     <CartContext.Provider
@@ -211,6 +272,8 @@ export function CartProvider({ children }) {
         mrpTotal,
         deliveryFee,
         platformFee,
+        gstRate,
+        gstAmount,
         couponDiscount,
         totalSavings,
         finalTotal,

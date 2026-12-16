@@ -5,6 +5,15 @@ import { COUPONS } from '../data/mockData';
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const CART_STORAGE_KEY = 'paw_user_cart_items_v1';
 
+const extractVendorId = (item) => {
+  if (!item) return '';
+  const raw = item.vendorId !== undefined && item.vendorId !== '' ? item.vendorId : item.vendor;
+  if (!raw) return '';
+  if (typeof raw === 'object') return String(raw._id || raw.id || '');
+  const s = String(raw).trim();
+  return s === '[object Object]' ? '' : s;
+};
+
 const CartContext = createContext();
 
 export function CartProvider({ children }) {
@@ -13,6 +22,7 @@ export function CartProvider({ children }) {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [liveCoupons, setLiveCoupons] = useState(COUPONS);
   const [deliverySpeed, setDeliverySpeed] = useState('standard'); // standard | express
+  const [storeBilling, setStoreBilling] = useState({ deliveryCharge: 0, gstRate: 0 });
   const [toastMessage, setToastMessage] = useState(null);
   const hydratedRef = useRef(false);
 
@@ -23,7 +33,7 @@ export function CartProvider({ children }) {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            setCartItems(parsed);
+            setCartItems(parsed.map(it => ({ ...it, vendorId: extractVendorId(it) })));
           }
         }
       })
@@ -74,14 +84,23 @@ export function CartProvider({ children }) {
   };
 
   const addToCart = (product, quantity = 1) => {
+    const cleanVendorId = extractVendorId(product);
+    const normalized = {
+      ...product,
+      vendorId: cleanVendorId,
+      vendor: undefined,
+      storeName: product.storeName || product.vendorName || '',
+    };
     setCartItems(prev => {
-      const existing = prev.find(item => item.id === product.id);
+      const existing = prev.find(item => item.id === normalized.id);
       if (existing) {
         return prev.map(item =>
-          item.id === product.id ? { ...item, quantity: item.quantity + quantity } : item
+          item.id === normalized.id
+            ? { ...item, vendorId: item.vendorId || cleanVendorId, quantity: item.quantity + quantity }
+            : item
         );
       }
-      return [...prev, { ...product, quantity }];
+      return [...prev, { ...normalized, quantity }];
     });
   };
 
@@ -139,15 +158,78 @@ export function CartProvider({ children }) {
     return Math.min(calc, appliedCoupon.maxDiscount);
   }, [subtotal, appliedCoupon]);
 
+  const primaryVendorId = useMemo(() => {
+    for (const it of cartItems) {
+      const vid = extractVendorId(it);
+      if (/^[a-f\d]{24}$/i.test(vid)) return vid;
+    }
+    return '';
+  }, [cartItems]);
+
+  const primaryStoreName = useMemo(() => {
+    return cartItems.find(it => it.storeName || it.vendorName)?.storeName || cartItems[0]?.vendorName || '';
+  }, [cartItems]);
+
+  const refreshBillingSettings = useCallback(async () => {
+    if (cartItems.length === 0) {
+      setStoreBilling({ deliveryCharge: 0, gstRate: 0 });
+      return;
+    }
+    try {
+      if (primaryVendorId) {
+        const res = await fetch(`${API_URL}/vendors/billing/${primaryVendorId}?t=${Date.now()}`, { cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (data?.success && data.billingSettings) {
+          setStoreBilling({
+            deliveryCharge: Math.max(0, Number(data.billingSettings.deliveryCharge) || 0),
+            gstRate: Math.max(0, Number(data.billingSettings.gstRate) || 0),
+          });
+          return;
+        }
+      }
+      if (primaryStoreName) {
+        const res = await fetch(`${API_URL}/vendors?t=${Date.now()}`, { cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        const list = Array.isArray(data?.vendors) ? data.vendors : [];
+        const matched = list.find(
+          v => String(v.storeName || '').trim().toLowerCase() === primaryStoreName.trim().toLowerCase()
+        );
+        if (matched?.billingSettings) {
+          setStoreBilling({
+            deliveryCharge: Math.max(0, Number(matched.billingSettings.deliveryCharge) || 0),
+            gstRate: Math.max(0, Number(matched.billingSettings.gstRate) || 0),
+          });
+          return;
+        }
+      }
+      setStoreBilling({ deliveryCharge: 0, gstRate: 0 });
+    } catch (_) {}
+  }, [cartItems.length, primaryVendorId, primaryStoreName]);
+
+  useEffect(() => {
+    refreshBillingSettings();
+  }, [refreshBillingSettings]);
+
   const deliveryFee = useMemo(() => {
     if (cartItems.length === 0) return 0;
-    if (subtotal > 999) return 0;
-    return deliverySpeed === 'express' ? 99 : 49;
-  }, [subtotal, cartItems.length, deliverySpeed]);
+    return Math.max(0, Number(storeBilling.deliveryCharge) || 0);
+  }, [cartItems.length, storeBilling.deliveryCharge]);
+
+  const gstRate = useMemo(() => {
+    if (cartItems.length === 0) return 0;
+    return Math.max(0, Number(storeBilling.gstRate) || 0);
+  }, [cartItems.length, storeBilling.gstRate]);
+
+  // GST is calculated strictly on net Product Amount ONLY, never on Delivery Amount
+  const gstAmount = useMemo(() => {
+    if (cartItems.length === 0 || gstRate <= 0) return 0;
+    const productNetAmount = Math.max(0, subtotal - discountAmount);
+    return Math.round((productNetAmount * gstRate) / 100);
+  }, [cartItems.length, subtotal, discountAmount, gstRate]);
 
   const total = useMemo(() => {
-    return Math.max(0, subtotal - discountAmount + deliveryFee);
-  }, [subtotal, discountAmount, deliveryFee]);
+    return Math.max(0, subtotal - discountAmount + gstAmount + deliveryFee);
+  }, [subtotal, discountAmount, gstAmount, deliveryFee]);
 
   const totalItemCount = useMemo(() => {
     return cartItems.reduce((acc, item) => acc + item.quantity, 0);
@@ -170,6 +252,9 @@ export function CartProvider({ children }) {
         subtotal,
         discountAmount,
         deliveryFee,
+        gstRate,
+        gstAmount,
+        refreshBillingSettings,
         deliverySpeed,
         setDeliverySpeed,
         total,

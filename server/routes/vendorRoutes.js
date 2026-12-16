@@ -454,6 +454,32 @@ router.get('/', async (req, res) => {
   }
 });
 
+// @route   GET /api/vendors/billing/:id
+// @desc    Public store checkout billing settings (deliveryCharge, gstRate)
+router.get('/billing/:id([a-fA-F\\d]{24})', async (req, res) => {
+  try {
+    const vendor = await Vendor.findById(req.params.id)
+      .select('storeName billingSettings')
+      .lean();
+    if (!vendor) {
+      return res.json({
+        success: true,
+        billingSettings: { deliveryCharge: 0, gstRate: 0 }
+      });
+    }
+    res.json({
+      success: true,
+      storeName: vendor.storeName || '',
+      billingSettings: {
+        deliveryCharge: Math.max(0, Number(vendor.billingSettings?.deliveryCharge) || 0),
+        gstRate: Math.max(0, Number(vendor.billingSettings?.gstRate) || 0)
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // @route   GET /api/vendors/:id
 // @desc    Get a single approved vendor/store profile for storefront pages
 router.get('/:id([a-fA-F\\d]{24})', async (req, res) => {
@@ -509,6 +535,13 @@ router.put('/profile', protect, authorizeRoles('vendor', 'admin'), async (req, r
 
     // Disallow altering security/status fields directly
     const { status, commissionRate, user, _id, email, ...allowedUpdates } = req.body;
+
+    if (allowedUpdates.billingSettings && typeof allowedUpdates.billingSettings === 'object') {
+      allowedUpdates.billingSettings = {
+        deliveryCharge: Math.max(0, Number(allowedUpdates.billingSettings.deliveryCharge) || 0),
+        gstRate: Math.max(0, Math.min(100, Number(allowedUpdates.billingSettings.gstRate) || 0))
+      };
+    }
 
     const updatedVendor = await Vendor.findByIdAndUpdate(
       vendor._id,

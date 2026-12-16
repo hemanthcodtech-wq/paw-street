@@ -42,9 +42,11 @@ const orderSchema = new mongoose.Schema({
   },
   pricing: {
     subtotal: { type: Number, required: true },
-    deliveryFee: { type: Number, default: 49 },
+    deliveryFee: { type: Number, default: 0 },
     discount: { type: Number, default: 0 },
     tax: { type: Number, default: 0 },
+    gstRate: { type: Number, default: 0 },
+    gstAmount: { type: Number, default: 0 },
     tip: { type: Number, default: 0 },
     total: { type: Number, required: true }
   },

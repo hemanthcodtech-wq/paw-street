@@ -112,6 +112,11 @@ const vendorSchema = new mongoose.Schema({
     homeServiceFee: { type: Number, default: 99 },
     homeServiceRadiusKm: { type: Number, default: 5 }
   },
+  // Checkout billing settings configured by vendor (0 = hidden on checkout)
+  billingSettings: {
+    deliveryCharge: { type: Number, default: 0, min: 0 },
+    gstRate: { type: Number, default: 0, min: 0 }
+  },
   bankDetails: {
     accountHolderName: { type: String, default: '' },
     accountNumber: { type: String, default: '' },

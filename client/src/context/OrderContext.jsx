@@ -125,7 +125,12 @@ export function OrderProvider({ children }) {
         image: item.image || '/images/prod_pedigree.jpg',
         price: item.price,
         quantity: item.quantity,
-        vendorId: item.vendorId || item.vendor || '',
+        vendorId: (() => {
+          const v = item.vendorId ?? item.vendor;
+          if (!v) return '';
+          if (typeof v === 'object') return String(v._id || v.id || '');
+          return String(v) === '[object Object]' ? '' : String(v);
+        })(),
         vendorName: item.storeName || item.vendorName || '',
         type: item.type || (item.isService ? 'service' : 'product'),
         selectedSize: item.selectedSize || item.size || '',
@@ -141,7 +146,10 @@ export function OrderProvider({ children }) {
       pricing: {
         subtotal: orderData.itemsTotal || 0,
         deliveryFee: orderData.deliveryFee || 0,
-        tax: orderData.platformFee || 0,
+        tax: orderData.gstAmount || 0,
+        gstRate: orderData.gstRate || 0,
+        gstAmount: orderData.gstAmount || 0,
+        tip: orderData.tip || 0,
         discount: orderData.couponDiscount || 0,
         total: orderData.finalTotal || 0
       },

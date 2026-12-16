@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Store, 
@@ -21,8 +21,38 @@ import {
 import { useVendor } from '../../context/VendorContext';
 
 export default function VendorStoreProfilePage() {
-  const { vendor, setApprovalStatus, toggleStoreOpen } = useVendor();
+  const { vendor, setApprovalStatus, toggleStoreOpen, updateBillingSettings } = useVendor();
   const isApproved = vendor.status === 'approved';
+  const [deliveryChargeInput, setDeliveryChargeInput] = useState(
+    String(vendor.billingSettings?.deliveryCharge ?? 0)
+  );
+  const [gstRateInput, setGstRateInput] = useState(
+    String(vendor.billingSettings?.gstRate ?? 0)
+  );
+  const [savingBilling, setSavingBilling] = useState(false);
+  const [billingStatusMsg, setBillingStatusMsg] = useState('');
+
+  useEffect(() => {
+    if (vendor?.billingSettings) {
+      setDeliveryChargeInput(String(vendor.billingSettings.deliveryCharge ?? 0));
+      setGstRateInput(String(vendor.billingSettings.gstRate ?? 0));
+    }
+  }, [vendor?.billingSettings?.deliveryCharge, vendor?.billingSettings?.gstRate]);
+
+  const handleSaveBilling = async (e) => {
+    e.preventDefault();
+    setSavingBilling(true);
+    setBillingStatusMsg('');
+    try {
+      const res = await updateBillingSettings?.({
+        deliveryCharge: Number(deliveryChargeInput) || 0,
+        gstRate: Number(gstRateInput) || 0,
+      });
+      setBillingStatusMsg(res?.success ? 'Saved! Customer checkout updated.' : (res?.message || 'Failed to save'));
+    } finally {
+      setSavingBilling(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -145,6 +175,66 @@ export default function VendorStoreProfilePage() {
 
         </div>
       </div>
+
+      {/* Store Checkout Billing Settings (Delivery Amount & Product GST %) */}
+      <form onSubmit={handleSaveBilling} className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="font-heading font-black text-base text-slate-900">
+              🧾 Checkout Billing Settings (Delivery Amount &amp; GST)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Set 0 to hide Delivery Amount or GST on Customer Checkout. GST is calculated only on Product Amount, never on Delivery Amount.
+            </p>
+          </div>
+          {billingStatusMsg && (
+            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+              {billingStatusMsg}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Delivery Amount (₹)
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={deliveryChargeInput}
+              onChange={(e) => setDeliveryChargeInput(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
+              placeholder="0 = Hidden on checkout"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              GST (%) on Product Amount
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              value={gstRateInput}
+              onChange={(e) => setGstRateInput(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
+              placeholder="0 = Hidden on checkout"
+            />
+          </div>
+          <div>
+            <button
+              type="submit"
+              disabled={savingBilling}
+              className="w-full py-2.5 px-4 bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all disabled:opacity-50"
+            >
+              {savingBilling ? 'Saving...' : 'Save Billing Settings'}
+            </button>
+          </div>
+        </div>
+      </form>
 
       {/* Grid: Credentials & Real-Time Location */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -12,15 +12,15 @@ const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api
 export default function ActiveDeliveryScreen({ navigation }) {
   const { activeTask, pickupOrder, markArrived, deliverOrder } = useDelivery();
   const [otpInput, setOtpInput] = useState('');
-  const [paymentMode, setPaymentMode] = useState('ONLINE');
+  const [codCollected, setCodCollected] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (activeTask) {
-      setPaymentMode(activeTask.isCod ? 'COD' : 'ONLINE');
-    }
-  }, [activeTask?.orderId, activeTask?.isCod]);
+    setCodCollected(Boolean(activeTask?.isCodCollected));
+    setOtpInput('');
+    setErrorMsg('');
+  }, [activeTask?.orderId, activeTask?.isCodCollected]);
 
   const trackingOrderId = activeTask?._dbOrderId || activeTask?.orderId;
 
@@ -131,13 +131,17 @@ export default function ActiveDeliveryScreen({ navigation }) {
   };
 
   const handleDeliver = async () => {
+    if (activeTask.isCod && !codCollected) {
+      setErrorMsg('Please tap "Collect Payment" first after receiving COD cash.');
+      return;
+    }
     if (!otpInput.trim()) {
       setErrorMsg('Please enter customer 4-digit OTP');
       return;
     }
     setSubmitting(true);
     try {
-      const res = await deliverOrder(otpInput, paymentMode);
+      const res = await deliverOrder(otpInput, activeTask.isCod ? 'COD' : 'ONLINE');
       if (!res.success) {
         setErrorMsg(res.message);
       } else {
@@ -257,9 +261,34 @@ export default function ActiveDeliveryScreen({ navigation }) {
           <Text style={styles.actionBtnText}>Navigate in Google Maps (Live GPS)</Text>
         </TouchableOpacity>
 
-        <View style={styles.paymentNote}>
-          <Ionicons name="cash" size={16} color={colors.accent} />
-          <Text style={styles.paymentNoteText}>{activeTask.paymentType}</Text>
+        {/* Payment Status Banner */}
+        <View
+          style={[
+            styles.paymentNote,
+            {
+              backgroundColor: activeTask.isCod ? '#FEF3C7' : '#DCFCE7',
+              borderWidth: 1,
+              borderColor: activeTask.isCod ? '#F59E0B' : '#22C55E',
+            },
+          ]}
+        >
+          <Ionicons
+            name={activeTask.isCod ? 'cash' : 'checkmark-circle'}
+            size={18}
+            color={activeTask.isCod ? '#B45309' : '#15803D'}
+          />
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[
+                styles.paymentNoteText,
+                { color: activeTask.isCod ? '#92400E' : '#166534' },
+              ]}
+            >
+              {activeTask.isCod
+                ? `Payment Status: Cash on Delivery • Collect ₹${activeTask.totalAmount || 0}`
+                : `Payment Status: Online Paid${activeTask.totalAmount ? ` (₹${activeTask.totalAmount})` : ''} • Do Not Collect Cash`}
+            </Text>
+          </View>
         </View>
 
         {activeTask.status === 'picked_up' && !activeTask.isArrived && (
@@ -280,48 +309,50 @@ export default function ActiveDeliveryScreen({ navigation }) {
           </View>
         )}
 
-        {/* OTP & Payment Settlement Form */}
-        <View style={styles.otpCard}>
-          <Text style={styles.otpHeading}>Payment Collected Via</Text>
-          <View style={styles.paymentModeRow}>
-            {[
-              { key: 'ONLINE', label: 'Online / UPI Paid', icon: 'card-outline' },
-              { key: 'COD', label: 'Cash on Delivery', icon: 'cash-outline' },
-            ].map((mode) => {
-              const active = paymentMode === mode.key;
-              return (
-                <TouchableOpacity
-                  key={mode.key}
-                  style={[styles.paymentModePill, active && styles.paymentModePillActive]}
-                  onPress={() => setPaymentMode(mode.key)}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons
-                    name={mode.icon}
-                    size={15}
-                    color={active ? colors.white : colors.textPrimary}
-                  />
-                  <Text
-                    style={[
-                      styles.paymentModeText,
-                      active && styles.paymentModeTextActive,
-                    ]}
-                  >
-                    {mode.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+        {/* For COD: Rider must Collect Payment BEFORE entering OTP & Finishing Ride */}
+        {activeTask.isCod && (
+          codCollected ? (
+            <View style={[styles.completedTag, { marginTop: 8 }]}>
+              <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
+              <Text style={[styles.completedTagText, { color: '#16A34A' }]}>
+                Payment Collected (₹{activeTask.totalAmount || 0} Cash)
+              </Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={[styles.arrivedBtn, { backgroundColor: '#D97706', marginTop: 8 }]}
+              onPress={() => {
+                setCodCollected(true);
+                setErrorMsg('');
+              }}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="cash-outline" size={17} color={colors.white} />
+              <Text style={styles.actionBtnText}>
+                Collect Payment (₹{activeTask.totalAmount || 0})
+              </Text>
+            </TouchableOpacity>
+          )
+        )}
 
-          <Text style={[styles.otpHeading, { marginTop: 10 }]}>Customer Delivery OTP</Text>
-          <Text style={styles.otpHint}>Ask customer for the 4-digit code shown on their My Orders / Tracking screen</Text>
+        {/* OTP & Finish Ride Form */}
+        <View style={styles.otpCard}>
+          <Text style={styles.otpHeading}>Customer Delivery OTP</Text>
+          <Text style={styles.otpHint}>
+            {activeTask.isCod && !codCollected
+              ? 'Collect COD cash payment above first to unlock OTP & Finish Ride.'
+              : 'Ask customer for the 4-digit code shown on their My Orders / Tracking screen'}
+          </Text>
           <TextInput
-            style={styles.otpInput}
+            style={[
+              styles.otpInput,
+              activeTask.isCod && !codCollected && { opacity: 0.45 },
+            ]}
             placeholder="e.g. 4821"
             placeholderTextColor={colors.textMuted}
             keyboardType="numeric"
             maxLength={6}
+            editable={!activeTask.isCod || codCollected}
             value={otpInput}
             onChangeText={(val) => {
               setOtpInput(val);
@@ -331,9 +362,12 @@ export default function ActiveDeliveryScreen({ navigation }) {
           {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
 
           <TouchableOpacity
-            style={styles.completeBtn}
+            style={[
+              styles.completeBtn,
+              (submitting || (activeTask.isCod && !codCollected)) && { opacity: 0.45 },
+            ]}
             onPress={handleDeliver}
-            disabled={submitting}
+            disabled={submitting || (activeTask.isCod && !codCollected)}
           >
             <Ionicons name="checkmark-done" size={18} color={colors.white} />
             <Text style={styles.completeBtnText}>

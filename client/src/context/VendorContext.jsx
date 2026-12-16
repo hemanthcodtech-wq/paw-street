@@ -25,6 +25,10 @@ const INITIAL_VENDOR = {
     homeGroomingSlots: [],
     clinicDoctorSlots: []
   },
+  billingSettings: {
+    deliveryCharge: 0,
+    gstRate: 0
+  },
   location: {
     address: '',
     city: '',
@@ -591,6 +595,7 @@ export function VendorProvider({ children }) {
           ...((v?.location && typeof v.location === 'object') ? { location: { ...INITIAL_VENDOR.location, ...v.location } } : {}),
           ...((v?.photos && typeof v.photos === 'object') ? { photos: { ...INITIAL_VENDOR.photos, ...v.photos } } : {}),
           ...((v?.serviceDeliveryModes && typeof v.serviceDeliveryModes === 'object') ? { serviceDeliveryModes: { ...INITIAL_VENDOR.serviceDeliveryModes, ...v.serviceDeliveryModes } } : {}),
+          ...((v?.billingSettings && typeof v.billingSettings === 'object') ? { billingSettings: { ...INITIAL_VENDOR.billingSettings, ...v.billingSettings } } : {}),
           id: v._id || v.id || '',
           status: v.status || 'pending'
         };
@@ -655,6 +660,23 @@ export function VendorProvider({ children }) {
     } catch (err) {
       setVendor(prev => ({ ...prev, isStoreOpen: !prev.isStoreOpen }));
     }
+  };
+
+  const updateBillingSettings = async ({ deliveryCharge, gstRate }) => {
+    const cleanSettings = {
+      deliveryCharge: Math.max(0, Number(deliveryCharge) || 0),
+      gstRate: Math.max(0, Math.min(100, Number(gstRate) || 0))
+    };
+    const res = await api.updateVendorProfile({ billingSettings: cleanSettings });
+    if (res?.success) {
+      setVendor(prev => {
+        const updated = { ...prev, billingSettings: res.vendor?.billingSettings || cleanSettings };
+        localStorage.setItem('paw_vendor_profile', JSON.stringify(updated));
+        return updated;
+      });
+      return { success: true };
+    }
+    return { success: false, message: res?.message || 'Failed to update billing settings' };
   };
 
   // 4.1 Submit Onboarding Application
@@ -1032,6 +1054,7 @@ export function VendorProvider({ children }) {
         isLoading,
         fetchVendorData,
         toggleStoreOpen,
+        updateBillingSettings,
         submitOnboardingApplication,
         setApprovalStatus,
         addProduct,

@@ -45,6 +45,12 @@ export default function VendorProfileScreen({ navigation }) {
   const [storeAddress, setStoreAddress] = useState(partnerUser?.address || partnerUser?.city || '');
   const [storeLat, setStoreLat] = useState(partnerUser?.lat || null);
   const [storeLng, setStoreLng] = useState(partnerUser?.lng || null);
+  const [deliveryChargeVal, setDeliveryChargeVal] = useState(0);
+  const [gstRateVal, setGstRateVal] = useState(0);
+  const [deliveryChargeInput, setDeliveryChargeInput] = useState('0');
+  const [gstRateInput, setGstRateInput] = useState('0');
+  const [billingModalVisible, setBillingModalVisible] = useState(false);
+  const [savingBilling, setSavingBilling] = useState(false);
 
   useEffect(() => {
     const imgFromUser = pickUserImage(partnerUser, vendorDoc);
@@ -76,6 +82,12 @@ export default function VendorProfileScreen({ navigation }) {
           if (v.operatingHours) setOperatingHours(v.operatingHours);
           if (v.location?.lat) setStoreLat(v.location.lat);
           if (v.location?.lng) setStoreLng(v.location.lng);
+          const dFee = Math.max(0, Number(v.billingSettings?.deliveryCharge) || 0);
+          const gRate = Math.max(0, Number(v.billingSettings?.gstRate) || 0);
+          setDeliveryChargeVal(dFee);
+          setGstRateVal(gRate);
+          setDeliveryChargeInput(String(dFee));
+          setGstRateInput(String(gRate));
         }
       } catch (_) {}
     })();
@@ -209,6 +221,42 @@ export default function VendorProfileScreen({ navigation }) {
     }
   };
 
+  const handleSaveBillingSettings = async () => {
+    const nextDelivery = Math.max(0, Number(deliveryChargeInput) || 0);
+    const nextGst = Math.max(0, Math.min(100, Number(gstRateInput) || 0));
+    setSavingBilling(true);
+    try {
+      const token = await AsyncStorage.getItem('paw_partner_token');
+      const res = await fetch(`${API_BASE_URL}/vendors/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          billingSettings: {
+            deliveryCharge: nextDelivery,
+            gstRate: nextGst,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.success) {
+        setDeliveryChargeVal(nextDelivery);
+        setGstRateVal(nextGst);
+        setVendorDoc(data.vendor || vendorDoc);
+        setBillingModalVisible(false);
+        Alert.alert('Saved', 'Delivery Amount & GST settings updated for Checkout!');
+      } else {
+        Alert.alert('Error', data?.message || 'Could not update billing settings.');
+      }
+    } catch (e) {
+      Alert.alert('Error', 'Network error while saving settings.');
+    } finally {
+      setSavingBilling(false);
+    }
+  };
+
   const handleCreateFleet = async () => {
     if (!fleetName.trim() || !fleetPhone.trim() || !fleetEmail.trim() || !fleetPassword) {
       Alert.alert('Required', 'Please fill all fields.');
@@ -296,6 +344,47 @@ export default function VendorProfileScreen({ navigation }) {
               <Text style={styles.infoText}>GSTIN: {partnerUser.gstin}</Text>
             </View>
           ) : null}
+        </View>
+
+        {/* Store Delivery Amount & GST Settings */}
+        <View style={styles.infoCard}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sectionTitle}>Checkout Billing Settings</Text>
+              <Text style={styles.sectionSub}>
+                Set Delivery Amount &amp; Product GST (%). Set 0 to hide on Checkout.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.addFleetBtn}
+              onPress={() => {
+                setDeliveryChargeInput(String(deliveryChargeVal));
+                setGstRateInput(String(gstRateVal));
+                setBillingModalVisible(true);
+              }}
+            >
+              <Ionicons name="create-outline" size={14} color="#FFF" />
+              <Text style={styles.addFleetText}>Edit</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.billingPreviewRow}>
+            <View style={styles.billingStatBox}>
+              <Text style={styles.billingStatLabel}>Delivery Amount</Text>
+              <Text style={styles.billingStatValue}>
+                {deliveryChargeVal > 0 ? `₹${deliveryChargeVal}` : '₹0 (Hidden)'}
+              </Text>
+            </View>
+            <View style={styles.billingStatBox}>
+              <Text style={styles.billingStatLabel}>Product GST (%)</Text>
+              <Text style={styles.billingStatValue}>
+                {gstRateVal > 0 ? `${gstRateVal}%` : '0% (Hidden)'}
+              </Text>
+            </View>
+          </View>
+          <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+            Note: GST is calculated on Product Amount only, never on Delivery Amount.
+          </Text>
         </View>
 
         {/* Legal & Policies */}
@@ -400,6 +489,48 @@ export default function VendorProfileScreen({ navigation }) {
           <Ionicons name="log-out-outline" size={18} color="#EF4444" />
           <Text style={styles.logoutText}>Sign Out</Text>
         </TouchableOpacity>
+
+        {/* Edit Checkout Billing Settings Modal */}
+        <Modal visible={billingModalVisible} transparent animationType="fade" onRequestClose={() => setBillingModalVisible(false)}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Checkout Billing Settings</Text>
+              <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 6 }}>
+                Set 0 if you do not want Delivery Amount or GST shown on the customer checkout page.
+              </Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary, marginTop: 8 }}>
+                Delivery Amount (₹)
+              </Text>
+              <TextInput
+                style={styles.input}
+                keyboardType="numeric"
+                value={deliveryChargeInput}
+                onChangeText={setDeliveryChargeInput}
+                placeholder="e.g. 0 or 40"
+                placeholderTextColor="#4B5563"
+              />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary, marginTop: 12 }}>
+                GST Percentage on Product Amount (%)
+              </Text>
+              <TextInput
+                style={styles.input}
+                keyboardType="numeric"
+                value={gstRateInput}
+                onChangeText={setGstRateInput}
+                placeholder="e.g. 0, 5, 12 or 18"
+                placeholderTextColor="#4B5563"
+              />
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setBillingModalVisible(false)}>
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.saveBtn} onPress={handleSaveBillingSettings} disabled={savingBilling}>
+                  <Text style={styles.saveText}>{savingBilling ? 'Saving...' : 'Save Settings'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
 
         {/* Edit Hours Modal */}
         <Modal visible={hoursModalVisible} transparent animationType="fade" onRequestClose={() => setHoursModalVisible(false)}>
@@ -540,5 +671,9 @@ const styles = StyleSheet.create({
   cancelBtn: { flex: 1, backgroundColor: colors.surfaceSecondary, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
   cancelText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
   saveBtn: { flex: 1, backgroundColor: colors.primaryDark, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
-  saveText: { fontSize: 13, fontWeight: '800', color: '#FFF' }
+  saveText: { fontSize: 13, fontWeight: '800', color: '#FFF' },
+  billingPreviewRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  billingStatBox: { flex: 1, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' },
+  billingStatLabel: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  billingStatValue: { fontSize: 15, fontWeight: '900', color: colors.textPrimary, marginTop: 4 }
 });

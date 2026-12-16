@@ -65,17 +65,24 @@ export function OrderProvider({ children }) {
       customerName: orderDetails.customerName || user?.name || 'Pet Parent',
       customerEmail: orderDetails.customerEmail || user?.email || '',
       customerPhone: orderDetails.customerPhone || user?.phone || '',
-      items: (orderDetails.items || []).map(item => ({
-        product: item._id || item.id,
-        name: item.name || item.title || 'Pet Essential',
-        image: item.image || '',
-        price: Number(item.price) || 0,
-        quantity: Number(item.quantity) || 1,
-        vendorId: item.vendorId || item.vendor || '',
-        vendorName: item.storeName || item.vendorName || '',
-        type: item.type || 'product',
-        serviceMode: item.serviceMode || item.selectedSize || ''
-      })),
+      items: (orderDetails.items || []).map(item => {
+        const rawV = item.vendorId && typeof item.vendorId === 'object'
+          ? (item.vendorId._id || item.vendorId.id || '')
+          : (item.vendorId && item.vendorId !== '[object Object]'
+              ? item.vendorId
+              : (item.vendor && typeof item.vendor === 'object' ? (item.vendor._id || item.vendor.id || '') : (item.vendor || '')));
+        return {
+          product: item._id || item.id,
+          name: item.name || item.title || 'Pet Essential',
+          image: item.image || '',
+          price: Number(item.price) || 0,
+          quantity: Number(item.quantity) || 1,
+          vendorId: rawV ? String(rawV) : '',
+          vendorName: item.storeName || item.vendorName || '',
+          type: item.type || 'product',
+          serviceMode: item.serviceMode || item.selectedSize || ''
+        };
+      }),
       shippingAddress: {
         label: addr.label || 'Home',
         street: addr.street || orderDetails.deliveryAddress || 'Hyderabad',
@@ -87,6 +94,9 @@ export function OrderProvider({ children }) {
       pricing: {
         subtotal: Number(orderDetails.subtotal ?? orderDetails.total ?? 0),
         deliveryFee: Number(orderDetails.deliveryFee ?? 0),
+        gstRate: Number(orderDetails.gstRate ?? 0),
+        gstAmount: Number(orderDetails.gstAmount ?? 0),
+        tax: Number(orderDetails.gstAmount ?? 0),
         tip: Number(orderDetails.tip ?? 0),
         total: Number(orderDetails.total ?? 0)
       },

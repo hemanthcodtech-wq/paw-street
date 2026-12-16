@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { 
   MapPin, 
@@ -24,7 +24,7 @@ import { loadRazorpayScript } from '../../utils/razorpay';
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
-  const { items, itemsTotal, mrpTotal, deliveryFee, platformFee, couponDiscount, finalTotal, clearCart } = useCart();
+  const { items, itemsTotal, mrpTotal, deliveryFee, platformFee, gstRate = 0, gstAmount = 0, couponDiscount, finalTotal, clearCart } = useCart();
   const { selectedLocation, savedAddresses, switchLocation, addAddress } = useLocationContext();
   const { placeOrder } = useOrders();
   const { user } = useAuth();
@@ -48,8 +48,9 @@ export default function CheckoutPage() {
   const [deliverySpeed, setDeliverySpeed] = useState('instant'); // 'instant' | 'scheduled'
   const [scheduledSlot, setScheduledSlot] = useState(availableDates[0]);
   const [paymentMethod, setPaymentMethod] = useState('online'); // 'online' | 'cod'
-  const [tipAmount, setTipAmount] = useState(20); // Delivery partner tip
+  const [tipAmount, setTipAmount] = useState(0); // Delivery partner tip
   const [isProcessing, setIsProcessing] = useState(false);
+  const submittingRef = useRef(false);
   const [addressError, setAddressError] = useState('');
 
   const grandTotalWithTip = finalTotal + tipAmount;
@@ -109,6 +110,8 @@ export default function CheckoutPage() {
       couponDiscount: couponDiscount,
       deliveryFee: deliveryFee,
       platformFee: platformFee,
+      gstRate: gstRate,
+      gstAmount: gstAmount,
       tip: tipAmount,
       finalTotal: grandTotalWithTip
     });
@@ -121,12 +124,14 @@ export default function CheckoutPage() {
     });
 
     clearCart();
+    submittingRef.current = false;
     setIsProcessing(false);
     navigate(`/order-success/${newOrder.id || 'ORD-89421'}`);
   };
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (submittingRef.current || isProcessing) return;
     setAddressError('');
 
     // Strict address validation
@@ -147,13 +152,12 @@ export default function CheckoutPage() {
       });
     }
 
+    submittingRef.current = true;
     setIsProcessing(true);
 
     // 1. CASH ON DELIVERY (COD)
     if (paymentMethod === 'cod') {
-      setTimeout(() => {
-        completeOrderSuccess({ mode: 'cod', status: 'pending_on_delivery' });
-      }, 900);
+      completeOrderSuccess({ mode: 'cod', status: 'pending_on_delivery' });
       return;
     }
 
@@ -189,12 +193,14 @@ export default function CheckoutPage() {
               razorpaySignature: response.razorpay_signature
             });
             if (!verifyRes?.success) {
+              submittingRef.current = false;
               setIsProcessing(false);
               alert(verifyRes?.message || 'Payment verification failed. Contact support@pawsnear.com if deducted.');
               return;
             }
             completeOrderSuccess(response);
           } catch (verifyErr) {
+            submittingRef.current = false;
             setIsProcessing(false);
             alert(verifyErr?.message || 'Payment verification failed.');
           }
@@ -209,6 +215,7 @@ export default function CheckoutPage() {
         },
         modal: {
           ondismiss: function () {
+            submittingRef.current = false;
             setIsProcessing(false);
           }
         }
@@ -217,6 +224,7 @@ export default function CheckoutPage() {
       const rzp = new window.Razorpay(options);
       rzp.on('payment.failed', function (resp) {
         console.warn('Payment failed', resp.error);
+        submittingRef.current = false;
         setIsProcessing(false);
         alert(resp.error?.description || 'Payment was not completed. Please try again.');
       });
@@ -224,6 +232,7 @@ export default function CheckoutPage() {
       return;
     } catch (err) {
       console.warn('Razorpay SDK flow notice:', err);
+      submittingRef.current = false;
       setIsProcessing(false);
       alert(err?.message || 'Could not launch Razorpay payment. Please try again.');
       return;
@@ -633,14 +642,18 @@ export default function CheckoutPage() {
                   <span>- ₹{couponDiscount}</span>
                 </div>
               )}
-              <div className="flex justify-between text-slate-600">
-                <span>Delivery Charge</span>
-                <span>{deliveryFee === 0 ? <strong className="text-emerald-600">FREE</strong> : `₹${deliveryFee}`}</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Platform Fee</span>
-                <span>₹{platformFee}</span>
-              </div>
+              {gstAmount > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>GST ({gstRate}% on Products)</span>
+                  <span>₹{gstAmount}</span>
+                </div>
+              )}
+              {deliveryFee > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Delivery Amount</span>
+                  <span>₹{deliveryFee}</span>
+                </div>
+              )}
               {tipAmount > 0 && (
                 <div className="flex justify-between text-red-600 font-bold">
                   <span>Rider Tip ❤️</span>

@@ -247,12 +247,16 @@ export default function ProductDetailScreen({ route, navigation }) {
         </View>
 
         <TouchableOpacity
-          style={[styles.addToCartButton, isOutOfStock && { backgroundColor: '#94A3B8' }]}
+          style={[
+            styles.addToCartButton,
+            qtyInCart > 0 && !isOutOfStock && { backgroundColor: '#16A34A' },
+            isOutOfStock && { backgroundColor: '#94A3B8' }
+          ]}
           disabled={isOutOfStock}
           onPress={() => {
             if (isOutOfStock) return;
             if (qtyInCart > 0) {
-              navigation.navigate('MainTabs', { screen: 'CartTab' });
+              navigation.navigate('Checkout');
               return;
             }
             if (selectedVariant) {
@@ -272,12 +276,12 @@ export default function ProductDetailScreen({ route, navigation }) {
             }
           }}
         >
-          <Ionicons name="bag-add" size={18} color="#FFF" />
-          <Text style={styles.addToCartText}>
+          <Ionicons name={qtyInCart > 0 && !isOutOfStock ? 'arrow-forward-circle' : 'bag-add'} size={18} color="#FFF" />
+          <Text style={styles.addToCartText} numberOfLines={1}>
             {isOutOfStock
               ? 'Out of Stock'
               : qtyInCart > 0
-                ? `Go to Cart (${qtyInCart}) • ₹${activePrice * qtyInCart}`
+                ? `Proceed to Checkout • ₹${activePrice * qtyInCart}`
                 : `Add to Cart • ₹${activePrice}`}
           </Text>
         </TouchableOpacity>
@@ -513,15 +517,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryDark,
     borderRadius: 14,
     paddingVertical: 14,
+    paddingHorizontal: 10,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   addToCartText: {
     color: '#FFF',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
+    flexShrink: 1,
   },
 });
 

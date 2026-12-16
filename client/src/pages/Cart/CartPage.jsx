@@ -30,6 +30,8 @@ export default function CartPage() {
     mrpTotal,
     deliveryFee, 
     platformFee, 
+    gstRate = 0,
+    gstAmount = 0,
     couponDiscount, 
     totalSavings, 
     finalTotal, 
@@ -293,15 +295,19 @@ export default function CartPage() {
                 </div>
               )}
 
-              <div className="flex justify-between text-slate-600">
-                <span>Instant Delivery Partner Fee</span>
-                <span>{deliveryFee === 0 ? <strong className="text-emerald-600 uppercase">FREE</strong> : `₹${deliveryFee}`}</span>
-              </div>
+              {gstAmount > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>GST ({gstRate}% on Products)</span>
+                  <span className="font-bold text-slate-800">₹{gstAmount}</span>
+                </div>
+              )}
 
-              <div className="flex justify-between text-slate-600">
-                <span>Platform & Packaging Fee</span>
-                <span className="font-bold text-slate-800">₹{platformFee}</span>
-              </div>
+              {deliveryFee > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Delivery Amount</span>
+                  <span className="font-bold text-slate-800">₹{deliveryFee}</span>
+                </div>
+              )}
 
               <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
                 <div>

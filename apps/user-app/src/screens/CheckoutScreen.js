@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +12,17 @@ import { collectRazorpayPayment } from '../utils/razorpayCheckout';
 export default function CheckoutScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { kbBottom, onContainerLayout } = useKeyboardInset(true);
-  const { cartItems, total, deliveryFee, clearCart } = useCart();
+  const {
+    cartItems,
+    subtotal,
+    discountAmount,
+    deliveryFee,
+    gstRate,
+    gstAmount,
+    refreshBillingSettings,
+    total,
+    clearCart
+  } = useCart();
   const { selectedLocation, user } = useAuth();
   const { placeOrder } = useOrder();
 
@@ -20,16 +30,31 @@ export default function CheckoutScreen({ navigation }) {
   const [addressLine, setAddressLine] = useState(
     selectedLocation?.formattedAddress || selectedLocation?.area || ''
   );
-  const [tipAmount, setTipAmount] = useState(20); // 20 default friendly tip
+  const [tipAmount, setTipAmount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
+
+  useEffect(() => {
+    refreshBillingSettings?.();
+    const unsub = navigation?.addListener?.('focus', () => {
+      refreshBillingSettings?.();
+    });
+    return unsub;
+  }, [navigation, refreshBillingSettings]);
 
   const finalPayable = total + tipAmount;
 
   const handlePlaceOrder = async () => {
+    if (submittingRef.current || loading) return;
+    if (cartItems.length === 0) {
+      Alert.alert('Empty Cart', 'Please add items to your cart first.');
+      return;
+    }
     if (!addressLine.trim()) {
       Alert.alert('Delivery Address', 'Please enter your house/flat and street address.');
       return;
     }
+    submittingRef.current = true;
     setLoading(true);
     try {
       let paymentProof = {};
@@ -47,8 +72,10 @@ export default function CheckoutScreen({ navigation }) {
         customerName: user?.name || 'Pet Parent',
         customerEmail: user?.email || '',
         customerPhone: user?.phone || '',
-        subtotal: Math.max(0, total - deliveryFee),
+        subtotal: Math.max(0, subtotal - discountAmount),
         deliveryFee,
+        gstRate,
+        gstAmount,
         tip: tipAmount,
         total: finalPayable,
         items: cartItems,
@@ -69,6 +96,7 @@ export default function CheckoutScreen({ navigation }) {
     } catch (e) {
       Alert.alert('Order Failed', e.message || 'Could not place your order. Please try again.');
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -99,11 +127,13 @@ export default function CheckoutScreen({ navigation }) {
             <Text style={styles.cardTitle}>Delivery Speed</Text>
           </View>
           <View style={styles.speedOptionActive}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.speedTitle}>⚡ 15-Minute Priority Flash</Text>
               <Text style={styles.speedSubtitle}>Delivered straight from nearest verified store</Text>
             </View>
-            <Text style={styles.freeText}>{deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}</Text>
+            {deliveryFee > 0 && (
+              <Text style={styles.freeText}>₹{deliveryFee}</Text>
+            )}
           </View>
         </View>
 
@@ -184,9 +214,27 @@ export default function CheckoutScreen({ navigation }) {
             </View>
           ))}
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryItemText}>Delivery Fee</Text>
-            <Text style={styles.summaryItemPrice}>{deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}</Text>
+            <Text style={[styles.summaryItemText, { fontWeight: '700', color: colors.textPrimary }]}>Product Amount</Text>
+            <Text style={styles.summaryItemPrice}>₹{subtotal}</Text>
           </View>
+          {discountAmount > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={[styles.summaryItemText, { color: '#15803D', fontWeight: '700' }]}>Coupon Discount</Text>
+              <Text style={[styles.summaryItemPrice, { color: '#15803D', fontWeight: '800' }]}>-₹{discountAmount}</Text>
+            </View>
+          )}
+          {gstAmount > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryItemText}>GST ({gstRate}% on Products)</Text>
+              <Text style={styles.summaryItemPrice}>₹{gstAmount}</Text>
+            </View>
+          )}
+          {deliveryFee > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryItemText}>Delivery Amount</Text>
+              <Text style={styles.summaryItemPrice}>₹{deliveryFee}</Text>
+            </View>
+          )}
           {tipAmount > 0 && (
             <View style={styles.summaryRow}>
               <Text style={[styles.summaryItemText, { color: '#EF4444', fontWeight: '700' }]}>Rider Tip ❤️</Text>
@@ -195,7 +243,7 @@ export default function CheckoutScreen({ navigation }) {
           )}
           <View style={styles.divider} />
           <View style={styles.summaryTotalRow}>
-            <Text style={styles.summaryTotalLabel}>Final Amount</Text>
+            <Text style={styles.summaryTotalLabel}>Total Payable</Text>
             <Text style={styles.summaryTotalValue}>₹{finalPayable}</Text>
           </View>
         </View>
@@ -203,17 +251,21 @@ export default function CheckoutScreen({ navigation }) {
 
       {/* Place Order CTA */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
-        <View>
+        <View style={{ paddingRight: 10 }}>
           <Text style={styles.amountLabel}>Total Payable</Text>
           <Text style={styles.amountValue}>₹{finalPayable}</Text>
         </View>
         <TouchableOpacity
-          style={styles.placeOrderBtn}
+          style={[styles.placeOrderBtn, loading && { opacity: 0.65 }]}
           onPress={handlePlaceOrder}
           disabled={loading}
         >
-          <Text style={styles.placeOrderBtnText}>
-            {loading ? 'Processing...' : `Place Order (₹${finalPayable})`}
+          <Text style={styles.placeOrderBtnText} numberOfLines={1}>
+            {loading
+              ? 'Placing Order...'
+              : paymentMethod === 'cod'
+                ? `Place COD Order (₹${finalPayable})`
+                : `Pay Online (₹${finalPayable})`}
           </Text>
         </TouchableOpacity>
       </View>
@@ -373,14 +425,17 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   placeOrderBtn: {
+    flex: 1,
     backgroundColor: colors.primaryDark,
     borderRadius: 14,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   placeOrderBtnText: {
     color: '#FFF',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
   },
   tipSubtitle: {

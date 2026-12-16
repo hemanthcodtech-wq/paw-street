@@ -318,31 +318,63 @@ export default function DeliveryDashboardScreen({ navigation }) {
                   <Text style={styles.orderAddr} numberOfLines={2}>
                     {addrText}
                   </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
-                    <Text style={styles.orderTotal}>Total: ₹{displayTotal} ({order.payment?.method === 'COD' ? 'COD' : 'Prepaid'})</Text>
-                    {!isDelivered && (
-                      <TouchableOpacity
-                        style={{ backgroundColor: colors.delivery, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}
-                        onPress={async () => {
-                          const raw = String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase();
-                          if (raw === 'assigned_rider' || raw === 'placed') {
-                            await acceptOrder(order._assignment || order);
-                          } else {
-                            selectOrderForDelivery(order._assignment || order);
-                          }
-                          refreshDeliveryOrders?.();
-                          navigation.navigate('ActiveDelivery');
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+                    <Text style={styles.orderTotal}>Total: ₹{displayTotal}</Text>
+                    <View
+                      style={{
+                        backgroundColor: order.payment?.method === 'COD' ? '#FEF3C7' : '#DCFCE7',
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: order.payment?.method === 'COD' ? '#F59E0B' : '#22C55E',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '800',
+                          color: order.payment?.method === 'COD' ? '#B45309' : '#15803D',
                         }}
                       >
-                        <Ionicons name="navigate" size={14} color="#FFF" />
-                        <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>
-                          {['assigned_rider', 'placed'].includes(String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase())
-                            ? 'Accept Order'
-                            : 'Track & Deliver'}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
+                        {order.payment?.method === 'COD'
+                          ? `Cash on Delivery (Collect ₹${displayTotal})`
+                          : 'Online Paid'}
+                      </Text>
+                    </View>
                   </View>
+                  {!isDelivered && (
+                    <TouchableOpacity
+                      style={{
+                        backgroundColor: colors.delivery,
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        borderRadius: 10,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        marginTop: 10,
+                      }}
+                      onPress={async () => {
+                        const raw = String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase();
+                        if (raw === 'assigned_rider' || raw === 'placed') {
+                          await acceptOrder(order._assignment || order);
+                        } else {
+                          selectOrderForDelivery(order._assignment || order);
+                        }
+                        refreshDeliveryOrders?.();
+                        navigation.navigate('ActiveDelivery');
+                      }}
+                    >
+                      <Ionicons name="navigate" size={14} color="#FFF" />
+                      <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>
+                        {['assigned_rider', 'placed'].includes(String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase())
+                          ? 'Accept Order'
+                          : 'Track & Deliver'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               );
             })

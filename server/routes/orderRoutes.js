@@ -199,19 +199,45 @@ router.post('/', protect, async (req, res) => {
     const deliveryOtp = Math.floor(1000 + Math.random() * 9000).toString();
     const normalizedItems = (items || []).map(item => {
       const productId = isMongoObjectId(item.product || item.id || item._id) ? (item.product || item.id || item._id) : null;
-      const vendorId = item.vendorId || item.vendor || '';
+      const rawVendor = item.vendorId && typeof item.vendorId === 'object'
+        ? (item.vendorId._id || item.vendorId.id || '')
+        : (item.vendorId && item.vendorId !== '[object Object]'
+            ? item.vendorId
+            : (item.vendor && typeof item.vendor === 'object'
+                ? (item.vendor._id || item.vendor.id || '')
+                : (item.vendor && item.vendor !== '[object Object]' ? item.vendor : '')));
       return {
         product: productId,
         title: item.name || item.title || 'Pet Product',
         image: item.image || '/images/prod_drools.jpg',
         price: Number(item.price) || 0,
         quantity: Math.max(1, Number(item.quantity) || 1),
-        vendorId: vendorId ? vendorId.toString() : '',
+        vendorId: rawVendor ? String(rawVendor) : '',
         vendorName: item.storeName || item.vendorName || '',
         type: item.type || (item.category === 'Veterinary' || item.isService ? 'service' : 'product'),
         serviceMode: item.serviceMode || item.selectedSize || item.size || ''
       };
     });
+
+    // Server-side idempotency guard: prevent accidental double-tap / duplicate orders within 12 seconds
+    const firstItemTitle = normalizedItems[0]?.title || '';
+    const orderTotalNum = Number(pricing?.total ?? 0);
+    const recentCutoff = new Date(Date.now() - 12000);
+    const dupQuery = {
+      createdAt: { $gte: recentCutoff },
+      'pricing.total': orderTotalNum,
+      ...(req.user?._id ? { user: req.user._id } : { customerPhone: customerPhone || '' }),
+      ...(firstItemTitle ? { 'items.0.title': firstItemTitle } : {})
+    };
+    const recentDup = await Order.findOne(dupQuery).sort({ createdAt: -1 });
+    if (recentDup) {
+      return res.status(200).json({
+        success: true,
+        duplicatePrevented: true,
+        message: 'Order already placed!',
+        order: recentDup
+      });
+    }
 
     const firstVendorItem = normalizedItems.find(item => item.vendorId && isMongoObjectId(item.vendorId));
     const serviceItem = normalizedItems.find(item => item.type === 'service');
@@ -332,7 +358,18 @@ router.post('/', protect, async (req, res) => {
         city: 'Hyderabad',
         pincode: '500033'
       },
-      pricing: pricing || { subtotal: 999, deliveryFee: 49, total: 1048 },
+      pricing: pricing
+        ? {
+            subtotal: Number(pricing.subtotal ?? 0),
+            deliveryFee: Number(pricing.deliveryFee ?? 0),
+            discount: Number(pricing.discount ?? 0),
+            tax: Number(pricing.tax ?? pricing.gstAmount ?? 0),
+            gstRate: Number(pricing.gstRate ?? 0),
+            gstAmount: Number(pricing.gstAmount ?? pricing.tax ?? 0),
+            tip: Number(pricing.tip ?? 0),
+            total: Number(pricing.total ?? 0)
+          }
+        : { subtotal: 999, deliveryFee: 0, tax: 0, gstRate: 0, gstAmount: 0, total: 999 },
       payment: {
         method: payment?.method || 'RAZORPAY_ONLINE',
         status: payment?.status || 'pending',

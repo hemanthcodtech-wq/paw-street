@@ -13,6 +13,9 @@ export default function CartScreen({ navigation }) {
     subtotal,
     discountAmount,
     deliveryFee,
+    gstRate,
+    gstAmount,
+    refreshBillingSettings,
     total,
     appliedCoupon,
     liveCoupons = [],
@@ -23,11 +26,13 @@ export default function CartScreen({ navigation }) {
 
   useEffect(() => {
     refreshCoupons?.();
+    refreshBillingSettings?.();
     const unsub = navigation?.addListener?.('focus', () => {
       refreshCoupons?.();
+      refreshBillingSettings?.();
     });
     return unsub;
-  }, [navigation, refreshCoupons]);
+  }, [navigation, refreshCoupons, refreshBillingSettings]);
 
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -133,7 +138,7 @@ export default function CartScreen({ navigation }) {
             <View style={styles.billCard}>
               <Text style={styles.billTitle}>Bill Details</Text>
               <View style={styles.billRow}>
-                <Text style={styles.billLabel}>Item Total</Text>
+                <Text style={styles.billLabel}>Product Amount</Text>
                 <Text style={styles.billValue}>₹{subtotal}</Text>
               </View>
               {discountAmount > 0 && (
@@ -142,10 +147,18 @@ export default function CartScreen({ navigation }) {
                   <Text style={styles.billValueGreen}>-₹{discountAmount}</Text>
                 </View>
               )}
-              <View style={styles.billRow}>
-                <Text style={styles.billLabel}>Instant Delivery Partner Fee</Text>
-                <Text style={styles.billValue}>{deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}</Text>
-              </View>
+              {gstAmount > 0 && (
+                <View style={styles.billRow}>
+                  <Text style={styles.billLabel}>GST ({gstRate}% on Products)</Text>
+                  <Text style={styles.billValue}>₹{gstAmount}</Text>
+                </View>
+              )}
+              {deliveryFee > 0 && (
+                <View style={styles.billRow}>
+                  <Text style={styles.billLabel}>Delivery Amount</Text>
+                  <Text style={styles.billValue}>₹{deliveryFee}</Text>
+                </View>
+              )}
               <View style={styles.divider} />
               <View style={styles.billRowTotal}>
                 <Text style={styles.totalLabel}>To Pay</Text>
