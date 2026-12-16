@@ -5,6 +5,7 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import { checkOtaUpdate } from '../../utils/otaCheck';
 
 const toLocalDayKey = (val) => {
   if (!val) return '';
@@ -55,6 +56,7 @@ export default function VendorDashboardScreen({ navigation }) {
     setRefreshing(true);
     try {
       await refreshVendorData?.();
+      checkOtaUpdate({ reloadImmediately: true });
     } finally {
       setRefreshing(false);
     }

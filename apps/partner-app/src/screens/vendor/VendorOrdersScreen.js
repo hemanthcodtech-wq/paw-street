@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import colors from '../../theme/colors';
 import { useVendor } from '../../context/VendorContext';
+import { checkOtaUpdate } from '../../utils/otaCheck';
 
 const ASSIGNED_STATUSES = [
   'assigned_rider',
@@ -82,6 +83,7 @@ export default function VendorOrdersScreen() {
     setRefreshing(true);
     try {
       await refreshVendorData?.();
+      checkOtaUpdate({ reloadImmediately: true });
     } finally {
       setRefreshing(false);
     }
@@ -267,9 +269,9 @@ export default function VendorOrdersScreen() {
 
         <View style={styles.filterRow}>
           {[
-            { key: 'Pending Orders', title: 'Pending', sub: `Orders (${pendingOrders.length})` },
-            { key: 'Assigned Orders', title: 'Assigned', sub: `Orders (${assignedOrders.length})` },
-            { key: 'Completed Orders', title: 'Completed', sub: `Orders (${completedOrders.length})` },
+            { key: 'Pending Orders', title: 'Pending Orders', count: pendingOrders.length },
+            { key: 'Assigned Orders', title: 'Assigned Orders', count: assignedOrders.length },
+            { key: 'Completed Orders', title: 'Completed Orders', count: completedOrders.length },
           ].map((tab) => {
             const active = selectedFilter === tab.key;
             return (
@@ -285,6 +287,8 @@ export default function VendorOrdersScreen() {
                     active && styles.filterPillTextActive,
                   ]}
                   numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
                 >
                   {tab.title}
                 </Text>
@@ -295,7 +299,7 @@ export default function VendorOrdersScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  {tab.sub}
+                  ({tab.count})
                 </Text>
               </TouchableOpacity>
             );

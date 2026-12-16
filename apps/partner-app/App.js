@@ -50,9 +50,9 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 
 export default function App() {
   useEffect(() => {
-    checkOtaUpdate();
+    checkOtaUpdate({ reloadImmediately: true });
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') checkOtaUpdate();
+      if (state === 'active') checkOtaUpdate({ reloadImmediately: true });
     });
     return () => {
       if (sub && typeof sub.remove === 'function') sub.remove();
