@@ -100,7 +100,8 @@ router.post('/create-order', protect, authorizeRoles('vendor', 'admin'), async (
       return res.status(404).json({ success: false, message: 'Subscription plan is not available.' });
     }
 
-    const keyId = process.env.RAZORPAY_KEY_ID || 'rzp_test_Tu4PfwFT0tTObw';
+    const keyId = String(process.env.RAZORPAY_KEY_ID || '').trim();
+    const isLiveKey = keyId.startsWith('rzp_live_');
     const amountPaise = Math.max(0, Math.round(Number(plan.price) * 100));
 
     if (amountPaise === 0) {
@@ -120,7 +121,7 @@ router.post('/create-order', protect, authorizeRoles('vendor', 'admin'), async (
       });
     }
 
-    if (razorpayInstance) {
+    if (razorpayInstance && keyId) {
       try {
         const order = await razorpayInstance.orders.create({
           amount: amountPaise,
@@ -135,8 +136,21 @@ router.post('/create-order', protect, authorizeRoles('vendor', 'admin'), async (
         });
         return res.json({ success: true, keyId, key: keyId, order, plan, isSimulated: false });
       } catch (rzpErr) {
-        console.warn('⚠️ Razorpay subscription order fallback:', rzpErr.message);
+        console.error('❌ Razorpay subscription order error:', rzpErr?.error?.description || rzpErr.message);
+        if (isLiveKey || process.env.NODE_ENV === 'production') {
+          return res.status(502).json({
+            success: false,
+            message: rzpErr?.error?.description || 'Unable to reach Razorpay live payment gateway.'
+          });
+        }
       }
+    }
+
+    if (isLiveKey || process.env.NODE_ENV === 'production') {
+      return res.status(500).json({
+        success: false,
+        message: 'Razorpay live keys are missing on the server.'
+      });
     }
 
     return res.json({
@@ -174,11 +188,15 @@ router.post('/verify-and-activate', protect, authorizeRoles('vendor', 'admin'), 
       return res.status(404).json({ success: false, message: 'Subscription plan not found.' });
     }
 
-    const secret = process.env.RAZORPAY_KEY_SECRET || 'rzp_secret_pawnear_sample_secret';
+    const secret = String(process.env.RAZORPAY_KEY_SECRET || '').trim();
+    const isLiveKey = String(process.env.RAZORPAY_KEY_ID || '').trim().startsWith('rzp_live_');
     const isFree = Number(plan.price) === 0 || String(razorpayOrderId || '').startsWith('order_free_');
-    const isSim = String(razorpayOrderId || '').startsWith('order_sim_') || process.env.NODE_ENV === 'development';
+    const isSim = !isLiveKey && process.env.NODE_ENV === 'development' && String(razorpayOrderId || '').startsWith('order_sim_');
 
     if (!isFree && !isSim) {
+      if (!secret) {
+        return res.status(500).json({ success: false, message: 'Razorpay secret key is not configured.' });
+      }
       if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
         return res.status(400).json({ success: false, message: 'Incomplete Razorpay payment verification data.' });
       }

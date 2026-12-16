@@ -160,59 +160,74 @@ export default function CheckoutPage() {
     // 2. ONLINE PAYMENT VIA RAZORPAY
     try {
       const isLoaded = await loadRazorpayScript();
-      if (isLoaded && window.Razorpay) {
-        // Request order from backend
-        const razorpayRes = await api.createRazorpayOrder(grandTotalWithTip, `rcpt_${Date.now()}`);
-        
-        if (razorpayRes && razorpayRes.order) {
-          const key = razorpayRes.keyId || razorpayRes.key || 'rzp_test_Tu4PfwFT0tTObw';
-          const options = {
-            key: key,
-            amount: razorpayRes.order.amount,
-            currency: 'INR',
-            name: 'PAW NEAR Pet Care',
-            description: `Payment for ${items.length} item(s)`,
-            order_id: razorpayRes.order.id,
-            handler: async function (response) {
-              try {
-                await api.verifyRazorpayPayment({
-                  razorpayOrderId: response.razorpay_order_id,
-                  razorpayPaymentId: response.razorpay_payment_id,
-                  razorpaySignature: response.razorpay_signature
-                });
-              } catch (verifyErr) {
-                console.warn('Payment verify notice', verifyErr);
-              }
-              completeOrderSuccess(response);
-            },
-            prefill: {
-              name: user?.name || selectedLocation?.name || newAddr.name || 'Pet Parent',
-              email: user?.email || 'customer@thepawstreet.com',
-              contact: selectedLocation?.phone || newAddr.phone || user?.phone || '+919876543210'
-            },
-            theme: {
-              color: '#F59E0B'
-            }
-          };
-
-          const rzp = new window.Razorpay(options);
-          rzp.on('payment.failed', function (resp) {
-            console.warn('Payment failed', resp.error);
-            setIsProcessing(false);
-            alert(resp.error?.description || 'Payment was not completed. Please try again.');
-          });
-          rzp.open();
-          return;
-        }
+      if (!isLoaded || !window.Razorpay) {
+        setIsProcessing(false);
+        alert('Razorpay Checkout could not load. Please check your internet connection and retry.');
+        return;
       }
+
+      const razorpayRes = await api.createRazorpayOrder(grandTotalWithTip, `rcpt_${Date.now()}`);
+      const key = razorpayRes?.keyId || razorpayRes?.key || import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayRes?.success || !razorpayRes?.order || !key) {
+        setIsProcessing(false);
+        alert(razorpayRes?.message || 'Unable to initiate Razorpay payment. Please try again.');
+        return;
+      }
+
+      const options = {
+        key,
+        amount: razorpayRes.order.amount,
+        currency: 'INR',
+        name: 'PAWS NEAR Pet Care',
+        description: `Payment for ${items.length} item(s)`,
+        order_id: razorpayRes.order.id,
+        handler: async function (response) {
+          try {
+            const verifyRes = await api.verifyRazorpayPayment({
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature
+            });
+            if (!verifyRes?.success) {
+              setIsProcessing(false);
+              alert(verifyRes?.message || 'Payment verification failed. Contact support@pawsnear.com if deducted.');
+              return;
+            }
+            completeOrderSuccess(response);
+          } catch (verifyErr) {
+            setIsProcessing(false);
+            alert(verifyErr?.message || 'Payment verification failed.');
+          }
+        },
+        prefill: {
+          name: user?.name || selectedLocation?.name || newAddr.name || 'Pet Parent',
+          email: user?.email || '',
+          contact: selectedLocation?.phone || newAddr.phone || user?.phone || ''
+        },
+        theme: {
+          color: '#F59E0B'
+        },
+        modal: {
+          ondismiss: function () {
+            setIsProcessing(false);
+          }
+        }
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', function (resp) {
+        console.warn('Payment failed', resp.error);
+        setIsProcessing(false);
+        alert(resp.error?.description || 'Payment was not completed. Please try again.');
+      });
+      rzp.open();
+      return;
     } catch (err) {
       console.warn('Razorpay SDK flow notice:', err);
+      setIsProcessing(false);
+      alert(err?.message || 'Could not launch Razorpay payment. Please try again.');
+      return;
     }
-
-    // Fallback simulation in offline environment
-    setTimeout(() => {
-      completeOrderSuccess({ mode: 'online_verified', transactionId: `TXN_${Date.now()}` });
-    }, 1200);
   };
 
   return (

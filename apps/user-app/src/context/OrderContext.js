@@ -92,7 +92,10 @@ export function OrderProvider({ children }) {
       },
       payment: {
         method: orderDetails.paymentMethod === 'COD' ? 'COD' : 'RAZORPAY_ONLINE',
-        status: orderDetails.paymentMethod === 'COD' ? 'pending' : 'paid'
+        status: orderDetails.paymentMethod === 'COD' ? 'pending' : 'paid',
+        razorpayOrderId: orderDetails.razorpayOrderId || '',
+        razorpayPaymentId: orderDetails.razorpayPaymentId || '',
+        razorpaySignature: orderDetails.razorpaySignature || ''
       }
     };
 

@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import { collectRazorpayPayment } from '../utils/razorpayCheckout';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const SLOTS = ['09:00 AM - 10:30 AM', '11:00 AM - 12:30 PM', '02:00 PM - 03:30 PM', '04:30 PM - 06:00 PM'];
@@ -344,6 +345,20 @@ export default function ServiceDetailScreen({ navigation, route }) {
         (await AsyncStorage.getItem('paw_token')) ||
         (await AsyncStorage.getItem('paw_user_token')) ||
         (await AsyncStorage.getItem('token'));
+      if (!token) {
+        Alert.alert('Login Required', 'Please log in to book and pay for this service.');
+        setSubmitting(false);
+        return;
+      }
+
+      const paymentProof = await collectRazorpayPayment({
+        amount: totalPrice,
+        description: `${service.title} (${service.provider || 'PAWS NEAR Partner'})`,
+        customerName: user?.name || 'Pet Parent',
+        customerEmail: user?.email || '',
+        customerPhone: user?.phone || '',
+      });
+
       const chosenSlot = isBoardingService
         ? (selectedBoardingSlot || boardingSlots.find((s) => !s.isOccupied) || null)
         : null;
@@ -393,7 +408,13 @@ export default function ServiceDetailScreen({ navigation, route }) {
               deliveryFee: 0,
               total: totalPrice,
             },
-            payment: { method: 'RAZORPAY_ONLINE', status: 'paid' },
+            payment: {
+              method: 'RAZORPAY_ONLINE',
+              status: 'paid',
+              razorpayOrderId: paymentProof.razorpayOrderId || '',
+              razorpayPaymentId: paymentProof.razorpayPaymentId || '',
+              razorpaySignature: paymentProof.razorpaySignature || '',
+            },
             appointment: {
               mode: isBoardingService ? 'pet_boarding' : isVetService ? 'vet_consultation' : (effectiveServiceMode === 'Clinic Visit' ? 'clinic_visit' : 'home_service'),
               scheduledSlot: isBoardingService

@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useOrder } from '../context/OrderContext';
 import { colors } from '../theme/colors';
 import { useKeyboardInset } from '../components/SafeScreen';
+import { collectRazorpayPayment } from '../utils/razorpayCheckout';
 
 export default function CheckoutScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -31,6 +32,17 @@ export default function CheckoutScreen({ navigation }) {
     }
     setLoading(true);
     try {
+      let paymentProof = {};
+      if (paymentMethod === 'online') {
+        paymentProof = await collectRazorpayPayment({
+          amount: finalPayable,
+          description: `PAWS NEAR Order (${cartItems.length} item${cartItems.length === 1 ? '' : 's'})`,
+          customerName: user?.name || 'Pet Parent',
+          customerEmail: user?.email || '',
+          customerPhone: user?.phone || '',
+        });
+      }
+
       const order = await placeOrder({
         customerName: user?.name || 'Pet Parent',
         customerEmail: user?.email || '',
@@ -49,7 +61,8 @@ export default function CheckoutScreen({ navigation }) {
           lat: selectedLocation?.lat ?? undefined,
           lng: selectedLocation?.lng ?? undefined
         },
-        paymentMethod: paymentMethod === 'online' ? 'RAZORPAY_ONLINE' : 'COD'
+        paymentMethod: paymentMethod === 'online' ? 'RAZORPAY_ONLINE' : 'COD',
+        ...paymentProof,
       });
       clearCart();
       navigation.replace('OrderSuccess', { order });

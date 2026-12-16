@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Truck, MapPin, Star, ArrowLeft, CheckCircle2, Calendar, Clock } from 'lucide-react';
 import api from '../../services/api';
 import { useLocationContext } from '../../context/LocationContext';
+import { loadRazorpayScript } from '../../utils/razorpay';
 
 const formatTime24To12 = (hhmm) => {
   if (!hhmm || !hhmm.includes(':')) return hhmm || '';
@@ -110,6 +111,57 @@ export default function MobilePetVanPage() {
     setBooking(true);
     try {
       const totalPrice = selectedItems.reduce((s, it) => s + (Number(it.price) || 0), 0);
+      let paymentProof = {};
+
+      if (totalPrice > 0) {
+        const isLoaded = await loadRazorpayScript();
+        if (!isLoaded || !window.Razorpay) {
+          alert('Razorpay Checkout failed to load. Please retry.');
+          setBooking(false);
+          return;
+        }
+        const rzpOrderRes = await api.createRazorpayOrder(totalPrice, `van_${Date.now()}`);
+        const key = rzpOrderRes?.keyId || rzpOrderRes?.key || import.meta.env.VITE_RAZORPAY_KEY_ID;
+        if (!rzpOrderRes?.success || !rzpOrderRes?.order || !key) {
+          alert(rzpOrderRes?.message || 'Unable to initiate Razorpay payment. Please log in and retry.');
+          setBooking(false);
+          return;
+        }
+
+        const rzpResp = await new Promise((resolve, reject) => {
+          const rzp = new window.Razorpay({
+            key,
+            amount: rzpOrderRes.order.amount,
+            currency: 'INR',
+            name: 'PAWS NEAR Pet Care',
+            description: `Mobile Pet Van - ${selectedStore.storeName}`,
+            order_id: rzpOrderRes.order.id,
+            handler: resolve,
+            theme: { color: '#FFB703' },
+            modal: { ondismiss: () => reject(new Error('Payment cancelled.')) }
+          });
+          rzp.on('payment.failed', (resp) => {
+            reject(new Error(resp?.error?.description || 'Payment failed.'));
+          });
+          rzp.open();
+        });
+
+        const verifyRes = await api.verifyRazorpayPayment({
+          razorpayOrderId: rzpResp.razorpay_order_id,
+          razorpayPaymentId: rzpResp.razorpay_payment_id,
+          razorpaySignature: rzpResp.razorpay_signature
+        });
+        if (!verifyRes?.success) {
+          throw new Error(verifyRes?.message || 'Payment verification failed.');
+        }
+        paymentProof = {
+          paymentMethod: 'RAZORPAY_ONLINE',
+          razorpayOrderId: rzpResp.razorpay_order_id,
+          razorpayPaymentId: rzpResp.razorpay_payment_id,
+          razorpaySignature: rzpResp.razorpay_signature
+        };
+      }
+
       const firstItem = selectedItems[0];
       const res = await api.request('/van-services/book-vendor-van', {
         method: 'POST',
@@ -128,6 +180,7 @@ export default function MobilePetVanPage() {
           })),
           scheduledDate: selectedDate,
           timeSlot: `${formatTime24To12(fromTime)} - ${formatTime24To12(toTime)}`,
+          ...paymentProof,
         }),
       });
       if (res?.success && res?.order) {

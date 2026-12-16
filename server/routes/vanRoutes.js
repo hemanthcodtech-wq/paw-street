@@ -507,7 +507,11 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       address,
       lat,
       lng,
-      petName
+      petName,
+      paymentMethod,
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature
     } = req.body;
 
     const multiItems = Array.isArray(selectedItems)
@@ -558,25 +562,44 @@ router.post('/book-vendor-van', protect, async (req, res) => {
           ];
 
     const amount = orderItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+    const isPaidOnline = Boolean(razorpayPaymentId) && paymentMethod !== 'COD';
 
     const order = await Order.create({
+      orderId: `VAN-${Date.now().toString().slice(-6)}`,
       user: req.user._id,
+      customerName: req.user.name || 'Pet Parent',
+      customerEmail: req.user.email || '',
+      customerPhone: req.user.phone || '+91 98450 11223',
       vendor: vendor._id,
       vendorName: vendor.storeName,
       items: orderItems,
-      totalAmount: amount,
-      subtotal: amount,
-      deliveryFee: 0,
-      paymentMethod: 'COD',
-      paymentStatus: 'pending',
+      pricing: {
+        subtotal: amount,
+        deliveryFee: 0,
+        total: amount
+      },
+      payment: {
+        method: isPaidOnline ? 'RAZORPAY_ONLINE' : 'COD',
+        status: isPaidOnline ? 'paid' : 'pending',
+        razorpayOrderId: razorpayOrderId || '',
+        razorpayPaymentId: razorpayPaymentId || '',
+        razorpaySignature: razorpaySignature || ''
+      },
       status: 'confirmed',
       shippingAddress: {
-        address: address || req.user.address || 'Doorstep Location',
+        street: address || req.user.address || 'Doorstep Location',
         city: req.user.city || 'Hyderabad',
+        pincode: req.user.pincode || '500034',
         lat: Number(lat) || req.user.lat || 17.4156,
         lng: Number(lng) || req.user.lng || 78.4350
       },
-      notes: `Mobile Pet Van Booking | Date: ${scheduledDate || 'Today'} | Slot: ${timeSlot || 'ASAP'}${petName ? ` | Pet: ${petName}` : ''}`
+      appointment: {
+        mode: 'home_service',
+        scheduledSlot: `${scheduledDate || 'Today'} (${timeSlot || 'ASAP'})`,
+        serviceCategory: 'Mobile Pet Van',
+        serviceName: orderItems.map((i) => i.name).join(', '),
+        notes: `Mobile Pet Van Booking | Date: ${scheduledDate || 'Today'} | Slot: ${timeSlot || 'ASAP'}${petName ? ` | Pet: ${petName}` : ''}`
+      }
     });
 
     res.status(201).json({

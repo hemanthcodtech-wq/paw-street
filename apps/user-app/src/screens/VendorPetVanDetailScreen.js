@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
 import SafeScreen from '../components/SafeScreen';
+import { collectRazorpayPayment } from '../utils/razorpayCheckout';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const BASE_HOST = API_URL.replace(/\/api\/?$/, '');
@@ -215,6 +216,14 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
         return;
       }
 
+      const paymentProof = await collectRazorpayPayment({
+        amount: activePrice,
+        description: `Mobile Pet Van - ${store.storeName}`,
+        customerName: user?.name || 'Pet Parent',
+        customerEmail: user?.email || '',
+        customerPhone: user?.phone || '',
+      });
+
       const scheduledDateStr = formatDisplayDate(selectedDateObj);
       const timeSlotStr = `${formatTime12(fromTime)} - ${formatTime12(toTime)}`;
       const firstItem = selectedItems[0];
@@ -243,6 +252,8 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
           address: selectedLocation?.area || selectedLocation?.city || 'Doorstep Location',
           lat: selectedLocation?.lat,
           lng: selectedLocation?.lng,
+          paymentMethod: 'RAZORPAY_ONLINE',
+          ...paymentProof,
         }),
       });
       const data = await res.json();
