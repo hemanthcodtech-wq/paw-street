@@ -23,8 +23,9 @@ const ASSIGNED_STATUSES = [
   'out_for_delivery',
   'out for delivery',
   'arrived',
-  'delivered',
 ];
+
+const COMPLETED_STATUSES = ['delivered', 'completed'];
 
 const getRawStatus = (order) =>
   String(order?.rawStatus || order?.orderStatus || order?.status || '').toLowerCase();
@@ -47,7 +48,7 @@ export default function VendorOrdersScreen() {
     () =>
       (vendorOrders || []).filter((o) => {
         const raw = getRawStatus(o);
-        return !ASSIGNED_STATUSES.includes(raw) && raw !== 'cancelled';
+        return !ASSIGNED_STATUSES.includes(raw) && !COMPLETED_STATUSES.includes(raw) && raw !== 'cancelled';
       }),
     [vendorOrders]
   );
@@ -61,8 +62,21 @@ export default function VendorOrdersScreen() {
     [vendorOrders]
   );
 
+  const completedOrders = useMemo(
+    () =>
+      (vendorOrders || []).filter((o) => {
+        const raw = getRawStatus(o);
+        return COMPLETED_STATUSES.includes(raw);
+      }),
+    [vendorOrders]
+  );
+
   const displayedOrders =
-    selectedFilter === 'Pending Orders' ? pendingOrders : assignedOrders;
+    selectedFilter === 'Pending Orders'
+      ? pendingOrders
+      : selectedFilter === 'Assigned Orders'
+      ? assignedOrders
+      : completedOrders;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -103,7 +117,7 @@ export default function VendorOrdersScreen() {
     const raw = getRawStatus(item);
     const isPending = raw === 'placed' || raw === 'pending' || !raw;
     const isAssigned = ASSIGNED_STATUSES.includes(raw);
-    const isDelivered = raw === 'delivered';
+    const isDelivered = COMPLETED_STATUSES.includes(raw);
     const isBoarding = Boolean(
       item.boardingDetails?.slotId ||
         item.boardingDetails?.roomType ||
@@ -253,8 +267,9 @@ export default function VendorOrdersScreen() {
 
         <View style={styles.filterRow}>
           {[
-            { key: 'Pending Orders', count: pendingOrders.length },
-            { key: 'Assigned Orders', count: assignedOrders.length },
+            { key: 'Pending Orders', title: 'Pending', sub: `Orders (${pendingOrders.length})` },
+            { key: 'Assigned Orders', title: 'Assigned', sub: `Orders (${assignedOrders.length})` },
+            { key: 'Completed Orders', title: 'Completed', sub: `Orders (${completedOrders.length})` },
           ].map((tab) => {
             const active = selectedFilter === tab.key;
             return (
@@ -271,7 +286,16 @@ export default function VendorOrdersScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  {tab.key} ({tab.count})
+                  {tab.title}
+                </Text>
+                <Text
+                  style={[
+                    styles.filterPillSubText,
+                    active && styles.filterPillTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.sub}
                 </Text>
               </TouchableOpacity>
             );
@@ -398,12 +422,12 @@ const styles = StyleSheet.create({
   },
   filterRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   filterPill: {
     flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
     borderRadius: 14,
     backgroundColor: colors.white,
     borderWidth: 1,
@@ -416,9 +440,15 @@ const styles = StyleSheet.create({
     borderColor: colors.vendor,
   },
   filterPillText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
     color: colors.textPrimary,
+  },
+  filterPillSubText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    marginTop: 1,
   },
   filterPillTextActive: {
     color: colors.white,

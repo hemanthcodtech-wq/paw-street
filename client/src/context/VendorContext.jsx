@@ -1030,9 +1030,26 @@ export function VendorProvider({ children }) {
   };
 
   // Dynamic Summary Metrics for Dashboard
+  const todayStr = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const validOrders = orders.filter(o => o.orderStatus !== 'cancelled' && String(o.rawStatus || '').toLowerCase() !== 'cancelled');
   const metrics = {
-    todayRevenue: orders.filter(o => o.orderStatus !== 'cancelled').reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0),
+    totalRevenue: validOrders.reduce((sum, o) => sum + (Number(o.totalAmount ?? o.total) || 0), 0),
+    todayRevenue: validOrders
+      .filter(o => {
+        const dt = o.placedAt || o.createdAt ? new Date(o.placedAt || o.createdAt) : null;
+        if (!dt || Number.isNaN(dt.getTime())) return false;
+        const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        return k === todayStr;
+      })
+      .reduce((sum, o) => sum + (Number(o.totalAmount ?? o.total) || 0), 0),
     activeOrdersCount: orders.filter(o => ['new', 'preparing', 'ready', 'out_for_delivery'].includes(o.orderStatus)).length,
+    catalogSkusCount: [...products, ...services].reduce(
+      (sum, item) => sum + (Array.isArray(item.variants) && item.variants.length > 0 ? item.variants.length : 1),
+      0
+    ),
     totalProductsCount: products.length,
     activeProductsCount: products.filter(p => p.isActive !== false).length,
     outOfStockCount: products.filter(p => !p.inStock || p.stockCount === 0).length,

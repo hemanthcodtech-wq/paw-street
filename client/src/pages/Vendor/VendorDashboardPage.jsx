@@ -91,20 +91,20 @@ export default function VendorDashboardPage() {
         </div>
       </div>
 
-      {/* KPI Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* KPI Metric Cards (2 boxes per row: Total Revenue, Today Revenue, Catalog SKUs, Products Count) */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         
-        {/* Today's Sales */}
+        {/* 1. Total Revenue */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Today's Revenue</span>
+            <span className="text-xs font-bold text-slate-500">Total Revenue</span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2.5">
             <div className="text-xl sm:text-2xl font-black text-slate-900 font-heading">
-              ₹{metrics.todayRevenue.toLocaleString('en-IN')}
+              ₹{(metrics.totalRevenue || 0).toLocaleString('en-IN')}
             </div>
             <p className="text-[11px] text-slate-500 font-medium mt-0.5">
               <span>{orders.length} total order{orders.length === 1 ? '' : 's'}</span>
@@ -112,29 +112,46 @@ export default function VendorDashboardPage() {
           </div>
         </div>
 
-        {/* Live Active Orders */}
+        {/* 2. Today Revenue */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Live Orders</span>
+            <span className="text-xs font-bold text-slate-500">Today Revenue</span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
               <ShoppingBag className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2.5">
             <div className="text-xl sm:text-2xl font-black text-slate-900 font-heading">
-              {metrics.activeOrdersCount}
+              ₹{(metrics.todayRevenue || 0).toLocaleString('en-IN')}
             </div>
             <p className="text-[11px] text-amber-700 font-bold flex items-center gap-1 mt-0.5">
-              <span>⚡ 15m Delivery</span>
-              <span className="text-slate-400 font-normal">SLA Target</span>
+              <span>{metrics.activeOrdersCount} pending fulfillment</span>
             </p>
           </div>
         </div>
 
-        {/* Active Products & Stock */}
+        {/* 3. Catalog SKUs Count */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Store Products</span>
+            <span className="text-xs font-bold text-slate-500">Catalog SKUs</span>
+            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+              <Sparkles className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2.5">
+            <div className="text-xl sm:text-2xl font-black text-slate-900 font-heading">
+              {metrics.catalogSkusCount ?? metrics.totalProductsCount}
+            </div>
+            <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+              <span>All store variants &amp; packages</span>
+            </p>
+          </div>
+        </div>
+
+        {/* 4. Products Count */}
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500">Products Count</span>
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
               <Package className="w-4 h-4" />
             </div>
@@ -148,27 +165,6 @@ export default function VendorDashboardPage() {
               {metrics.outOfStockCount > 0 && (
                 <span className="text-rose-500 font-bold">• {metrics.outOfStockCount} out of stock</span>
               )}
-            </p>
-          </div>
-        </div>
-
-        {/* Delivery Staff Active */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Delivery Fleet</span>
-            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <Users className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2.5">
-            <div className="text-xl sm:text-2xl font-black text-slate-900 font-heading">
-              {metrics.activeDeliveryBoysCount} / {metrics.totalDeliveryBoysCount}
-            </div>
-            <p className="text-[11px] text-slate-500 font-medium flex items-center gap-1 mt-0.5">
-              <span className="text-purple-600 font-bold">
-                {deliveryBoys.filter(d => d.status === 'available').length} available
-              </span>
-              <span className="text-slate-400 font-normal">for dispatch</span>
             </p>
           </div>
         </div>

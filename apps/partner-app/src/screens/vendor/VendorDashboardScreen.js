@@ -1,21 +1,73 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
-export default function VendorDashboardScreen({ navigation }) {
-  const { partnerUser, switchRole } = usePartnerAuth();
-  const { isStoreOpen, toggleStoreStatus, vendorOrders, products } = useVendor();
+const toLocalDayKey = (val) => {
+  if (!val) return '';
+  const dt = new Date(val);
+  if (Number.isNaN(dt.getTime())) return '';
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+};
 
-  const pendingOrders = vendorOrders.filter(o => o.status !== 'Delivered');
-  const todaySales = vendorOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+export default function VendorDashboardScreen({ navigation }) {
+  const { partnerUser } = usePartnerAuth();
+  const { isStoreOpen, toggleStoreStatus, vendorOrders, products, refreshVendorData } = useVendor();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const todayKey = toLocalDayKey(new Date());
+
+  const { pendingOrders, totalRevenue, todayRevenue, catalogSkusCount, productsCount } = useMemo(() => {
+    const ordersList = Array.isArray(vendorOrders) ? vendorOrders : [];
+    const activeOrders = ordersList.filter((o) => {
+      const raw = String(o.rawStatus || o.orderStatus || o.status || '').toLowerCase();
+      return raw !== 'delivered' && raw !== 'completed' && raw !== 'cancelled';
+    });
+    const revOrders = ordersList.filter((o) => {
+      const raw = String(o.rawStatus || o.orderStatus || o.status || '').toLowerCase();
+      return raw !== 'cancelled';
+    });
+    const totRev = revOrders.reduce((sum, o) => sum + (Number(o.totalAmount ?? o.total) || 0), 0);
+    const todRev = revOrders
+      .filter((o) => toLocalDayKey(o.placedAt || o.createdAt) === todayKey)
+      .reduce((sum, o) => sum + (Number(o.totalAmount ?? o.total) || 0), 0);
+
+    const allItems = Array.isArray(products) ? products : [];
+    const skus = allItems.reduce((sum, p) => {
+      const vLen = Array.isArray(p.variants) && p.variants.length > 0 ? p.variants.length : 1;
+      return sum + vLen;
+    }, 0);
+    const prodsOnly = allItems.filter((p) => p.type !== 'service').length;
+
+    return {
+      pendingOrders: activeOrders,
+      totalRevenue: totRev,
+      todayRevenue: todRev,
+      catalogSkusCount: skus,
+      productsCount: prodsOnly,
+    };
+  }, [vendorOrders, products, todayKey]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshVendorData?.();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <SafeScreen backgroundColor={colors.background}>
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={{ paddingBottom: 110 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.vendor} />}
+      >
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.storeInfo}>
@@ -33,30 +85,34 @@ export default function VendorDashboardScreen({ navigation }) {
       </View>
 
 
-      {/* Quick Metrics Grid */}
-      <View style={styles.metricsGrid}>
-        <View style={styles.metricCard}>
-          <Ionicons name="cash-outline" size={24} color={colors.accent} />
-          <Text style={styles.metricVal}>₹{todaySales.toLocaleString('en-IN')}</Text>
-          <Text style={styles.metricLabel}>Today's Sales</Text>
+      {/* 2 Boxes Per Row Dashboard Grid */}
+      <View style={styles.metricsSection}>
+        <View style={styles.metricsRow}>
+          <View style={styles.metricCard}>
+            <Ionicons name="wallet-outline" size={22} color="#059669" />
+            <Text style={styles.metricVal} numberOfLines={1}>₹{totalRevenue.toLocaleString('en-IN')}</Text>
+            <Text style={styles.metricLabel}>Total Revenue</Text>
+          </View>
+
+          <View style={styles.metricCard}>
+            <Ionicons name="cash-outline" size={22} color={colors.accent} />
+            <Text style={styles.metricVal} numberOfLines={1}>₹{todayRevenue.toLocaleString('en-IN')}</Text>
+            <Text style={styles.metricLabel}>Today Revenue</Text>
+          </View>
         </View>
 
-        <View style={styles.metricCard}>
-          <Ionicons name="time-outline" size={24} color={colors.vendor} />
-          <Text style={styles.metricVal}>{pendingOrders.length}</Text>
-          <Text style={styles.metricLabel}>Pending Fulfillment</Text>
-        </View>
+        <View style={styles.metricsRow}>
+          <View style={styles.metricCard}>
+            <Ionicons name="layers-outline" size={22} color={colors.delivery} />
+            <Text style={styles.metricVal}>{catalogSkusCount}</Text>
+            <Text style={styles.metricLabel}>Catalog SKUs</Text>
+          </View>
 
-        <View style={styles.metricCard}>
-          <Ionicons name="cube-outline" size={24} color={colors.delivery} />
-          <Text style={styles.metricVal}>{products.length}</Text>
-          <Text style={styles.metricLabel}>Catalog SKUs</Text>
-        </View>
-
-        <View style={styles.metricCard}>
-          <Ionicons name="star" size={24} color="#F59E0B" />
-          <Text style={styles.metricVal}>{partnerUser?.rating ? `${partnerUser.rating} ★` : 'New'}</Text>
-          <Text style={styles.metricLabel}>Store Rating</Text>
+          <View style={styles.metricCard}>
+            <Ionicons name="cube-outline" size={22} color={colors.vendor} />
+            <Text style={styles.metricVal}>{productsCount}</Text>
+            <Text style={styles.metricLabel}>Products Count</Text>
+          </View>
         </View>
       </View>
 
@@ -72,7 +128,7 @@ export default function VendorDashboardScreen({ navigation }) {
         <View key={ord.id} style={styles.orderCard}>
           <View style={styles.orderHeader}>
             <View>
-              <Text style={styles.orderId}>{ord.id}</Text>
+              <Text style={styles.orderId}>{ord.orderNumber || ord.id}</Text>
               <Text style={styles.orderCustomer}>{ord.customerName} • {ord.orderTime}</Text>
             </View>
             <View style={styles.statusBadge}>
@@ -81,7 +137,7 @@ export default function VendorDashboardScreen({ navigation }) {
           </View>
 
           <View style={styles.orderItemsBox}>
-            {ord.items.map((it, idx) => (
+            {(ord.items || []).map((it, idx) => (
               <Text key={idx} style={styles.orderItemLine}>
                 • {it.quantity}x {it.name}
               </Text>
@@ -89,7 +145,7 @@ export default function VendorDashboardScreen({ navigation }) {
           </View>
 
           <View style={styles.orderBottom}>
-            <Text style={styles.orderTotal}>₹{ord.total} ({ord.paymentMethod})</Text>
+            <Text style={styles.orderTotal}>₹{Number(ord.totalAmount ?? ord.total ?? 0)} ({ord.paymentMethod})</Text>
             <TouchableOpacity
               style={styles.manageBtn}
               onPress={() => navigation.navigate('OrdersTab')}
@@ -181,15 +237,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.delivery,
   },
-  metricsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+  metricsSection: {
     gap: 12,
     marginBottom: 20,
   },
+  metricsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
   metricCard: {
-    width: '48%',
+    flex: 1,
     backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 14,

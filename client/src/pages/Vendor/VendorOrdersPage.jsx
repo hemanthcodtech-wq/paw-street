@@ -25,7 +25,7 @@ export default function VendorOrdersPage() {
   const { orders, deliveryBoys, assignDeliveryBoy, updateOrderStatus } = useVendor();
   const [searchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('all');
+  const [activeTab, setActiveTab] = useState('pending');
   const [searchQuery, setSearchQuery] = useState('');
   
   // Assignment Modal
@@ -76,8 +76,22 @@ export default function VendorOrdersPage() {
 
   const [orderTypeFilter, setOrderTypeFilter] = useState('all'); // 'all' | 'product_delivery' | 'home_service' | 'clinic_visit'
 
+  const getOrderGroup = (o) => {
+    const raw = String(o.rawStatus || o.orderStatus || o.status || '').toLowerCase();
+    if (raw === 'delivered' || raw === 'completed') return 'completed';
+    if (['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived'].includes(raw) || Boolean(o.assignedDeliveryBoyId)) {
+      return 'assigned';
+    }
+    return 'pending';
+  };
+
+  const pendingTabCount = orders.filter(o => getOrderGroup(o) === 'pending').length;
+  const assignedTabCount = orders.filter(o => getOrderGroup(o) === 'assigned').length;
+  const completedTabCount = orders.filter(o => getOrderGroup(o) === 'completed').length;
+
   const filteredOrders = orders.filter(o => {
-    const matchesTab = activeTab === 'all' || o.orderStatus === activeTab;
+    const group = getOrderGroup(o);
+    const matchesTab = activeTab === 'all' || group === activeTab;
     const matchesType = orderTypeFilter === 'all' || (o.orderType || 'product_delivery') === orderTypeFilter;
     const matchesSearch = o.id.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -144,19 +158,16 @@ export default function VendorOrdersPage() {
 
       {/* Status Filter Tabs & Search */}
       <div className="space-y-3">
-        <div className="flex overflow-x-auto gap-2 pb-1 scrollbar-none">
+        <div className="grid grid-cols-3 gap-2">
           {[
-            { id: 'all', label: 'All Status' },
-            { id: 'new', label: 'New' },
-            { id: 'preparing', label: 'Preparing / In-Clinic' },
-            { id: 'ready', label: 'Ready / Staff Assigned' },
-            { id: 'out_for_delivery', label: 'En-route' },
-            { id: 'delivered', label: 'Completed' }
+            { id: 'pending', label: `Pending Orders (${pendingTabCount})` },
+            { id: 'assigned', label: `Assigned Orders (${assignedTabCount})` },
+            { id: 'completed', label: `Completed Orders (${completedTabCount})` }
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-xl text-xs font-bold text-center transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === tab.id
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
