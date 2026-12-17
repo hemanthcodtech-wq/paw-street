@@ -78,16 +78,13 @@ export default function VendorOrdersPage() {
 
   const getOrderGroup = (o) => {
     const raw = String(o.rawStatus || o.orderStatus || o.status || '').toLowerCase();
+    if (raw === 'cancelled' || raw === 'rejected') return 'cancelled';
     if (raw === 'delivered' || raw === 'completed') return 'completed';
     if (['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived'].includes(raw) || Boolean(o.assignedDeliveryBoyId)) {
       return 'assigned';
     }
     return 'pending';
   };
-
-  const pendingTabCount = orders.filter(o => getOrderGroup(o) === 'pending').length;
-  const assignedTabCount = orders.filter(o => getOrderGroup(o) === 'assigned').length;
-  const completedTabCount = orders.filter(o => getOrderGroup(o) === 'completed').length;
 
   const filteredOrders = orders.filter(o => {
     const group = getOrderGroup(o);
@@ -158,16 +155,17 @@ export default function VendorOrdersPage() {
 
       {/* Status Filter Tabs & Search */}
       <div className="space-y-3">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           {[
-            { id: 'pending', label: `Pending Orders (${pendingTabCount})` },
-            { id: 'assigned', label: `Assigned Orders (${assignedTabCount})` },
-            { id: 'completed', label: `Completed Orders (${completedTabCount})` }
+            { id: 'pending', label: 'Pending Orders' },
+            { id: 'assigned', label: 'Assigned Orders' },
+            { id: 'completed', label: 'Completed Orders' },
+            { id: 'cancelled', label: 'Cancelled Orders' }
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-2 rounded-xl text-xs font-bold text-center transition-all flex items-center justify-center gap-1.5 ${
+              className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
                 activeTab === tab.id
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'

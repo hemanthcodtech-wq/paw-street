@@ -89,18 +89,22 @@ function SwipeableNotificationCard({ item, onPress, onDismiss }) {
     bg: '#FEF3C7',
   };
 
+  const swipeBgOpacity = translateX.interpolate({
+    inputRange: [-55, -10, 0, 10, 55],
+    outputRange: [1, 0, 0, 0, 1],
+    extrapolate: 'clamp',
+  });
+
   return (
     <View style={styles.swipeContainer}>
-      <View style={styles.swipeBg} pointerEvents="none">
+      <Animated.View style={[styles.swipeBg, { opacity: swipeBgOpacity }]} pointerEvents="none">
         <View style={styles.swipeBgSide}>
-          <Ionicons name="trash-outline" size={16} color="#DC2626" />
-          <Text style={styles.swipeBgText}>Clear</Text>
+          <Ionicons name="trash-outline" size={18} color="#DC2626" />
         </View>
         <View style={styles.swipeBgSide}>
-          <Text style={styles.swipeBgText}>Clear</Text>
-          <Ionicons name="trash-outline" size={16} color="#DC2626" />
+          <Ionicons name="trash-outline" size={18} color="#DC2626" />
         </View>
-      </View>
+      </Animated.View>
 
       <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
         <TouchableOpacity
@@ -125,7 +129,6 @@ function SwipeableNotificationCard({ item, onPress, onDismiss }) {
               {(item.orderCode || item.orderId) ? (
                 <Text style={styles.viewOrderLink}>Tap to view in My Orders →</Text>
               ) : <View />}
-              <Text style={styles.swipeHint}>Swipe left/right to clear</Text>
             </View>
           </View>
         </TouchableOpacity>

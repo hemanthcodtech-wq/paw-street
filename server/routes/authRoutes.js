@@ -944,6 +944,7 @@ router.put('/profile', protect, async (req, res) => {
           city: String(pinnedLocation.city || '').trim(),
           pincode: String(pinnedLocation.pincode || '').trim(),
           formattedAddress: String(pinnedLocation.formattedAddress || '').trim(),
+          mapsUrl: String(pinnedLocation.mapsUrl || (pLat !== null && pLng !== null ? `https://www.google.com/maps?q=${pLat},${pLng}` : '')).trim(),
           lat: pLat,
           lng: pLng
         };

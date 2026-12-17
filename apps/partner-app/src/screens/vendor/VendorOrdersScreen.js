@@ -5,6 +5,7 @@ import {
   FlatList,
   Modal,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -26,10 +27,17 @@ const ASSIGNED_STATUSES = [
   'arrived',
 ];
 
-const COMPLETED_STATUSES = ['delivered', 'completed', 'cancelled'];
+const DELIVERED_STATUSES = ['delivered', 'completed'];
+const CANCELLED_STATUSES = ['cancelled', 'rejected'];
 
 const getRawStatus = (order) =>
   String(order?.rawStatus || order?.orderStatus || order?.status || '').toLowerCase();
+
+const isOrderAssigned = (order, raw) => {
+  if (CANCELLED_STATUSES.includes(raw) || DELIVERED_STATUSES.includes(raw)) return false;
+  if (ASSIGNED_STATUSES.includes(raw)) return true;
+  return Boolean(order?.riderId || order?.assignedDeliveryBoyId);
+};
 
 export default function VendorOrdersScreen() {
   const {
@@ -49,7 +57,11 @@ export default function VendorOrdersScreen() {
     () =>
       (vendorOrders || []).filter((o) => {
         const raw = getRawStatus(o);
-        return !ASSIGNED_STATUSES.includes(raw) && !COMPLETED_STATUSES.includes(raw) && raw !== 'cancelled';
+        return (
+          !CANCELLED_STATUSES.includes(raw) &&
+          !DELIVERED_STATUSES.includes(raw) &&
+          !isOrderAssigned(o, raw)
+        );
       }),
     [vendorOrders]
   );
@@ -58,7 +70,7 @@ export default function VendorOrdersScreen() {
     () =>
       (vendorOrders || []).filter((o) => {
         const raw = getRawStatus(o);
-        return ASSIGNED_STATUSES.includes(raw);
+        return isOrderAssigned(o, raw);
       }),
     [vendorOrders]
   );
@@ -67,7 +79,16 @@ export default function VendorOrdersScreen() {
     () =>
       (vendorOrders || []).filter((o) => {
         const raw = getRawStatus(o);
-        return COMPLETED_STATUSES.includes(raw);
+        return DELIVERED_STATUSES.includes(raw);
+      }),
+    [vendorOrders]
+  );
+
+  const cancelledOrders = useMemo(
+    () =>
+      (vendorOrders || []).filter((o) => {
+        const raw = getRawStatus(o);
+        return CANCELLED_STATUSES.includes(raw);
       }),
     [vendorOrders]
   );
@@ -77,7 +98,9 @@ export default function VendorOrdersScreen() {
       ? pendingOrders
       : selectedFilter === 'Assigned Orders'
       ? assignedOrders
-      : completedOrders;
+      : selectedFilter === 'Completed Orders'
+      ? completedOrders
+      : cancelledOrders;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -133,15 +156,16 @@ export default function VendorOrdersScreen() {
   const renderOrderCard = ({ item }) => {
     const raw = getRawStatus(item);
     const isPending = raw === 'placed' || raw === 'pending' || !raw;
-    const isAssigned = ASSIGNED_STATUSES.includes(raw);
-    const isDelivered = COMPLETED_STATUSES.includes(raw);
+    const isCancelled = CANCELLED_STATUSES.includes(raw);
+    const isDelivered = DELIVERED_STATUSES.includes(raw);
+    const isAssigned = isOrderAssigned(item, raw);
     const isBoarding = Boolean(
       item.boardingDetails?.slotId ||
         item.boardingDetails?.roomType ||
         item.orderType === 'pet_boarding'
     );
     const needsBoardingCheckout =
-      isBoarding && !item.boardingDetails?.checkedOut && !isDelivered && raw !== 'cancelled';
+      isBoarding && !item.boardingDetails?.checkedOut && !isDelivered && !isCancelled;
 
     const orderTotal = Number(item.totalAmount ?? item.total ?? 0);
     const riderLabel =
@@ -300,18 +324,23 @@ export default function VendorOrdersScreen() {
           Confirm pending orders and assign them to your delivery fleet
         </Text>
 
-        <View style={styles.filterRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
           {[
-            { key: 'Pending Orders', title: 'Pending Orders', count: pendingOrders.length },
-            { key: 'Assigned Orders', title: 'Assigned Orders', count: assignedOrders.length },
-            { key: 'Completed Orders', title: 'Completed Orders', count: completedOrders.length },
-          ].map((tab) => {
-            const active = selectedFilter === tab.key;
+            'Pending Orders',
+            'Assigned Orders',
+            'Completed Orders',
+            'Cancelled Orders',
+          ].map((title) => {
+            const active = selectedFilter === title;
             return (
               <TouchableOpacity
-                key={tab.key}
+                key={title}
                 style={[styles.filterPill, active && styles.filterPillActive]}
-                onPress={() => setSelectedFilter(tab.key)}
+                onPress={() => setSelectedFilter(title)}
                 activeOpacity={0.85}
               >
                 <Text
@@ -320,24 +349,13 @@ export default function VendorOrdersScreen() {
                     active && styles.filterPillTextActive,
                   ]}
                   numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
                 >
-                  {tab.title}
-                </Text>
-                <Text
-                  style={[
-                    styles.filterPillSubText,
-                    active && styles.filterPillTextActive,
-                  ]}
-                  numberOfLines={1}
-                >
-                  ({tab.count})
+                  {title}
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
 
       <FlatList
@@ -459,13 +477,14 @@ const styles = StyleSheet.create({
   },
   filterRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
+    paddingRight: 8,
   },
   filterPill: {
-    flex: 1,
-    paddingVertical: 9,
-    paddingHorizontal: 6,
-    borderRadius: 14,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 999,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: '#E5E7EB',
@@ -478,17 +497,12 @@ const styles = StyleSheet.create({
   },
   filterPillText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  filterPillSubText: {
-    fontSize: 10.5,
     fontWeight: '700',
-    color: colors.textSecondary,
-    marginTop: 1,
+    color: colors.textPrimary,
   },
   filterPillTextActive: {
     color: colors.white,
+    fontWeight: '800',
   },
   listContent: {
     padding: 16,

@@ -35,6 +35,12 @@ export default function LocationPinModal({ visible, onClose }) {
   useEffect(() => {
     if (visible) {
       setCurrentDraft(selectedLocation);
+      const existingUrl =
+        selectedLocation?.mapsUrl ||
+        (selectedLocation?.lat != null && selectedLocation?.lng != null
+          ? `https://www.google.com/maps?q=${selectedLocation.lat},${selectedLocation.lng}`
+          : '');
+      setMapsLinkInput(existingUrl);
     }
   }, [visible, selectedLocation]);
 
@@ -61,6 +67,7 @@ export default function LocationPinModal({ visible, onClose }) {
       const lat = Number(pos.coords.latitude.toFixed(6));
       const lng = Number(pos.coords.longitude.toFixed(6));
       const geo = await reverseGeocodeCoords(lat, lng);
+      const generatedUrl = `https://www.google.com/maps?q=${lat},${lng}`;
       const newLoc = {
         label: 'Current Location',
         area: geo.area || 'Current Location',
@@ -68,10 +75,11 @@ export default function LocationPinModal({ visible, onClose }) {
         pincode: geo.pincode || '500034',
         lat,
         lng,
+        mapsUrl: generatedUrl,
         formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
       };
       setCurrentDraft(newLoc);
-      setMapsLinkInput(`https://www.google.com/maps?q=${lat},${lng}`);
+      setMapsLinkInput(generatedUrl);
       setDetecting(false);
     } catch (err) {
       setDetecting(false);
@@ -171,6 +179,7 @@ export default function LocationPinModal({ visible, onClose }) {
       }
 
       const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+      const resolvedUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lng}`;
       const newLoc = {
         label: 'Pinned Location',
         area: geo.area || 'Selected Location',
@@ -178,12 +187,13 @@ export default function LocationPinModal({ visible, onClose }) {
         pincode: geo.pincode || '500034',
         lat: coords.lat,
         lng: coords.lng,
+        mapsUrl: resolvedUrl,
         formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
       };
       setCurrentDraft(newLoc);
       setSearching(false);
+      setMapsLinkInput(resolvedUrl);
       Alert.alert('Location Extracted! 🔗', `From Google Maps:\n${geo.formattedAddress || geo.area}\n(${coords.lat}, ${coords.lng})`);
-      setMapsLinkInput(''); // Clear the input after successful extraction
     } catch (e) {
       setSearching(false);
       Alert.alert('Reverse Geocoding Error', e.message || 'Could not get address details for these coordinates.');

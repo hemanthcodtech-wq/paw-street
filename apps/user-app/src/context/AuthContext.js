@@ -88,6 +88,7 @@ export function AuthProvider({ children }) {
             city: loc.city || '',
             pincode: loc.pincode || '',
             formattedAddress: loc.formattedAddress || '',
+            mapsUrl: loc.mapsUrl || (loc.lat != null && loc.lng != null ? `https://www.google.com/maps?q=${loc.lat},${loc.lng}` : ''),
             lat: loc.lat,
             lng: loc.lng,
           },
@@ -141,6 +142,7 @@ export function AuthProvider({ children }) {
       }
 
       const geo = await reverseGeocodeCoords(curLat, curLng).catch(() => null);
+      const mapsUrl = `https://www.google.com/maps?q=${curLat},${curLng}`;
       const nextLoc = {
         label: 'Current Location',
         area: geo?.area || 'Current Location',
@@ -148,6 +150,7 @@ export function AuthProvider({ children }) {
         pincode: geo?.pincode || '500034',
         lat: curLat,
         lng: curLng,
+        mapsUrl,
         formattedAddress: geo?.formattedAddress || `${geo?.area || 'Current Location'}, ${geo?.city || 'Hyderabad'}`,
       };
 

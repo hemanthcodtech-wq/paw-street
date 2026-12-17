@@ -77,6 +77,7 @@ const userSchema = new mongoose.Schema({
     city: { type: String, default: '' },
     pincode: { type: String, default: '' },
     formattedAddress: { type: String, default: '' },
+    mapsUrl: { type: String, default: '' },
     lat: { type: Number, default: null },
     lng: { type: Number, default: null }
   },
