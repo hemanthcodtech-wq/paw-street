@@ -1200,14 +1200,25 @@ router.post('/resolve-maps-link', async (req, res) => {
       return null;
     };
 
+    const isCoordsOnlyString = (text) => {
+      const s = String(text || '').trim();
+      if (!s) return true;
+      // Reject raw decimal coords ("17.373148,78.538621") or DMS ("17°22'23.3\"N 78°32'19.0\"E")
+      if (/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(s)) return true;
+      if (/\d+°\d+'[\d.]+"[NS]\s+\d+°\d+'[\d.]+"[EW]/i.test(s)) return true;
+      return false;
+    };
+
     const extractPlaceAddress = (resolved) => {
       if (!resolved) return '';
       const m = resolved.match(/\/maps\/place\/([^/@?]+)/i);
       if (!m || !m[1]) return '';
       try {
-        return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim();
+        const decoded = decodeURIComponent(m[1].replace(/\+/g, ' ')).trim();
+        return isCoordsOnlyString(decoded) ? '' : decoded;
       } catch (_) {
-        return m[1].replace(/\+/g, ' ').trim();
+        const raw = m[1].replace(/\+/g, ' ').trim();
+        return isCoordsOnlyString(raw) ? '' : raw;
       }
     };
 
@@ -1279,10 +1290,36 @@ router.post('/resolve-maps-link', async (req, res) => {
     }
 
     if (coords) {
+      let resolvedArea = '';
+      let resolvedCity = '';
+      let resolvedPincode = '';
+      let resolvedFormatted = placeAddress || '';
+      if (!resolvedFormatted || isCoordsOnlyString(resolvedFormatted)) {
+        try {
+          const revRes = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${coords.lat}&lon=${coords.lng}&addressdetails=1&format=json`,
+            { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+          );
+          const revData = await revRes.json().catch(() => null);
+          const a = revData?.address || {};
+          const colony = a.neighbourhood || a.residential || a.quarter || '';
+          const suburb = a.suburb || a.village || a.town || a.city_district || '';
+          const road = a.road || '';
+          resolvedCity = a.city || a.state_district || a.county || '';
+          resolvedPincode = a.postcode || '';
+          const areaParts = [colony, suburb].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+          resolvedArea = areaParts.join(', ') || road || '';
+          const fullParts = [road, colony, suburb, resolvedCity, resolvedPincode].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+          resolvedFormatted = fullParts.join(', ') || revData?.display_name?.split(',').slice(0, 4).join(', ') || '';
+        } catch (_) {}
+      }
       return res.json({
         success: true,
         ...coords,
-        formattedAddress: placeAddress || '',
+        area: resolvedArea,
+        city: resolvedCity,
+        pincode: resolvedPincode,
+        formattedAddress: isCoordsOnlyString(resolvedFormatted) ? '' : resolvedFormatted,
         resolvedUrl
       });
     }

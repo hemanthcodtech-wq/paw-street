@@ -43,6 +43,7 @@ export default function VendorProfileScreen({ navigation }) {
   const [storeImage, setStoreImage] = useState(() => pickUserImage(partnerUser));
   const [operatingHours, setOperatingHours] = useState(partnerUser?.operatingHours || '9:00 AM - 9:00 PM');
   const [storeAddress, setStoreAddress] = useState(partnerUser?.address || partnerUser?.city || '');
+  const [storeCity, setStoreCity] = useState(partnerUser?.city || '');
   const [storeLat, setStoreLat] = useState(partnerUser?.lat || null);
   const [storeLng, setStoreLng] = useState(partnerUser?.lng || null);
   const [deliveryChargeVal, setDeliveryChargeVal] = useState(0);
@@ -175,10 +176,19 @@ export default function VendorProfileScreen({ navigation }) {
       const geo = await reverseGeocodeCoords(lat, lng);
       const addr = geo.formattedAddress || geo.area || `${lat}, ${lng}`;
       setStoreAddress(addr);
+      if (geo?.city) setStoreCity(geo.city);
       setMapsLink(`https://www.google.com/maps?q=${lat},${lng}`);
     } catch (e) {
       Alert.alert('GPS Error', 'Could not detect GPS.');
     }
+  };
+
+  const isRawCoordsString = (val) => {
+    const s = String(val || '').trim();
+    if (!s) return true;
+    if (/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(s)) return true;
+    if (/\d+°\d+'[\d.]+"[NS]\s+\d+°\d+'[\d.]+"[EW]/i.test(s)) return true;
+    return false;
   };
 
   const handlePinMapsLink = async () => {
@@ -187,6 +197,7 @@ export default function VendorProfileScreen({ navigation }) {
     try {
       let coords = extractCoordsFromMapsLink(trimmed);
       let resolvedAddress = '';
+      let resolvedCity = '';
       if (!coords) {
         const res = await fetch(`${API_BASE_URL}/auth/resolve-maps-link`, {
           method: 'POST',
@@ -196,26 +207,34 @@ export default function VendorProfileScreen({ navigation }) {
         const data = await res.json();
         if (data?.success && data.lat && data.lng) {
           coords = { lat: data.lat, lng: data.lng };
-          resolvedAddress = data.formattedAddress || '';
+          resolvedAddress = isRawCoordsString(data.formattedAddress) ? '' : String(data.formattedAddress).trim();
+          resolvedCity = data.city || '';
         }
       }
       if (!coords) {
         Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link.');
         return;
       }
-      setStoreLat(Number(coords.lat));
-      setStoreLng(Number(coords.lng));
-      if (resolvedAddress) {
-        setStoreAddress(resolvedAddress);
-      } else {
-        try {
-          const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
-          setStoreAddress(geo?.formattedAddress || geo?.area || `${coords.lat}, ${coords.lng}`);
-        } catch (_) {
-          setStoreAddress(`${coords.lat}, ${coords.lng}`);
+      const pLat = Number(coords.lat);
+      const pLng = Number(coords.lng);
+      setStoreLat(pLat);
+      setStoreLng(pLng);
+      let finalAddr = resolvedAddress;
+      let finalCity = resolvedCity;
+      try {
+        const geo = await reverseGeocodeCoords(pLat, pLng);
+        const geoFormatted = geo?.formattedAddress || geo?.area || '';
+        if (geoFormatted && !isRawCoordsString(geoFormatted)) {
+          finalAddr = geoFormatted;
         }
-      }
-      Alert.alert('Pinned!', 'Location extracted from Google Maps link. Tap "Save Address" to save.');
+        if (geo?.city) finalCity = geo.city;
+      } catch (_) {}
+      setStoreAddress(finalAddr || `${pLat}, ${pLng}`);
+      if (finalCity) setStoreCity(finalCity);
+      Alert.alert(
+        'Pinned!',
+        `${finalAddr ? finalAddr + '\n' : ''}(${pLat}, ${pLng})\n\nTap "Save Address" to save.`
+      );
     } catch (e) {
       Alert.alert('Error', 'Could not resolve link.');
     }
@@ -600,6 +619,7 @@ export default function VendorProfileScreen({ navigation }) {
                   style={styles.saveBtn}
                   onPress={async () => {
                     const payload = { address: storeAddress };
+                    if (storeCity) payload.city = storeCity;
                     if (storeLat && storeLng) {
                       payload.lat = storeLat;
                       payload.lng = storeLng;

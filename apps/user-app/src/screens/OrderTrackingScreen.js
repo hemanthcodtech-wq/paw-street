@@ -188,18 +188,22 @@ function buildTrackingMapHtml(initialPayload) {
           riderMarker = null;
         }
 
-        // Draw crisp Blue route line from active Rider/Store to User Location
+        // Draw crisp road-following Blue route line from active Rider/Store to User Location
         var startCoord = (d.isRiderAssigned && d.captainCoords) ? d.captainCoords : (d.storeCoords || d.riderPinCoords);
         if (startCoord && d.customerCoords) {
-          var pts = [
-            [startCoord.latitude, startCoord.longitude],
-            [d.customerCoords.latitude, d.customerCoords.longitude]
-          ];
+          var pts = (Array.isArray(d.routeCoords) && d.routeCoords.length >= 2)
+            ? d.routeCoords
+            : [
+                [startCoord.latitude, startCoord.longitude],
+                [d.customerCoords.latitude, d.customerCoords.longitude]
+              ];
           if (!routeLine) {
             routeLine = L.polyline(pts, {
               color: '#2563EB',
               weight: 5,
-              opacity: 0.9
+              opacity: 0.92,
+              lineJoin: 'round',
+              lineCap: 'round'
             }).addTo(map);
           } else {
             routeLine.setLatLngs(pts);
@@ -210,8 +214,13 @@ function buildTrackingMapHtml(initialPayload) {
         if (d.storeCoords) bounds.push([d.storeCoords.latitude, d.storeCoords.longitude]);
         if (d.customerCoords) bounds.push([d.customerCoords.latitude, d.customerCoords.longitude]);
         if (d.isRiderAssigned && d.captainCoords) bounds.push([d.captainCoords.latitude, d.captainCoords.longitude]);
+        if (Array.isArray(d.routeCoords) && d.routeCoords.length >= 2) {
+          for (var i = 0; i < d.routeCoords.length; i += Math.max(1, Math.floor(d.routeCoords.length / 12))) {
+            bounds.push(d.routeCoords[i]);
+          }
+        }
 
-        var sig = (d.storeCoords ? 'S' : '') + (d.customerCoords ? 'C' : '') + (d.captainCoords ? 'R' : '');
+        var sig = (d.storeCoords ? 'S' : '') + (d.customerCoords ? 'C' : '') + (d.captainCoords ? 'R' : '') + (Array.isArray(d.routeCoords) && d.routeCoords.length >= 2 ? 'P' : '');
 
         if (forceFit || !hasAutoFitted || (sig !== lastSignature && !d.userZoomedOrPanned)) {
           lastSignature = sig;
@@ -258,7 +267,10 @@ export default function OrderTrackingScreen({ route }) {
   const [lastUpdatedAt, setLastUpdatedAt] = useState(initialOrder?.lastLocationUpdate || null);
   const [userZoomedOrPanned, setUserZoomedOrPanned] = useState(false);
   const [mapLoadFailed, setMapLoadFailed] = useState(false);
+  const [roadRoutePoints, setRoadRoutePoints] = useState([]);
+  const [roadDistanceKm, setRoadDistanceKm] = useState(null);
   const webMapRef = useRef(null);
+  const lastRoutedRef = useRef({ sLat: null, sLng: null, eLat: null, eLng: null, at: 0 });
   const canRenderWebView = useMemo(() => isWebViewSupported(), []);
 
   const dbOrderId = order?._id || order?.id;
@@ -386,7 +398,54 @@ export default function OrderTrackingScreen({ route }) {
   const vehicleInfo = order?.captainVehicle || 'Delivery Partner';
 
   const riderPinCoords = (isRiderAssigned && captainCoords) ? captainCoords : storeCoords;
+  const routeStartCoord = (isRiderAssigned && captainCoords) ? captainCoords : storeCoords;
   const initialMapCenter = (isRiderAssigned ? captainCoords : null) || storeCoords || customerCoords;
+
+  useEffect(() => {
+    if (!routeStartCoord || !customerCoords) return;
+    const prev = lastRoutedRef.current;
+    const movedStart =
+      prev.sLat === null ||
+      Math.abs(routeStartCoord.latitude - prev.sLat) > 0.00025 ||
+      Math.abs(routeStartCoord.longitude - prev.sLng) > 0.00025;
+    const movedEnd =
+      prev.eLat === null ||
+      Math.abs(customerCoords.latitude - prev.eLat) > 0.00025 ||
+      Math.abs(customerCoords.longitude - prev.eLng) > 0.00025;
+    const enoughTime = Date.now() - prev.at > 4500 || prev.sLat === null;
+
+    if (!movedStart && !movedEnd) return;
+    if (prev.sLat !== null && !movedEnd && !enoughTime) return;
+
+    let cancelled = false;
+    lastRoutedRef.current = {
+      sLat: routeStartCoord.latitude,
+      sLng: routeStartCoord.longitude,
+      eLat: customerCoords.latitude,
+      eLng: customerCoords.longitude,
+      at: Date.now(),
+    };
+
+    const url = `https://router.project-osrm.org/route/v1/driving/${routeStartCoord.longitude},${routeStartCoord.latitude};${customerCoords.longitude},${customerCoords.latitude}?overview=full&geometries=geojson`;
+    fetch(url)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        const route = data?.routes?.[0];
+        const coords = route?.geometry?.coordinates;
+        if (Array.isArray(coords) && coords.length >= 2) {
+          setRoadRoutePoints(coords.map(([lon, lat]) => [lat, lon]));
+          if (Number.isFinite(Number(route.distance))) {
+            setRoadDistanceKm(Number((Number(route.distance) / 1000).toFixed(1)));
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [routeStartCoord?.latitude, routeStartCoord?.longitude, customerCoords?.latitude, customerCoords?.longitude]);
 
   const mapPayload = useMemo(() => ({
     initialCenter: initialMapCenter,
@@ -394,13 +453,14 @@ export default function OrderTrackingScreen({ route }) {
     customerCoords,
     riderPinCoords,
     captainCoords: isRiderAssigned ? captainCoords : null,
+    routeCoords: roadRoutePoints,
     storeName: order?.store?.name || 'Pet Store',
     riderName,
     isOutForDelivery,
     isRiderAssigned,
     captainHeading,
     userZoomedOrPanned,
-  }), [initialMapCenter, storeCoords, customerCoords, riderPinCoords, captainCoords, order?.store?.name, riderName, isOutForDelivery, isRiderAssigned, captainHeading, userZoomedOrPanned]);
+  }), [initialMapCenter, storeCoords, customerCoords, riderPinCoords, captainCoords, roadRoutePoints, order?.store?.name, riderName, isOutForDelivery, isRiderAssigned, captainHeading, userZoomedOrPanned]);
 
   const pushMapUpdate = useCallback((recenter = false) => {
     if (!canRenderWebView || !webMapRef.current || !initialMapCenter) return;
@@ -444,6 +504,7 @@ export default function OrderTrackingScreen({ route }) {
               <Text style={styles.etaTitle}>{statusHeadline}</Text>
               <Text style={styles.orderCodeLabel}>
                 Order #{codeOrderId}
+                {roadDistanceKm != null ? ` • ${roadDistanceKm} km by road` : ''}
                 {isRiderAssigned && captainCoords ? ` • ${captainSpeed} km/h` : ''}
               </Text>
             </View>

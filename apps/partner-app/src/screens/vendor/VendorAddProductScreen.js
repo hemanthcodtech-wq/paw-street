@@ -492,7 +492,9 @@ export default function VendorAddProductScreen({ navigation, route }) {
         const data = await res.json();
         if (data?.success && data.lat && data.lng) {
           coords = { lat: Number(data.lat), lng: Number(data.lng) };
-          resolvedAddress = data.formattedAddress || '';
+          const rawAddr = String(data.formattedAddress || '').trim();
+          const isOnlyCoords = /^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(rawAddr);
+          resolvedAddress = isOnlyCoords ? '' : rawAddr;
           resolvedCity = data.city || '';
         }
       }
@@ -503,18 +505,16 @@ export default function VendorAddProductScreen({ navigation, route }) {
       }
       setServiceLocLat(Number(coords.lat));
       setServiceLocLng(Number(coords.lng));
-      if (resolvedAddress) {
-        setServiceLocAddress(resolvedAddress);
-        if (resolvedCity) setServiceLocCity(resolvedCity);
-      } else {
-        try {
-          const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
-          setServiceLocAddress(geo?.formattedAddress || geo?.area || `${coords.lat}, ${coords.lng}`);
-          if (geo?.city) setServiceLocCity(geo.city);
-        } catch (_) {
-          setServiceLocAddress(`${coords.lat}, ${coords.lng}`);
-        }
-      }
+      let finalAddr = resolvedAddress;
+      let finalCity = resolvedCity;
+      try {
+        const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+        const geoFormatted = geo?.formattedAddress || geo?.area || '';
+        if (geoFormatted) finalAddr = geoFormatted;
+        if (geo?.city) finalCity = geo.city;
+      } catch (_) {}
+      setServiceLocAddress(finalAddr || `${coords.lat}, ${coords.lng}`);
+      if (finalCity) setServiceLocCity(finalCity);
       Alert.alert('Pinned!', 'Location extracted from Google Maps link.');
     } catch (_) {
       Alert.alert('Error', 'Could not resolve Google Maps link.');
