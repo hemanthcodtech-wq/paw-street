@@ -22,7 +22,6 @@ import { useDelivery } from '../../context/DeliveryContext';
 import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import PartnerNotificationsModal from '../../components/PartnerNotificationsModal';
 import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from '../../services/backgroundLocationService';
 
 const API_URL = 'https://pawsnear.com/api';
@@ -36,12 +35,11 @@ export default function DeliveryDashboardScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { partnerUser, partnerToken, updatePartnerProfile, logoutPartner } = usePartnerAuth();
   const { selectOrderForDelivery, refreshDeliveryOrders } = useDelivery();
-  const { notifications, unreadCount, markAllRead, refreshNotifications } = usePartnerNotifications();
+  const { unreadCount, refreshNotifications } = usePartnerNotifications();
 
   const [activeView, setActiveView] = useState('orders'); // 'orders' | 'profile'
   const [orderFilter, setOrderFilter] = useState('assigned'); // 'assigned' | 'delivered'
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
 
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -196,11 +194,7 @@ export default function DeliveryDashboardScreen({ navigation }) {
 
           <TouchableOpacity
             style={styles.iconBtn}
-            onPress={() => {
-              setNotifOpen(true);
-              refreshNotifications({ triggerLocalForNew: false });
-              if (unreadCount > 0) markAllRead();
-            }}
+            onPress={() => navigation.navigate('PartnerNotifications')}
           >
             <Ionicons name="notifications-outline" size={21} color={colors.textPrimary} />
             {unreadCount > 0 && (
@@ -367,13 +361,6 @@ export default function DeliveryDashboardScreen({ navigation }) {
       )}
 
       {/* Sidebar removed — bottom navigation handles Assigned Deliveries, Delivered Orders & Profile */}
-
-      <PartnerNotificationsModal
-        visible={notifOpen}
-        onClose={() => setNotifOpen(false)}
-        notifications={notifications}
-        accentColor={colors.delivery}
-      />
     </SafeScreen>
   );
 }

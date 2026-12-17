@@ -11,12 +11,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 
-export default function FloatingNotificationBell({ onOpenNotifications }) {
+export default function FloatingNotificationBell({ visible = true, onOpenNotifications }) {
   const insets = useSafeAreaInsets();
   const { isLoggedIn } = useAuth();
   const { unreadCount } = useNotifications();
 
-  if (!isLoggedIn) return null;
+  if (!visible || !isLoggedIn) return null;
 
   const tabBarBottomPad =
     Math.max(insets.bottom, Platform.OS === 'web' ? 8 : Platform.OS === 'android' ? 16 : 10) +

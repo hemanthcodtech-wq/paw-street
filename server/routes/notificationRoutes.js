@@ -94,4 +94,34 @@ router.put('/:id/read', protect, async (req, res) => {
   }
 });
 
+// @route   DELETE /api/notifications/:id
+// @desc    Delete a single notification for current user
+router.delete('/:id', protect, async (req, res) => {
+  try {
+    const filter = await buildRecipientFilter(req);
+    if (!filter || !isObjId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid notification delete request' });
+    }
+    await Notification.deleteOne({ _id: req.params.id, ...filter });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   DELETE /api/notifications
+// @desc    Clear all notifications for current user
+router.delete('/', protect, async (req, res) => {
+  try {
+    const filter = await buildRecipientFilter(req);
+    if (!filter) {
+      return res.json({ success: true });
+    }
+    await Notification.deleteMany(filter);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 module.exports = router;

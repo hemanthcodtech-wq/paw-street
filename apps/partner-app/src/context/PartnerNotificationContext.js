@@ -73,6 +73,7 @@ export function PartnerNotificationProvider({ children }) {
             orderId: notif.orderId || '',
             orderCode: notif.orderCode || '',
             type: notif.type || 'order_update',
+            recipientRole: notif.recipientRole || partnerRole || 'vendor',
           },
           ...(Platform.OS === 'android' ? { channelId: 'order-updates' } : {}),
         },
@@ -135,6 +136,39 @@ export function PartnerNotificationProvider({ children }) {
       if (token) {
         await fetch(`${API_URL}/notifications/read-all?role=${encodeURIComponent(partnerRole || 'vendor')}`, {
           method: 'PUT',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch (_) {}
+  }, [partnerRole, getToken]);
+
+  const deleteNotification = useCallback(async (notifId) => {
+    if (!notifId) return;
+    const idStr = String(notifId);
+    setNotifications((prev) => {
+      const next = prev.filter((n) => String(n._id || n.id) !== idStr);
+      setUnreadCount(next.filter((n) => !n.read).length);
+      return next;
+    });
+    try {
+      const token = await getToken();
+      if (token) {
+        await fetch(`${API_URL}/notifications/${idStr}?role=${encodeURIComponent(partnerRole || 'vendor')}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch (_) {}
+  }, [partnerRole, getToken]);
+
+  const clearAllNotifications = useCallback(async () => {
+    setNotifications([]);
+    setUnreadCount(0);
+    try {
+      const token = await getToken();
+      if (token) {
+        await fetch(`${API_URL}/notifications?role=${encodeURIComponent(partnerRole || 'vendor')}`, {
+          method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` },
         });
       }
@@ -259,6 +293,8 @@ export function PartnerNotificationProvider({ children }) {
         loading,
         refreshNotifications,
         markAllRead,
+        deleteNotification,
+        clearAllNotifications,
       }}
     >
       {children}

@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Notifications from 'expo-notifications';
+import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import { useCart } from '../context/CartContext';
 
@@ -35,6 +37,7 @@ import FloatingNotificationBell from '../components/FloatingNotificationBell';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
+export const userNavRef = createNavigationContainerRef();
 
 function CustomBottomTabBar({ state, descriptors, navigation }) {
   const { totalItemCount } = useCart();
@@ -113,12 +116,21 @@ function CustomBottomTabBar({ state, descriptors, navigation }) {
 }
 
 function MainTabNavigator({ navigation }) {
+  const [activeTab, setActiveTab] = useState('HomeTab');
+
   return (
     <View style={{ flex: 1 }}>
       <Tab.Navigator
         tabBar={(props) => <CustomBottomTabBar {...props} />}
         screenOptions={{ headerShown: false }}
         backBehavior="history"
+        screenListeners={{
+          state: (e) => {
+            const st = e?.data?.state;
+            const current = st?.routes?.[st.index]?.name;
+            if (current) setActiveTab(current);
+          },
+        }}
       >
         <Tab.Screen name="HomeTab" component={HomeScreen} options={{ tabBarLabel: 'Home' }} />
         <Tab.Screen name="CatalogTab" component={CatalogScreen} options={{ tabBarLabel: 'Shop' }} />
@@ -128,14 +140,68 @@ function MainTabNavigator({ navigation }) {
         <Tab.Screen name="CartTab" component={CartScreen} options={{ tabBarLabel: 'Cart' }} />
         <Tab.Screen name="AccountTab" component={AccountScreen} options={{ tabBarLabel: 'Profile' }} />
       </Tab.Navigator>
-      <FloatingNotificationBell onOpenNotifications={() => navigation.navigate('Notifications')} />
+      <FloatingNotificationBell
+        visible={activeTab === 'HomeTab'}
+        onOpenNotifications={() => navigation.navigate('Notifications')}
+      />
     </View>
   );
 }
 
 export default function AppNavigator() {
+  const { isLoggedIn, loading } = useAuth();
+  const [navReady, setNavReady] = useState(false);
+  const pendingOpenNotificationsRef = useRef(false);
+
+  const flushPendingNotifNavigation = useCallback(() => {
+    if (!pendingOpenNotificationsRef.current || !navReady || loading || !isLoggedIn || !userNavRef.isReady()) {
+      return;
+    }
+    const routeName = userNavRef.getCurrentRoute()?.name;
+    if (!routeName || routeName === 'Splash' || routeName === 'Auth') {
+      return;
+    }
+    pendingOpenNotificationsRef.current = false;
+    if (routeName !== 'Notifications') {
+      userNavRef.navigate('Notifications');
+    }
+  }, [navReady, loading, isLoggedIn]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+
+    Notifications.getLastNotificationResponseAsync()
+      .then((res) => {
+        if (res) {
+          pendingOpenNotificationsRef.current = true;
+          flushPendingNotifNavigation();
+        }
+      })
+      .catch(() => {});
+
+    const sub = Notifications.addNotificationResponseReceivedListener(() => {
+      pendingOpenNotificationsRef.current = true;
+      flushPendingNotifNavigation();
+    });
+
+    return () => {
+      if (sub && typeof sub.remove === 'function') sub.remove();
+    };
+  }, [flushPendingNotifNavigation]);
+
+  useEffect(() => {
+    flushPendingNotifNavigation();
+  }, [flushPendingNotifNavigation]);
+
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      ref={userNavRef}
+      onReady={() => {
+        setNavReady(true);
+        flushPendingNotifNavigation();
+      }}
+      onStateChange={flushPendingNotifNavigation}
+    >
       <Stack.Navigator initialRouteName="Splash" screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Splash" component={SplashScreen} />
         <Stack.Screen name="Auth" component={AuthScreen} />

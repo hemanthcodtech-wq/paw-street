@@ -59,6 +59,7 @@ export function NotificationProvider({ children }) {
             orderId: notif.orderId || '',
             orderCode: notif.orderCode || '',
             type: notif.type || 'order_update',
+            recipientRole: notif.recipientRole || 'customer',
           },
           ...(Platform.OS === 'android' ? { channelId: 'order-updates' } : {}),
         },
@@ -121,6 +122,39 @@ export function NotificationProvider({ children }) {
       if (token) {
         await fetch(`${API_URL}/notifications/read-all?role=customer`, {
           method: 'PUT',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch (_) {}
+  }, []);
+
+  const deleteNotification = useCallback(async (notifId) => {
+    if (!notifId) return;
+    const idStr = String(notifId);
+    setNotifications((prev) => {
+      const next = prev.filter((n) => String(n._id || n.id) !== idStr);
+      setUnreadCount(next.filter((n) => !n.read).length);
+      return next;
+    });
+    try {
+      const token = await getToken();
+      if (token) {
+        await fetch(`${API_URL}/notifications/${idStr}?role=customer`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch (_) {}
+  }, []);
+
+  const clearAllNotifications = useCallback(async () => {
+    setNotifications([]);
+    setUnreadCount(0);
+    try {
+      const token = await getToken();
+      if (token) {
+        await fetch(`${API_URL}/notifications?role=customer`, {
+          method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` },
         });
       }
@@ -242,6 +276,8 @@ export function NotificationProvider({ children }) {
         loading,
         refreshNotifications,
         markAllRead,
+        deleteNotification,
+        clearAllNotifications,
       }}
     >
       {children}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,17 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  Animated,
+  PanResponder,
+  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNotifications } from '../context/NotificationContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
 
 const ICON_BY_TYPE = {
   order_confirmed: { name: 'checkmark-circle', color: '#16A34A', bg: '#DCFCE7' },
@@ -36,9 +41,108 @@ const formatNotifTime = (iso) => {
   }
 };
 
+function SwipeableNotificationCard({ item, onPress, onDismiss }) {
+  const translateX = useRef(new Animated.Value(0)).current;
+  const dismissedRef = useRef(false);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gs) =>
+        !dismissedRef.current && Math.abs(gs.dx) > 12 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.35,
+      onPanResponderMove: (_, gs) => {
+        translateX.setValue(gs.dx);
+      },
+      onPanResponderRelease: (_, gs) => {
+        const shouldDismiss = Math.abs(gs.dx) > 95 || Math.abs(gs.vx) > 0.65;
+        if (shouldDismiss) {
+          dismissedRef.current = true;
+          const dir = gs.dx >= 0 ? 1 : -1;
+          Animated.timing(translateX, {
+            toValue: dir * (SCREEN_WIDTH + 60),
+            duration: 180,
+            useNativeDriver: true,
+          }).start(() => {
+            onDismiss?.(item._id || item.id);
+          });
+        } else {
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            bounciness: 6,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(translateX, {
+          toValue: 0,
+          useNativeDriver: true,
+          bounciness: 6,
+        }).start();
+      },
+    })
+  ).current;
+
+  const visual = ICON_BY_TYPE[item.type] || {
+    name: 'notifications-outline',
+    color: '#D97706',
+    bg: '#FEF3C7',
+  };
+
+  return (
+    <View style={styles.swipeContainer}>
+      <View style={styles.swipeBg} pointerEvents="none">
+        <View style={styles.swipeBgSide}>
+          <Ionicons name="trash-outline" size={16} color="#DC2626" />
+          <Text style={styles.swipeBgText}>Clear</Text>
+        </View>
+        <View style={styles.swipeBgSide}>
+          <Text style={styles.swipeBgText}>Clear</Text>
+          <Ionicons name="trash-outline" size={16} color="#DC2626" />
+        </View>
+      </View>
+
+      <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
+        <TouchableOpacity
+          style={[styles.notifCard, !item.read && styles.notifCardUnread]}
+          activeOpacity={0.86}
+          onPress={onPress}
+        >
+          <View style={[styles.notifIconWrap, { backgroundColor: visual.bg }]}>
+            <Ionicons name={visual.name} size={20} color={visual.color} />
+          </View>
+          <View style={styles.notifTextCol}>
+            <View style={styles.notifTopRow}>
+              <Text style={styles.notifTitle} numberOfLines={2}>
+                {item.title}
+              </Text>
+              <Text style={styles.notifTime} numberOfLines={1}>
+                {formatNotifTime(item.createdAt)}
+              </Text>
+            </View>
+            {!!item.body && <Text style={styles.notifBody}>{item.body}</Text>}
+            <View style={styles.cardFooterRow}>
+              {(item.orderCode || item.orderId) ? (
+                <Text style={styles.viewOrderLink}>Tap to view in My Orders →</Text>
+              ) : <View />}
+              <Text style={styles.swipeHint}>Swipe left/right to clear</Text>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Animated.View>
+    </View>
+  );
+}
+
 export default function NotificationsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
-  const { notifications, unreadCount, loading, refreshNotifications, markAllRead } = useNotifications();
+  const {
+    notifications,
+    loading,
+    refreshNotifications,
+    markAllRead,
+    deleteNotification,
+    clearAllNotifications,
+  } = useNotifications();
   const [refreshing, setRefreshing] = useState(false);
 
   const loadAndMarkRead = useCallback(async () => {
@@ -59,27 +163,42 @@ export default function NotificationsScreen({ navigation }) {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => navigation.goBack()}
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('MainTabs', { screen: 'HomeTab' });
+            }
+          }}
           activeOpacity={0.8}
         >
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
 
-        <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Notifications</Text>
-          <Text style={styles.headerSub}>Order updates, rider tracking &amp; alerts</Text>
+        <View style={styles.headerTitleCol}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            Notifications
+          </Text>
+          <Text style={styles.headerSub} numberOfLines={1}>
+            Order updates, rider tracking &amp; alerts
+          </Text>
         </View>
 
-        {unreadCount > 0 && (
-          <TouchableOpacity style={styles.markReadBtn} onPress={markAllRead} activeOpacity={0.8}>
-            <Text style={styles.markReadText}>Mark Read</Text>
+        {notifications.length > 0 && (
+          <TouchableOpacity
+            style={styles.clearAllBtn}
+            onPress={clearAllNotifications}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="trash-outline" size={14} color="#DC2626" />
+            <Text style={styles.clearAllText}>Clear</Text>
           </TouchableOpacity>
         )}
       </View>
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 24, 32) }]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 28, 36) }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -106,41 +225,18 @@ export default function NotificationsScreen({ navigation }) {
             </Text>
           </View>
         ) : (
-          notifications.map((n, idx) => {
-            const visual = ICON_BY_TYPE[n.type] || {
-              name: 'notifications-outline',
-              color: '#D97706',
-              bg: '#FEF3C7',
-            };
-            return (
-              <TouchableOpacity
-                key={n._id || n.id || idx}
-                style={[styles.notifCard, !n.read && styles.notifCardUnread]}
-                activeOpacity={0.82}
-                onPress={() => {
-                  if (n.orderCode || n.orderId) {
-                    navigation.navigate('MainTabs', { screen: 'OrdersTab' });
-                  }
-                }}
-              >
-                <View style={[styles.notifIconWrap, { backgroundColor: visual.bg }]}>
-                  <Ionicons name={visual.name} size={20} color={visual.color} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.notifTopRow}>
-                    <Text style={styles.notifTitle} numberOfLines={1}>
-                      {n.title}
-                    </Text>
-                    <Text style={styles.notifTime}>{formatNotifTime(n.createdAt)}</Text>
-                  </View>
-                  {!!n.body && <Text style={styles.notifBody}>{n.body}</Text>}
-                  {(n.orderCode || n.orderId) ? (
-                    <Text style={styles.viewOrderLink}>Tap to view in My Orders →</Text>
-                  ) : null}
-                </View>
-              </TouchableOpacity>
-            );
-          })
+          notifications.map((n, idx) => (
+            <SwipeableNotificationCard
+              key={String(n._id || n.id || idx)}
+              item={n}
+              onDismiss={(id) => deleteNotification(id)}
+              onPress={() => {
+                if (n.orderCode || n.orderId) {
+                  navigation.navigate('MainTabs', { screen: 'OrdersTab' });
+                }
+              }}
+            />
+          ))
         )}
       </ScrollView>
     </SafeScreen>
@@ -151,7 +247,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 14,
     backgroundColor: '#FFFFFF',
@@ -167,33 +263,66 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+  },
+  headerTitleCol: {
+    flex: 1,
+    minWidth: 0,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '900',
     color: '#0F172A',
   },
   headerSub: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: '#64748B',
     marginTop: 1,
   },
-  markReadBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#FFFBEB',
+  clearAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: '#FECACA',
+    flexShrink: 0,
   },
-  markReadText: {
-    fontSize: 11,
+  clearAllText: {
+    fontSize: 12,
     fontWeight: '800',
-    color: '#B45309',
+    color: '#DC2626',
   },
   scrollContent: {
     padding: 16,
-    gap: 10,
+    gap: 12,
+  },
+  swipeContainer: {
+    position: 'relative',
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  swipeBg: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#FEE2E2',
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+  },
+  swipeBgSide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  swipeBgText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#DC2626',
   },
   emptyBox: {
     marginTop: 48,
@@ -246,10 +375,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
+    flexShrink: 0,
+  },
+  notifTextCol: {
+    flex: 1,
+    minWidth: 0,
   },
   notifTopRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 8,
   },
@@ -258,11 +392,14 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#0F172A',
     flex: 1,
+    flexShrink: 1,
   },
   notifTime: {
     fontSize: 10.5,
     fontWeight: '700',
     color: '#64748B',
+    flexShrink: 0,
+    marginTop: 2,
   },
   notifBody: {
     fontSize: 13,
@@ -270,10 +407,22 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 18,
   },
+  cardFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
   viewOrderLink: {
     fontSize: 11.5,
     fontWeight: '800',
     color: colors.primaryDark,
-    marginTop: 6,
+  },
+  swipeHint: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#94A3B8',
   },
 });

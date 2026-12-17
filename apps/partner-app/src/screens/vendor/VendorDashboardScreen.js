@@ -6,7 +6,6 @@ import { useVendor } from '../../context/VendorContext';
 import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import PartnerNotificationsModal from '../../components/PartnerNotificationsModal';
 import { checkOtaUpdate } from '../../utils/otaCheck';
 
 const toLocalDayKey = (val) => {
@@ -19,9 +18,8 @@ const toLocalDayKey = (val) => {
 export default function VendorDashboardScreen({ navigation }) {
   const { partnerUser } = usePartnerAuth();
   const { isStoreOpen, toggleStoreStatus, vendorOrders, products, refreshVendorData } = useVendor();
-  const { notifications, unreadCount, markAllRead, refreshNotifications } = usePartnerNotifications();
+  const { unreadCount } = usePartnerNotifications();
   const [refreshing, setRefreshing] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
 
   const todayKey = toLocalDayKey(new Date());
 
@@ -92,11 +90,7 @@ export default function VendorDashboardScreen({ navigation }) {
 
           <TouchableOpacity
             style={styles.notifBellBtn}
-            onPress={() => {
-              setNotifOpen(true);
-              refreshNotifications({ triggerLocalForNew: false });
-              if (unreadCount > 0) markAllRead();
-            }}
+            onPress={() => navigation.navigate('PartnerNotifications')}
             activeOpacity={0.85}
           >
             <Ionicons name="notifications-outline" size={20} color={colors.textPrimary} />
@@ -183,14 +177,6 @@ export default function VendorDashboardScreen({ navigation }) {
 
       <View style={{ height: 40 }} />
     </ScrollView>
-
-      <PartnerNotificationsModal
-        visible={notifOpen}
-        onClose={() => setNotifOpen(false)}
-        notifications={notifications}
-        accentColor={colors.vendor}
-        onPressItem={() => navigation.navigate('OrdersTab')}
-      />
     </SafeScreen>
   );
 }

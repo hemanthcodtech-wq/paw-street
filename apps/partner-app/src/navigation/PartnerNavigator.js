@@ -1,12 +1,17 @@
-import React from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, StatusBar as RNStatusBar } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePartnerAuth } from '../context/PartnerAuthContext';
 import { colors } from '../theme/colors';
+
+let Notifications = null;
+try {
+  Notifications = require('expo-notifications');
+} catch (_) {}
 
 // Screens
 import SplashScreen from '../screens/SplashScreen';
@@ -28,9 +33,11 @@ import ActiveDeliveryScreen from '../screens/delivery/ActiveDeliveryScreen';
 import DeliveryHistoryScreen from '../screens/delivery/DeliveryHistoryScreen';
 import DeliveryWalletScreen from '../screens/delivery/DeliveryWalletScreen';
 import DeliveryProfileScreen from '../screens/delivery/DeliveryProfileScreen';
+import PartnerNotificationsScreen from '../screens/PartnerNotificationsScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
+export const partnerNavRef = createNavigationContainerRef();
 
 function CustomPartnerTabBar({ state, descriptors, navigation, activeThemeColor }) {
   const insets = useSafeAreaInsets();
@@ -132,8 +139,66 @@ function MainRoleTabs() {
 }
 
 export default function PartnerNavigator() {
+  const { isLoggedIn, loading } = usePartnerAuth();
+  const [navReady, setNavReady] = useState(false);
+  const pendingOpenNotificationsRef = useRef(false);
+
+  const flushPendingNotifNavigation = useCallback(() => {
+    if (!pendingOpenNotificationsRef.current || !navReady || loading || !isLoggedIn || !partnerNavRef.isReady()) {
+      return;
+    }
+    const routeName = partnerNavRef.getCurrentRoute()?.name;
+    if (!routeName || ['Splash', 'PartnerWelcome', 'VendorAuth', 'DeliveryAuth'].includes(routeName)) {
+      return;
+    }
+    pendingOpenNotificationsRef.current = false;
+    if (routeName !== 'PartnerNotifications') {
+      partnerNavRef.navigate('PartnerNotifications');
+    }
+  }, [navReady, loading, isLoggedIn]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !Notifications) return;
+
+    if (typeof Notifications.getLastNotificationResponseAsync === 'function') {
+      Notifications.getLastNotificationResponseAsync()
+        .then((res) => {
+          if (res) {
+            pendingOpenNotificationsRef.current = true;
+            flushPendingNotifNavigation();
+          }
+        })
+        .catch(() => {});
+    }
+
+    let sub = null;
+    if (typeof Notifications.addNotificationResponseReceivedListener === 'function') {
+      try {
+        sub = Notifications.addNotificationResponseReceivedListener(() => {
+          pendingOpenNotificationsRef.current = true;
+          flushPendingNotifNavigation();
+        });
+      } catch (_) {}
+    }
+
+    return () => {
+      if (sub && typeof sub.remove === 'function') sub.remove();
+    };
+  }, [flushPendingNotifNavigation]);
+
+  useEffect(() => {
+    flushPendingNotifNavigation();
+  }, [flushPendingNotifNavigation]);
+
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      ref={partnerNavRef}
+      onReady={() => {
+        setNavReady(true);
+        flushPendingNotifNavigation();
+      }}
+      onStateChange={flushPendingNotifNavigation}
+    >
       <Stack.Navigator initialRouteName="Splash" screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Splash" component={SplashScreen} />
         <Stack.Screen name="PartnerWelcome" component={PartnerWelcomeScreen} />
@@ -145,6 +210,7 @@ export default function PartnerNavigator() {
         <Stack.Screen name="VendorAddProduct" component={VendorAddProductScreen} />
         <Stack.Screen name="VendorPetVan" component={VendorPetVanScreen} />
         <Stack.Screen name="ActiveDelivery" component={ActiveDeliveryScreen} />
+        <Stack.Screen name="PartnerNotifications" component={PartnerNotificationsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

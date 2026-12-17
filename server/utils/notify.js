@@ -148,6 +148,7 @@ async function dispatchNotification({
         orderId: doc.orderId ? doc.orderId.toString() : '',
         orderCode: doc.orderCode,
         type,
+        recipientRole,
       },
     });
 
