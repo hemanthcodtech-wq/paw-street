@@ -11,6 +11,7 @@ import { DeliveryProvider } from './src/context/DeliveryContext';
 import PartnerNavigator from './src/navigation/PartnerNavigator';
 import DeviceFrame from './src/components/DeviceFrame';
 import BrandedAlertHost from './src/components/BrandedAlertHost';
+import RazorpayModalHost from './src/components/RazorpayModalHost';
 import { colors } from './src/theme/colors';
 import { checkOtaUpdate } from './src/utils/otaCheck';
 
@@ -85,6 +86,7 @@ export default function App() {
             <DeliveryProvider>
               <DeviceFrame isDark={false}>
                 <PartnerNavigator />
+                <RazorpayModalHost />
                 <BrandedAlertHost />
                 <StatusBar style="dark" />
               </DeviceFrame>

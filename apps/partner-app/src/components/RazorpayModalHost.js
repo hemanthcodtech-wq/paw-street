@@ -1,0 +1,230 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Modal,
+  View,
+  Text,
+  TouchableOpacity,
+  ActivityIndicator,
+  StyleSheet,
+  Platform,
+  UIManager,
+  NativeModules,
+  TurboModuleRegistry,
+  Linking,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors } from '../theme/colors';
+
+let CachedWebView = undefined;
+
+/**
+ * Safely resolves react-native-webview only when the native RNCWebView bridge
+ * is compiled into the binary (returns null on web or older APK builds so OTA stays safe).
+ */
+export function getNativeWebView() {
+  if (CachedWebView !== undefined) return CachedWebView;
+  if (Platform.OS === 'web') {
+    CachedWebView = null;
+    return null;
+  }
+  try {
+    const hasNativeBridge =
+      Boolean(UIManager?.getViewManagerConfig?.('RNCWebView')) ||
+      Boolean(NativeModules?.RNCWebViewModule) ||
+      Boolean(NativeModules?.RNCWebView) ||
+      Boolean(TurboModuleRegistry?.get?.('RNCWebViewModule'));
+    if (!hasNativeBridge) {
+      CachedWebView = null;
+      return null;
+    }
+    const mod = require('react-native-webview');
+    CachedWebView = mod?.WebView || mod?.default || null;
+  } catch (_) {
+    CachedWebView = null;
+  }
+  return CachedWebView;
+}
+
+let activeListener = null;
+let pendingResolver = null;
+
+/**
+ * Opens the hosted Razorpay checkout page inside an in-app full-screen Modal.
+ */
+export function openInAppRazorpay(session) {
+  return new Promise((resolve) => {
+    if (!activeListener) {
+      resolve({ status: 'unavailable' });
+      return;
+    }
+    pendingResolver = resolve;
+    activeListener(session);
+  });
+}
+
+const finishActiveSession = (result) => {
+  const res = pendingResolver;
+  pendingResolver = null;
+  if (activeListener) activeListener(null);
+  if (typeof res === 'function') res(result);
+};
+
+export default function RazorpayModalHost() {
+  const insets = useSafeAreaInsets();
+  const [session, setSession] = useState(null);
+  const [pageLoading, setPageLoading] = useState(true);
+
+  useEffect(() => {
+    activeListener = (nextSession) => {
+      setPageLoading(Boolean(nextSession));
+      setSession(nextSession);
+    };
+    return () => {
+      activeListener = null;
+      if (pendingResolver) {
+        const r = pendingResolver;
+        pendingResolver = null;
+        r({ status: 'dismissed' });
+      }
+    };
+  }, []);
+
+  const WebViewComp = getNativeWebView();
+  if (!session || !WebViewComp) return null;
+
+  const handleClose = () => {
+    finishActiveSession({ status: 'dismissed' });
+  };
+
+  const handleMessage = (event) => {
+    try {
+      const payload = JSON.parse(event?.nativeEvent?.data || '{}');
+      if (payload.status === 'paid') {
+        finishActiveSession(payload);
+      } else if (payload.status === 'dismissed') {
+        finishActiveSession({ status: 'dismissed' });
+      }
+    } catch (_) {}
+  };
+
+  const handleNavIntercept = (req) => {
+    const url = String(req?.url || '');
+    if (!url || url.startsWith('http://') || url.startsWith('https://') || url.startsWith('about:') || url.startsWith('blob:')) {
+      return true;
+    }
+    if (url.startsWith('pawnearpartner://')) {
+      finishActiveSession({ status: 'redirect_done' });
+      return false;
+    }
+    Linking.openURL(url).catch(() => {});
+    return false;
+  };
+
+  return (
+    <Modal
+      visible={Boolean(session)}
+      animationType="slide"
+      onRequestClose={handleClose}
+    >
+      <View style={[styles.container, { paddingTop: Math.max(insets.top, 12), paddingBottom: insets.bottom }]}>
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <Ionicons name="shield-checkmark" size={20} color="#16A34A" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle} numberOfLines={1}>Razorpay Secure Checkout</Text>
+              <Text style={styles.headerSub} numberOfLines={1}>
+                {session.description || 'Paws Near Partner Subscription'}
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity onPress={handleClose} style={styles.closeBtn} activeOpacity={0.8}>
+            <Ionicons name="close" size={20} color="#0F172A" />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.webWrap}>
+          {pageLoading && (
+            <View style={styles.loaderOverlay}>
+              <ActivityIndicator size="large" color={colors.primaryDark} />
+              <Text style={styles.loaderText}>Loading Razorpay inside Paws Near Partner...</Text>
+            </View>
+          )}
+          <WebViewComp
+            source={{ uri: session.checkoutUrl }}
+            javaScriptEnabled
+            domStorageEnabled
+            sharedCookiesEnabled
+            thirdPartyCookiesEnabled
+            originWhitelist={['*']}
+            mixedContentMode="compatibility"
+            onLoadEnd={() => setPageLoading(false)}
+            onMessage={handleMessage}
+            onShouldStartLoadWithRequest={handleNavIntercept}
+            style={{ flex: 1, backgroundColor: '#FAF7F2' }}
+          />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    gap: 10,
+  },
+  headerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  headerSub: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  webWrap: {
+    flex: 1,
+    position: 'relative',
+    backgroundColor: '#FAF7F2',
+  },
+  loaderOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 10,
+    backgroundColor: '#FAF7F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  loaderText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
+  },
+});

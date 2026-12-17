@@ -308,9 +308,19 @@ router.get('/checkout-page', (req, res) => {
       });
       const d = await r.json();
       if (d && d.success) {
-        document.getElementById('status').innerHTML = '<span class="ok">✅ Subscription Activated! Return to Paw Near Partner App.</span>';
+        document.getElementById('status').innerHTML = '<span class="ok">✅ Subscription Activated! Returning to Paws Near Partner...</span>';
         document.getElementById('payBtn').style.display = 'none';
-        if (returnUrl) setTimeout(() => { window.location.href = returnUrl; }, 800);
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            status: 'paid',
+            subscription: d.subscription || null,
+            razorpayOrderId: rzpResp.razorpay_order_id,
+            razorpayPaymentId: rzpResp.razorpay_payment_id,
+            razorpaySignature: rzpResp.razorpay_signature
+          }));
+        } else if (returnUrl) {
+          setTimeout(() => { window.location.href = returnUrl; }, 500);
+        }
       } else {
         document.getElementById('status').innerHTML = '<span class="err">' + ((d && d.message) || 'Activation failed') + '</span>';
       }
@@ -324,7 +334,7 @@ router.get('/checkout-page', (req, res) => {
         key: ${JSON.stringify(String(keyId || ''))},
         amount: ${Math.round(Number(amount) || 0)},
         currency: 'INR',
-        name: 'PAW NEAR Pet Care',
+        name: 'PAWS NEAR Pet Care',
         description: ${JSON.stringify(String(planName || 'Pet-for-Sale Subscription'))},
         order_id: ${JSON.stringify(String(orderId || ''))},
         prefill: {
@@ -332,12 +342,20 @@ router.get('/checkout-page', (req, res) => {
           email: ${JSON.stringify(String(email || ''))},
           contact: ${JSON.stringify(String(phone || ''))}
         },
+        theme: { color: '#F59E0B' },
         handler: activateSub,
         modal: {
           ondismiss: function() {
             document.getElementById('status').innerText = 'Payment cancelled. Tap below to retry.';
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ status: 'dismissed' }));
+            }
           }
         }
+      });
+      rzp.on('payment.failed', function(resp) {
+        const msg = (resp && resp.error && resp.error.description) || 'Payment failed. Please retry.';
+        document.getElementById('status').innerHTML = '<span class="err">' + msg + '</span>';
       });
       rzp.open();
     }

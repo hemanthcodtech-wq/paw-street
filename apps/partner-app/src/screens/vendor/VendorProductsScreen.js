@@ -8,7 +8,7 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 import { checkOtaUpdate } from '../../utils/otaCheck';
-import PetSaleSubscriptionModal, {
+import {
   fetchPetSaleSubscriptionStatus,
   formatSubDate,
 } from '../../components/PetSaleSubscriptionModal';
@@ -97,8 +97,6 @@ export default function VendorProductsScreen({ navigation }) {
   const [reqNote, setReqNote] = useState('');
   const [submittingReq, setSubmittingReq] = useState(false);
   const [petSubStatus, setPetSubStatus] = useState(null);
-  const [subModalVisible, setSubModalVisible] = useState(false);
-  const [pendingAfterSub, setPendingAfterSub] = useState(null);
 
   const loadVendorRequests = async () => {
     try {
@@ -330,8 +328,10 @@ export default function VendorProductsScreen({ navigation }) {
       const fresh = await loadPetSub();
       const isAct = fresh ? fresh.hasActiveSubscription : petSubStatus?.hasActiveSubscription;
       if (!isAct) {
-        setPendingAfterSub({ type: 'add' });
-        setSubModalVisible(true);
+        navigation.navigate('PetSaleSubscription', {
+          nextAction: 'add',
+          initialStatus: fresh || petSubStatus,
+        });
         return;
       }
       navigation.navigate('VendorAddProduct', { mode: 'pets' });
@@ -362,8 +362,11 @@ export default function VendorProductsScreen({ navigation }) {
       const fresh = await loadPetSub();
       const isAct = fresh ? fresh.hasActiveSubscription : petSubStatus?.hasActiveSubscription;
       if (!isAct) {
-        setPendingAfterSub({ type: 'edit', item });
-        setSubModalVisible(true);
+        navigation.navigate('PetSaleSubscription', {
+          nextAction: 'edit',
+          product: item,
+          initialStatus: fresh || petSubStatus,
+        });
         return;
       }
     }
@@ -599,8 +602,10 @@ export default function VendorProductsScreen({ navigation }) {
           </View>
           <TouchableOpacity
             onPress={() => {
-              setPendingAfterSub(null);
-              setSubModalVisible(true);
+              navigation.navigate('PetSaleSubscription', {
+                nextAction: 'manage',
+                initialStatus: petSubStatus,
+              });
             }}
             style={{
               backgroundColor: petSubStatus?.hasActiveSubscription ? '#FFFFFF' : '#DC2626',
@@ -779,27 +784,6 @@ export default function VendorProductsScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-
-      <PetSaleSubscriptionModal
-        visible={subModalVisible}
-        partnerUser={partnerUser}
-        initialStatus={petSubStatus}
-        onClose={() => {
-          setSubModalVisible(false);
-          setPendingAfterSub(null);
-        }}
-        onActivated={(nextStatus) => {
-          setPetSubStatus(nextStatus);
-          setSubModalVisible(false);
-          const pending = pendingAfterSub;
-          setPendingAfterSub(null);
-          if (pending?.type === 'add') {
-            navigation.navigate('VendorAddProduct', { mode: 'pets' });
-          } else if (pending?.type === 'edit' && pending.item) {
-            navigation.navigate('VendorAddProduct', { product: pending.item, mode: 'pets' });
-          }
-        }}
-      />
     </View>
       {/* Category Filter Dropdown */}
       <Modal visible={catModalOpen} transparent animationType="fade" onRequestClose={() => setCatModalOpen(false)}>
@@ -981,27 +965,6 @@ export default function VendorProductsScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-
-      <PetSaleSubscriptionModal
-        visible={subModalVisible}
-        partnerUser={partnerUser}
-        initialStatus={petSubStatus}
-        onClose={() => {
-          setSubModalVisible(false);
-          setPendingAfterSub(null);
-        }}
-        onActivated={(nextStatus) => {
-          setPetSubStatus(nextStatus);
-          setSubModalVisible(false);
-          const pending = pendingAfterSub;
-          setPendingAfterSub(null);
-          if (pending?.type === 'add') {
-            navigation.navigate('VendorAddProduct', { mode: 'pets' });
-          } else if (pending?.type === 'edit' && pending.item) {
-            navigation.navigate('VendorAddProduct', { product: pending.item, mode: 'pets' });
-          }
-        }}
-      />
     </SafeScreen>
   );
 }

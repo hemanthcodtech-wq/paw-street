@@ -12,6 +12,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
+import { getNativeWebView, openInAppRazorpay } from './RazorpayModalHost';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -38,6 +39,97 @@ export const fetchPetSaleSubscriptionStatus = async () => {
   });
   const data = await res.json().catch(() => null);
   return data?.success ? data : null;
+};
+
+/**
+ * Executes subscription order creation + In-App Razorpay WebView checkout (with WebBrowser fallback
+ * only on older native APKs lacking RNCWebView) and returns the refreshed subscription status.
+ */
+export const payAndActivateSubscriptionPlan = async ({ plan, partnerUser }) => {
+  const token = await getPartnerToken();
+  if (!token) {
+    throw new Error('Please log in again as vendor.');
+  }
+
+  const orderRes = await fetch(`${API_BASE_URL}/subscriptions/create-order`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ planId: plan._id }),
+  });
+  const orderData = await orderRes.json();
+  if (!orderRes.ok || !orderData?.success) {
+    throw new Error(orderData?.message || 'Could not start subscription payment.');
+  }
+
+  if (orderData.isFreePlan || orderData.isSimulated) {
+    const verRes = await fetch(`${API_BASE_URL}/subscriptions/verify-and-activate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        planId: plan._id,
+        razorpayOrderId: orderData.order.id,
+        razorpayPaymentId: `pay_partner_${Date.now()}`,
+        razorpaySignature: 'verified',
+      }),
+    });
+    const verData = await verRes.json();
+    if (!verRes.ok || !verData?.success) {
+      throw new Error(verData?.message || 'Could not activate subscription.');
+    }
+    const refreshed = await fetchPetSaleSubscriptionStatus();
+    return {
+      activated: true,
+      message: verData.message || 'Subscription activated! You can now add & display Pets for Sale.',
+      statusData: refreshed || { hasActiveSubscription: true, subscription: verData.subscription },
+    };
+  }
+
+  const returnUrl = 'pawnearpartner://subscription-done';
+  const params = new URLSearchParams({
+    orderId: orderData.order.id,
+    keyId: orderData.keyId || orderData.key || '',
+    amount: String(orderData.order.amount || 0),
+    planId: plan._id,
+    planName: plan.name,
+    token,
+    storeName: partnerUser?.storeName || partnerUser?.name || 'Partner',
+    email: partnerUser?.email || '',
+    phone: partnerUser?.phone || '',
+    returnUrl,
+  });
+  const checkoutUrl = `${API_BASE_URL}/subscriptions/checkout-page?${params.toString()}`;
+
+  let modalResult = null;
+  if (getNativeWebView()) {
+    modalResult = await openInAppRazorpay({
+      checkoutUrl,
+      description: `${plan.name} • ₹${plan.price}`,
+      amount: plan.price,
+    });
+  } else {
+    try {
+      await WebBrowser.openAuthSessionAsync(checkoutUrl, returnUrl);
+    } catch (_) {
+      await WebBrowser.openBrowserAsync(checkoutUrl);
+    }
+  }
+
+  const refreshed = await fetchPetSaleSubscriptionStatus();
+  const isActivated = Boolean(refreshed?.hasActiveSubscription || modalResult?.status === 'paid');
+  return {
+    activated: isActivated,
+    dismissed: modalResult?.status === 'dismissed' && !isActivated,
+    message: isActivated
+      ? `Valid until ${formatSubDate(refreshed?.subscription?.endDate || modalResult?.subscription?.endDate)}`
+      : 'Payment was not completed yet. Tap Subscribe & Pay to retry.',
+    statusData: refreshed,
+  };
 };
 
 export default function PetSaleSubscriptionModal({
@@ -79,72 +171,13 @@ export default function PetSaleSubscriptionModal({
     if (payingPlanId) return;
     setPayingPlanId(plan._id);
     try {
-      const token = await getPartnerToken();
-      if (!token) {
-        Alert.alert('Login Required', 'Please log in again as vendor.');
-        return;
-      }
-
-      const orderRes = await fetch(`${API_BASE_URL}/subscriptions/create-order`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ planId: plan._id }),
-      });
-      const orderData = await orderRes.json();
-      if (!orderRes.ok || !orderData?.success) {
-        Alert.alert('Error', orderData?.message || 'Could not start subscription payment.');
-        return;
-      }
-
-      if (orderData.isFreePlan || orderData.isSimulated) {
-        const verRes = await fetch(`${API_BASE_URL}/subscriptions/verify-and-activate`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            planId: plan._id,
-            razorpayOrderId: orderData.order.id,
-            razorpayPaymentId: `pay_partner_${Date.now()}`,
-            razorpaySignature: 'verified',
-          }),
-        });
-        const verData = await verRes.json();
-        if (!verRes.ok || !verData?.success) {
-          Alert.alert('Activation Failed', verData?.message || 'Could not activate subscription.');
-          return;
-        }
-        const refreshed = await fetchPetSaleSubscriptionStatus();
-        Alert.alert('Subscription Active!', verData.message || 'You can now add & display Pets for Sale!');
-        onActivated?.(refreshed || { hasActiveSubscription: true, subscription: verData.subscription, plans });
-        return;
-      }
-
-      const params = new URLSearchParams({
-        orderId: orderData.order.id,
-        keyId: orderData.keyId || orderData.key || '',
-        amount: String(orderData.order.amount || 0),
-        planId: plan._id,
-        planName: plan.name,
-        token,
-        storeName: partnerUser?.storeName || partnerUser?.name || 'Partner',
-        email: partnerUser?.email || '',
-        phone: partnerUser?.phone || '',
-      });
-      const checkoutUrl = `${API_BASE_URL}/subscriptions/checkout-page?${params.toString()}`;
-      await WebBrowser.openBrowserAsync(checkoutUrl);
-
-      const refreshed = await fetchPetSaleSubscriptionStatus();
-      if (refreshed?.hasActiveSubscription) {
-        Alert.alert('Subscription Activated!', `Valid until ${formatSubDate(refreshed.subscription?.endDate)}`);
-        onActivated?.(refreshed);
-      } else {
-        setStatusData(refreshed || statusData);
-        Alert.alert('Payment Pending', 'Payment was not completed yet. Tap Subscribe again once ready.');
+      const result = await payAndActivateSubscriptionPlan({ plan, partnerUser });
+      if (result.statusData) setStatusData(result.statusData);
+      if (result.activated) {
+        Alert.alert('Subscription Activated!', result.message);
+        onActivated?.(result.statusData || { hasActiveSubscription: true, plans });
+      } else if (!result.dismissed) {
+        Alert.alert('Payment Pending', result.message);
       }
     } catch (err) {
       Alert.alert('Payment Error', err.message || 'Could not process subscription payment.');

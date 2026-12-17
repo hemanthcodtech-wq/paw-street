@@ -21,7 +21,7 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/geocoding';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import PetSaleSubscriptionModal, {
+import {
   fetchPetSaleSubscriptionStatus,
   formatSubDate,
 } from '../../components/PetSaleSubscriptionModal';
@@ -313,15 +313,18 @@ export default function VendorAddProductScreen({ navigation, route }) {
         : ''
   );
   const [petSubStatus, setPetSubStatus] = useState(null);
-  const [subModalVisible, setSubModalVisible] = useState(false);
 
   useEffect(() => {
-    if (isPetSaleSelected && mode !== 'services') {
+    if (!isPetSaleSelected || mode === 'services') return undefined;
+    const syncSub = () => {
       fetchPetSaleSubscriptionStatus()
         .then((s) => { if (s) setPetSubStatus(s); })
         .catch(() => {});
-    }
-  }, [isPetSaleSelected, mode]);
+    };
+    syncSub();
+    const unsub = navigation.addListener('focus', syncSub);
+    return unsub;
+  }, [navigation, isPetSaleSelected, mode]);
 
   // Service state
   const defaultServiceCat = route?.params?.defaultServiceCategory;
@@ -602,7 +605,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
       const freshSub = await fetchPetSaleSubscriptionStatus().catch(() => petSubStatus);
       if (freshSub) setPetSubStatus(freshSub);
       if (!freshSub?.hasActiveSubscription) {
-        setSubModalVisible(true);
+        navigation.navigate('PetSaleSubscription', {
+          nextAction: 'back',
+          initialStatus: freshSub || petSubStatus,
+        });
         return;
       }
       if (!price.trim() || !breed.trim() || !ageYears.trim()) {
@@ -865,7 +871,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
       navigation.goBack();
     } catch (e) {
       if (/subscription/i.test(e?.message || '')) {
-        setSubModalVisible(true);
+        navigation.navigate('PetSaleSubscription', {
+          nextAction: 'back',
+          initialStatus: petSubStatus,
+        });
       } else {
         Alert.alert('Error', e.message || 'Could not save.');
       }
@@ -957,7 +966,12 @@ export default function VendorAddProductScreen({ navigation, route }) {
             <>
               {petSubStatus && !petSubStatus.hasActiveSubscription && (
                 <TouchableOpacity
-                  onPress={() => setSubModalVisible(true)}
+                  onPress={() =>
+                    navigation.navigate('PetSaleSubscription', {
+                      nextAction: 'back',
+                      initialStatus: petSubStatus,
+                    })
+                  }
                   style={{
                     backgroundColor: '#FEF2F2',
                     borderWidth: 1,
@@ -2023,17 +2037,6 @@ export default function VendorAddProductScreen({ navigation, route }) {
           </View>
         </TouchableOpacity>
       </Modal>
-
-      <PetSaleSubscriptionModal
-        visible={subModalVisible}
-        partnerUser={partnerUser}
-        initialStatus={petSubStatus}
-        onClose={() => setSubModalVisible(false)}
-        onActivated={(nextStatus) => {
-          setPetSubStatus(nextStatus);
-          setSubModalVisible(false);
-        }}
-      />
     </SafeScreen>
   );
 }
