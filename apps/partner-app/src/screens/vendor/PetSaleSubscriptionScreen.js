@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import SafeScreen from '../../components/SafeScreen';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
+import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import {
   fetchPetSaleSubscriptionStatus,
   formatSubDate,
@@ -21,6 +22,7 @@ import { colors } from '../../theme/colors';
 
 export default function PetSaleSubscriptionScreen({ navigation, route }) {
   const { partnerUser } = usePartnerAuth();
+  const { refreshNotifications } = usePartnerNotifications();
   const nextAction = route?.params?.nextAction || null; // 'add' | 'edit' | 'back' | 'manage'
   const editProduct = route?.params?.product || null;
 
@@ -71,6 +73,7 @@ export default function PetSaleSubscriptionScreen({ navigation, route }) {
       if (result.statusData) setStatusData(result.statusData);
 
       if (result.activated) {
+        refreshNotifications?.({ triggerLocalForNew: true }).catch(() => {});
         Alert.alert(
           'Subscription Activated!',
           `${result.message}\n\nYou can now upload & list Pets for Sale until your subscription ends.`,

@@ -7,6 +7,7 @@ const SubscriptionPlan = require('../models/SubscriptionPlan');
 const VendorSubscription = require('../models/VendorSubscription');
 const Vendor = require('../models/Vendor');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const { dispatchNotification } = require('../utils/notify');
 const {
   parseCalendarDateBoundary,
   calculateSubscriptionEndDate,
@@ -253,9 +254,22 @@ router.post('/verify-and-activate', protect, authorizeRoles('vendor', 'admin'), 
       }
     });
 
+    const io = req.app.get('io');
+    const endLabel = endDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    dispatchNotification({
+      io,
+      recipientUserId: vendor.user || vendor.owner || req.user?._id || null,
+      recipientEmail: vendor.email || req.user?.email || '',
+      recipientRole: 'vendor',
+      vendorId: vendor._id,
+      title: 'Pet-for-Sale Subscription Activated!',
+      body: `Your "${plan.name}" plan (₹${Number(plan.price) || 0}) is active until ${endLabel}. You can now add & list Pets for Sale.`,
+      type: 'subscription_activated',
+    }).catch(() => {});
+
     res.status(201).json({
       success: true,
-      message: `Subscription "${plan.name}" activated until ${endDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}!`,
+      message: `Subscription "${plan.name}" activated until ${endLabel}!`,
       subscription
     });
   } catch (err) {
@@ -537,6 +551,21 @@ router.post('/admin/assign', protect, authorizeRoles('admin'), async (req, res) 
         paidAt: now
       }
     });
+
+    if (subStatus === 'active') {
+      const io = req.app.get('io');
+      const endLabel = end.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      dispatchNotification({
+        io,
+        recipientUserId: vendor.user || vendor.owner || null,
+        recipientEmail: vendor.email || '',
+        recipientRole: 'vendor',
+        vendorId: vendor._id,
+        title: 'Pet-for-Sale Subscription Activated!',
+        body: `Your "${sub.planName}" plan is active until ${endLabel}. You can now add & list Pets for Sale.`,
+        type: 'subscription_activated',
+      }).catch(() => {});
+    }
 
     res.status(201).json({ success: true, message: `Subscription granted to ${vendor.storeName}!`, subscription: sub });
   } catch (err) {

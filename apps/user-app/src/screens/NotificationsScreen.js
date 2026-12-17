@@ -49,6 +49,7 @@ function SwipeableNotificationCard({ item, onPress, onDismiss }) {
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, gs) =>
         !dismissedRef.current && Math.abs(gs.dx) > 12 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.35,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, gs) => {
         translateX.setValue(gs.dx);
       },
@@ -191,7 +192,7 @@ export default function NotificationsScreen({ navigation }) {
             activeOpacity={0.8}
           >
             <Ionicons name="trash-outline" size={14} color="#DC2626" />
-            <Text style={styles.clearAllText}>Clear</Text>
+            <Text style={styles.clearAllText}>Clear All</Text>
           </TouchableOpacity>
         )}
       </View>

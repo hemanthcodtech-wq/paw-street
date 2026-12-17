@@ -27,6 +27,7 @@ const ICON_BY_TYPE = {
   rider_started: { name: 'navigate', color: '#7C3AED', bg: '#EDE9FE' },
   rider_arrived: { name: 'location', color: '#059669', bg: '#D1FAE5' },
   order_cancelled: { name: 'close-circle', color: '#DC2626', bg: '#FEE2E2' },
+  subscription_activated: { name: 'ribbon', color: '#D97706', bg: '#FEF3C7' },
 };
 
 const formatNotifTime = (iso) => {
@@ -51,6 +52,7 @@ function SwipeablePartnerNotifCard({ item, accentColor, onPress, onDismiss }) {
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, gs) =>
         !dismissedRef.current && Math.abs(gs.dx) > 12 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.35,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, gs) => {
         translateX.setValue(gs.dx);
       },
@@ -123,7 +125,9 @@ function SwipeablePartnerNotifCard({ item, accentColor, onPress, onDismiss }) {
             </View>
             {!!item.body && <Text style={styles.cardBody}>{item.body}</Text>}
             <View style={styles.footerRow}>
-              {(item.orderCode || item.orderId) ? (
+              {item.type === 'subscription_activated' ? (
+                <Text style={[styles.viewLink, { color: accentColor }]}>Tap to view Pets for Sale →</Text>
+              ) : (item.orderCode || item.orderId) ? (
                 <Text style={[styles.viewLink, { color: accentColor }]}>Tap to view orders →</Text>
               ) : <View />}
               <Text style={styles.swipeHint}>Swipe left/right to clear</Text>
@@ -200,7 +204,7 @@ export default function PartnerNotificationsScreen({ navigation }) {
             activeOpacity={0.8}
           >
             <Ionicons name="trash-outline" size={14} color="#DC2626" />
-            <Text style={styles.clearAllText}>Clear</Text>
+            <Text style={styles.clearAllText}>Clear All</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -243,7 +247,9 @@ export default function PartnerNotificationsScreen({ navigation }) {
               accentColor={accentColor}
               onDismiss={(id) => deleteNotification(id)}
               onPress={() => {
-                if (n.orderCode || n.orderId) {
+                if (n.type === 'subscription_activated') {
+                  navigation.navigate('MainTabs', { screen: 'ProductsTab' });
+                } else if (n.orderCode || n.orderId) {
                   navigation.navigate('MainTabs', { screen: targetTab });
                 }
               }}
