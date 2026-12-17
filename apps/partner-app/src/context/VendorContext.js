@@ -269,14 +269,16 @@ export function VendorProvider({ children }) {
   };
 
   const updateOrderStatus = async (orderId, newStatus) => {
+    const normalizedNext = String(newStatus || '').toLowerCase() === 'delivered' ? 'delivered' : String(newStatus || '').toLowerCase();
     setVendorOrders((prev) =>
       prev.map((ord) =>
         ord.id === orderId || ord._id === orderId
           ? {
               ...ord,
               status: newStatus,
-              orderStatus: newStatus === 'Delivered' ? 'delivered' : ord.orderStatus,
-              ...(newStatus === 'Delivered' && ord.boardingDetails
+              rawStatus: normalizedNext || ord.rawStatus,
+              orderStatus: normalizedNext || ord.orderStatus,
+              ...(normalizedNext === 'delivered' && ord.boardingDetails
                 ? { boardingDetails: { ...ord.boardingDetails, checkedOut: true } }
                 : {}),
             }

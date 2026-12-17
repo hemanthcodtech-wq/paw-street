@@ -29,9 +29,12 @@ const ASSIGNED_STATUSES = [
 
 const DELIVERED_STATUSES = ['delivered', 'completed'];
 const CANCELLED_STATUSES = ['cancelled', 'rejected'];
+const PENDING_RAW_STATUSES = ['', 'placed', 'pending', 'new'];
 
 const getRawStatus = (order) =>
   String(order?.rawStatus || order?.orderStatus || order?.status || '').toLowerCase();
+
+const isOrderPending = (raw) => PENDING_RAW_STATUSES.includes(raw);
 
 const isOrderAssigned = (order, raw) => {
   if (CANCELLED_STATUSES.includes(raw) || DELIVERED_STATUSES.includes(raw)) return false;
@@ -60,7 +63,22 @@ export default function VendorOrdersScreen() {
         return (
           !CANCELLED_STATUSES.includes(raw) &&
           !DELIVERED_STATUSES.includes(raw) &&
-          !isOrderAssigned(o, raw)
+          !isOrderAssigned(o, raw) &&
+          isOrderPending(raw)
+        );
+      }),
+    [vendorOrders]
+  );
+
+  const confirmedOrders = useMemo(
+    () =>
+      (vendorOrders || []).filter((o) => {
+        const raw = getRawStatus(o);
+        return (
+          !CANCELLED_STATUSES.includes(raw) &&
+          !DELIVERED_STATUSES.includes(raw) &&
+          !isOrderAssigned(o, raw) &&
+          !isOrderPending(raw)
         );
       }),
     [vendorOrders]
@@ -96,6 +114,8 @@ export default function VendorOrdersScreen() {
   const displayedOrders =
     selectedFilter === 'Pending Orders'
       ? pendingOrders
+      : selectedFilter === 'Confirmed Orders'
+      ? confirmedOrders
       : selectedFilter === 'Assigned Orders'
       ? assignedOrders
       : selectedFilter === 'Completed Orders'
@@ -114,6 +134,10 @@ export default function VendorOrdersScreen() {
 
   const handleStatusChange = async (orderId, nextStatus) => {
     await updateOrderStatus(orderId, nextStatus);
+    const low = String(nextStatus || '').toLowerCase();
+    if (low === 'confirmed') setSelectedFilter('Confirmed Orders');
+    else if (low === 'cancelled') setSelectedFilter('Cancelled Orders');
+    else if (low === 'delivered') setSelectedFilter('Completed Orders');
   };
 
   const handleConfirmCancelOrder = (item) => {
@@ -125,7 +149,7 @@ export default function VendorOrdersScreen() {
         {
           text: 'Cancel Order',
           style: 'destructive',
-          onPress: () => updateOrderStatus(item.id, 'cancelled'),
+          onPress: () => handleStatusChange(item.id, 'cancelled'),
         },
       ]
     );
@@ -155,7 +179,7 @@ export default function VendorOrdersScreen() {
 
   const renderOrderCard = ({ item }) => {
     const raw = getRawStatus(item);
-    const isPending = raw === 'placed' || raw === 'pending' || !raw;
+    const isPending = isOrderPending(raw);
     const isCancelled = CANCELLED_STATUSES.includes(raw);
     const isDelivered = DELIVERED_STATUSES.includes(raw);
     const isAssigned = isOrderAssigned(item, raw);
@@ -252,7 +276,7 @@ export default function VendorOrdersScreen() {
             </TouchableOpacity>
           )}
 
-          {!isPending && !isAssigned && !isDelivered && raw !== 'cancelled' && (
+          {!isPending && !isAssigned && !isDelivered && !isCancelled && (
             <TouchableOpacity
               style={styles.actionBtnDispatch}
               onPress={() => setAssignModalOrder(item)}
@@ -289,7 +313,7 @@ export default function VendorOrdersScreen() {
             </View>
           )}
 
-          {!isDelivered && raw !== 'cancelled' && (
+          {!isDelivered && !isCancelled && (
             <TouchableOpacity
               style={styles.actionBtnCancel}
               onPress={() => handleConfirmCancelOrder(item)}
@@ -300,7 +324,7 @@ export default function VendorOrdersScreen() {
             </TouchableOpacity>
           )}
 
-          {raw === 'cancelled' ? (
+          {isCancelled ? (
             <View style={styles.cancelledFlag}>
               <Ionicons name="close-circle" size={18} color="#DC2626" />
               <Text style={styles.cancelledFlagText}>Order Cancelled</Text>
@@ -331,6 +355,7 @@ export default function VendorOrdersScreen() {
         >
           {[
             'Pending Orders',
+            'Confirmed Orders',
             'Assigned Orders',
             'Completed Orders',
             'Cancelled Orders',

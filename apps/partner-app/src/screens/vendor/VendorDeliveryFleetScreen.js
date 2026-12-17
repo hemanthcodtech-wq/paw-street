@@ -51,8 +51,9 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
   const [editingMember, setEditingMember] = useState(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
-  const [editVehicle, setEditVehicle] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   const [editPassword, setEditPassword] = useState('');
+  const [editConfirmPassword, setEditConfirmPassword] = useState('');
 
   const fetchFleet = useCallback(async () => {
     const tok = await getValidToken();
@@ -142,27 +143,34 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
     setEditingMember(member);
     setEditName(member.name || '');
     setEditPhone(member.phone || '');
-    setEditVehicle(member.vehicleNumber || '');
+    setEditEmail(member.email || '');
     setEditPassword('');
+    setEditConfirmPassword('');
     setEditVisible(true);
   };
 
   const handleSaveEdit = async () => {
     if (savingEdit || !editingMember) return;
-    if (!editName.trim() || !editPhone.trim()) {
-      Alert.alert('Required', 'Name and phone are required.');
+    if (!editName.trim() || !editPhone.trim() || !editEmail.trim()) {
+      Alert.alert('Required', 'Please fill Full Name, Mobile Number and Email Address.');
       return;
     }
-    if (editPassword && editPassword.length < 6) {
-      Alert.alert('Invalid Password', 'New password must be at least 6 characters.');
-      return;
+    if (editPassword || editConfirmPassword) {
+      if (editPassword.length < 6) {
+        Alert.alert('Invalid Password', 'Password must be at least 6 characters.');
+        return;
+      }
+      if (editPassword !== editConfirmPassword) {
+        Alert.alert('Mismatch', 'Passwords do not match.');
+        return;
+      }
     }
     setSavingEdit(true);
     try {
       const payload = {
         name: editName.trim(),
         phone: editPhone.trim(),
-        vehicleNumber: editVehicle.trim(),
+        email: editEmail.trim().toLowerCase(),
       };
       if (editPassword.trim()) payload.password = editPassword.trim();
 
@@ -335,8 +343,9 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
             <Text style={styles.modalTitle}>Edit Delivery Partner</Text>
             <TextInput style={styles.input} placeholder="Full Name" placeholderTextColor="#4B5563" value={editName} onChangeText={setEditName} />
             <TextInput style={styles.input} placeholder="Mobile Number" placeholderTextColor="#4B5563" keyboardType="phone-pad" value={editPhone} onChangeText={setEditPhone} />
-            <TextInput style={styles.input} placeholder="Vehicle Number (optional)" placeholderTextColor="#4B5563" value={editVehicle} onChangeText={setEditVehicle} />
-            <TextInput style={styles.input} placeholder="New Password (leave blank to keep)" placeholderTextColor="#4B5563" secureTextEntry value={editPassword} onChangeText={setEditPassword} />
+            <TextInput style={styles.input} placeholder="Email Address" placeholderTextColor="#4B5563" keyboardType="email-address" autoCapitalize="none" value={editEmail} onChangeText={setEditEmail} />
+            <TextInput style={styles.input} placeholder="Create Password (leave blank to keep)" placeholderTextColor="#4B5563" secureTextEntry value={editPassword} onChangeText={setEditPassword} />
+            <TextInput style={styles.input} placeholder="Confirm Password" placeholderTextColor="#4B5563" secureTextEntry value={editConfirmPassword} onChangeText={setEditConfirmPassword} />
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditVisible(false)} disabled={savingEdit}>
                 <Text style={styles.cancelText}>Cancel</Text>

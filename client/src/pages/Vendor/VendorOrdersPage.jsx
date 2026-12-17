@@ -83,6 +83,9 @@ export default function VendorOrdersPage() {
     if (['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived'].includes(raw) || Boolean(o.assignedDeliveryBoyId)) {
       return 'assigned';
     }
+    if (['confirmed', 'preparing', 'ready', 'ready_for_pickup'].includes(raw)) {
+      return 'confirmed';
+    }
     return 'pending';
   };
 
@@ -158,6 +161,7 @@ export default function VendorOrdersPage() {
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           {[
             { id: 'pending', label: 'Pending Orders' },
+            { id: 'confirmed', label: 'Confirmed Orders' },
             { id: 'assigned', label: 'Assigned Orders' },
             { id: 'completed', label: 'Completed Orders' },
             { id: 'cancelled', label: 'Cancelled Orders' }

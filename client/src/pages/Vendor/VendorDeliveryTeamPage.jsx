@@ -23,7 +23,7 @@ export default function VendorDeliveryTeamPage() {
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingBoy, setEditingBoy] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', phone: '', vehicleNumber: '', password: '' });
+  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', password: '', confirmPassword: '' });
   const [savingEdit, setSavingEdit] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -32,20 +32,31 @@ export default function VendorDeliveryTeamPage() {
     setEditForm({
       name: boy.name || '',
       phone: boy.phone || '',
-      vehicleNumber: boy.vehicleNumber || '',
+      email: boy.email || '',
       password: '',
+      confirmPassword: '',
     });
   };
 
   const handleSaveEditBoy = async (e) => {
     e.preventDefault();
     if (!editingBoy) return;
+    if (editForm.password || editForm.confirmPassword) {
+      if (editForm.password.length < 6) {
+        alert('Password must be at least 6 characters');
+        return;
+      }
+      if (editForm.password !== editForm.confirmPassword) {
+        alert('Passwords do not match');
+        return;
+      }
+    }
     setSavingEdit(true);
     try {
       const payload = {
         name: editForm.name.trim(),
         phone: editForm.phone.trim(),
-        vehicleNumber: editForm.vehicleNumber.trim(),
+        email: editForm.email.trim().toLowerCase(),
       };
       if (editForm.password.trim()) {
         payload.password = editForm.password.trim();
@@ -383,22 +394,33 @@ export default function VendorDeliveryTeamPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Vehicle Number</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Email Address *</label>
                 <input
-                  type="text"
-                  value={editForm.vehicleNumber}
-                  onChange={(e) => setEditForm({ ...editForm, vehicleNumber: e.target.value })}
-                  placeholder="e.g. TS09AB1234"
+                  type="email"
+                  required
+                  value={editForm.email}
+                  onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                  placeholder="partner@example.com"
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">New Password (optional)</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Create Password (optional)</label>
                 <input
                   type="password"
                   value={editForm.password}
                   onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
                   placeholder="Leave blank to keep existing"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Confirm Password</label>
+                <input
+                  type="password"
+                  value={editForm.confirmPassword}
+                  onChange={(e) => setEditForm({ ...editForm, confirmPassword: e.target.value })}
+                  placeholder="Re-enter password"
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
                 />
               </div>

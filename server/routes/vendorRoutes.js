@@ -2037,21 +2037,91 @@ router.put('/delivery-team/:id', protect, authorizeRoles('vendor', 'admin'), asy
       return res.status(404).json({ success: false, message: 'Delivery partner not found in your team.' });
     }
 
+    const prevEmail = (boy.email || '').trim().toLowerCase();
+    const nextEmail = req.body.email !== undefined ? String(req.body.email || '').trim().toLowerCase() : prevEmail;
+    const DeliveryPartner = require('../models/DeliveryPartner');
+
+    if (nextEmail && nextEmail !== prevEmail) {
+      const existsInStore = (vendor.deliveryTeam || []).some(
+        (b) => String(b._id) !== String(boy._id) && (b.email || '').trim().toLowerCase() === nextEmail
+      );
+      if (existsInStore) {
+        return res.status(400).json({
+          success: false,
+          message: `A delivery captain with email "${nextEmail}" already exists in your store.`
+        });
+      }
+      const existingDP = await DeliveryPartner.findOne({ email: nextEmail });
+      if (existingDP && String(existingDP.user || '') !== String(boy.userId || '')) {
+        return res.status(400).json({
+          success: false,
+          message: `Email "${nextEmail}" is already registered to another delivery captain.`
+        });
+      }
+    }
+
     if (req.body.status) boy.status = req.body.status;
     if (req.body.name) boy.name = req.body.name;
     if (req.body.phone) boy.phone = req.body.phone;
-    if (req.body.vehicleNumber) boy.vehicleNumber = req.body.vehicleNumber;
+    if (req.body.vehicleNumber !== undefined) boy.vehicleNumber = req.body.vehicleNumber;
+    if (req.body.email !== undefined) boy.email = nextEmail;
 
-    if (boy.email) {
-      const riderUser = await User.findOne({ email: boy.email.toLowerCase(), role: 'delivery' });
-      if (riderUser) {
-        if (req.body.name) riderUser.name = req.body.name;
-        if (req.body.phone) riderUser.phone = req.body.phone;
-        if (req.body.password && req.body.password.length >= 6) {
-          riderUser.password = req.body.password;
+    let riderUser = null;
+    if (boy.userId) {
+      riderUser = await User.findById(boy.userId).select('+password');
+    }
+    if (!riderUser && (prevEmail || nextEmail)) {
+      riderUser = await User.findOne({ email: prevEmail || nextEmail, role: 'delivery' }).select('+password');
+    }
+
+    if (riderUser) {
+      if (req.body.name) riderUser.name = req.body.name;
+      if (req.body.phone) riderUser.phone = req.body.phone;
+      if (nextEmail && nextEmail !== riderUser.email) {
+        const emailOwner = await User.findOne({ email: nextEmail, _id: { $ne: riderUser._id } }).select('_id');
+        if (emailOwner) {
+          return res.status(400).json({
+            success: false,
+            message: `Email "${nextEmail}" is already in use by another account.`
+          });
         }
-        await riderUser.save();
+        riderUser.email = nextEmail;
       }
+      if (req.body.password && req.body.password.length >= 6) {
+        riderUser.password = req.body.password;
+      }
+      await riderUser.save();
+      if (!boy.userId) boy.userId = riderUser._id;
+    } else if (nextEmail && req.body.password && req.body.password.length >= 6) {
+      const existingAcc = await User.findOne({ email: nextEmail });
+      if (existingAcc) {
+        return res.status(400).json({
+          success: false,
+          message: `Email "${nextEmail}" is already registered.`
+        });
+      }
+      riderUser = await User.create({
+        name: boy.name,
+        email: nextEmail,
+        password: req.body.password,
+        phone: boy.phone || '',
+        storeName: vendor.storeName || '',
+        role: 'delivery'
+      });
+      boy.userId = riderUser._id;
+    }
+
+    if (boy.userId || prevEmail) {
+      await DeliveryPartner.findOneAndUpdate(
+        boy.userId ? { user: boy.userId } : { email: prevEmail },
+        {
+          $set: {
+            ...(boy.name ? { name: boy.name } : {}),
+            ...(boy.phone ? { phone: boy.phone } : {}),
+            ...(nextEmail ? { email: nextEmail } : {}),
+          }
+        }
+      ).catch(() => {});
     }
 
     await vendor.save();
