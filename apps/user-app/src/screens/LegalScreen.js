@@ -7,7 +7,7 @@ import SafeScreen from '../components/SafeScreen';
 
 const INSTANT_USER_FALLBACK = {
   terms: [
-    { title: '1. Acceptance of Terms', description: 'By using PAWS NEAR User, you agree to these Terms & Conditions for pet care, food delivery, and grooming services.' },
+    { title: '1. Acceptance of Terms', description: 'By using PAWS NEAR, you agree to these Terms & Conditions for pet care, food delivery, and grooming services.' },
     { title: '2. 15-Minute Delivery & Availability', description: 'Delivery times are estimates based on store proximity, traffic, and product availability.' },
     { title: '3. Orders & Cancellations', description: 'Orders may be cancelled before dispatch; once out for delivery, standard cancellation policies apply.' },
     { title: '4. Pet Care & Veterinary Disclaimer', description: 'PawBot and general care tips are informational and do not replace licensed veterinary diagnosis.' },
