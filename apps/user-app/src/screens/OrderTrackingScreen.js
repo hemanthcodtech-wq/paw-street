@@ -51,26 +51,33 @@ function buildTrackingMapHtml(initialPayload) {
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body, #map { width: 100%; height: 100%; background: #F1F5F9; overflow: hidden; }
-    .pin-wrap { display: flex; align-items: center; justify-content: center; }
-    .pin-circle {
-      width: 32px; height: 32px; border-radius: 50%;
-      border: 2.5px solid #FFFFFF; box-shadow: 0 2px 8px rgba(15,23,42,0.35);
-      display: flex; align-items: center; justify-content: center; color: #FFF;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; font-weight: 800;
+    html, body, #map { width: 100%; height: 100%; background: #E5E7EB; overflow: hidden; }
+    .paw-pin-wrap { background: transparent; border: none; }
+    .paw-pin-col {
+      display: flex; flex-direction: column; align-items: center;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
     }
-    .store-pin { background: #059669; }
-    .cust-pin { background: #DC2626; }
-    .rider-pin {
-      width: 36px; height: 36px; border-radius: 50%;
-      background: #FFB703; border: 2.5px solid #FFFFFF;
-      box-shadow: 0 3px 10px rgba(15,23,42,0.4);
+    .paw-label {
+      color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+      white-space: nowrap; margin-bottom: 3px; box-shadow: 0 2px 6px rgba(15,23,42,0.35);
+      border: 1px solid rgba(255,255,255,0.65);
+    }
+    .paw-circle {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 2.5px solid #FFFFFF; box-shadow: 0 3px 10px rgba(15,23,42,0.4);
       display: flex; align-items: center; justify-content: center;
-      color: #0F172A; font-size: 16px; font-weight: 900;
+    }
+    .paw-rider-circle {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: #FFB703; border: 2.5px solid #FFFFFF;
+      box-shadow: 0 4px 12px rgba(15,23,42,0.45);
+      display: flex; align-items: center; justify-content: center;
     }
   </style>
 </head>
@@ -79,11 +86,17 @@ function buildTrackingMapHtml(initialPayload) {
   <script>
     (function() {
       var initData = ${safeJson};
-      var center = initData.initialCenter || { latitude: 17.3850, longitude: 78.4867 };
-      var map = L.map('map', { zoomControl: false, attributionControl: false }).setView([center.latitude, center.longitude], 15);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
-        maxZoom: 19
+      if (typeof L === 'undefined') {
+        document.getElementById('map').innerHTML = '<div style="padding:20px;font-family:sans-serif;color:#475569;text-align:center;">Map library loading failed. Tap Open in Maps below.</div>';
+        return;
+      }
+      var center = initData.initialCenter || initData.customerCoords || initData.storeCoords || { latitude: 17.3850, longitude: 78.4867 };
+      var map = L.map('map', { zoomControl: false, attributionControl: false }).setView([center.latitude, center.longitude], 16);
+
+      // Google Street Raster Tiles (keyless, fast, crisp Indian street detail)
+      L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+        subdomains: ['0', '1', '2', '3'],
+        maxZoom: 20
       }).addTo(map);
 
       var storeMarker = null;
@@ -91,6 +104,7 @@ function buildTrackingMapHtml(initialPayload) {
       var riderMarker = null;
       var routeLine = null;
       var hasAutoFitted = false;
+      var lastSignature = '';
 
       map.on('dragstart', function() {
         if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
@@ -98,76 +112,118 @@ function buildTrackingMapHtml(initialPayload) {
         }
       });
 
-      function makeIcon(cls, html, size) {
+      var HOME_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
+      var STORE_HOME_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M12 3L2 12h3v8h6v-5h2v5h6v-8h3L12 3z"/></svg>';
+      var RIDER_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="#0F172A"><path d="M19 7c0-1.1-.9-2-2-2h-3v2h3v2.65L13.52 14H10V9H6c-2.21 0-4 1.79-4 4v3h2c0 1.66 1.34 3 3 3s3-1.34 3-3h4.48L19 10.35V7zM7 17c-.55 0-1-.45-1-1h2c0 .55-.45 1-1 1zm12-4c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3zm0 4c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"/></svg>';
+
+      function makeBadgeIcon(bg, svgHtml, labelText, labelBg, offsetX) {
+        var shift = offsetX ? ('margin-left:' + offsetX + 'px;') : '';
         return L.divIcon({
-          className: 'pin-wrap',
-          html: '<div class="' + cls + '">' + html + '</div>',
-          iconSize: [size, size],
-          iconAnchor: [size / 2, size / 2]
+          className: 'paw-pin-wrap',
+          html: '<div class="paw-pin-col" style="' + shift + '">' +
+            '<div class="paw-label" style="background:' + (labelBg || '#0F172A') + '">' + String(labelText || '').replace(/</g, '&lt;') + '</div>' +
+            '<div class="paw-circle" style="background:' + bg + '">' + svgHtml + '</div>' +
+          '</div>',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
         });
+      }
+
+      function makeRiderIcon(labelText, rotDeg) {
+        return L.divIcon({
+          className: 'paw-pin-wrap',
+          html: '<div class="paw-pin-col">' +
+            '<div class="paw-label" style="background:#0F172A;color:#FFB703">' + String(labelText || 'Rider').replace(/</g, '&lt;') + '</div>' +
+            '<div class="paw-rider-circle" style="transform:rotate(' + (Number(rotDeg) || 0) + 'deg)">' + RIDER_SVG + '</div>' +
+          '</div>',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+      }
+
+      function isVeryClose(a, b) {
+        if (!a || !b) return false;
+        return Math.abs(a.latitude - b.latitude) < 0.00025 && Math.abs(a.longitude - b.longitude) < 0.00025;
       }
 
       function renderState(d, forceFit) {
         if (!d) return;
+
+        var overlapStoreUser = isVeryClose(d.storeCoords, d.customerCoords);
+
         if (d.storeCoords) {
           var sPos = [d.storeCoords.latitude, d.storeCoords.longitude];
+          var sIcon = makeBadgeIcon('#059669', STORE_HOME_SVG, d.storeName || 'Store', '#065F46', overlapStoreUser ? -22 : 0);
           if (!storeMarker) {
-            storeMarker = L.marker(sPos, { icon: makeIcon('pin-circle store-pin', '🏪', 32) }).addTo(map);
+            storeMarker = L.marker(sPos, { icon: sIcon, zIndexOffset: 200 }).addTo(map);
           } else {
             storeMarker.setLatLng(sPos);
+            storeMarker.setIcon(sIcon);
           }
-          storeMarker.bindTooltip(d.storeName || 'Pet Store', { direction: 'top', offset: [0, -14] });
         }
 
         if (d.customerCoords) {
           var cPos = [d.customerCoords.latitude, d.customerCoords.longitude];
+          var cIcon = makeBadgeIcon('#2563EB', HOME_SVG, 'You', '#1D4ED8', overlapStoreUser ? 22 : 0);
           if (!customerMarker) {
-            customerMarker = L.marker(cPos, { icon: makeIcon('pin-circle cust-pin', '🏠', 32) }).addTo(map);
+            customerMarker = L.marker(cPos, { icon: cIcon, zIndexOffset: 300 }).addTo(map);
           } else {
             customerMarker.setLatLng(cPos);
+            customerMarker.setIcon(cIcon);
           }
-          customerMarker.bindTooltip('Delivery Location', { direction: 'top', offset: [0, -14] });
         }
 
-        if (d.riderPinCoords) {
+        if (d.isRiderAssigned && d.riderPinCoords) {
           var rPos = [d.riderPinCoords.latitude, d.riderPinCoords.longitude];
-          var rot = d.isOutForDelivery ? (Number(d.captainHeading) || 0) : 0;
-          var rHtml = '<div style="transform:rotate(' + rot + 'deg)">🛵</div>';
+          var rLabel = d.captainCoords ? (d.riderName || 'Live Rider') : (d.riderName || 'Rider Assigned');
+          var rIcon = makeRiderIcon(rLabel, d.captainCoords ? d.captainHeading : 0);
           if (!riderMarker) {
-            riderMarker = L.marker(rPos, { icon: makeIcon('rider-pin', rHtml, 36), zIndexOffset: 500 }).addTo(map);
+            riderMarker = L.marker(rPos, { icon: rIcon, zIndexOffset: 600 }).addTo(map);
           } else {
             riderMarker.setLatLng(rPos);
-            riderMarker.setIcon(makeIcon('rider-pin', rHtml, 36));
+            riderMarker.setIcon(rIcon);
           }
-          riderMarker.bindTooltip(d.isOutForDelivery ? (d.riderName || 'Rider') : 'Waiting at Store', { direction: 'top', offset: [0, -16] });
+        } else if (riderMarker) {
+          map.removeLayer(riderMarker);
+          riderMarker = null;
         }
 
-        if (d.riderPinCoords && d.customerCoords) {
+        // Draw crisp Blue route line from active Rider/Store to User Location
+        var startCoord = (d.isRiderAssigned && d.captainCoords) ? d.captainCoords : (d.storeCoords || d.riderPinCoords);
+        if (startCoord && d.customerCoords) {
           var pts = [
-            [d.riderPinCoords.latitude, d.riderPinCoords.longitude],
+            [startCoord.latitude, startCoord.longitude],
             [d.customerCoords.latitude, d.customerCoords.longitude]
           ];
           if (!routeLine) {
-            routeLine = L.polyline(pts, { color: '#F59E0B', weight: 4, dashArray: '7, 6', opacity: 0.9 }).addTo(map);
+            routeLine = L.polyline(pts, {
+              color: '#2563EB',
+              weight: 5,
+              opacity: 0.9
+            }).addTo(map);
           } else {
             routeLine.setLatLngs(pts);
           }
         }
 
-        if (forceFit || !hasAutoFitted) {
-          var bounds = [];
-          if (d.storeCoords) bounds.push([d.storeCoords.latitude, d.storeCoords.longitude]);
-          if (d.customerCoords) bounds.push([d.customerCoords.latitude, d.customerCoords.longitude]);
-          if (d.riderPinCoords) bounds.push([d.riderPinCoords.latitude, d.riderPinCoords.longitude]);
-          if (bounds.length >= 2) {
-            map.fitBounds(bounds, { padding: [38, 38], maxZoom: 16 });
+        var bounds = [];
+        if (d.storeCoords) bounds.push([d.storeCoords.latitude, d.storeCoords.longitude]);
+        if (d.customerCoords) bounds.push([d.customerCoords.latitude, d.customerCoords.longitude]);
+        if (d.isRiderAssigned && d.captainCoords) bounds.push([d.captainCoords.latitude, d.captainCoords.longitude]);
+
+        var sig = (d.storeCoords ? 'S' : '') + (d.customerCoords ? 'C' : '') + (d.captainCoords ? 'R' : '');
+
+        if (forceFit || !hasAutoFitted || (sig !== lastSignature && !d.userZoomedOrPanned)) {
+          lastSignature = sig;
+          if (bounds.length >= 2 && !isVeryClose(bounds[0], bounds[1])) {
+            map.fitBounds(bounds, { padding: [52, 52], maxZoom: 16 });
             hasAutoFitted = true;
-          } else if (bounds.length === 1) {
-            map.setView(bounds[0], 15);
+          } else if (bounds.length >= 1) {
+            map.setView(bounds[0], 16);
             hasAutoFitted = true;
           }
-        } else if (d.isOutForDelivery && !d.userZoomedOrPanned && d.riderPinCoords) {
-          map.panTo([d.riderPinCoords.latitude, d.riderPinCoords.longitude], { animate: true });
+        } else if (d.isRiderAssigned && d.captainCoords && !d.userZoomedOrPanned) {
+          map.panTo([d.captainCoords.latitude, d.captainCoords.longitude], { animate: true });
         }
       }
 
@@ -179,6 +235,9 @@ function buildTrackingMapHtml(initialPayload) {
       };
 
       renderState(initData, true);
+      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MAP_READY' }));
+      }
     })();
   </script>
 </body>
@@ -206,7 +265,11 @@ export default function OrderTrackingScreen({ route }) {
   const codeOrderId = order?.orderId || order?.id || 'ORDER';
   const statusLower = String(order?.status || 'placed').toLowerCase().replace(/\s+/g, '_');
   const isOutForDelivery = ['picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(statusLower);
-  const isRiderAssigned = ['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(statusLower);
+  const isRiderAssigned = Boolean(
+    order?.assignedRider ||
+    order?.assignedDeliveryBoyId ||
+    ['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(statusLower)
+  );
 
   const statusHeadline =
     statusLower === 'delivered'
@@ -215,10 +278,10 @@ export default function OrderTrackingScreen({ route }) {
         ? 'Rider Arrived at Your Location'
         : statusLower === 'out_for_delivery' || statusLower === 'picked_up'
           ? 'Live Delivery Tracking'
-          : statusLower === 'assigned_rider' || statusLower === 'accepted'
-            ? 'Rider Assigned • Waiting for Pickup'
+          : isRiderAssigned
+            ? 'Rider Assigned • Live Tracking Active'
             : statusLower === 'confirmed' || statusLower === 'store_preparing'
-              ? 'Order Confirmed • Waiting for Pickup'
+              ? 'Order Confirmed • Preparing Order'
               : statusLower === 'cancelled'
                 ? 'Order Cancelled'
                 : 'Order Placed • Awaiting Store Confirmation';
@@ -322,20 +385,29 @@ export default function OrderTrackingScreen({ route }) {
   const riderPhone = order?.captainPhone || order?.riderPhone || '';
   const vehicleInfo = order?.captainVehicle || 'Delivery Partner';
 
-  const riderPinCoords = (isOutForDelivery && captainCoords) ? captainCoords : storeCoords;
-  const initialMapCenter = (isOutForDelivery ? captainCoords : null) || storeCoords || customerCoords;
+  const riderPinCoords = (isRiderAssigned && captainCoords) ? captainCoords : storeCoords;
+  const initialMapCenter = (isRiderAssigned ? captainCoords : null) || storeCoords || customerCoords;
 
   const mapPayload = useMemo(() => ({
     initialCenter: initialMapCenter,
     storeCoords,
     customerCoords,
     riderPinCoords,
+    captainCoords: isRiderAssigned ? captainCoords : null,
     storeName: order?.store?.name || 'Pet Store',
     riderName,
     isOutForDelivery,
+    isRiderAssigned,
     captainHeading,
     userZoomedOrPanned,
-  }), [initialMapCenter, storeCoords, customerCoords, riderPinCoords, order?.store?.name, riderName, isOutForDelivery, captainHeading, userZoomedOrPanned]);
+  }), [initialMapCenter, storeCoords, customerCoords, riderPinCoords, captainCoords, order?.store?.name, riderName, isOutForDelivery, isRiderAssigned, captainHeading, userZoomedOrPanned]);
+
+  const pushMapUpdate = useCallback((recenter = false) => {
+    if (!canRenderWebView || !webMapRef.current || !initialMapCenter) return;
+    const fn = recenter ? 'recenterTrackingMap' : 'updateTrackingMarkers';
+    const js = `window.${fn} && window.${fn}(${JSON.stringify(mapPayload)}); true;`;
+    webMapRef.current.injectJavaScript(js);
+  }, [canRenderWebView, initialMapCenter, mapPayload]);
 
   const initialHtmlRef = useRef(null);
   if (!initialHtmlRef.current && initialMapCenter) {
@@ -343,10 +415,8 @@ export default function OrderTrackingScreen({ route }) {
   }
 
   useEffect(() => {
-    if (!canRenderWebView || !webMapRef.current || !initialMapCenter) return;
-    const js = `window.updateTrackingMarkers && window.updateTrackingMarkers(${JSON.stringify(mapPayload)}); true;`;
-    webMapRef.current.injectJavaScript(js);
-  }, [canRenderWebView, initialMapCenter, mapPayload]);
+    pushMapUpdate(false);
+  }, [pushMapUpdate]);
 
   const handleRecenter = () => {
     setUserZoomedOrPanned(false);
@@ -374,13 +444,13 @@ export default function OrderTrackingScreen({ route }) {
               <Text style={styles.etaTitle}>{statusHeadline}</Text>
               <Text style={styles.orderCodeLabel}>
                 Order #{codeOrderId}
-                {isOutForDelivery && captainCoords ? ` • ${captainSpeed} km/h` : ''}
+                {isRiderAssigned && captainCoords ? ` • ${captainSpeed} km/h` : ''}
               </Text>
             </View>
-            <View style={[styles.liveBadge, !isOutForDelivery && { backgroundColor: '#FEF3C7' }]}>
-              <View style={[styles.liveDot, !isOutForDelivery && { backgroundColor: '#D97706' }]} />
-              <Text style={[styles.liveText, !isOutForDelivery && { color: '#92400E' }]}>
-                {statusLower === 'delivered' ? 'DONE' : statusLower === 'cancelled' ? 'CANCELLED' : isOutForDelivery ? 'LIVE' : 'ACTIVE'}
+            <View style={[styles.liveBadge, !isRiderAssigned && { backgroundColor: '#FEF3C7' }]}>
+              <View style={[styles.liveDot, !isRiderAssigned && { backgroundColor: '#D97706' }]} />
+              <Text style={[styles.liveText, !isRiderAssigned && { color: '#92400E' }]}>
+                {statusLower === 'delivered' ? 'DONE' : statusLower === 'cancelled' ? 'CANCELLED' : isRiderAssigned ? 'LIVE' : 'ACTIVE'}
               </Text>
             </View>
           </View>
@@ -396,20 +466,20 @@ export default function OrderTrackingScreen({ route }) {
                 domStorageEnabled
                 scrollEnabled={false}
                 nestedScrollEnabled
+                onLoadEnd={() => pushMapUpdate(true)}
                 onError={() => setMapLoadFailed(true)}
                 onMessage={(e) => {
                   try {
                     const msg = JSON.parse(e?.nativeEvent?.data || '{}');
                     if (msg?.type === 'USER_PANNED') setUserZoomedOrPanned(true);
+                    if (msg?.type === 'MAP_READY') pushMapUpdate(true);
                   } catch (_) {}
                 }}
               />
-              {userZoomedOrPanned && (
-                <TouchableOpacity style={styles.recenterBtn} onPress={handleRecenter}>
-                  <Ionicons name="locate" size={16} color="#0F172A" />
-                  <Text style={styles.recenterText}>Recenter</Text>
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity style={styles.recenterBtn} onPress={handleRecenter}>
+                <Ionicons name="locate" size={16} color="#0F172A" />
+                <Text style={styles.recenterText}>Recenter</Text>
+              </TouchableOpacity>
             </View>
           ) : initialMapCenter ? (
             <View style={styles.mapFallbackCard}>
@@ -429,13 +499,31 @@ export default function OrderTrackingScreen({ route }) {
             <Text style={styles.etaSub}>Fetching store & delivery coordinates...</Text>
           )}
 
+          {/* Pin Legend */}
+          {initialMapCenter && (
+            <View style={styles.legendRow}>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: '#059669' }]} />
+                <Text style={styles.legendText}>Store</Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: '#2563EB' }]} />
+                <Text style={styles.legendText}>Your Location</Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: '#FFB703' }]} />
+                <Text style={styles.legendText}>{isRiderAssigned ? 'Rider (Live)' : 'Rider Pending'}</Text>
+              </View>
+            </View>
+          )}
+
           {initialMapCenter && (
             <View style={styles.gpsMetaRow}>
               <Text style={styles.gpsMetaText}>
-                {isOutForDelivery && captainCoords
+                {isRiderAssigned && captainCoords
                   ? `GPS: ${captainCoords.latitude.toFixed(5)}, ${captainCoords.longitude.toFixed(5)}${lastUpdatedAt ? ` • ${new Date(lastUpdatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`
                   : isRiderAssigned
-                    ? `${riderName} assigned • Preparing pickup`
+                    ? `${riderName} assigned • Awaiting rider GPS ping`
                     : `Store: ${order?.store?.name || 'Partner Store'}`}
               </Text>
               <TouchableOpacity onPress={openRiderInMaps}>
@@ -444,11 +532,11 @@ export default function OrderTrackingScreen({ route }) {
             </View>
           )}
 
-          {(!isOutForDelivery || !captainCoords) && (
+          {(!isRiderAssigned || !captainCoords) && (
             <Text style={styles.etaSub}>
               {isRiderAssigned
-                ? `${riderName} is assigned and heading to pick up your order from ${order?.store?.name || 'the store'}.`
-                : `Your order is active at ${order?.store?.name || 'the store'}. Live GPS moves automatically once the rider picks up.`}
+                ? `${riderName} is assigned and live tracking begins automatically as their GPS updates.`
+                : `Your order is active at ${order?.store?.name || 'the store'}. Live rider tracking starts as soon as a captain is assigned.`}
             </Text>
           )}
 
@@ -528,15 +616,37 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   mapWrap: {
-    height: 250,
+    height: 260,
     borderRadius: 14,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#E5E7EB',
   },
   map: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#E5E7EB',
+  },
+  legendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginTop: 10,
+    paddingHorizontal: 2,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  legendDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  legendText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSecondary,
   },
   mapFallbackCard: {
     height: 170,
@@ -577,7 +687,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 8,
   },
   gpsMetaText: {
     flex: 1,
