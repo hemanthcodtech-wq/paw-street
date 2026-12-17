@@ -383,6 +383,20 @@ export default function VendorOrdersPage() {
                       <span>{isHomeService || isClinicVisit ? 'Complete Service Session' : 'Confirm Delivered'}</span>
                     </button>
                   )}
+
+                  {order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled' && (
+                    <button
+                      onClick={() => {
+                        if (window.confirm(`Are you sure you want to cancel order ${order.orderNumber || order.id}?`)) {
+                          updateOrderStatus(order.id, 'cancelled');
+                        }
+                      }}
+                      className="px-3 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 font-bold text-xs rounded-xl transition-colors flex items-center gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancel Order</span>
+                    </button>
+                  )}
                 </div>
 
               </div>

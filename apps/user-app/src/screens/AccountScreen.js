@@ -397,7 +397,7 @@ export default function AccountScreen({ navigation }) {
                 <Text style={styles.modalTitle}>
                   {legalType === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'}
                 </Text>
-                <Text style={styles.modalSubtitle}>PAW NEAR Pet Care Platform</Text>
+                <Text style={styles.modalSubtitle}>PAWS NEAR User Pet Care Platform</Text>
               </View>
               <TouchableOpacity onPress={() => setLegalModalVisible(false)} style={styles.closeModalBtn}>
                 <Ionicons name="close" size={20} color={colors.textSecondary} />

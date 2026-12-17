@@ -801,7 +801,7 @@ export default function VendorAuthScreen({ navigation }) {
             <Text style={{ fontSize: 11, fontWeight: '800', color: '#0F172A' }}>What happens next?</Text>
             {[
               '1. Admin reviews your KYC docs, store photos & GPS location',
-              '2. Once approved, your store goes live in Paw Near',
+              '2. Once approved, your store goes live in Paws Near',
               '3. Return here and Sign In with your email & password'
             ].map((step, idx) => (
               <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -1497,7 +1497,7 @@ export default function VendorAuthScreen({ navigation }) {
                 color={formData.declarationAccepted ? '#F59E0B' : '#94A3B8'}
               />
               <Text style={{ flex: 1, fontSize: 11.5, color: '#475569', lineHeight: 17 }}>
-                {onboardingConfig?.declarationText || 'I declare that the store details, licences, bank account, KYC and location provided above are genuine and ready for PAW NEAR Admin Approval.'}
+                {onboardingConfig?.declarationText || 'I declare that the store details, licences, bank account, KYC and location provided above are genuine and ready for Paws Near Partner Admin Approval.'}
               </Text>
             </TouchableOpacity>
 

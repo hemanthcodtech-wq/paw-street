@@ -1,32 +1,36 @@
 {
   "expo": {
-    "name": "Paw Near User",
+    "name": "Paws Near User",
     "slug": "paw-near-user",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "pawnearuser",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#FAF7F2",
+    "backgroundColor": "#FFFFFF",
     "primaryColor": "#FFB703",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.pawnear.user"
+      "bundleIdentifier": "com.pawsnear.user"
     },
     "android": {
-      "package": "com.pawnear.user",
+      "package": "com.pawsnear.user",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#FAF7F2"
-      }
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "favicon": "./assets/icon.png",
       "bundler": "metro"
     },
     "plugins": [
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-notifications"
     ],
     "runtimeVersion": {
       "policy": "appVersion"

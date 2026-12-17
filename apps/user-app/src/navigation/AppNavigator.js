@@ -30,6 +30,7 @@ import LostPetScreen from '../screens/LostPetScreen';
 import ServiceDetailScreen from '../screens/ServiceDetailScreen';
 import ServiceCategoryScreen from '../screens/ServiceCategoryScreen';
 import LegalScreen from '../screens/LegalScreen';
+import FloatingNotificationBell from '../components/FloatingNotificationBell';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -110,21 +111,24 @@ function CustomBottomTabBar({ state, descriptors, navigation }) {
   );
 }
 
-function MainTabNavigator() {
+function MainTabNavigator({ navigation }) {
   return (
-    <Tab.Navigator
-      tabBar={(props) => <CustomBottomTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
-      backBehavior="history"
-    >
-      <Tab.Screen name="HomeTab" component={HomeScreen} options={{ tabBarLabel: 'Home' }} />
-      <Tab.Screen name="CatalogTab" component={CatalogScreen} options={{ tabBarLabel: 'Shop' }} />
-      <Tab.Screen name="ServicesTab" component={ServicesScreen} options={{ tabBarLabel: 'Services' }} />
-      <Tab.Screen name="OrdersTab" component={MyOrdersScreen} options={{ tabBarLabel: 'My Orders' }} />
-      <Tab.Screen name="StoresTab" component={StoresScreen} options={{ tabBarLabel: 'Stores' }} />
-      <Tab.Screen name="CartTab" component={CartScreen} options={{ tabBarLabel: 'Cart' }} />
-      <Tab.Screen name="AccountTab" component={AccountScreen} options={{ tabBarLabel: 'Profile' }} />
-    </Tab.Navigator>
+    <View style={{ flex: 1 }}>
+      <Tab.Navigator
+        tabBar={(props) => <CustomBottomTabBar {...props} />}
+        screenOptions={{ headerShown: false }}
+        backBehavior="history"
+      >
+        <Tab.Screen name="HomeTab" component={HomeScreen} options={{ tabBarLabel: 'Home' }} />
+        <Tab.Screen name="CatalogTab" component={CatalogScreen} options={{ tabBarLabel: 'Shop' }} />
+        <Tab.Screen name="ServicesTab" component={ServicesScreen} options={{ tabBarLabel: 'Services' }} />
+        <Tab.Screen name="OrdersTab" component={MyOrdersScreen} options={{ tabBarLabel: 'My Orders' }} />
+        <Tab.Screen name="StoresTab" component={StoresScreen} options={{ tabBarLabel: 'Stores' }} />
+        <Tab.Screen name="CartTab" component={CartScreen} options={{ tabBarLabel: 'Cart' }} />
+        <Tab.Screen name="AccountTab" component={AccountScreen} options={{ tabBarLabel: 'Profile' }} />
+      </Tab.Navigator>
+      <FloatingNotificationBell onNavigateToOrders={() => navigation.navigate('MainTabs', { screen: 'OrdersTab' })} />
+    </View>
   );
 }
 

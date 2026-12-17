@@ -56,7 +56,7 @@ export async function startBackgroundLocationTracking(orderIds = []) {
         distanceInterval: 5,
         showsBackgroundLocationIndicator: true,
         foregroundService: {
-          notificationTitle: 'PAW NEAR • Live Delivery Active',
+          notificationTitle: 'Paws Near Partner • Live Delivery Active',
           notificationBody: 'Sharing live GPS with customer while navigating',
           notificationColor: '#FFB703'
         }

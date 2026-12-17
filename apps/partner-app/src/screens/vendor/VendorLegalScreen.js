@@ -18,7 +18,7 @@ const INSTANT_VENDOR_FALLBACK = {
     { title: '2. Bank & Payout Security', description: 'Your bank account, IFSC, and UPI details are encrypted and used exclusively for vendor settlements.' },
     { title: '3. Location & Delivery Radius', description: 'Store GPS coordinates are used to match nearby customers and route delivery partners accurately.' },
     { title: '4. Order & Customer Privacy', description: 'Customer phone numbers and addresses must only be used for fulfilling active orders.' },
-    { title: '5. Data Retention & Support', description: 'You may request updates or deletion of your store account anytime by contacting PAW NEAR Partner Support.' },
+    { title: '5. Data Retention & Support', description: 'You may request updates or deletion of your store account anytime by contacting Paws Near Partner Support.' },
   ],
   vendor_refund: [
     { title: '1. Vendor Refund Eligibility', description: 'For Pets for Sale subscription billing disputes, duplicate charges, or payout adjustments, please email support@pawsnear.com with your Store Name and Payment ID.' },

@@ -3,8 +3,10 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } 
 import { Ionicons } from '@expo/vector-icons';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { useVendor } from '../../context/VendorContext';
+import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import PartnerNotificationsModal from '../../components/PartnerNotificationsModal';
 import { checkOtaUpdate } from '../../utils/otaCheck';
 
 const toLocalDayKey = (val) => {
@@ -17,7 +19,9 @@ const toLocalDayKey = (val) => {
 export default function VendorDashboardScreen({ navigation }) {
   const { partnerUser } = usePartnerAuth();
   const { isStoreOpen, toggleStoreStatus, vendorOrders, products, refreshVendorData } = useVendor();
+  const { notifications, unreadCount, markAllRead, refreshNotifications } = usePartnerNotifications();
   const [refreshing, setRefreshing] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const todayKey = toLocalDayKey(new Date());
 
@@ -73,17 +77,36 @@ export default function VendorDashboardScreen({ navigation }) {
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.storeInfo}>
-          <Text style={styles.storeName}>{partnerUser?.storeName || 'Pet Store'}</Text>
-          <Text style={styles.ownerSubtitle}>Logged in as {partnerUser?.ownerName || partnerUser?.name || 'Vendor'}</Text>
+          <Text style={styles.storeName} numberOfLines={1}>{partnerUser?.storeName || 'Pet Store'}</Text>
+          <Text style={styles.ownerSubtitle} numberOfLines={1}>Logged in as {partnerUser?.ownerName || partnerUser?.name || 'Vendor'}</Text>
         </View>
 
-        <TouchableOpacity
-          style={[styles.statusToggle, isStoreOpen ? styles.statusOpen : styles.statusClosed]}
-          onPress={toggleStoreStatus}
-        >
-          <View style={[styles.statusDot, isStoreOpen ? styles.dotOpen : styles.dotClosed]} />
-          <Text style={styles.statusToggleText}>{isStoreOpen ? 'STORE OPEN' : 'STORE CLOSED'}</Text>
-        </TouchableOpacity>
+        <View style={styles.headerRightGroup}>
+          <TouchableOpacity
+            style={[styles.statusToggle, isStoreOpen ? styles.statusOpen : styles.statusClosed]}
+            onPress={toggleStoreStatus}
+          >
+            <View style={[styles.statusDot, isStoreOpen ? styles.dotOpen : styles.dotClosed]} />
+            <Text style={styles.statusToggleText}>{isStoreOpen ? 'STORE OPEN' : 'STORE CLOSED'}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.notifBellBtn}
+            onPress={() => {
+              setNotifOpen(true);
+              refreshNotifications({ triggerLocalForNew: false });
+              if (unreadCount > 0) markAllRead();
+            }}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="notifications-outline" size={20} color={colors.textPrimary} />
+            {unreadCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
 
@@ -160,6 +183,14 @@ export default function VendorDashboardScreen({ navigation }) {
 
       <View style={{ height: 40 }} />
     </ScrollView>
+
+      <PartnerNotificationsModal
+        visible={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        notifications={notifications}
+        accentColor={colors.vendor}
+        onPressItem={() => navigation.navigate('OrdersTab')}
+      />
     </SafeScreen>
   );
 }
@@ -175,9 +206,44 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
+    gap: 8,
   },
   storeInfo: {
     flex: 1,
+  },
+  headerRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  notifBellBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#DC2626',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  notifBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '900',
   },
   storeName: {
     fontSize: 20,

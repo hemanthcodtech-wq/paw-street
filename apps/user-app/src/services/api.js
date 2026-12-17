@@ -135,6 +135,18 @@ class ApiService {
     }
     return null;
   }
+
+  async cancelOrder(orderId, reason = '') {
+    if (!orderId) throw new Error('Order ID is required');
+    const res = await this.request(`/orders/${orderId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+    if (res && res.success) {
+      return res;
+    }
+    throw new Error(res?.message || 'Unable to cancel order right now.');
+  }
 }
 
 export const api = new ApiService();

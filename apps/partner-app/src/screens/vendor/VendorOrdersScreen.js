@@ -26,7 +26,7 @@ const ASSIGNED_STATUSES = [
   'arrived',
 ];
 
-const COMPLETED_STATUSES = ['delivered', 'completed'];
+const COMPLETED_STATUSES = ['delivered', 'completed', 'cancelled'];
 
 const getRawStatus = (order) =>
   String(order?.rawStatus || order?.orderStatus || order?.status || '').toLowerCase();
@@ -93,6 +93,21 @@ export default function VendorOrdersScreen() {
     await updateOrderStatus(orderId, nextStatus);
   };
 
+  const handleConfirmCancelOrder = (item) => {
+    Alert.alert(
+      'Cancel Order',
+      `Are you sure you want to cancel order ${item.orderNumber || item.id}?`,
+      [
+        { text: 'Keep Order', style: 'cancel' },
+        {
+          text: 'Cancel Order',
+          style: 'destructive',
+          onPress: () => updateOrderStatus(item.id, 'cancelled'),
+        },
+      ]
+    );
+  };
+
   const handleAssignRider = async (member) => {
     if (!assignModalOrder || !member?._id) return;
     setAssigningId(member._id);
@@ -135,7 +150,9 @@ export default function VendorOrdersScreen() {
       item.customerAddress || item.deliveryAddress || 'Store Pickup / Local Address';
 
     const statusColors =
-      isDelivered
+      raw === 'cancelled'
+        ? { bg: '#FEE2E2', text: '#DC2626' }
+        : isDelivered
         ? { bg: '#DCFCE7', text: '#16A34A' }
         : isAssigned
         ? { bg: '#DBEAFE', text: '#1D4ED8' }
@@ -248,7 +265,23 @@ export default function VendorOrdersScreen() {
             </View>
           )}
 
-          {isDelivered && (
+          {!isDelivered && raw !== 'cancelled' && (
+            <TouchableOpacity
+              style={styles.actionBtnCancel}
+              onPress={() => handleConfirmCancelOrder(item)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="close-circle-outline" size={16} color="#DC2626" />
+              <Text style={styles.actionBtnCancelText}>Cancel Order</Text>
+            </TouchableOpacity>
+          )}
+
+          {raw === 'cancelled' ? (
+            <View style={styles.cancelledFlag}>
+              <Ionicons name="close-circle" size={18} color="#DC2626" />
+              <Text style={styles.cancelledFlagText}>Order Cancelled</Text>
+            </View>
+          ) : isDelivered && (
             <View style={styles.deliveredFlag}>
               <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
               <Text style={styles.deliveredFlagText}>Delivered &amp; Completed</Text>
@@ -589,6 +622,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 10,
     gap: 6,
+  },
+  actionBtnCancel: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    gap: 6,
+  },
+  actionBtnCancelText: {
+    color: '#DC2626',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  cancelledFlag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+  },
+  cancelledFlagText: {
+    color: '#DC2626',
+    fontSize: 12,
+    fontWeight: '700',
   },
   actionBtnText: {
     color: colors.white,

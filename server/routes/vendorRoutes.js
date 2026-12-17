@@ -8,6 +8,7 @@ const User = require('../models/User');
 const PlatformCMS = require('../models/PlatformCMS');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { isPetSaleCategory, getActivePetSaleSubscription } = require('../utils/subscriptionHelpers');
+const { dispatchNotification, resolveOrderVendorAndRider } = require('../utils/notify');
 const {
   buildNormalizedOnboardingConfig,
   doesBusinessTypeMatchService,
@@ -1320,6 +1321,66 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
       }
     }
 
+    // Dispatch notifications for vendor order acceptance, cancellation, or transit updates
+    if (['confirmed', 'accepted', 'store_preparing'].includes(targetStatus)) {
+      dispatchNotification({
+        io,
+        recipientRole: 'vendor',
+        vendorId: vendor._id,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Order Accepted',
+        body: `Order ${order.orderId} accepted and confirmed.`,
+        type: 'order_accepted'
+      }).catch(() => {});
+      dispatchNotification({
+        io,
+        recipientUserId: order.user || null,
+        recipientEmail: order.customerEmail || '',
+        recipientRole: 'customer',
+        vendorId: vendor._id,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Order Confirmed',
+        body: `${vendor.storeName || 'The store'} accepted your order ${order.orderId}.`,
+        type: 'order_confirmed'
+      }).catch(() => {});
+    } else if (targetStatus === 'cancelled') {
+      if (order.assignedDeliveryBoyId) {
+        await Vendor.updateOne(
+          { _id: vendor._id, 'deliveryTeam._id': order.assignedDeliveryBoyId },
+          { $set: { 'deliveryTeam.$.status': 'available' } }
+        ).catch(() => {});
+      }
+      dispatchNotification({
+        io,
+        recipientUserId: order.user || null,
+        recipientEmail: order.customerEmail || '',
+        recipientRole: 'customer',
+        vendorId: vendor._id,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Order Cancelled',
+        body: `Your order ${order.orderId} was cancelled by ${vendor.storeName || 'the store'}.`,
+        type: 'order_cancelled'
+      }).catch(() => {});
+      const { riderUserId, riderEmail } = await resolveOrderVendorAndRider(order);
+      if (riderUserId || riderEmail) {
+        dispatchNotification({
+          io,
+          recipientUserId: riderUserId || null,
+          recipientEmail: riderEmail || '',
+          recipientRole: 'delivery',
+          vendorId: vendor._id,
+          orderId: order._id,
+          orderCode: order.orderId,
+          title: 'Order Cancelled',
+          body: `Order ${order.orderId} was cancelled by ${vendor.storeName || 'the store'}.`,
+          type: 'order_cancelled'
+        }).catch(() => {});
+      }
+    }
+
     res.json({
       success: true,
       message: `Order status updated to ${status}`,
@@ -1479,6 +1540,45 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
         io.to(`order_${order.orderId}`).emit('order_status_changed', statusPayload);
       }
     }
+
+    // Notify Vendor, Delivery Captain, and Customer on captain assignment
+    const riderLabel = riderSubdoc?.name || order.riderName || 'Delivery Captain';
+    dispatchNotification({
+      io,
+      recipientRole: 'vendor',
+      vendorId: vendor._id,
+      orderId: order._id,
+      orderCode: order.orderId,
+      title: 'Assigned to Delivery Captain',
+      body: `Order ${order.orderId} assigned to ${riderLabel}.`,
+      type: 'assigned_rider'
+    }).catch(() => {});
+
+    dispatchNotification({
+      io,
+      recipientUserId: riderSubdoc?.userId || null,
+      recipientEmail: riderSubdoc?.email || '',
+      recipientRole: 'delivery',
+      vendorId: vendor._id,
+      orderId: order._id,
+      orderCode: order.orderId,
+      title: 'Assigned to Delivery Captain',
+      body: `New pickup assigned: Order ${order.orderId} from ${vendor.storeName || 'Store'}.`,
+      type: 'assigned_rider'
+    }).catch(() => {});
+
+    dispatchNotification({
+      io,
+      recipientUserId: order.user || null,
+      recipientEmail: order.customerEmail || '',
+      recipientRole: 'customer',
+      vendorId: vendor._id,
+      orderId: order._id,
+      orderCode: order.orderId,
+      title: 'Assigned to Delivery Captain',
+      body: `${riderLabel} has been assigned to deliver your order ${order.orderId}.`,
+      type: 'assigned_rider'
+    }).catch(() => {});
 
     res.json({
       success: true,

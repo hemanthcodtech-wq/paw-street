@@ -174,7 +174,7 @@ export default function PetSaleSubscriptionModal({
             <Text style={styles.alertText}>
               {latest
                 ? `Your previous plan "${latest.planName}" expired on ${formatSubDate(latest.endDate)}. Recharge below to add or restore your Pets for Sale.`
-                : 'No active Pet-for-Sale plan found. Choose a plan below to start selling pets on PAW NEAR.'}
+                : 'No active Pet-for-Sale plan found. Choose a plan below to start selling pets on Paws Near Partner.'}
             </Text>
           </View>
 

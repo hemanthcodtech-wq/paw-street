@@ -128,6 +128,7 @@ app.use('/api/subscriptions', require('./routes/subscriptionRoutes'));
 app.use('/api/relocation', require('./routes/relocationRoutes'));
 app.use('/api/legal', require('./routes/legalRoutes'));
 app.use('/api/payouts', require('./routes/payoutRoutes'));
+app.use('/api/notifications', require('./routes/notificationRoutes'));
 
 // Dynamic App Categories (Pet Categories & Product Categories)
 let appCategories = {
@@ -727,6 +728,14 @@ app.set('io', io);
 io.on('connection', (socket) => {
   socket.on('join_order', (orderId) => {
     if (orderId) socket.join(`order_${orderId}`);
+  });
+
+  socket.on('join_user', (userId) => {
+    if (userId) socket.join(`user_${userId}`);
+  });
+
+  socket.on('join_vendor', (vendorId) => {
+    if (vendorId) socket.join(`vendor_${vendorId}`);
   });
 
   socket.on('captain_location_update', ({ orderId, lat, lon, heading, speed }) => {

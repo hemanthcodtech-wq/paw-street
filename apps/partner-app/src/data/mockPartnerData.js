@@ -34,52 +34,7 @@ export const SEED_DELIVERY_RIDER = {
   walletBalance: 3250
 };
 
-export const VENDOR_ORDERS = [
-  {
-    id: 'ORD-9821',
-    customerName: 'Aarav Sharma',
-    customerPhone: '+91 98450 11223',
-    items: [
-      { name: 'Royal Canin Maxi Adult Dog Food (4 kg)', quantity: 1, price: 3499 },
-      { name: 'Pedigree Dentastix Dental Chews', quantity: 2, price: 998 }
-    ],
-    total: 4497,
-    paymentMethod: 'Prepaid (UPI)',
-    status: 'Ready for Pickup', // New, Preparing, Ready for Pickup, Dispatched, Delivered
-    orderTime: '10 mins ago',
-    deliveryPartnerAssigned: 'Raju Kumar (EV Scooter)',
-    deliveryAddress: 'Flat 402, Green Valley Apts, Road 12, Banjara Hills'
-  },
-  {
-    id: 'ORD-9822',
-    customerName: 'Pooja Reddy',
-    customerPhone: '+91 99000 23412',
-    items: [
-      { name: 'Whiskas Ocean Fish Adult Cat Food (3 kg)', quantity: 1, price: 899 },
-      { name: 'KONG Classic Chew Toy (Large)', quantity: 1, price: 1150 }
-    ],
-    total: 2049,
-    paymentMethod: 'Cash on Delivery (COD)',
-    status: 'Preparing',
-    orderTime: '18 mins ago',
-    deliveryPartnerAssigned: 'Pending Rider Assignment',
-    deliveryAddress: 'Plot 55, Jubilee Hills, Hyderabad'
-  },
-  {
-    id: 'ORD-9820',
-    customerName: 'Vikram Joshi',
-    customerPhone: '+91 98111 55432',
-    items: [
-      { name: 'Himalaya Erina-EP Tick & Flea Shampoo (200ml)', quantity: 2, price: 640 }
-    ],
-    total: 640,
-    paymentMethod: 'Prepaid',
-    status: 'Delivered',
-    orderTime: '1 hour ago',
-    deliveryPartnerAssigned: 'Suresh Varma',
-    deliveryAddress: 'Road No 3, Banjara Hills'
-  }
-];
+export const VENDOR_ORDERS = [];
 
 export const VENDOR_PRODUCTS = [
   {

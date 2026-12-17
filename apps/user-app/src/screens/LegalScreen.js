@@ -7,7 +7,7 @@ import SafeScreen from '../components/SafeScreen';
 
 const INSTANT_USER_FALLBACK = {
   terms: [
-    { title: '1. Acceptance of Terms', description: 'By using PAW NEAR, you agree to these Terms & Conditions for pet care, food delivery, and grooming services.' },
+    { title: '1. Acceptance of Terms', description: 'By using PAWS NEAR User, you agree to these Terms & Conditions for pet care, food delivery, and grooming services.' },
     { title: '2. 15-Minute Delivery & Availability', description: 'Delivery times are estimates based on store proximity, traffic, and product availability.' },
     { title: '3. Orders & Cancellations', description: 'Orders may be cancelled before dispatch; once out for delivery, standard cancellation policies apply.' },
     { title: '4. Pet Care & Veterinary Disclaimer', description: 'PawBot and general care tips are informational and do not replace licensed veterinary diagnosis.' },
@@ -18,7 +18,7 @@ const INSTANT_USER_FALLBACK = {
     { title: '2. Location Data', description: 'Your pinned or GPS location is used solely to show nearby pet stores and deliver orders accurately.' },
     { title: '3. Data Security', description: 'Your account credentials and payment details are encrypted and never sold to third parties.' },
     { title: '4. PawBot Chat Privacy', description: 'Your PawBot conversations are stored privately for your account only and can be cleared anytime.' },
-    { title: '5. Contact & Deletion', description: 'You can update or request deletion of your account data anytime through PAW NEAR Support.' },
+    { title: '5. Contact & Deletion', description: 'You can update or request deletion of your account data anytime through PAWS NEAR Support.' },
   ],
   refund: [
     { title: '1. Refund Eligibility', description: 'Refund requests for Pet Store orders, Veterinary Clinic, Pet Grooming, Pet Boarding, and Mobile Pet Van services must be emailed to support@pawsnear.com.' },

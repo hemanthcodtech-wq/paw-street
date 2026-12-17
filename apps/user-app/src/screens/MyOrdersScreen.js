@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,9 +31,10 @@ const STATUS_BADGE = {
 
 export default function MyOrdersScreen({ navigation }) {
   const insets = useSafeAreaInsets();
-  const { orders, refreshOrders } = useOrder();
+  const { orders, refreshOrders, cancelOrder } = useOrder();
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [cancellingId, setCancellingId] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -94,6 +96,37 @@ export default function MyOrdersScreen({ navigation }) {
             const itemsList = Array.isArray(ord.items) ? ord.items : [];
             const otp = ord.deliveryOtp || ord.otp || '';
             const payMethod = String(ord.payment?.method || 'RAZORPAY_ONLINE').toUpperCase();
+            const riderAssigned = Boolean(
+              ord.assignedRider ||
+              ord.assignedDeliveryBoyId ||
+              ['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived'].includes(stKey)
+            );
+            const canCancel = !riderAssigned && !['delivered', 'completed', 'cancelled'].includes(stKey);
+            const ordKey = ord._id || ord.orderId || ord.id;
+            const handleCancelOrder = () => {
+              Alert.alert(
+                'Cancel Order',
+                `Are you sure you want to cancel order ${ord.orderId || ord.id}?`,
+                [
+                  { text: 'Keep Order', style: 'cancel' },
+                  {
+                    text: 'Cancel Order',
+                    style: 'destructive',
+                    onPress: async () => {
+                      setCancellingId(ordKey);
+                      try {
+                        await cancelOrder(ordKey, 'Cancelled by customer');
+                        Alert.alert('Order Cancelled', `Order ${ord.orderId || ord.id} has been cancelled.`);
+                      } catch (e) {
+                        Alert.alert('Cannot Cancel', e.message || 'Could not cancel this order.');
+                      } finally {
+                        setCancellingId(null);
+                      }
+                    },
+                  },
+                ]
+              );
+            };
             return (
               <View key={ord._id || ord.id} style={styles.orderCard}>
                 <View style={styles.cardTop}>
@@ -135,14 +168,33 @@ export default function MyOrdersScreen({ navigation }) {
                   )}
                 </View>
 
-                <TouchableOpacity
-                  style={styles.trackBtn}
-                  activeOpacity={0.85}
-                  onPress={() => navigation.navigate('OrderTracking', { order: ord })}
-                >
-                  <Ionicons name="navigate" size={16} color="#0F172A" />
-                  <Text style={styles.trackBtnText}>Track Your Order</Text>
-                </TouchableOpacity>
+                <View style={styles.cardActionsRow}>
+                  <TouchableOpacity
+                    style={[styles.trackBtn, { flex: 1 }]}
+                    activeOpacity={0.85}
+                    onPress={() => navigation.navigate('OrderTracking', { order: ord })}
+                  >
+                    <Ionicons name="navigate" size={16} color="#0F172A" />
+                    <Text style={styles.trackBtnText}>Track Your Order</Text>
+                  </TouchableOpacity>
+                  {canCancel && (
+                    <TouchableOpacity
+                      style={styles.cancelBtn}
+                      activeOpacity={0.85}
+                      disabled={cancellingId === ordKey}
+                      onPress={handleCancelOrder}
+                    >
+                      {cancellingId === ordKey ? (
+                        <ActivityIndicator size="small" color="#DC2626" />
+                      ) : (
+                        <>
+                          <Ionicons name="close-circle-outline" size={16} color="#DC2626" />
+                          <Text style={styles.cancelBtnText}>Cancel</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
             );
           })
@@ -300,6 +352,11 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#92400E',
   },
+  cardActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
   trackBtn: {
     backgroundColor: '#FFB703',
     borderRadius: 12,
@@ -313,5 +370,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '900',
     color: '#0F172A',
+  },
+  cancelBtn: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  cancelBtnText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#DC2626',
   },
 });

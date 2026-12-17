@@ -116,6 +116,19 @@ export function OrderProvider({ children }) {
     return created;
   };
 
+  const cancelOrder = async (orderId, reason = '') => {
+    const res = await api.cancelOrder(orderId, reason);
+    const updated = res?.order ? normalizeOrder(res.order) : null;
+    setOrders(prev =>
+      prev.map(o => {
+        const match = String(o._id || '') === String(orderId) || String(o.orderId || '') === String(orderId) || String(o.id || '') === String(orderId);
+        if (!match) return o;
+        return updated || { ...o, status: 'cancelled' };
+      })
+    );
+    return res;
+  };
+
   return (
     <OrderContext.Provider
       value={{
@@ -123,6 +136,7 @@ export function OrderProvider({ children }) {
         activeTrackingOrder,
         setActiveTrackingOrder,
         placeOrder,
+        cancelOrder,
         refreshOrders
       }}
     >

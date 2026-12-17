@@ -6,6 +6,7 @@ const Product = require('../models/Product');
 const Vendor = require('../models/Vendor');
 const { protect } = require('../middleware/authMiddleware');
 const { sendOrderConfirmationEmail } = require('../config/email');
+const { dispatchNotification, resolveOrderVendorAndRider } = require('../utils/notify');
 
 const isMongoObjectId = (id) => id && /^[a-f\d]{24}$/i.test(id);
 const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -439,6 +440,35 @@ router.post('/', protect, async (req, res) => {
       sendOrderConfirmationEmail(customerEmail, order).catch(err => console.error(err));
     }
 
+    // Dispatch in-app + status bar push notifications to Customer & Vendor
+    const io = req.app.get('io');
+    const resolvedVendorId = order.vendor || (firstVendorItem?.vendorId && isMongoObjectId(firstVendorItem.vendorId) ? firstVendorItem.vendorId : null);
+    dispatchNotification({
+      io,
+      recipientUserId: req.user?._id || order.user || null,
+      recipientEmail: order.customerEmail || req.user?.email || '',
+      recipientRole: 'customer',
+      vendorId: resolvedVendorId,
+      orderId: order._id,
+      orderCode: order.orderId,
+      title: 'Order Confirmed',
+      body: `Your order ${order.orderId} has been confirmed.`,
+      type: 'order_confirmed'
+    }).catch(() => {});
+
+    if (resolvedVendorId) {
+      dispatchNotification({
+        io,
+        recipientRole: 'vendor',
+        vendorId: resolvedVendorId,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'New Order Received',
+        body: `New order ${order.orderId} from ${order.customerName || 'Pet Parent'} (₹${Number(order.pricing?.total || 0)}).`,
+        type: 'new_order'
+      }).catch(() => {});
+    }
+
     res.status(201).json({
       success: true,
       message: 'Order created successfully!',
@@ -665,6 +695,86 @@ router.put('/:id/status', protect, async (req, res) => {
       }
     }
 
+    // Dispatch status-specific notifications
+    const { vendorId: resolvedVendorId, riderUserId, riderEmail } = await resolveOrderVendorAndRider(order);
+    const normSt = String(order.status || '').toLowerCase();
+    if (normSt === 'out_for_delivery' || normSt === 'picked_up') {
+      dispatchNotification({
+        io,
+        recipientUserId: order.user || null,
+        recipientEmail: order.customerEmail || '',
+        recipientRole: 'customer',
+        vendorId: resolvedVendorId,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Rider Started',
+        body: `Your delivery captain is on the way with order ${order.orderId}.`,
+        type: 'rider_started'
+      }).catch(() => {});
+      dispatchNotification({
+        io,
+        recipientUserId: riderUserId || req.user?._id || null,
+        recipientEmail: riderEmail || req.user?.email || '',
+        recipientRole: 'delivery',
+        vendorId: resolvedVendorId,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Rider Started',
+        body: `Started delivery trip for order ${order.orderId}.`,
+        type: 'rider_started'
+      }).catch(() => {});
+    } else if (normSt === 'arrived') {
+      dispatchNotification({
+        io,
+        recipientUserId: order.user || null,
+        recipientEmail: order.customerEmail || '',
+        recipientRole: 'customer',
+        vendorId: resolvedVendorId,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Arrived',
+        body: `Your delivery captain has arrived at your location for order ${order.orderId}.`,
+        type: 'rider_arrived'
+      }).catch(() => {});
+      dispatchNotification({
+        io,
+        recipientUserId: riderUserId || req.user?._id || null,
+        recipientEmail: riderEmail || req.user?.email || '',
+        recipientRole: 'delivery',
+        vendorId: resolvedVendorId,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Arrived',
+        body: `Marked arrived at customer location for order ${order.orderId}.`,
+        type: 'rider_arrived'
+      }).catch(() => {});
+    } else if (normSt === 'cancelled') {
+      if (resolvedVendorId) {
+        dispatchNotification({
+          io,
+          recipientRole: 'vendor',
+          vendorId: resolvedVendorId,
+          orderId: order._id,
+          orderCode: order.orderId,
+          title: 'Order Cancelled',
+          body: `Order ${order.orderId} was cancelled.`,
+          type: 'order_cancelled'
+        }).catch(() => {});
+      }
+      dispatchNotification({
+        io,
+        recipientUserId: order.user || null,
+        recipientEmail: order.customerEmail || '',
+        recipientRole: 'customer',
+        vendorId: resolvedVendorId,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Order Cancelled',
+        body: `Order ${order.orderId} has been cancelled.`,
+        type: 'order_cancelled'
+      }).catch(() => {});
+    }
+
     res.json({ success: true, message: 'Order status updated successfully!', order });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -740,5 +850,178 @@ router.post('/:id/location', async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 });
+
+// Helper to cancel an order cleanly (used by POST & PUT /:id/cancel)
+const handleCancelOrder = async (req, res) => {
+  try {
+    const idQuery = isMongoObjectId(req.params.id)
+      ? { $or: [{ orderId: req.params.id }, { _id: req.params.id }] }
+      : { orderId: req.params.id };
+    const order = await Order.findOne(idQuery);
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
+
+    const userRole = String(req.user?.role || 'customer').toLowerCase();
+    const isStaff = userRole === 'vendor' || userRole === 'admin';
+    if (!isStaff) {
+      const ownerIdMatch = order.user && req.user?._id && String(order.user) === String(req.user._id);
+      const ownerEmailMatch =
+        order.customerEmail &&
+        req.user?.email &&
+        String(order.customerEmail).toLowerCase() === String(req.user.email).toLowerCase();
+      if (!ownerIdMatch && !ownerEmailMatch) {
+        return res.status(403).json({ success: false, message: 'Not authorized to cancel this order.' });
+      }
+    }
+
+    const currentStatus = String(order.status || '').toLowerCase();
+    if (currentStatus === 'cancelled') {
+      return res.json({ success: true, message: 'Order is already cancelled.', order });
+    }
+    if (currentStatus === 'delivered') {
+      return res.status(409).json({ success: false, message: 'Delivered orders cannot be cancelled.' });
+    }
+
+    const riderAssignedStatuses = ['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived'];
+    const hasRiderAssigned = Boolean(order.assignedRider || order.assignedDeliveryBoyId || riderAssignedStatuses.includes(currentStatus));
+    if (!isStaff && hasRiderAssigned) {
+      return res.status(409).json({
+        success: false,
+        message: 'Order cannot be cancelled because a delivery captain has already been assigned.'
+      });
+    }
+
+    // Release boarding slot / occupied count if applicable
+    const bDet = order.appointment?.boardingDetails;
+    if ((bDet || order.appointment?.mode === 'pet_boarding') && !bDet?.checkedOut) {
+      const firstSvcItem = order.items?.find((i) => i.type === 'service');
+      const bServiceId = bDet?.serviceId || firstSvcItem?.product?.toString() || '';
+      if (bServiceId && isMongoObjectId(String(bServiceId))) {
+        const srvProd = await Product.findById(bServiceId).catch(() => null);
+        if (srvProd?.boardingConfig) {
+          let changed = false;
+          if (bDet?.roomType || order.appointment?.mode === 'pet_boarding') {
+            const rtKey = String(bDet?.roomType || '').toLowerCase() === 'ac' ? 'ac' : 'nonAc';
+            if (!srvProd.boardingConfig.occupied) srvProd.boardingConfig.occupied = { nonAc: 0, ac: 0 };
+            const curOcc = Math.max(0, Math.floor(Number(srvProd.boardingConfig.occupied[rtKey] || 0)));
+            if (curOcc > 0) {
+              srvProd.boardingConfig.occupied[rtKey] = curOcc - 1;
+              changed = true;
+            }
+          }
+          if (bDet?.slotId && Array.isArray(srvProd.boardingConfig.slots)) {
+            srvProd.boardingConfig.slots = srvProd.boardingConfig.slots.map((sl) => {
+              if (sl.id === bDet.slotId || String(sl._id) === String(bDet.slotId)) {
+                changed = true;
+                return { ...(sl.toObject ? sl.toObject() : sl), isOccupied: false, activeOrderId: '', occupiedByPet: '' };
+              }
+              return sl;
+            });
+          }
+          if (changed) {
+            srvProd.markModified('boardingConfig');
+            await srvProd.save().catch(() => {});
+          }
+        }
+      }
+      order.appointment.boardingDetails = {
+        ...(order.appointment.boardingDetails || {}),
+        checkedOut: true,
+        checkedOutAt: new Date()
+      };
+      order.markModified('appointment');
+    }
+
+    if (order.stockDeducted) {
+      await restoreStockForOrder(order).catch(() => {});
+      order.stockDeducted = false;
+    }
+
+    // Free rider in vendor delivery team if rider was somehow assigned during vendor cancellation
+    if (order.vendor && order.assignedDeliveryBoyId) {
+      await Vendor.updateOne(
+        { _id: order.vendor, 'deliveryTeam._id': order.assignedDeliveryBoyId },
+        { $set: { 'deliveryTeam.$.status': 'available' } }
+      ).catch(() => {});
+    }
+
+    const reason = String(req.body?.reason || '').trim();
+    order.status = 'cancelled';
+    order.statusTimeline.push({
+      status: 'cancelled',
+      timestamp: new Date(),
+      notes: reason || (isStaff ? 'Order cancelled by store/admin.' : 'Order cancelled by customer.')
+    });
+    await order.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      const statusPayload = {
+        orderId: order._id.toString(),
+        code: order.orderId,
+        status: 'cancelled',
+        riderName: order.riderName,
+        riderPhone: order.riderPhone,
+        updatedAt: new Date().toISOString()
+      };
+      io.to(`order_${order._id.toString()}`).emit('order_status_changed', statusPayload);
+      if (order.orderId) {
+        io.to(`order_${order.orderId}`).emit('order_status_changed', statusPayload);
+      }
+    }
+
+    const { vendorId: resolvedVendorId, riderUserId, riderEmail } = await resolveOrderVendorAndRider(order);
+    if (!isStaff) {
+      if (resolvedVendorId) {
+        dispatchNotification({
+          io,
+          recipientRole: 'vendor',
+          vendorId: resolvedVendorId,
+          orderId: order._id,
+          orderCode: order.orderId,
+          title: 'Order Cancelled',
+          body: `Order ${order.orderId} was cancelled by ${order.customerName || 'the customer'}.`,
+          type: 'order_cancelled'
+        }).catch(() => {});
+      }
+    } else {
+      dispatchNotification({
+        io,
+        recipientUserId: order.user || null,
+        recipientEmail: order.customerEmail || '',
+        recipientRole: 'customer',
+        vendorId: resolvedVendorId,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: 'Order Cancelled',
+        body: `Your order ${order.orderId} was cancelled by the store.`,
+        type: 'order_cancelled'
+      }).catch(() => {});
+      if (riderUserId || riderEmail) {
+        dispatchNotification({
+          io,
+          recipientUserId: riderUserId || null,
+          recipientEmail: riderEmail || '',
+          recipientRole: 'delivery',
+          vendorId: resolvedVendorId,
+          orderId: order._id,
+          orderCode: order.orderId,
+          title: 'Order Cancelled',
+          body: `Order ${order.orderId} has been cancelled.`,
+          type: 'order_cancelled'
+        }).catch(() => {});
+      }
+    }
+
+    res.json({ success: true, message: 'Order cancelled successfully.', order });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+router.post('/:id/cancel', protect, handleCancelOrder);
+router.put('/:id/cancel', protect, handleCancelOrder);
 
 module.exports = router;

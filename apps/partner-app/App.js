@@ -5,6 +5,7 @@ import { StyleSheet, View, Text, Platform, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { PartnerAuthProvider } from './src/context/PartnerAuthContext';
+import { PartnerNotificationProvider } from './src/context/PartnerNotificationContext';
 import { VendorProvider } from './src/context/VendorContext';
 import { DeliveryProvider } from './src/context/DeliveryContext';
 import PartnerNavigator from './src/navigation/PartnerNavigator';
@@ -79,15 +80,17 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <PartnerAuthProvider>
-        <VendorProvider>
-          <DeliveryProvider>
-            <DeviceFrame isDark={false}>
-              <PartnerNavigator />
-              <BrandedAlertHost />
-              <StatusBar style="dark" />
-            </DeviceFrame>
-          </DeliveryProvider>
-        </VendorProvider>
+        <PartnerNotificationProvider>
+          <VendorProvider>
+            <DeliveryProvider>
+              <DeviceFrame isDark={false}>
+                <PartnerNavigator />
+                <BrandedAlertHost />
+                <StatusBar style="dark" />
+              </DeviceFrame>
+            </DeliveryProvider>
+          </VendorProvider>
+        </PartnerNotificationProvider>
       </PartnerAuthProvider>
     </SafeAreaProvider>
   );

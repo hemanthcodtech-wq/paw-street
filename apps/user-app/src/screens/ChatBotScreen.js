@@ -28,7 +28,7 @@ const DEFAULT_CATEGORIES = [
     id: 'cat-orders',
     name: 'Orders & 15-Min Delivery',
     questions: [
-      { id: 'q1', question: 'How fast is PAW NEAR delivery?', answer: 'We deliver pet food, treats, and essentials in 15–20 minutes from your nearest verified pet store! 🐾' },
+      { id: 'q1', question: 'How fast is PAWS NEAR delivery?', answer: 'We deliver pet food, treats, and essentials in 15–20 minutes from your nearest verified pet store! 🐾' },
       { id: 'q2', question: 'How do I track my order?', answer: 'Go to Profile → Track Your Order to see live rider status and ETA.' },
     ],
   },
@@ -59,7 +59,7 @@ export default function ChatBotScreen({ navigation }) {
       {
         id: `welcome-${now}`,
         sender: 'bot',
-        text: "Hello! Welcome to PAW NEAR Support.\nI'm PawBot, here to assist you.",
+        text: "Hello! Welcome to PAWS NEAR Support.\nI'm PawBot, here to assist you.",
         time: t,
       },
       {
@@ -353,7 +353,7 @@ export default function ChatBotScreen({ navigation }) {
               {ended && (
                 <View style={styles.endedBox}>
                   <Text style={styles.endedTitle}>
-                    Chat session has ended. Thank you for using PAW NEAR Support!
+                    Chat session has ended. Thank you for using PAWS NEAR Support!
                   </Text>
                   <TouchableOpacity style={styles.newChatBtn} onPress={handleStartNewChat}>
                     <Text style={styles.newChatBtnText}>Start New Chat</Text>

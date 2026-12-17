@@ -594,7 +594,7 @@ export default function VendorProductsScreen({ navigation }) {
                 ? `Valid till ${formatSubDate(petSubStatus.subscription?.endDate)} (${petSubStatus.daysRemaining}d left)`
                 : petSubStatus?.latestSubscription
                   ? `Expired on ${formatSubDate(petSubStatus.latestSubscription.endDate)}. Renew to post/show pets.`
-                  : 'Subscribe & pay to list Pets for Sale on PAW NEAR.'}
+                  : 'Subscribe & pay to list Pets for Sale on Paws Near Partner.'}
             </Text>
           </View>
           <TouchableOpacity

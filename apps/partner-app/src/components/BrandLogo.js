@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Animated, Image } from 'react-native';
 
 const logoAsset = require('../../assets/logo.png');
 
-export default function BrandLogo({ size = 'large', subtitle = 'Partner Portal', dark = false }) {
+export default function BrandLogo({ size = 'large', subtitle = 'PAWS NEAR Partner', dark = false }) {
   const scaleAnim = useRef(new Animated.Value(0.75)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;

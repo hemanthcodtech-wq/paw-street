@@ -60,6 +60,7 @@ export default function SplashScreen({ navigation }) {
         />
       </View>
 
+      <Text style={styles.brandTitle}>Paws Near User</Text>
       <Text style={styles.tagline}>Premium Care for Your Furry Family</Text>
       <Text style={styles.subTagline}>⚡ 15-Minute Flash Delivery to Your Doorstep</Text>
 
@@ -83,7 +84,7 @@ export default function SplashScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
@@ -113,8 +114,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   splashLogo: {
-    width: 220,
-    height: 220,
+    width: 240,
+    height: 240,
+  },
+  brandTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#0F172A',
+    textAlign: 'center',
+    marginBottom: 6,
+    letterSpacing: 0.4,
   },
   tagline: {
     fontSize: 16,

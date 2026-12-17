@@ -6,6 +6,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { AuthProvider } from './src/context/AuthContext';
 import { CartProvider, useCart } from './src/context/CartContext';
 import { OrderProvider } from './src/context/OrderContext';
+import { NotificationProvider } from './src/context/NotificationContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import DeviceFrame from './src/components/DeviceFrame';
 import BrandedAlertHost from './src/components/BrandedAlertHost';
@@ -100,16 +101,18 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <CartProvider>
-          <OrderProvider>
-            <DeviceFrame isDark={false}>
-              <AppNavigator />
-              <GlobalToast />
-              <BrandedAlertHost />
-              <StatusBar style="dark" />
-            </DeviceFrame>
-          </OrderProvider>
-        </CartProvider>
+        <NotificationProvider>
+          <CartProvider>
+            <OrderProvider>
+              <DeviceFrame isDark={false}>
+                <AppNavigator />
+                <GlobalToast />
+                <BrandedAlertHost />
+                <StatusBar style="dark" />
+              </DeviceFrame>
+            </OrderProvider>
+          </CartProvider>
+        </NotificationProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

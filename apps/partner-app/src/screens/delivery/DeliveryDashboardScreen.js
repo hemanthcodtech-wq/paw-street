@@ -19,8 +19,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { useDelivery } from '../../context/DeliveryContext';
+import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import PartnerNotificationsModal from '../../components/PartnerNotificationsModal';
 import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from '../../services/backgroundLocationService';
 
 const API_URL = 'https://pawsnear.com/api';
@@ -34,6 +36,7 @@ export default function DeliveryDashboardScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { partnerUser, partnerToken, updatePartnerProfile, logoutPartner } = usePartnerAuth();
   const { selectOrderForDelivery, refreshDeliveryOrders } = useDelivery();
+  const { notifications, unreadCount, markAllRead, refreshNotifications } = usePartnerNotifications();
 
   const [activeView, setActiveView] = useState('orders'); // 'orders' | 'profile'
   const [orderFilter, setOrderFilter] = useState('assigned'); // 'assigned' | 'delivered'
@@ -43,7 +46,6 @@ export default function DeliveryDashboardScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [notifications, setNotifications] = useState([]);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const seenOrderIds = useRef(new Set());
 
@@ -99,31 +101,13 @@ export default function DeliveryDashboardScreen({ navigation }) {
       } else {
         stopBackgroundLocationTracking().catch(() => {});
       }
-
-      // Detect newly assigned orders for in-app + status bar notification
-      merged.forEach((o) => {
-        const oid = String(o._id || o.id);
-        if (!seenOrderIds.current.has(oid) && String(o.status || '').toLowerCase() !== 'delivered') {
-          seenOrderIds.current.add(oid);
-          setNotifications((prev) => [
-            {
-              id: `${oid}-${Date.now()}`,
-              title: 'New Order Assigned',
-              body: `Order #${oid.slice(-6)} • ${o.shippingAddress?.area || 'Pickup ready'}`,
-              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              unread: true,
-            },
-            ...prev,
-          ]);
-          triggerStatusBarNotification(o);
-        }
-      });
+      refreshNotifications({ triggerLocalForNew: true });
     } catch (_) {
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [partnerToken]);
+  }, [partnerToken, refreshNotifications]);
 
   useEffect(() => {
     fetchOrders();
@@ -185,7 +169,6 @@ export default function DeliveryDashboardScreen({ navigation }) {
     const isDelivered = String(o.status || '').toLowerCase() === 'delivered';
     return orderFilter === 'delivered' ? isDelivered : !isDelivered;
   });
-  const unreadCount = notifications.filter((n) => n.unread).length;
 
   return (
     <SafeScreen backgroundColor={colors.background}>
@@ -214,8 +197,9 @@ export default function DeliveryDashboardScreen({ navigation }) {
           <TouchableOpacity
             style={styles.iconBtn}
             onPress={() => {
-              setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
               setNotifOpen(true);
+              refreshNotifications({ triggerLocalForNew: false });
+              if (unreadCount > 0) markAllRead();
             }}
           >
             <Ionicons name="notifications-outline" size={21} color={colors.textPrimary} />
@@ -384,35 +368,12 @@ export default function DeliveryDashboardScreen({ navigation }) {
 
       {/* Sidebar removed — bottom navigation handles Assigned Deliveries, Delivered Orders & Profile */}
 
-      {/* Notifications Modal */}
-      <Modal visible={notifOpen} transparent animationType="slide" onRequestClose={() => setNotifOpen(false)}>
-        <View style={styles.notifOverlay}>
-          <View style={[styles.notifSheet, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-            <View style={styles.notifHeader}>
-              <Text style={styles.notifTitle}>Notifications</Text>
-              <TouchableOpacity onPress={() => setNotifOpen(false)}>
-                <Ionicons name="close" size={24} color={colors.textPrimary} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={{ maxHeight: 360 }}>
-              {notifications.length === 0 ? (
-                <Text style={styles.emptySub}>No notifications yet.</Text>
-              ) : (
-                notifications.map((n) => (
-                  <View key={n.id} style={styles.notifRow}>
-                    <Ionicons name="notifications" size={18} color={colors.delivery} />
-                    <View style={{ flex: 1, marginLeft: 10 }}>
-                      <Text style={styles.notifRowTitle}>{n.title}</Text>
-                      <Text style={styles.notifRowBody}>{n.body}</Text>
-                    </View>
-                    <Text style={styles.notifTime}>{n.time}</Text>
-                  </View>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <PartnerNotificationsModal
+        visible={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        notifications={notifications}
+        accentColor={colors.delivery}
+      />
     </SafeScreen>
   );
 }

@@ -1,24 +1,24 @@
 {
   "expo": {
-    "name": "Paw Near Partner",
+    "name": "Paws Near Partner",
     "slug": "paw-near-partner",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "pawnearpartner",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#FAF7F2",
+    "backgroundColor": "#FFFFFF",
     "primaryColor": "#FB8500",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.pawnear.partner"
+      "bundleIdentifier": "com.pawsnear.partner"
     },
     "android": {
-      "package": "com.pawnear.partner",
+      "package": "com.pawsnear.partner",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#FAF7F2"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -42,6 +42,7 @@
     },
     "plugins": [
       "expo-web-browser",
+      "expo-notifications",
       [
         "expo-location",
         {

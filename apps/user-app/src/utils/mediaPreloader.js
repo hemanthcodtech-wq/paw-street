@@ -82,7 +82,7 @@ export function transformProductsPayload(data) {
         id: p._id || p.id,
         name: p.name || p.title || 'Pet Product',
         image: resolvedImg,
-        brand: p.brand || p.vendorName || 'PAW NEAR',
+        brand: p.brand || p.vendorName || 'PAWS NEAR',
         vendorId: String(p.vendor?._id || p.vendor || p.vendorId || ''),
         storeName: p.vendor?.storeName || p.vendorName || p.storeName || '',
         petType: (p.petType || 'all').toLowerCase(),

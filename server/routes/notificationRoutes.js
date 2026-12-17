@@ -1,0 +1,97 @@
+const express = require('express');
+const mongoose = require('mongoose');
+const router = express.Router();
+const Notification = require('../models/Notification');
+const Vendor = require('../models/Vendor');
+const { protect } = require('../middleware/authMiddleware');
+
+const isObjId = (v) => Boolean(v && mongoose.Types.ObjectId.isValid(String(v)));
+
+async function buildRecipientFilter(req) {
+  const userId = req.user?._id;
+  const email = req.user?.email ? String(req.user.email).toLowerCase().trim() : '';
+  const role = String(req.query.role || req.user?.role || '').toLowerCase();
+
+  const orConds = [];
+  if (isObjId(userId)) {
+    orConds.push({ recipientUser: userId });
+  }
+  if (email) {
+    orConds.push({ recipientEmail: email });
+  }
+
+  if (role === 'vendor' || req.user?.role === 'vendor') {
+    const vQuery = [];
+    if (isObjId(userId)) {
+      vQuery.push({ user: userId }, { owner: userId });
+    }
+    if (email) {
+      vQuery.push({ email });
+    }
+    if (vQuery.length > 0) {
+      const vendor = await Vendor.findOne({ $or: vQuery }).select('_id').lean().catch(() => null);
+      if (vendor?._id) {
+        orConds.push({ vendorId: vendor._id, recipientRole: 'vendor' });
+      }
+    }
+  }
+
+  if (orConds.length === 0) return null;
+
+  const filter = { $or: orConds };
+  if (role && ['customer', 'vendor', 'delivery', 'admin'].includes(role)) {
+    filter.recipientRole = role;
+  }
+  return filter;
+}
+
+// @route   GET /api/notifications
+// @desc    Fetch current user's notifications
+router.get('/', protect, async (req, res) => {
+  try {
+    const filter = await buildRecipientFilter(req);
+    if (!filter) {
+      return res.json({ success: true, unreadCount: 0, notifications: [] });
+    }
+    const notifications = await Notification.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+    const unreadCount = notifications.reduce((sum, n) => sum + (n.read ? 0 : 1), 0);
+    res.json({ success: true, unreadCount, notifications });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   PUT /api/notifications/read-all
+// @desc    Mark all notifications as read for current user
+router.put('/read-all', protect, async (req, res) => {
+  try {
+    const filter = await buildRecipientFilter(req);
+    if (!filter) {
+      return res.json({ success: true });
+    }
+    await Notification.updateMany({ ...filter, read: false }, { $set: { read: true } });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   PUT /api/notifications/:id/read
+// @desc    Mark a single notification as read
+router.put('/:id/read', protect, async (req, res) => {
+  try {
+    const filter = await buildRecipientFilter(req);
+    if (!filter || !isObjId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid notification request' });
+    }
+    await Notification.updateOne({ _id: req.params.id, ...filter }, { $set: { read: true } });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+module.exports = router;

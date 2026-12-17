@@ -85,7 +85,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
     if (Platform.OS === 'android') {
       Alert.alert(
         'Display Over Other Apps (PiP)',
-        'Allow PAW NEAR Captain to display a floating live delivery card over Google Maps so you can mark Arrived without leaving navigation.',
+        'Allow Paws Near Partner Captain to display a floating live delivery card over Google Maps so you can mark Arrived without leaving navigation.',
         [
           { text: 'Deny', style: 'cancel', onPress: openGoogleMaps },
           {
