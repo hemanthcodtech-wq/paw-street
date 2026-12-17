@@ -32,6 +32,7 @@ export default function CheckoutScreen({ navigation }) {
     selectedLocation?.formattedAddress || selectedLocation?.area || ''
   );
   const [tipAmount, setTipAmount] = useState(0);
+  const [customTipText, setCustomTipText] = useState('');
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
 
@@ -217,24 +218,36 @@ export default function CheckoutScreen({ navigation }) {
             100% of your tip goes directly to your rider for fast 15-min flash delivery!
           </Text>
 
-          <View style={styles.tipPillRow}>
-            {[
-              { label: 'No Tip', amount: 0 },
-              { label: '₹20 😊', amount: 20 },
-              { label: '₹30 ❤️', amount: 30 },
-              { label: '₹50 ⭐', amount: 50 }
-            ].map(pill => (
-              <TouchableOpacity
-                key={pill.amount}
-                style={[styles.tipPill, tipAmount === pill.amount && styles.tipPillActive]}
-                onPress={() => setTipAmount(pill.amount)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.tipPillText, tipAmount === pill.amount && styles.tipPillTextActive]}>
-                  {pill.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.tipControlsRow}>
+            <TouchableOpacity
+              style={[styles.noTipBtn, tipAmount === 0 && styles.tipPillActive]}
+              onPress={() => {
+                setTipAmount(0);
+                setCustomTipText('');
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.tipPillText, tipAmount === 0 && styles.tipPillTextActive]}>
+                No Tip
+              </Text>
+            </TouchableOpacity>
+
+            <View style={[styles.tipInputWrap, tipAmount > 0 && styles.tipInputWrapActive]}>
+              <Text style={styles.tipCurrency}>₹</Text>
+              <TextInput
+                style={styles.tipTextInput}
+                value={customTipText}
+                onChangeText={(txt) => {
+                  const cleaned = txt.replace(/[^0-9]/g, '');
+                  setCustomTipText(cleaned);
+                  setTipAmount(cleaned ? Math.max(0, parseInt(cleaned, 10) || 0) : 0);
+                }}
+                placeholder="Enter tip amount"
+                placeholderTextColor="#94A3B8"
+                keyboardType="number-pad"
+                maxLength={5}
+              />
+            </View>
           </View>
         </View>
 
@@ -502,6 +515,49 @@ const styles = StyleSheet.create({
   tipPillRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  tipControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  noTipBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tipInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  tipInputWrapActive: {
+    borderColor: '#EF4444',
+    backgroundColor: '#FEF2F2',
+  },
+  tipCurrency: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: colors.textPrimary,
+    marginRight: 6,
+  },
+  tipTextInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    paddingVertical: 2,
   },
   tipPill: {
     flex: 1,

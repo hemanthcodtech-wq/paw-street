@@ -10,6 +10,7 @@ import { NotificationProvider } from './src/context/NotificationContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import DeviceFrame from './src/components/DeviceFrame';
 import BrandedAlertHost from './src/components/BrandedAlertHost';
+import RazorpayModalHost from './src/components/RazorpayModalHost';
 import { colors } from './src/theme/colors';
 import { hydrateWarmCachesFromStorage, preloadAllStorefrontData } from './src/utils/mediaPreloader';
 import { checkOtaUpdate } from './src/utils/otaCheck';
@@ -108,6 +109,7 @@ export default function App() {
                 <AppNavigator />
                 <GlobalToast />
                 <BrandedAlertHost />
+                <RazorpayModalHost />
                 <StatusBar style="dark" />
               </DeviceFrame>
             </OrderProvider>

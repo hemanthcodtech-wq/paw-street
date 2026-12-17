@@ -153,7 +153,14 @@ router.get('/razorpay/checkout-page', (req, res) => {
         if (d && d.success) {
           document.getElementById('status').innerHTML = '<span class="ok">✅ Payment Verified! Returning to PAWS NEAR App...</span>';
           document.getElementById('payBtn').style.display = 'none';
-          if (returnUrl) {
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              status: 'paid',
+              razorpayOrderId: rzpResp.razorpay_order_id,
+              razorpayPaymentId: rzpResp.razorpay_payment_id,
+              razorpaySignature: rzpResp.razorpay_signature
+            }));
+          } else if (returnUrl) {
             setTimeout(() => {
               const sep = returnUrl.includes('?') ? '&' : '?';
               window.location.href = returnUrl + sep + 'status=paid&orderId=' + encodeURIComponent(orderId);
@@ -188,11 +195,15 @@ router.get('/razorpay/checkout-page', (req, res) => {
         modal: {
           ondismiss: function() {
             document.getElementById('status').innerText = 'Payment cancelled. Tap below to pay or close this window.';
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ status: 'dismissed' }));
+            }
           }
         }
       });
       rzp.on('payment.failed', function(resp) {
-        document.getElementById('status').innerHTML = '<span class="err">' + ((resp && resp.error && resp.error.description) || 'Payment failed. Please retry.') + '</span>';
+        const msg = (resp && resp.error && resp.error.description) || 'Payment failed. Please retry.';
+        document.getElementById('status').innerHTML = '<span class="err">' + msg + '</span>';
       });
       rzp.open();
     }

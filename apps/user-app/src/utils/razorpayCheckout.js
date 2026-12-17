@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
+import { getNativeWebView, openInAppRazorpay } from '../components/RazorpayModalHost';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -12,7 +13,7 @@ async function getUserToken() {
 }
 
 /**
- * Opens the hosted Razorpay Live Standard Checkout inside the in-app browser
+ * Opens Razorpay Live Standard Checkout inside the app (via In-App WebView modal)
  * and verifies HMAC SHA256 payment completion via backend PaymentSession before returning.
  */
 export async function collectRazorpayPayment({
@@ -73,10 +74,26 @@ export async function collectRazorpayPayment({
   });
 
   const checkoutUrl = `${API_URL}/payments/razorpay/checkout-page?${params.toString()}`;
-  try {
-    await WebBrowser.openAuthSessionAsync(checkoutUrl, returnUrl);
-  } catch (_) {
-    await WebBrowser.openBrowserAsync(checkoutUrl);
+
+  if (getNativeWebView()) {
+    const modalResult = await openInAppRazorpay({
+      checkoutUrl,
+      description: `${description} • ₹${numericAmount}`,
+      amount: numericAmount,
+    });
+    if (modalResult?.status === 'paid' && modalResult.razorpayPaymentId) {
+      return {
+        razorpayOrderId: modalResult.razorpayOrderId || orderData.order.id,
+        razorpayPaymentId: modalResult.razorpayPaymentId,
+        razorpaySignature: modalResult.razorpaySignature || '',
+      };
+    }
+  } else {
+    try {
+      await WebBrowser.openAuthSessionAsync(checkoutUrl, returnUrl);
+    } catch (_) {
+      await WebBrowser.openBrowserAsync(checkoutUrl);
+    }
   }
 
   const statusRes = await fetch(

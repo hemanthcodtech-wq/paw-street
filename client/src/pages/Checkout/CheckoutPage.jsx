@@ -630,26 +630,32 @@ export default function CheckoutPage() {
                 <span className="text-xs font-bold text-slate-800">Tip Your Delivery Partner</span>
               </div>
               <p className="text-[11px] text-slate-400 mb-2">100% of your tip goes directly to your rider for fast 15-min delivery.</p>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[
-                  { label: 'No Tip', amount: 0 },
-                  { label: '₹20 😊', amount: 20 },
-                  { label: '₹30 ❤️', amount: 30 },
-                  { label: '₹50 ⭐', amount: 50 },
-                ].map(p => (
-                  <button
-                    key={p.amount}
-                    type="button"
-                    onClick={() => setTipAmount(p.amount)}
-                    className={`py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                      tipAmount === p.amount
-                        ? 'bg-red-50 border-red-400 text-red-600 shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTipAmount(0)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all border shrink-0 ${
+                    tipAmount === 0
+                      ? 'bg-red-50 border-red-400 text-red-600 shadow-xs'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  No Tip
+                </button>
+                <div className="flex-1 flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 focus-within:border-red-400">
+                  <span className="text-xs font-black text-slate-700 mr-1.5">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Enter tip amount"
+                    value={tipAmount > 0 ? tipAmount : ''}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                      setTipAmount(val);
+                    }}
+                    className="w-full bg-transparent text-xs font-bold text-slate-900 outline-none"
+                  />
+                </div>
               </div>
             </div>
 
