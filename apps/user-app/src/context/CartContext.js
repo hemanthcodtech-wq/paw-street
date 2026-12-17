@@ -1,18 +1,14 @@
 import React, { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COUPONS } from '../data/mockData';
+import {
+  extractCartVendorId,
+  extractCartStoreName,
+  computePerVendorBilling,
+} from '../utils/vendorBilling';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const CART_STORAGE_KEY = 'paw_user_cart_items_v1';
-
-const extractVendorId = (item) => {
-  if (!item) return '';
-  const raw = item.vendorId !== undefined && item.vendorId !== '' ? item.vendorId : item.vendor;
-  if (!raw) return '';
-  if (typeof raw === 'object') return String(raw._id || raw.id || '');
-  const s = String(raw).trim();
-  return s === '[object Object]' ? '' : s;
-};
 
 const CartContext = createContext();
 
@@ -22,7 +18,7 @@ export function CartProvider({ children }) {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [liveCoupons, setLiveCoupons] = useState(COUPONS);
   const [deliverySpeed, setDeliverySpeed] = useState('standard'); // standard | express
-  const [storeBilling, setStoreBilling] = useState({ deliveryCharge: 0, gstRate: 0 });
+  const [billingMap, setBillingMap] = useState({ byVendorId: {}, byStoreName: {} });
   const [toastMessage, setToastMessage] = useState(null);
   const hydratedRef = useRef(false);
 
@@ -33,7 +29,7 @@ export function CartProvider({ children }) {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            setCartItems(parsed.map(it => ({ ...it, vendorId: extractVendorId(it) })));
+            setCartItems(parsed.map(it => ({ ...it, vendorId: extractCartVendorId(it) })));
           }
         }
       })
@@ -84,19 +80,25 @@ export function CartProvider({ children }) {
   };
 
   const addToCart = (product, quantity = 1) => {
-    const cleanVendorId = extractVendorId(product);
+    const cleanVendorId = extractCartVendorId(product);
+    const cleanStoreName = extractCartStoreName(product);
     const normalized = {
       ...product,
       vendorId: cleanVendorId,
       vendor: undefined,
-      storeName: product.storeName || product.vendorName || '',
+      storeName: cleanStoreName,
     };
     setCartItems(prev => {
       const existing = prev.find(item => item.id === normalized.id);
       if (existing) {
         return prev.map(item =>
           item.id === normalized.id
-            ? { ...item, vendorId: item.vendorId || cleanVendorId, quantity: item.quantity + quantity }
+            ? {
+                ...item,
+                vendorId: item.vendorId || cleanVendorId,
+                storeName: item.storeName || cleanStoreName,
+                quantity: item.quantity + quantity
+              }
             : item
         );
       }
@@ -158,74 +160,95 @@ export function CartProvider({ children }) {
     return Math.min(calc, appliedCoupon.maxDiscount);
   }, [subtotal, appliedCoupon]);
 
-  const primaryVendorId = useMemo(() => {
+  const vendorLookupKey = useMemo(() => {
+    const ids = new Set();
+    const names = new Set();
     for (const it of cartItems) {
-      const vid = extractVendorId(it);
-      if (/^[a-f\d]{24}$/i.test(vid)) return vid;
+      const vid = extractCartVendorId(it);
+      if (/^[a-f\d]{24}$/i.test(vid)) ids.add(vid);
+      const sn = extractCartStoreName(it);
+      if (sn) names.add(sn.toLowerCase());
     }
-    return '';
-  }, [cartItems]);
-
-  const primaryStoreName = useMemo(() => {
-    return cartItems.find(it => it.storeName || it.vendorName)?.storeName || cartItems[0]?.vendorName || '';
+    return JSON.stringify({
+      ids: Array.from(ids).sort(),
+      names: Array.from(names).sort(),
+    });
   }, [cartItems]);
 
   const refreshBillingSettings = useCallback(async () => {
     if (cartItems.length === 0) {
-      setStoreBilling({ deliveryCharge: 0, gstRate: 0 });
+      setBillingMap({ byVendorId: {}, byStoreName: {} });
       return;
     }
     try {
-      if (primaryVendorId) {
-        const res = await fetch(`${API_URL}/vendors/billing/${primaryVendorId}?t=${Date.now()}`, { cache: 'no-store' });
-        const data = await res.json().catch(() => null);
-        if (data?.success && data.billingSettings) {
-          setStoreBilling({
-            deliveryCharge: Math.max(0, Number(data.billingSettings.deliveryCharge) || 0),
-            gstRate: Math.max(0, Number(data.billingSettings.gstRate) || 0),
-          });
-          return;
+      const { ids, names } = JSON.parse(vendorLookupKey);
+      if (ids.length === 0 && names.length === 0) {
+        setBillingMap({ byVendorId: {}, byStoreName: {} });
+        return;
+      }
+
+      const batchRes = await fetch(`${API_URL}/vendors/billing-batch?t=${Date.now()}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+        body: JSON.stringify({ vendorIds: ids, storeNames: names }),
+      }).catch(() => null);
+      const batchData = await batchRes?.json?.().catch(() => null);
+      if (batchData?.success && batchData.byVendorId) {
+        setBillingMap({
+          byVendorId: batchData.byVendorId || {},
+          byStoreName: batchData.byStoreName || {},
+        });
+        return;
+      }
+
+      // Fallback for older servers: resolve per-ID & store name
+      const byVendorId = {};
+      const byStoreName = {};
+      await Promise.all(
+        ids.map(async (vid) => {
+          const r = await fetch(`${API_URL}/vendors/billing/${vid}?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null);
+          const d = await r?.json?.().catch(() => null);
+          if (d?.success && d.billingSettings) {
+            const entry = {
+              vendorId: vid,
+              storeName: d.storeName || '',
+              deliveryCharge: Math.max(0, Number(d.billingSettings.deliveryCharge) || 0),
+              gstRate: Math.max(0, Number(d.billingSettings.gstRate) || 0),
+            };
+            byVendorId[vid] = entry;
+            if (entry.storeName) byStoreName[entry.storeName.trim().toLowerCase()] = entry;
+          }
+        })
+      );
+      if (names.length > 0) {
+        const r = await fetch(`${API_URL}/vendors?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null);
+        const d = await r?.json?.().catch(() => null);
+        for (const v of (Array.isArray(d?.vendors) ? d.vendors : [])) {
+          const sn = String(v.storeName || '').trim();
+          if (sn && v.billingSettings) {
+            const entry = {
+              vendorId: String(v._id || ''),
+              storeName: sn,
+              deliveryCharge: Math.max(0, Number(v.billingSettings.deliveryCharge) || 0),
+              gstRate: Math.max(0, Number(v.billingSettings.gstRate) || 0),
+            };
+            byStoreName[sn.toLowerCase()] = entry;
+            if (entry.vendorId) byVendorId[entry.vendorId] = entry;
+          }
         }
       }
-      if (primaryStoreName) {
-        const res = await fetch(`${API_URL}/vendors?t=${Date.now()}`, { cache: 'no-store' });
-        const data = await res.json().catch(() => null);
-        const list = Array.isArray(data?.vendors) ? data.vendors : [];
-        const matched = list.find(
-          v => String(v.storeName || '').trim().toLowerCase() === primaryStoreName.trim().toLowerCase()
-        );
-        if (matched?.billingSettings) {
-          setStoreBilling({
-            deliveryCharge: Math.max(0, Number(matched.billingSettings.deliveryCharge) || 0),
-            gstRate: Math.max(0, Number(matched.billingSettings.gstRate) || 0),
-          });
-          return;
-        }
-      }
-      setStoreBilling({ deliveryCharge: 0, gstRate: 0 });
+      setBillingMap({ byVendorId, byStoreName });
     } catch (_) {}
-  }, [cartItems.length, primaryVendorId, primaryStoreName]);
+  }, [cartItems.length, vendorLookupKey]);
 
   useEffect(() => {
     refreshBillingSettings();
   }, [refreshBillingSettings]);
 
-  const deliveryFee = useMemo(() => {
-    if (cartItems.length === 0) return 0;
-    return Math.max(0, Number(storeBilling.deliveryCharge) || 0);
-  }, [cartItems.length, storeBilling.deliveryCharge]);
-
-  const gstRate = useMemo(() => {
-    if (cartItems.length === 0) return 0;
-    return Math.max(0, Number(storeBilling.gstRate) || 0);
-  }, [cartItems.length, storeBilling.gstRate]);
-
-  // GST is calculated strictly on net Product Amount ONLY, never on Delivery Amount
-  const gstAmount = useMemo(() => {
-    if (cartItems.length === 0 || gstRate <= 0) return 0;
-    const productNetAmount = Math.max(0, subtotal - discountAmount);
-    return Math.round((productNetAmount * gstRate) / 100);
-  }, [cartItems.length, subtotal, discountAmount, gstRate]);
+  const { deliveryFee, gstRate, gstAmount, vendorBillingBreakdown } = useMemo(
+    () => computePerVendorBilling(cartItems, billingMap, discountAmount),
+    [cartItems, billingMap, discountAmount]
+  );
 
   const total = useMemo(() => {
     return Math.max(0, subtotal - discountAmount + gstAmount + deliveryFee);
@@ -254,6 +277,7 @@ export function CartProvider({ children }) {
         deliveryFee,
         gstRate,
         gstAmount,
+        vendorBillingBreakdown,
         refreshBillingSettings,
         deliverySpeed,
         setDeliverySpeed,

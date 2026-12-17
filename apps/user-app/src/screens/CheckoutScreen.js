@@ -19,6 +19,7 @@ export default function CheckoutScreen({ navigation }) {
     deliveryFee,
     gstRate,
     gstAmount,
+    vendorBillingBreakdown = [],
     refreshBillingSettings,
     total,
     clearCart
@@ -270,17 +271,38 @@ export default function CheckoutScreen({ navigation }) {
               <Text style={[styles.summaryItemPrice, { color: '#15803D', fontWeight: '800' }]}>-₹{discountAmount}</Text>
             </View>
           )}
-          {gstAmount > 0 && (
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryItemText}>GST ({gstRate}% on Products)</Text>
-              <Text style={styles.summaryItemPrice}>₹{gstAmount}</Text>
-            </View>
-          )}
-          {deliveryFee > 0 && (
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryItemText}>Delivery Amount</Text>
-              <Text style={styles.summaryItemPrice}>₹{deliveryFee}</Text>
-            </View>
+          {vendorBillingBreakdown.length > 1 ? (
+            vendorBillingBreakdown.map((vb) => (
+              <React.Fragment key={vb.vendorKey}>
+                {vb.gstAmount > 0 && (
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryItemText}>{vb.storeName} GST ({vb.gstRate}%)</Text>
+                    <Text style={styles.summaryItemPrice}>₹{vb.gstAmount}</Text>
+                  </View>
+                )}
+                {vb.deliveryFee > 0 && (
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryItemText}>{vb.storeName} Delivery</Text>
+                    <Text style={styles.summaryItemPrice}>₹{vb.deliveryFee}</Text>
+                  </View>
+                )}
+              </React.Fragment>
+            ))
+          ) : (
+            <>
+              {gstAmount > 0 && (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryItemText}>GST ({gstRate}% on Products)</Text>
+                  <Text style={styles.summaryItemPrice}>₹{gstAmount}</Text>
+                </View>
+              )}
+              {deliveryFee > 0 && (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryItemText}>Delivery Amount</Text>
+                  <Text style={styles.summaryItemPrice}>₹{deliveryFee}</Text>
+                </View>
+              )}
+            </>
           )}
           {tipAmount > 0 && (
             <View style={styles.summaryRow}>

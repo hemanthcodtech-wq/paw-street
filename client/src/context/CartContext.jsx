@@ -1,6 +1,11 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { useAuth } from './AuthContext';
 import { api } from '../services/api';
+import {
+  extractCartVendorId,
+  extractCartStoreName,
+  computePerVendorBilling,
+} from '../utils/vendorBilling';
 
 const CartContext = createContext();
 
@@ -27,7 +32,7 @@ export function CartProvider({ children }) {
 
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [liveCoupons, setLiveCoupons] = useState([]);
-  const [storeBilling, setStoreBilling] = useState({ deliveryCharge: 0, gstRate: 0 });
+  const [billingMap, setBillingMap] = useState({ byVendorId: {}, byStoreName: {} });
   const [toastMessage, setToastMessage] = useState(null);
 
   // Sync cart with localStorage
@@ -105,13 +110,8 @@ export function CartProvider({ children }) {
             selectedSize: sizeToUse,
             quantity: quantity,
             image: product.image,
-            storeName: product.storeName || 'Paws & Whiskers',
-            vendorId: (() => {
-              const v = product.vendorId ?? product.vendor;
-              if (!v) return '';
-              if (typeof v === 'object') return String(v._id || v.id || '');
-              return String(v) === '[object Object]' ? '' : String(v);
-            })()
+            storeName: extractCartStoreName(product) || 'Paws & Whiskers',
+            vendorId: extractCartVendorId(product)
           }
         ];
       }
@@ -200,64 +200,99 @@ export function CartProvider({ children }) {
   const mrpTotal = items.reduce((acc, item) => acc + (item.mrp || item.price * 1.25) * item.quantity, 0);
   const rawSavings = Math.max(0, mrpTotal - itemsTotal);
 
-  const primaryVendorId = (() => {
+  const vendorLookupKey = useMemo(() => {
+    const ids = new Set();
+    const names = new Set();
     for (const it of items) {
-      const v = it.vendorId && typeof it.vendorId === 'object' ? (it.vendorId._id || it.vendorId.id) : it.vendorId;
-      if (v && /^[a-f\d]{24}$/i.test(String(v))) return String(v);
+      const vid = extractCartVendorId(it);
+      if (/^[a-f\d]{24}$/i.test(vid)) ids.add(vid);
+      const sn = extractCartStoreName(it);
+      if (sn) names.add(sn.toLowerCase());
     }
-    return '';
-  })();
+    return JSON.stringify({
+      ids: Array.from(ids).sort(),
+      names: Array.from(names).sort(),
+    });
+  }, [items]);
 
   useEffect(() => {
     let cancelled = false;
     if (items.length === 0) {
-      setStoreBilling({ deliveryCharge: 0, gstRate: 0 });
+      setBillingMap({ byVendorId: {}, byStoreName: {} });
       return;
     }
     const base = import.meta.env.VITE_API_URL || '/api';
     (async () => {
       try {
-        if (primaryVendorId) {
-          const r = await fetch(`${base}/vendors/billing/${primaryVendorId}`);
-          const d = await r.json().catch(() => null);
-          if (!cancelled && d?.success && d.billingSettings) {
-            setStoreBilling({
-              deliveryCharge: Math.max(0, Number(d.billingSettings.deliveryCharge) || 0),
-              gstRate: Math.max(0, Number(d.billingSettings.gstRate) || 0)
-            });
-            return;
+        const { ids, names } = JSON.parse(vendorLookupKey);
+        if (ids.length === 0 && names.length === 0) {
+          if (!cancelled) setBillingMap({ byVendorId: {}, byStoreName: {} });
+          return;
+        }
+        const batchRes = await fetch(`${base}/vendors/billing-batch?t=${Date.now()}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ vendorIds: ids, storeNames: names }),
+        }).catch(() => null);
+        const batchData = await batchRes?.json?.().catch(() => null);
+        if (!cancelled && batchData?.success && batchData.byVendorId) {
+          setBillingMap({
+            byVendorId: batchData.byVendorId || {},
+            byStoreName: batchData.byStoreName || {},
+          });
+          return;
+        }
+
+        const byVendorId = {};
+        const byStoreName = {};
+        await Promise.all(
+          ids.map(async (vid) => {
+            const r = await fetch(`${base}/vendors/billing/${vid}?t=${Date.now()}`).catch(() => null);
+            const d = await r?.json?.().catch(() => null);
+            if (d?.success && d.billingSettings) {
+              const entry = {
+                vendorId: vid,
+                storeName: d.storeName || '',
+                deliveryCharge: Math.max(0, Number(d.billingSettings.deliveryCharge) || 0),
+                gstRate: Math.max(0, Number(d.billingSettings.gstRate) || 0),
+              };
+              byVendorId[vid] = entry;
+              if (entry.storeName) byStoreName[entry.storeName.trim().toLowerCase()] = entry;
+            }
+          })
+        );
+        if (names.length > 0) {
+          const r = await fetch(`${base}/vendors?t=${Date.now()}`).catch(() => null);
+          const d = await r?.json?.().catch(() => null);
+          for (const v of (Array.isArray(d?.vendors) ? d.vendors : [])) {
+            const sn = String(v.storeName || '').trim();
+            if (sn && v.billingSettings) {
+              const entry = {
+                vendorId: String(v._id || ''),
+                storeName: sn,
+                deliveryCharge: Math.max(0, Number(v.billingSettings.deliveryCharge) || 0),
+                gstRate: Math.max(0, Number(v.billingSettings.gstRate) || 0),
+              };
+              byStoreName[sn.toLowerCase()] = entry;
+              if (entry.vendorId) byVendorId[entry.vendorId] = entry;
+            }
           }
         }
-        const primaryName = items[0]?.storeName;
-        if (primaryName) {
-          const r = await fetch(`${base}/vendors`);
-          const d = await r.json().catch(() => null);
-          const m = (d?.vendors || []).find(
-            v => String(v.storeName || '').trim().toLowerCase() === String(primaryName).trim().toLowerCase()
-          );
-          if (!cancelled && m?.billingSettings) {
-            setStoreBilling({
-              deliveryCharge: Math.max(0, Number(m.billingSettings.deliveryCharge) || 0),
-              gstRate: Math.max(0, Number(m.billingSettings.gstRate) || 0)
-            });
-            return;
-          }
-        }
-        if (!cancelled) setStoreBilling({ deliveryCharge: 0, gstRate: 0 });
+        if (!cancelled) setBillingMap({ byVendorId, byStoreName });
       } catch (_) {}
     })();
     return () => {
       cancelled = true;
     };
-  }, [items.length, primaryVendorId]);
+  }, [items.length, vendorLookupKey]);
 
-  const deliveryFee = items.length > 0 ? Math.max(0, Number(storeBilling.deliveryCharge) || 0) : 0;
   const platformFee = 0;
   const couponDiscount = appliedCoupon ? Math.min(appliedCoupon.discount, itemsTotal) : 0;
-  const gstRate = items.length > 0 ? Math.max(0, Number(storeBilling.gstRate) || 0) : 0;
+  const { deliveryFee, gstRate, gstAmount, vendorBillingBreakdown } = useMemo(
+    () => computePerVendorBilling(items, billingMap, couponDiscount),
+    [items, billingMap, couponDiscount]
+  );
   const productNet = Math.max(0, itemsTotal - couponDiscount);
-  // GST calculated strictly on Product Amount ONLY, never on Delivery Amount
-  const gstAmount = gstRate > 0 ? Math.round((productNet * gstRate) / 100) : 0;
   const totalSavings = rawSavings + couponDiscount;
 
   const finalTotal = Math.max(0, productNet + gstAmount + deliveryFee);
@@ -274,6 +309,7 @@ export function CartProvider({ children }) {
         platformFee,
         gstRate,
         gstAmount,
+        vendorBillingBreakdown,
         couponDiscount,
         totalSavings,
         finalTotal,

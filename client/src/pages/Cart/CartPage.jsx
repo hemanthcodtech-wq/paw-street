@@ -32,6 +32,7 @@ export default function CartPage() {
     platformFee, 
     gstRate = 0,
     gstAmount = 0,
+    vendorBillingBreakdown = [],
     couponDiscount, 
     totalSavings, 
     finalTotal, 
@@ -295,18 +296,39 @@ export default function CartPage() {
                 </div>
               )}
 
-              {gstAmount > 0 && (
-                <div className="flex justify-between text-slate-600">
-                  <span>GST ({gstRate}% on Products)</span>
-                  <span className="font-bold text-slate-800">₹{gstAmount}</span>
-                </div>
-              )}
+              {vendorBillingBreakdown.length > 1 ? (
+                vendorBillingBreakdown.map((vb) => (
+                  <React.Fragment key={vb.vendorKey}>
+                    {vb.gstAmount > 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>{vb.storeName} GST ({vb.gstRate}%)</span>
+                        <span className="font-bold text-slate-800">₹{vb.gstAmount}</span>
+                      </div>
+                    )}
+                    {vb.deliveryFee > 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>{vb.storeName} Delivery</span>
+                        <span className="font-bold text-slate-800">₹{vb.deliveryFee}</span>
+                      </div>
+                    )}
+                  </React.Fragment>
+                ))
+              ) : (
+                <>
+                  {gstAmount > 0 && (
+                    <div className="flex justify-between text-slate-600">
+                      <span>GST ({gstRate}% on Products)</span>
+                      <span className="font-bold text-slate-800">₹{gstAmount}</span>
+                    </div>
+                  )}
 
-              {deliveryFee > 0 && (
-                <div className="flex justify-between text-slate-600">
-                  <span>Delivery Amount</span>
-                  <span className="font-bold text-slate-800">₹{deliveryFee}</span>
-                </div>
+                  {deliveryFee > 0 && (
+                    <div className="flex justify-between text-slate-600">
+                      <span>Delivery Amount</span>
+                      <span className="font-bold text-slate-800">₹{deliveryFee}</span>
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">

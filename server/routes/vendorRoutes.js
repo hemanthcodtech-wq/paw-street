@@ -458,6 +458,58 @@ router.get('/', async (req, res) => {
   }
 });
 
+// @route   POST /api/vendors/billing-batch
+// @desc    Public batch checkout billing settings (deliveryCharge, gstRate) per vendor
+router.post('/billing-batch', async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.vendorIds) ? req.body.vendorIds : [];
+    const rawNames = Array.isArray(req.body?.storeNames) ? req.body.storeNames : [];
+
+    const validIds = [...new Set(rawIds.map((id) => String(id || '').trim()).filter((id) => isMongoObjectId(id)))];
+    const cleanNames = [...new Set(rawNames.map((n) => String(n || '').trim()).filter(Boolean))];
+
+    if (validIds.length === 0 && cleanNames.length === 0) {
+      return res.json({ success: true, byVendorId: {}, byStoreName: {} });
+    }
+
+    const orClauses = [];
+    if (validIds.length > 0) {
+      orClauses.push({ _id: { $in: validIds } });
+    }
+    if (cleanNames.length > 0) {
+      orClauses.push({
+        storeName: {
+          $in: cleanNames.map((n) => new RegExp(`^${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'))
+        }
+      });
+    }
+
+    const vendors = await Vendor.find({ $or: orClauses })
+      .select('storeName billingSettings')
+      .lean();
+
+    const byVendorId = {};
+    const byStoreName = {};
+    for (const v of vendors) {
+      const entry = {
+        vendorId: String(v._id),
+        storeName: v.storeName || '',
+        deliveryCharge: Math.max(0, Number(v.billingSettings?.deliveryCharge) || 0),
+        gstRate: Math.max(0, Number(v.billingSettings?.gstRate) || 0)
+      };
+      byVendorId[entry.vendorId] = entry;
+      if (entry.storeName) {
+        byStoreName[entry.storeName.trim().toLowerCase()] = entry;
+      }
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, byVendorId, byStoreName });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // @route   GET /api/vendors/billing/:id
 // @desc    Public store checkout billing settings (deliveryCharge, gstRate)
 router.get('/billing/:id([a-fA-F\\d]{24})', async (req, res) => {

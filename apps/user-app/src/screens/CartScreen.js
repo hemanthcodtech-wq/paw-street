@@ -15,6 +15,7 @@ export default function CartScreen({ navigation }) {
     deliveryFee,
     gstRate,
     gstAmount,
+    vendorBillingBreakdown = [],
     refreshBillingSettings,
     total,
     appliedCoupon,
@@ -147,17 +148,40 @@ export default function CartScreen({ navigation }) {
                   <Text style={styles.billValueGreen}>-₹{discountAmount}</Text>
                 </View>
               )}
-              {gstAmount > 0 && (
-                <View style={styles.billRow}>
-                  <Text style={styles.billLabel}>GST ({gstRate}% on Products)</Text>
-                  <Text style={styles.billValue}>₹{gstAmount}</Text>
-                </View>
-              )}
-              {deliveryFee > 0 && (
-                <View style={styles.billRow}>
-                  <Text style={styles.billLabel}>Delivery Amount</Text>
-                  <Text style={styles.billValue}>₹{deliveryFee}</Text>
-                </View>
+              {vendorBillingBreakdown.length > 1 ? (
+                <>
+                  {vendorBillingBreakdown.map((vb) => (
+                    <React.Fragment key={vb.vendorKey}>
+                      {vb.gstAmount > 0 && (
+                        <View style={styles.billRow}>
+                          <Text style={styles.billLabel}>{vb.storeName} GST ({vb.gstRate}%)</Text>
+                          <Text style={styles.billValue}>₹{vb.gstAmount}</Text>
+                        </View>
+                      )}
+                      {vb.deliveryFee > 0 && (
+                        <View style={styles.billRow}>
+                          <Text style={styles.billLabel}>{vb.storeName} Delivery</Text>
+                          <Text style={styles.billValue}>₹{vb.deliveryFee}</Text>
+                        </View>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {gstAmount > 0 && (
+                    <View style={styles.billRow}>
+                      <Text style={styles.billLabel}>GST ({gstRate}% on Products)</Text>
+                      <Text style={styles.billValue}>₹{gstAmount}</Text>
+                    </View>
+                  )}
+                  {deliveryFee > 0 && (
+                    <View style={styles.billRow}>
+                      <Text style={styles.billLabel}>Delivery Amount</Text>
+                      <Text style={styles.billValue}>₹{deliveryFee}</Text>
+                    </View>
+                  )}
+                </>
               )}
               <View style={styles.divider} />
               <View style={styles.billRowTotal}>

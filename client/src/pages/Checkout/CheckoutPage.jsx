@@ -24,7 +24,7 @@ import { loadRazorpayScript } from '../../utils/razorpay';
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
-  const { items, itemsTotal, mrpTotal, deliveryFee, platformFee, gstRate = 0, gstAmount = 0, couponDiscount, finalTotal, clearCart } = useCart();
+  const { items, itemsTotal, mrpTotal, deliveryFee, platformFee, gstRate = 0, gstAmount = 0, vendorBillingBreakdown = [], couponDiscount, finalTotal, clearCart } = useCart();
   const { selectedLocation, savedAddresses, switchLocation, addAddress } = useLocationContext();
   const { placeOrder, walletBalance } = useOrders();
   const { user } = useAuth();
@@ -677,17 +677,38 @@ export default function CheckoutPage() {
                   <span>- ₹{couponDiscount}</span>
                 </div>
               )}
-              {gstAmount > 0 && (
-                <div className="flex justify-between text-slate-600">
-                  <span>GST ({gstRate}% on Products)</span>
-                  <span>₹{gstAmount}</span>
-                </div>
-              )}
-              {deliveryFee > 0 && (
-                <div className="flex justify-between text-slate-600">
-                  <span>Delivery Amount</span>
-                  <span>₹{deliveryFee}</span>
-                </div>
+              {vendorBillingBreakdown.length > 1 ? (
+                vendorBillingBreakdown.map((vb) => (
+                  <React.Fragment key={vb.vendorKey}>
+                    {vb.gstAmount > 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>{vb.storeName} GST ({vb.gstRate}%)</span>
+                        <span>₹{vb.gstAmount}</span>
+                      </div>
+                    )}
+                    {vb.deliveryFee > 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>{vb.storeName} Delivery</span>
+                        <span>₹{vb.deliveryFee}</span>
+                      </div>
+                    )}
+                  </React.Fragment>
+                ))
+              ) : (
+                <>
+                  {gstAmount > 0 && (
+                    <div className="flex justify-between text-slate-600">
+                      <span>GST ({gstRate}% on Products)</span>
+                      <span>₹{gstAmount}</span>
+                    </div>
+                  )}
+                  {deliveryFee > 0 && (
+                    <div className="flex justify-between text-slate-600">
+                      <span>Delivery Amount</span>
+                      <span>₹{deliveryFee}</span>
+                    </div>
+                  )}
+                </>
               )}
               {tipAmount > 0 && (
                 <div className="flex justify-between text-red-600 font-bold">
