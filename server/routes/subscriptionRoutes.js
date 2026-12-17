@@ -8,6 +8,7 @@ const VendorSubscription = require('../models/VendorSubscription');
 const Vendor = require('../models/Vendor');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { dispatchNotification } = require('../utils/notify');
+const { setRazorpayCheckoutHeaders } = require('../utils/razorpayCsp');
 const {
   parseCalendarDateBoundary,
   calculateSubscriptionEndDate,
@@ -282,7 +283,8 @@ router.post('/verify-and-activate', protect, authorizeRoles('vendor', 'admin'), 
 router.get('/checkout-page', (req, res) => {
   const { orderId = '', keyId = '', amount = '0', planId = '', planName = 'Pet-for-Sale Plan', token = '', storeName = 'Paw Near Partner', email = '', phone = '', returnUrl = '' } = req.query;
   const esc = (s) => String(s || '').replace(/[<>"'`\\]/g, '');
-  res.setHeader('Content-Type', 'text/html');
+  const resolvedKey = String(keyId || process.env.RAZORPAY_KEY_ID || '').trim();
+  setRazorpayCheckoutHeaders(res);
   res.send(`<!doctype html>
 <html>
 <head>
@@ -302,10 +304,11 @@ router.get('/checkout-page', (req, res) => {
     <h2 style="margin:0 0 6px;color:#0F172A;">Pet-for-Sale Subscription</h2>
     <p style="margin:0 0 16px;color:#475569;font-size:14px;">${esc(planName)} · ₹${Math.round(Number(amount) / 100)}</p>
     <div id="status" style="font-size:14px;color:#64748B;">Opening Razorpay Checkout...</div>
-    <button id="payBtn" class="btn" onclick="openPay()">Pay ₹${Math.round(Number(amount) / 100)} with Razorpay</button>
+    <button id="payBtn" type="button" class="btn">Pay ₹${Math.round(Number(amount) / 100)} with Razorpay</button>
   </div>
   <script>
     const payloadToken = ${JSON.stringify(String(token || ''))};
+    const resolvedKey = ${JSON.stringify(resolvedKey)};
     const planId = ${JSON.stringify(String(planId || ''))};
     const returnUrl = ${JSON.stringify(String(returnUrl || ''))};
     async function activateSub(rzpResp) {
@@ -340,40 +343,54 @@ router.get('/checkout-page', (req, res) => {
       }
     }
     function openPay() {
+      if (!resolvedKey) {
+        document.getElementById('status').innerHTML = '<span class="err">Razorpay key is not configured on the server.</span>';
+        return;
+      }
       if (typeof Razorpay === 'undefined') {
         document.getElementById('status').innerHTML = '<span class="err">Failed to load Razorpay SDK. Check connection and tap Pay again.</span>';
         return;
       }
-      const rzp = new Razorpay({
-        key: ${JSON.stringify(String(keyId || ''))},
-        amount: ${Math.round(Number(amount) || 0)},
-        currency: 'INR',
-        name: 'PAWS NEAR Pet Care',
-        description: ${JSON.stringify(String(planName || 'Pet-for-Sale Subscription'))},
-        order_id: ${JSON.stringify(String(orderId || ''))},
-        prefill: {
-          name: ${JSON.stringify(String(storeName || 'Partner'))},
-          email: ${JSON.stringify(String(email || ''))},
-          contact: ${JSON.stringify(String(phone || ''))}
-        },
-        theme: { color: '#F59E0B' },
-        handler: activateSub,
-        modal: {
-          ondismiss: function() {
-            document.getElementById('status').innerText = 'Payment cancelled. Tap below to retry.';
-            if (window.ReactNativeWebView) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({ status: 'dismissed' }));
+      try {
+        const rzp = new Razorpay({
+          key: resolvedKey,
+          amount: ${Math.round(Number(amount) || 0)},
+          currency: 'INR',
+          name: 'PAWS NEAR Pet Care',
+          description: ${JSON.stringify(String(planName || 'Pet-for-Sale Subscription'))},
+          order_id: ${JSON.stringify(String(orderId || ''))},
+          prefill: {
+            name: ${JSON.stringify(String(storeName || 'Partner'))},
+            email: ${JSON.stringify(String(email || ''))},
+            contact: ${JSON.stringify(String(phone || ''))}
+          },
+          theme: { color: '#F59E0B' },
+          handler: activateSub,
+          modal: {
+            ondismiss: function() {
+              document.getElementById('status').innerText = 'Payment cancelled. Tap below to retry.';
+              if (window.ReactNativeWebView) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({ status: 'dismissed' }));
+              }
             }
           }
-        }
-      });
-      rzp.on('payment.failed', function(resp) {
-        const msg = (resp && resp.error && resp.error.description) || 'Payment failed. Please retry.';
-        document.getElementById('status').innerHTML = '<span class="err">' + msg + '</span>';
-      });
-      rzp.open();
+        });
+        rzp.on('payment.failed', function(resp) {
+          const msg = (resp && resp.error && resp.error.description) || 'Payment failed. Please retry.';
+          document.getElementById('status').innerHTML = '<span class="err">' + msg + '</span>';
+        });
+        rzp.open();
+      } catch (err) {
+        document.getElementById('status').innerHTML = '<span class="err">' + ((err && err.message) || 'Could not launch Razorpay checkout.') + '</span>';
+      }
     }
-    window.addEventListener('load', openPay);
+    var payBtnEl = document.getElementById('payBtn');
+    if (payBtnEl) payBtnEl.addEventListener('click', openPay);
+    if (document.readyState === 'complete') {
+      openPay();
+    } else {
+      window.addEventListener('load', openPay);
+    }
   </script>
 </body>
 </html>`);

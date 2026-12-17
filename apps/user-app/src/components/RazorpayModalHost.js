@@ -149,6 +149,7 @@ export default function RazorpayModalHost() {
             domStorageEnabled
             sharedCookiesEnabled
             thirdPartyCookiesEnabled
+            setSupportMultipleWindows={false}
             originWhitelist={['*']}
             mixedContentMode="compatibility"
             onLoadEnd={() => setPageLoading(false)}
