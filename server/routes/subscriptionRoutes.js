@@ -8,7 +8,7 @@ const VendorSubscription = require('../models/VendorSubscription');
 const Vendor = require('../models/Vendor');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { dispatchNotification } = require('../utils/notify');
-const { setRazorpayCheckoutHeaders } = require('../utils/razorpayCsp');
+const { setRazorpayCheckoutHeaders, renderRazorpayBridgeHtml } = require('../utils/razorpayCsp');
 const {
   parseCalendarDateBoundary,
   calculateSubscriptionEndDate,
@@ -282,81 +282,63 @@ router.post('/verify-and-activate', protect, authorizeRoles('vendor', 'admin'), 
 // @desc    Hosted Razorpay checkout bridge page for Partner Mobile App (expo-web-browser)
 router.get('/checkout-page', (req, res) => {
   const { orderId = '', keyId = '', amount = '0', planId = '', planName = 'Pet-for-Sale Plan', token = '', storeName = 'Paw Near Partner', email = '', phone = '', returnUrl = '' } = req.query;
-  const esc = (s) => String(s || '').replace(/[<>"'`\\]/g, '');
   const resolvedKey = String(keyId || process.env.RAZORPAY_KEY_ID || '').trim();
   setRazorpayCheckoutHeaders(res);
-  res.send(`<!doctype html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Paw Near Partner - Pet-for-Sale Subscription</title>
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #FFFDF7; margin: 0; padding: 24px; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
-    .card { background: #fff; border: 1px solid #FDE68A; border-radius: 20px; padding: 24px; max-width: 400px; width: 100%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.06); }
-    .btn { background: #F59E0B; color: #0F172A; font-weight: 800; border: none; padding: 14px 20px; border-radius: 12px; width: 100%; font-size: 15px; cursor: pointer; margin-top: 16px; }
-    .ok { color: #059669; font-weight: 800; }
-    .err { color: #DC2626; font-weight: 700; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h2 style="margin:0 0 6px;color:#0F172A;">Pet-for-Sale Subscription</h2>
-    <p style="margin:0 0 16px;color:#475569;font-size:14px;">${esc(planName)} · ₹${Math.round(Number(amount) / 100)}</p>
-    <div id="status" style="font-size:14px;color:#64748B;">Opening Razorpay Checkout...</div>
-    <button id="payBtn" type="button" class="btn">Pay ₹${Math.round(Number(amount) / 100)} with Razorpay</button>
-  </div>
-  <script>
+  const inlineScript = `
     const payloadToken = ${JSON.stringify(String(token || ''))};
     const resolvedKey = ${JSON.stringify(resolvedKey)};
     const planId = ${JSON.stringify(String(planId || ''))};
     const returnUrl = ${JSON.stringify(String(returnUrl || ''))};
     async function activateSub(rzpResp) {
-      document.getElementById('status').innerText = 'Verifying payment & activating subscription...';
-      const r = await fetch('/api/subscriptions/verify-and-activate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + payloadToken },
-        body: JSON.stringify({
-          planId: planId,
-          razorpayOrderId: rzpResp.razorpay_order_id,
-          razorpayPaymentId: rzpResp.razorpay_payment_id,
-          razorpaySignature: rzpResp.razorpay_signature
-        })
-      });
-      const d = await r.json();
-      if (d && d.success) {
-        document.getElementById('status').innerHTML = '<span class="ok">✅ Subscription Activated! Returning to Paws Near Partner...</span>';
-        document.getElementById('payBtn').style.display = 'none';
-        if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({
-            status: 'paid',
-            subscription: d.subscription || null,
+      showLoader('Activating subscription...');
+      try {
+        const r = await fetch('/api/subscriptions/verify-and-activate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + payloadToken },
+          body: JSON.stringify({
+            planId: planId,
             razorpayOrderId: rzpResp.razorpay_order_id,
             razorpayPaymentId: rzpResp.razorpay_payment_id,
             razorpaySignature: rzpResp.razorpay_signature
-          }));
-        } else if (returnUrl) {
-          setTimeout(() => { window.location.href = returnUrl; }, 500);
+          })
+        });
+        const d = await r.json();
+        if (d && d.success) {
+          showStatus('Subscription Activated! Returning to Paws Near Partner...', 'ok', false);
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              status: 'paid',
+              subscription: d.subscription || null,
+              razorpayOrderId: rzpResp.razorpay_order_id,
+              razorpayPaymentId: rzpResp.razorpay_payment_id,
+              razorpaySignature: rzpResp.razorpay_signature
+            }));
+          } else if (returnUrl) {
+            setTimeout(() => { window.location.href = returnUrl; }, 300);
+          }
+        } else {
+          showStatus((d && d.message) || 'Activation failed', 'err', true);
         }
-      } else {
-        document.getElementById('status').innerHTML = '<span class="err">' + ((d && d.message) || 'Activation failed') + '</span>';
+      } catch (e) {
+        showStatus('Network error activating subscription. Please retry.', 'err', true);
       }
     }
     function openPay() {
       if (!resolvedKey) {
-        document.getElementById('status').innerHTML = '<span class="err">Razorpay key is not configured on the server.</span>';
+        showStatus('Razorpay key is not configured on the server.', 'err', false);
         return;
       }
       if (typeof Razorpay === 'undefined') {
-        document.getElementById('status').innerHTML = '<span class="err">Failed to load Razorpay SDK. Check connection and tap Pay again.</span>';
+        showStatus('Unable to connect to Razorpay. Check internet and tap Retry.', 'err', true);
         return;
       }
+      showLoader('Connecting to Razorpay...');
       try {
         const rzp = new Razorpay({
           key: resolvedKey,
           amount: ${Math.round(Number(amount) || 0)},
           currency: 'INR',
-          name: 'PAWS NEAR Pet Care',
+          name: 'PAWS NEAR',
           description: ${JSON.stringify(String(planName || 'Pet-for-Sale Subscription'))},
           order_id: ${JSON.stringify(String(orderId || ''))},
           prefill: {
@@ -368,32 +350,33 @@ router.get('/checkout-page', (req, res) => {
           handler: activateSub,
           modal: {
             ondismiss: function() {
-              document.getElementById('status').innerText = 'Payment cancelled. Tap below to retry.';
               if (window.ReactNativeWebView) {
+                hideAllOverlay();
                 window.ReactNativeWebView.postMessage(JSON.stringify({ status: 'dismissed' }));
+              } else {
+                showStatus('Payment cancelled.', '', true);
               }
             }
           }
         });
         rzp.on('payment.failed', function(resp) {
           const msg = (resp && resp.error && resp.error.description) || 'Payment failed. Please retry.';
-          document.getElementById('status').innerHTML = '<span class="err">' + msg + '</span>';
+          showStatus(msg, 'err', true);
         });
         rzp.open();
+        setTimeout(hideAllOverlay, 350);
       } catch (err) {
-        document.getElementById('status').innerHTML = '<span class="err">' + ((err && err.message) || 'Could not launch Razorpay checkout.') + '</span>';
+        showStatus((err && err.message) || 'Could not launch Razorpay checkout.', 'err', true);
       }
     }
-    var payBtnEl = document.getElementById('payBtn');
-    if (payBtnEl) payBtnEl.addEventListener('click', openPay);
+    document.getElementById('retryBtn').addEventListener('click', openPay);
     if (document.readyState === 'complete') {
       openPay();
     } else {
       window.addEventListener('load', openPay);
     }
-  </script>
-</body>
-</html>`);
+  `;
+  res.send(renderRazorpayBridgeHtml({ title: 'Paws Near Partner Subscription', accentColor: '#F59E0B', inlineScript }));
 });
 
 // =========================================================

@@ -7,7 +7,7 @@ const Vendor = require('../models/Vendor');
 const DeliveryPartner = require('../models/DeliveryPartner');
 const PaymentSession = require('../models/PaymentSession');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
-const { setRazorpayCheckoutHeaders } = require('../utils/razorpayCsp');
+const { setRazorpayCheckoutHeaders, renderRazorpayBridgeHtml } = require('../utils/razorpayCsp');
 
 const isMongoObjectId = (id) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id);
 const isLiveRazorpay = () => String(process.env.RAZORPAY_KEY_ID || '').trim().startsWith('rzp_live_');
@@ -109,38 +109,15 @@ router.get('/razorpay/checkout-page', (req, res) => {
     returnUrl = 'pawnearuser://payment-done'
   } = req.query;
 
-  const esc = (s) => String(s || '').replace(/[<>"'`\\]/g, '');
   const resolvedKey = String(keyId || process.env.RAZORPAY_KEY_ID || '').trim();
-  const displayRupees = (Number(amount) / 100).toFixed(Number(amount) % 100 === 0 ? 0 : 2);
 
   setRazorpayCheckoutHeaders(res);
-  res.send(`<!doctype html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PAWS NEAR - Secure Razorpay Payment</title>
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #FAF7F2; margin: 0; padding: 24px; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
-    .card { background: #fff; border: 1px solid #FDE68A; border-radius: 20px; padding: 24px; max-width: 400px; width: 100%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.06); }
-    .btn { background: #FFB703; color: #0F172A; font-weight: 800; border: none; padding: 14px 20px; border-radius: 12px; width: 100%; font-size: 15px; cursor: pointer; margin-top: 16px; }
-    .ok { color: #059669; font-weight: 800; }
-    .err { color: #DC2626; font-weight: 700; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h2 style="margin:0 0 6px;color:#0F172A;">PAWS NEAR Secure Checkout</h2>
-    <p style="margin:0 0 16px;color:#475569;font-size:14px;">${esc(description)} · ₹${esc(displayRupees)}</p>
-    <div id="status" style="font-size:14px;color:#64748B;">Opening Razorpay Checkout...</div>
-    <button id="payBtn" type="button" class="btn">Pay ₹${esc(displayRupees)} with Razorpay</button>
-  </div>
-  <script>
+  const inlineScript = `
     const orderId = ${JSON.stringify(String(orderId || ''))};
     const resolvedKey = ${JSON.stringify(resolvedKey)};
     const returnUrl = ${JSON.stringify(String(returnUrl || 'pawnearuser://payment-done'))};
     async function verifyAndComplete(rzpResp) {
-      document.getElementById('status').innerText = 'Verifying live payment...';
+      showLoader('Verifying payment...');
       try {
         const r = await fetch('/api/payments/razorpay/verify-session', {
           method: 'POST',
@@ -153,8 +130,7 @@ router.get('/razorpay/checkout-page', (req, res) => {
         });
         const d = await r.json();
         if (d && d.success) {
-          document.getElementById('status').innerHTML = '<span class="ok">✅ Payment Verified! Returning to PAWS NEAR App...</span>';
-          document.getElementById('payBtn').style.display = 'none';
+          showStatus('Payment Verified! Returning to PAWS NEAR...', 'ok', false);
           if (window.ReactNativeWebView) {
             window.ReactNativeWebView.postMessage(JSON.stringify({
               status: 'paid',
@@ -166,30 +142,31 @@ router.get('/razorpay/checkout-page', (req, res) => {
             setTimeout(() => {
               const sep = returnUrl.includes('?') ? '&' : '?';
               window.location.href = returnUrl + sep + 'status=paid&orderId=' + encodeURIComponent(orderId);
-            }, 400);
+            }, 300);
           }
         } else {
-          document.getElementById('status').innerHTML = '<span class="err">' + ((d && d.message) || 'Payment verification failed') + '</span>';
+          showStatus((d && d.message) || 'Payment verification failed', 'err', true);
         }
       } catch (e) {
-        document.getElementById('status').innerHTML = '<span class="err">Network error verifying payment. Tap Close to re-check inside the app.</span>';
+        showStatus('Network error verifying payment. Please try again.', 'err', true);
       }
     }
     function openPay() {
       if (!resolvedKey) {
-        document.getElementById('status').innerHTML = '<span class="err">Razorpay key is not configured on the server.</span>';
+        showStatus('Razorpay key is not configured on the server.', 'err', false);
         return;
       }
       if (typeof Razorpay === 'undefined') {
-        document.getElementById('status').innerHTML = '<span class="err">Failed to load Razorpay SDK. Check internet and tap Pay again.</span>';
+        showStatus('Unable to connect to Razorpay. Check internet and tap Retry.', 'err', true);
         return;
       }
+      showLoader('Connecting to Razorpay...');
       try {
         const rzp = new Razorpay({
           key: resolvedKey,
           amount: ${Math.round(Number(amount) || 0)},
           currency: 'INR',
-          name: 'PAWS NEAR Pet Care',
+          name: 'PAWS NEAR',
           description: ${JSON.stringify(String(description || 'PAWS NEAR Payment'))},
           order_id: orderId,
           prefill: {
@@ -201,32 +178,33 @@ router.get('/razorpay/checkout-page', (req, res) => {
           handler: verifyAndComplete,
           modal: {
             ondismiss: function() {
-              document.getElementById('status').innerText = 'Payment cancelled. Tap below to pay or close this window.';
               if (window.ReactNativeWebView) {
+                hideAllOverlay();
                 window.ReactNativeWebView.postMessage(JSON.stringify({ status: 'dismissed' }));
+              } else {
+                showStatus('Payment cancelled.', '', true);
               }
             }
           }
         });
         rzp.on('payment.failed', function(resp) {
           const msg = (resp && resp.error && resp.error.description) || 'Payment failed. Please retry.';
-          document.getElementById('status').innerHTML = '<span class="err">' + msg + '</span>';
+          showStatus(msg, 'err', true);
         });
         rzp.open();
+        setTimeout(hideAllOverlay, 350);
       } catch (err) {
-        document.getElementById('status').innerHTML = '<span class="err">' + ((err && err.message) || 'Could not launch Razorpay checkout.') + '</span>';
+        showStatus((err && err.message) || 'Could not launch Razorpay checkout.', 'err', true);
       }
     }
-    var payBtnEl = document.getElementById('payBtn');
-    if (payBtnEl) payBtnEl.addEventListener('click', openPay);
+    document.getElementById('retryBtn').addEventListener('click', openPay);
     if (document.readyState === 'complete') {
       openPay();
     } else {
       window.addEventListener('load', openPay);
     }
-  </script>
-</body>
-</html>`);
+  `;
+  res.send(renderRazorpayBridgeHtml({ title: 'PAWS NEAR Payment', accentColor: '#FFB703', inlineScript }));
 });
 
 // @route   POST /api/payments/razorpay/verify-session
