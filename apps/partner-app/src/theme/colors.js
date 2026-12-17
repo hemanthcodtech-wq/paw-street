@@ -19,3 +19,5 @@ export const colors = {
   onlineGreen: '#16A34A',
   offlineGray: '#64748B',
 };
+
+export default colors;

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import colors from '../../theme/colors';
+import { colors } from '../../theme/colors';
 import { useVendor } from '../../context/VendorContext';
 import { checkOtaUpdate } from '../../utils/otaCheck';
 

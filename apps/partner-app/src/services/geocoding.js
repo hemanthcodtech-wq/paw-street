@@ -167,3 +167,19 @@ export const reverseGeocodeCoords = async (lat, lng) => {
     formattedAddress: `${nearest.area}, ${nearest.city} (${nearest.pincode})`
   };
 };
+
+export const extractCoordsFromMapsLink = (url) => {
+  try {
+    const str = String(url || '').trim();
+    if (!str) return null;
+    const atMatch = /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(str);
+    if (atMatch) return { lat: parseFloat(atMatch[1]), lng: parseFloat(atMatch[2]) };
+    const qMatch = /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(str);
+    if (qMatch) return { lat: parseFloat(qMatch[1]), lng: parseFloat(qMatch[2]) };
+    const coordMatch = /(-?\d{1,3}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/.exec(str);
+    if (coordMatch) return { lat: parseFloat(coordMatch[1]), lng: parseFloat(coordMatch[2]) };
+    return null;
+  } catch (_) {
+    return null;
+  }
+};
