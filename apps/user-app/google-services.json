@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "546552404863",
+    "project_id": "paws-near",
+    "storage_bucket": "paws-near.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:546552404863:android:4d3938f1cafbbcce23584a",
+        "android_client_info": {
+          "package_name": "com.pawsnear.user"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAmmiDoDzzgaFb0NKOwVZrfPCsotqDBYjQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

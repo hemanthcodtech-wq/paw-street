@@ -24,3 +24,5 @@ image*.png
 .expo/
 server/uploads
 ~/
+*firebase-adminsdk*.json
+google-services (*.json
