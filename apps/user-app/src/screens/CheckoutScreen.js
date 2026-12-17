@@ -24,9 +24,10 @@ export default function CheckoutScreen({ navigation }) {
     clearCart
   } = useCart();
   const { selectedLocation, user } = useAuth();
-  const { placeOrder } = useOrder();
+  const { placeOrder, walletBalance, refreshWallet } = useOrder();
 
   const [paymentMethod, setPaymentMethod] = useState('online'); // online | cod
+  const [useWallet, setUseWallet] = useState(false);
   const [addressLine, setAddressLine] = useState(
     selectedLocation?.formattedAddress || selectedLocation?.area || ''
   );
@@ -36,13 +37,17 @@ export default function CheckoutScreen({ navigation }) {
 
   useEffect(() => {
     refreshBillingSettings?.();
+    refreshWallet?.();
     const unsub = navigation?.addListener?.('focus', () => {
       refreshBillingSettings?.();
+      refreshWallet?.();
     });
     return unsub;
-  }, [navigation, refreshBillingSettings]);
+  }, [navigation, refreshBillingSettings, refreshWallet]);
 
   const finalPayable = total + tipAmount;
+  const walletUsedAmount = useWallet && walletBalance > 0 ? Math.min(finalPayable, Number(walletBalance || 0)) : 0;
+  const remainingPayable = Math.max(0, finalPayable - walletUsedAmount);
 
   const handlePlaceOrder = async () => {
     if (submittingRef.current || loading) return;
@@ -58,15 +63,19 @@ export default function CheckoutScreen({ navigation }) {
     setLoading(true);
     try {
       let paymentProof = {};
-      if (paymentMethod === 'online') {
+      if (paymentMethod === 'online' && remainingPayable > 0) {
         paymentProof = await collectRazorpayPayment({
-          amount: finalPayable,
+          amount: remainingPayable,
           description: `PAWS NEAR Order (${cartItems.length} item${cartItems.length === 1 ? '' : 's'})`,
           customerName: user?.name || 'Pet Parent',
           customerEmail: user?.email || '',
           customerPhone: user?.phone || '',
         });
       }
+
+      const finalMethod = remainingPayable <= 0 && walletUsedAmount > 0
+        ? 'WALLET'
+        : (paymentMethod === 'online' ? 'RAZORPAY_ONLINE' : 'COD');
 
       const order = await placeOrder({
         customerName: user?.name || 'Pet Parent',
@@ -77,6 +86,7 @@ export default function CheckoutScreen({ navigation }) {
         gstRate,
         gstAmount,
         tip: tipAmount,
+        walletUsed: walletUsedAmount,
         total: finalPayable,
         items: cartItems,
         deliveryAddress: `${addressLine.trim()}, ${selectedLocation?.area || ''}, ${selectedLocation?.city || 'Hyderabad'}`,
@@ -88,7 +98,7 @@ export default function CheckoutScreen({ navigation }) {
           lat: selectedLocation?.lat ?? undefined,
           lng: selectedLocation?.lng ?? undefined
         },
-        paymentMethod: paymentMethod === 'online' ? 'RAZORPAY_ONLINE' : 'COD',
+        paymentMethod: finalMethod,
         ...paymentProof,
       });
       clearCart();
@@ -137,12 +147,36 @@ export default function CheckoutScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Payment Methods */}
+        {/* Payment Methods & Wallet Checkbox */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Ionicons name="card" size={20} color={colors.secondary} />
             <Text style={styles.cardTitle}>Payment Method</Text>
           </View>
+
+          {Number(walletBalance || 0) > 0 && (
+            <TouchableOpacity
+              style={[styles.walletCheckRow, useWallet && styles.walletCheckRowActive]}
+              onPress={() => setUseWallet((prev) => !prev)}
+              activeOpacity={0.85}
+            >
+              <Ionicons
+                name={useWallet ? 'checkbox' : 'square-outline'}
+                size={22}
+                color={useWallet ? '#15803D' : '#64748B'}
+              />
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={styles.payOptionTitle}>
+                  Use Paws Near Wallet (Available: ₹{Number(walletBalance || 0).toLocaleString('en-IN')})
+                </Text>
+                <Text style={styles.payOptionSubtitle}>
+                  {useWallet
+                    ? `Deducting ₹${walletUsedAmount} from Wallet • Remaining ₹${remainingPayable}`
+                    : 'Tick to deduct from your wallet balance'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={[styles.payOption, paymentMethod === 'online' && styles.payOptionActive]}
@@ -241,10 +275,16 @@ export default function CheckoutScreen({ navigation }) {
               <Text style={[styles.summaryItemPrice, { color: '#EF4444', fontWeight: '800' }]}>+₹{tipAmount}</Text>
             </View>
           )}
+          {walletUsedAmount > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={[styles.summaryItemText, { color: '#15803D', fontWeight: '700' }]}>Wallet Balance Used</Text>
+              <Text style={[styles.summaryItemPrice, { color: '#15803D', fontWeight: '800' }]}>-₹{walletUsedAmount}</Text>
+            </View>
+          )}
           <View style={styles.divider} />
           <View style={styles.summaryTotalRow}>
-            <Text style={styles.summaryTotalLabel}>Total Payable</Text>
-            <Text style={styles.summaryTotalValue}>₹{finalPayable}</Text>
+            <Text style={styles.summaryTotalLabel}>{walletUsedAmount > 0 ? 'Remaining Payable' : 'Total Payable'}</Text>
+            <Text style={styles.summaryTotalValue}>₹{remainingPayable}</Text>
           </View>
         </View>
       </ScrollView>
@@ -252,8 +292,8 @@ export default function CheckoutScreen({ navigation }) {
       {/* Place Order CTA */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
         <View style={{ paddingRight: 10 }}>
-          <Text style={styles.amountLabel}>Total Payable</Text>
-          <Text style={styles.amountValue}>₹{finalPayable}</Text>
+          <Text style={styles.amountLabel}>To Pay</Text>
+          <Text style={styles.amountValue}>₹{remainingPayable}</Text>
         </View>
         <TouchableOpacity
           style={[styles.placeOrderBtn, loading && { opacity: 0.65 }]}
@@ -263,9 +303,11 @@ export default function CheckoutScreen({ navigation }) {
           <Text style={styles.placeOrderBtnText} numberOfLines={1}>
             {loading
               ? 'Placing Order...'
-              : paymentMethod === 'cod'
-                ? `Place COD Order (₹${finalPayable})`
-                : `Pay Online (₹${finalPayable})`}
+              : remainingPayable <= 0 && walletUsedAmount > 0
+                ? `Pay ₹${walletUsedAmount} via Wallet`
+                : paymentMethod === 'cod'
+                  ? `Place COD Order (₹${remainingPayable})`
+                  : `Pay Online (₹${remainingPayable})`}
           </Text>
         </TouchableOpacity>
       </View>
@@ -306,6 +348,20 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textSecondary,
     marginBottom: 6,
+  },
+  walletCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    backgroundColor: '#F0FDF4',
+    marginBottom: 10,
+  },
+  walletCheckRowActive: {
+    borderColor: '#16A34A',
+    backgroundColor: '#DCFCE7',
   },
   addressInput: {
     backgroundColor: colors.surfaceSecondary,

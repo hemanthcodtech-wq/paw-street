@@ -128,6 +128,22 @@ export default function AdminLayout({ children }) {
       section: '3.4 Legal'
     },
     {
+      name: 'Admin Wallet',
+      shortName: 'Wallet',
+      path: '/admin/wallet',
+      icon: CreditCard,
+      badge: null,
+      section: '3.2 Finance'
+    },
+    {
+      name: 'User Refund Requests',
+      shortName: 'User Refunds',
+      path: '/admin/refunds',
+      icon: RotateCcw,
+      badge: null,
+      section: '3.2 Finance'
+    },
+    {
       name: 'Vendor Payouts',
       shortName: 'Payouts',
       path: '/admin/payouts',

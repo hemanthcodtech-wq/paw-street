@@ -9,9 +9,11 @@ import SafeScreen from '../../components/SafeScreen';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
-export default function VendorEarningsScreen() {
+export default function VendorEarningsScreen({ navigation }) {
   const { vendorOrders } = useVendor();
   const [payouts, setPayouts] = useState([]);
+  const [walletSummary, setWalletSummary] = useState(null);
+  const [walletTransactions, setWalletTransactions] = useState([]);
   const [limits, setLimits] = useState({ minAmount: 100, maxAmount: 50000 });
   const [withdrawModalVisible, setWithdrawModalVisible] = useState(false);
   const [method, setMethod] = useState('upi'); // 'upi' | 'qr' | 'bank'
@@ -24,35 +26,48 @@ export default function VendorEarningsScreen() {
   const [ifscCode, setIfscCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const totalCredited = vendorOrders
+  const fallbackCredited = vendorOrders
     .filter(o => (o.status || '').toLowerCase() === 'delivered')
     .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
-  const totalDebited = payouts
+  const fallbackDebited = payouts
     .filter(p => p.status === 'approved')
     .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
-  const walletBalance = Math.max(0, totalCredited - totalDebited);
+  const walletBalance =
+    walletSummary && typeof walletSummary.availableBalance === 'number'
+      ? Math.max(0, walletSummary.availableBalance)
+      : Math.max(0, fallbackCredited - fallbackDebited);
 
   const fetchPayouts = async () => {
     try {
       const token = await AsyncStorage.getItem('paw_partner_token');
-      const [limRes, payRes] = await Promise.all([
+      const [limRes, payRes, walletRes] = await Promise.all([
         fetch(`${API_BASE_URL}/payouts/limits`),
-        token ? fetch(`${API_BASE_URL}/payouts/my`, { headers: { Authorization: `Bearer ${token}` } }) : Promise.resolve(null)
+        token ? fetch(`${API_BASE_URL}/payouts/my`, { headers: { Authorization: `Bearer ${token}` } }) : Promise.resolve(null),
+        token ? fetch(`${API_BASE_URL}/wallets/vendor`, { headers: { Authorization: `Bearer ${token}` } }) : Promise.resolve(null),
       ]);
-      const limData = await limRes.json();
+      const limData = await limRes.json().catch(() => null);
       if (limData?.success && limData.limits) setLimits(limData.limits);
       if (payRes) {
-        const payData = await payRes.json();
+        const payData = await payRes.json().catch(() => null);
         if (payData?.success && Array.isArray(payData.payouts)) setPayouts(payData.payouts);
+      }
+      if (walletRes) {
+        const wData = await walletRes.json().catch(() => null);
+        if (wData?.success) {
+          setWalletSummary(wData);
+          if (Array.isArray(wData.transactions)) setWalletTransactions(wData.transactions);
+        }
       }
     } catch (e) {}
   };
 
   useEffect(() => {
     fetchPayouts();
-  }, []);
+    const unsub = navigation?.addListener?.('focus', fetchPayouts);
+    return unsub;
+  }, [navigation]);
 
   const handlePickQr = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -135,6 +150,11 @@ export default function VendorEarningsScreen() {
         <View style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>AVAILABLE WALLET BALANCE</Text>
           <Text style={styles.balanceVal}>₹{walletBalance.toLocaleString('en-IN')}</Text>
+          {walletSummary && (
+            <Text style={styles.balanceSub}>
+              Net Credited: ₹{Number(walletSummary.netCredited || 0).toLocaleString('en-IN')} • Refund Debits: -₹{Number(walletSummary.refundDebited || 0).toLocaleString('en-IN')} • Withdrawn: -₹{Number(walletSummary.withdrawnAmount || 0).toLocaleString('en-IN')}
+            </Text>
+          )}
           <Text style={styles.balanceSub}>
             Withdraw Limit: ₹{limits.minAmount} - ₹{limits.maxAmount.toLocaleString('en-IN')}
           </Text>
@@ -148,43 +168,36 @@ export default function VendorEarningsScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Transaction History (Credited & Debited) */}
+        {/* Transaction History (Order Credits, Refund Debits & Withdrawals) */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Transaction History</Text>
-          {payouts.length === 0 && vendorOrders.length === 0 ? (
+          {walletTransactions.length === 0 ? (
             <Text style={styles.emptyText}>No transactions yet.</Text>
           ) : (
-            <>
-              {payouts.map((p) => (
-                <View key={p._id} style={styles.txRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.txTitle}>
-                      Withdrawal ({p.method?.toUpperCase()})
-                    </Text>
+            walletTransactions.map((tx) => {
+              const isCredit = tx.type === 'credit';
+              const isRefund = tx.category === 'refund_debit';
+              const isPendingWithdraw = tx.category === 'withdrawal_debit' && tx.status === 'pending';
+              const amountColor = isCredit ? '#15803D' : isPendingWithdraw ? '#D97706' : '#DC2626';
+              const amountText = isCredit
+                ? `+₹${tx.amount}`
+                : isRefund
+                ? `-₹${tx.amount} Refunded`
+                : isPendingWithdraw
+                ? `₹${tx.amount} Pending`
+                : `-₹${tx.amount} Debited`;
+              return (
+                <View key={tx.id} style={styles.txRow}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={styles.txTitle}>{tx.title}</Text>
                     <Text style={styles.txSub}>
-                      {new Date(p.createdAt).toLocaleDateString()} •{' '}
-                      <Text style={{ fontWeight: '800', color: p.status === 'approved' ? '#DC2626' : p.status === 'rejected' ? '#64748B' : '#D97706' }}>
-                        {p.status.toUpperCase()}
-                      </Text>
+                      {tx.createdAt ? new Date(tx.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : ''} • {tx.subtitle}
                     </Text>
                   </View>
-                  <Text style={[styles.txAmount, { color: p.status === 'approved' ? '#DC2626' : '#D97706' }]}>
-                    {p.status === 'approved' ? `-₹${p.amount} Debited` : `₹${p.amount}`}
-                  </Text>
+                  <Text style={[styles.txAmount, { color: amountColor }]}>{amountText}</Text>
                 </View>
-              ))}
-              {vendorOrders
-                .filter(o => (o.status || '').toLowerCase() === 'delivered')
-                .map((o) => (
-                  <View key={o.id} style={styles.txRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.txTitle}>Order {o.id}</Text>
-                      <Text style={styles.txSub}>{o.date || 'Completed'} • Credited</Text>
-                    </View>
-                    <Text style={[styles.txAmount, { color: '#15803D' }]}>+₹{o.total}</Text>
-                  </View>
-                ))}
-            </>
+              );
+            })
           )}
         </View>
 

@@ -147,6 +147,49 @@ class ApiService {
     }
     throw new Error(res?.message || 'Unable to cancel order right now.');
   }
+
+  async getWallet() {
+    const res = await this.request('/wallets/user');
+    if (res && res.success) {
+      return {
+        walletBalance: Number(res.walletBalance || 0),
+        transactions: Array.isArray(res.transactions) ? res.transactions : [],
+      };
+    }
+    return { walletBalance: 0, transactions: [] };
+  }
+
+  async requestRefund(payload) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    try {
+      const token = await this.getToken();
+      const response = await fetch(`${this.baseUrl}/refunds/request`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      const data = await response.json();
+      if (data && data.success) return data;
+      throw new Error(data?.message || 'Could not submit refund request.');
+    } catch (e) {
+      clearTimeout(timeoutId);
+      throw new Error(e.message || 'Network error while submitting refund request.');
+    }
+  }
+
+  async getMyRefunds() {
+    const res = await this.request('/refunds/my');
+    if (res && res.success && Array.isArray(res.refunds)) {
+      return res.refunds;
+    }
+    return [];
+  }
 }
 
 export const api = new ApiService();

@@ -6,9 +6,12 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const User = require('../models/User');
 const PlatformCMS = require('../models/PlatformCMS');
+const WalletTransaction = require('../models/WalletTransaction');
+const RefundRequest = require('../models/RefundRequest');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { isPetSaleCategory, getActivePetSaleSubscription } = require('../utils/subscriptionHelpers');
 const { dispatchNotification, resolveOrderVendorAndRider } = require('../utils/notify');
+const { recordPaidOrderWalletCredits, computeOrderVendorSplit } = require('../utils/walletHelpers');
 const {
   buildNormalizedOnboardingConfig,
   doesBusinessTypeMatchService,
@@ -1305,6 +1308,98 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
 
     await order.save();
 
+    if (targetStatus === 'delivered') {
+      await recordPaidOrderWalletCredits(order).catch(() => {});
+    }
+
+    if (targetStatus === 'cancelled') {
+      const wasPaid = String(order.payment?.status || '').toLowerCase() === 'paid' || Number(order.pricing?.walletUsed || 0) > 0;
+      const refundAmt = String(order.payment?.status || '').toLowerCase() === 'paid'
+        ? Number(order.pricing?.total || 0)
+        : Number(order.pricing?.walletUsed || 0);
+      if (wasPaid && refundAmt > 0) {
+        const existingRef = await RefundRequest.findOne({ order: order._id }).lean();
+        if (!existingRef) {
+          const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 12);
+          await Order.findByIdAndUpdate(order._id, {
+            $set: {
+              'payment.status': 'refunded',
+              'payment.refundMode': 'wallet',
+              'payment.refundStatus': 'refunded',
+              'payment.refundedAmount': refundAmt,
+            },
+          }).catch(() => {});
+          await RefundRequest.create({
+            order: order._id,
+            orderCode: order.orderId,
+            enteredOrderCode: order.orderId,
+            user: order.user || undefined,
+            customerName: order.customerName || 'Pet Parent',
+            customerEmail: (order.customerEmail || '').toLowerCase(),
+            customerPhone: order.customerPhone || '',
+            vendor: vendor._id,
+            vendorName: vendor.storeName || 'Pet Store',
+            itemsSummary: (order.items || []).map((i) => ({ title: i.title || 'Item', quantity: i.quantity || 1, price: i.price || 0 })),
+            refundMode: 'wallet',
+            payoutMethod: 'wallet',
+            paymentProofRef: order.payment?.razorpayPaymentId || 'Vendor-Cancel Auto-Refund',
+            reason: 'Cancelled by Store Vendor',
+            orderTotal: Number(order.pricing?.total || 0),
+            walletUsed: Number(order.pricing?.walletUsed || 0),
+            onlinePaid: Number(order.pricing?.onlinePaidAmount || 0),
+            vendorShareAmount: split.vendorNetAmount,
+            adminCommissionAmount: split.platformCommission,
+            refundAmount: refundAmt,
+            status: 'refunded_to_wallet',
+            adminRefundProof: 'Auto-credited to Wallet',
+            adminNote: 'Credited to Customer Wallet upon vendor cancellation',
+            processedAt: new Date(),
+          }).catch(() => {});
+
+          if (order.user) {
+            await User.findByIdAndUpdate(order.user, { $inc: { walletBalance: refundAmt } }).catch(() => {});
+            await WalletTransaction.create({
+              ownerRole: 'customer',
+              user: order.user,
+              order: order._id,
+              orderCode: order.orderId,
+              type: 'credit',
+              amount: refundAmt,
+              category: 'refund_credit',
+              title: `Refund Credited - ${order.orderId}`,
+              description: `Cancelled by store • ₹${refundAmt} credited to Wallet`,
+            }).catch(() => {});
+          }
+          if (split.vendorNetAmount > 0) {
+            await WalletTransaction.create({
+              ownerRole: 'vendor',
+              vendor: vendor._id,
+              order: order._id,
+              orderCode: order.orderId,
+              type: 'debit',
+              amount: split.vendorNetAmount,
+              category: 'refund_debit',
+              title: 'Order Cancelled - Refunded',
+              description: `${order.orderId} • Debited from Vendor Wallet`,
+            }).catch(() => {});
+          }
+          if (split.platformCommission > 0) {
+            await WalletTransaction.create({
+              ownerRole: 'admin',
+              vendor: vendor._id,
+              order: order._id,
+              orderCode: order.orderId,
+              type: 'debit',
+              amount: split.platformCommission,
+              category: 'commission_reversal',
+              title: `Commission Reversed - ${order.orderId}`,
+              description: `Reversed ${split.commissionRate}% commission on vendor cancel`,
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+
     const io = req.app.get('io');
     if (io) {
       const statusPayload = {
@@ -1518,6 +1613,98 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
     });
 
     await order.save();
+
+    if (targetStatus === 'delivered') {
+      await recordPaidOrderWalletCredits(order).catch(() => {});
+    }
+
+    if (targetStatus === 'cancelled') {
+      const wasPaid = String(order.payment?.status || '').toLowerCase() === 'paid' || Number(order.pricing?.walletUsed || 0) > 0;
+      const refundAmt = String(order.payment?.status || '').toLowerCase() === 'paid'
+        ? Number(order.pricing?.total || 0)
+        : Number(order.pricing?.walletUsed || 0);
+      if (wasPaid && refundAmt > 0) {
+        const existingRef = await RefundRequest.findOne({ order: order._id }).lean();
+        if (!existingRef) {
+          const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 12);
+          await Order.findByIdAndUpdate(order._id, {
+            $set: {
+              'payment.status': 'refunded',
+              'payment.refundMode': 'wallet',
+              'payment.refundStatus': 'refunded',
+              'payment.refundedAmount': refundAmt,
+            },
+          }).catch(() => {});
+          await RefundRequest.create({
+            order: order._id,
+            orderCode: order.orderId,
+            enteredOrderCode: order.orderId,
+            user: order.user || undefined,
+            customerName: order.customerName || 'Pet Parent',
+            customerEmail: (order.customerEmail || '').toLowerCase(),
+            customerPhone: order.customerPhone || '',
+            vendor: vendor._id,
+            vendorName: vendor.storeName || 'Pet Store',
+            itemsSummary: (order.items || []).map((i) => ({ title: i.title || 'Item', quantity: i.quantity || 1, price: i.price || 0 })),
+            refundMode: 'wallet',
+            payoutMethod: 'wallet',
+            paymentProofRef: order.payment?.razorpayPaymentId || 'Vendor-Cancel Auto-Refund',
+            reason: 'Cancelled by Store Vendor',
+            orderTotal: Number(order.pricing?.total || 0),
+            walletUsed: Number(order.pricing?.walletUsed || 0),
+            onlinePaid: Number(order.pricing?.onlinePaidAmount || 0),
+            vendorShareAmount: split.vendorNetAmount,
+            adminCommissionAmount: split.platformCommission,
+            refundAmount: refundAmt,
+            status: 'refunded_to_wallet',
+            adminRefundProof: 'Auto-credited to Wallet',
+            adminNote: 'Credited to Customer Wallet upon vendor cancellation',
+            processedAt: new Date(),
+          }).catch(() => {});
+
+          if (order.user) {
+            await User.findByIdAndUpdate(order.user, { $inc: { walletBalance: refundAmt } }).catch(() => {});
+            await WalletTransaction.create({
+              ownerRole: 'customer',
+              user: order.user,
+              order: order._id,
+              orderCode: order.orderId,
+              type: 'credit',
+              amount: refundAmt,
+              category: 'refund_credit',
+              title: `Refund Credited - ${order.orderId}`,
+              description: `Cancelled by store • ₹${refundAmt} credited to Wallet`,
+            }).catch(() => {});
+          }
+          if (split.vendorNetAmount > 0) {
+            await WalletTransaction.create({
+              ownerRole: 'vendor',
+              vendor: vendor._id,
+              order: order._id,
+              orderCode: order.orderId,
+              type: 'debit',
+              amount: split.vendorNetAmount,
+              category: 'refund_debit',
+              title: 'Order Cancelled - Refunded',
+              description: `${order.orderId} • Debited from Vendor Wallet`,
+            }).catch(() => {});
+          }
+          if (split.platformCommission > 0) {
+            await WalletTransaction.create({
+              ownerRole: 'admin',
+              vendor: vendor._id,
+              order: order._id,
+              orderCode: order.orderId,
+              type: 'debit',
+              amount: split.platformCommission,
+              category: 'commission_reversal',
+              title: `Commission Reversed - ${order.orderId}`,
+              description: `Reversed ${split.commissionRate}% commission on vendor cancel`,
+            }).catch(() => {});
+          }
+        }
+      }
+    }
 
     // Mark rider busy in vendor delivery team
     if (riderSubdoc) {

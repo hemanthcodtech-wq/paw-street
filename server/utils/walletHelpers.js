@@ -1,0 +1,455 @@
+const mongoose = require('mongoose');
+const Vendor = require('../models/Vendor');
+const Order = require('../models/Order');
+const Product = require('../models/Product');
+const PayoutRequest = require('../models/PayoutRequest');
+const RefundRequest = require('../models/RefundRequest');
+const WalletTransaction = require('../models/WalletTransaction');
+
+const isObjId = (v) => Boolean(v && mongoose.Types.ObjectId.isValid(String(v)));
+
+function computeOrderVendorSplit(order, vendorCommissionRate = 12) {
+  const gross =
+    Number(order?.settlement?.vendorGrossAmount || 0) ||
+    Number(order?.pricing?.subtotal || order?.pricing?.total || 0);
+  const commissionRate =
+    order?.settlement?.commissionRate != null && order.settlement.commissionRate > 0
+      ? Number(order.settlement.commissionRate)
+      : Number(vendorCommissionRate || 12);
+  const platformCommission =
+    order?.settlement?.platformCommission != null && order.settlement.vendorGrossAmount > 0
+      ? Number(order.settlement.platformCommission)
+      : Math.round((gross * commissionRate) / 100);
+  const vendorNetAmount =
+    order?.settlement?.vendorNetAmount != null && order.settlement.vendorGrossAmount > 0
+      ? Number(order.settlement.vendorNetAmount)
+      : Math.max(0, gross - platformCommission);
+
+  return {
+    grossAmount: Math.max(0, gross),
+    commissionRate,
+    platformCommission: Math.max(0, platformCommission),
+    vendorNetAmount: Math.max(0, vendorNetAmount),
+  };
+}
+
+async function resolveVendorForOrder(order) {
+  let vendorId = order?.vendor ? String(order.vendor) : '';
+  if (!vendorId && Array.isArray(order?.items)) {
+    const foundItem = order.items.find((i) => i.vendorId && isObjId(i.vendorId));
+    if (foundItem) vendorId = String(foundItem.vendorId);
+  }
+  if (!vendorId || !isObjId(vendorId)) return null;
+  return Vendor.findById(vendorId);
+}
+
+async function recordPaidOrderWalletCredits(order) {
+  if (!order) return;
+  const payStatus = String(order?.payment?.status || '').toLowerCase();
+  const isPaid = payStatus === 'paid' || order.status === 'delivered';
+  if (!isPaid) return;
+
+  const vendor = await resolveVendorForOrder(order);
+  const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 12);
+
+  if (vendor && split.vendorNetAmount > 0) {
+    const existingVendorTx = await WalletTransaction.findOne({
+      ownerRole: 'vendor',
+      vendor: vendor._id,
+      orderCode: order.orderId,
+      category: 'order_credit',
+    }).lean();
+
+    if (!existingVendorTx) {
+      await WalletTransaction.create({
+        ownerRole: 'vendor',
+        vendor: vendor._id,
+        order: order._id,
+        orderCode: order.orderId,
+        type: 'credit',
+        amount: split.vendorNetAmount,
+        commissionRate: split.commissionRate,
+        commissionAmount: split.platformCommission,
+        vendorShareAmount: split.vendorNetAmount,
+        category: 'order_credit',
+        title: `Order ${order.orderId} Earnings Credited`,
+        description: `Net after ${split.commissionRate}% platform fee (₹${split.platformCommission})`,
+      }).catch(() => {});
+    }
+  }
+
+  if (split.platformCommission > 0) {
+    const existingAdminTx = await WalletTransaction.findOne({
+      ownerRole: 'admin',
+      orderCode: order.orderId,
+      category: 'platform_commission',
+    }).lean();
+
+    if (!existingAdminTx) {
+      await WalletTransaction.create({
+        ownerRole: 'admin',
+        vendor: vendor?._id || undefined,
+        order: order._id,
+        orderCode: order.orderId,
+        type: 'credit',
+        amount: split.platformCommission,
+        commissionRate: split.commissionRate,
+        commissionAmount: split.platformCommission,
+        vendorShareAmount: split.vendorNetAmount,
+        category: 'platform_commission',
+        title: `Commission (${split.commissionRate}%) - ${order.orderId}`,
+        description: `${vendor?.storeName || 'Store'} • Gross ₹${split.grossAmount}`,
+      }).catch(() => {});
+    }
+  }
+}
+
+async function computeVendorWalletData(vendor) {
+  if (!vendor) {
+    return {
+      availableBalance: 0,
+      grossCredited: 0,
+      commissionDeducted: 0,
+      refundDebited: 0,
+      withdrawnAmount: 0,
+      pendingWithdrawals: 0,
+      commissionRate: 12,
+      transactions: [],
+      payouts: [],
+    };
+  }
+
+  const vendorIdStr = vendor._id.toString();
+  const vendorProductIds = await Product.find({ vendor: vendor._id }).distinct('_id');
+  const vendorEmail = String(vendor.email || '').toLowerCase().trim();
+
+  const [orders, payouts, refundRequests] = await Promise.all([
+    Order.find({
+      $or: [
+        { vendor: vendor._id },
+        { 'items.vendorId': vendorIdStr },
+        ...(vendorProductIds.length ? [{ 'items.product': { $in: vendorProductIds } }] : []),
+      ],
+    })
+      .sort({ createdAt: -1 })
+      .lean(),
+    vendorEmail
+      ? PayoutRequest.find({ vendorEmail }).sort({ createdAt: -1 }).lean()
+      : [],
+    RefundRequest.find({ vendor: vendor._id }).sort({ createdAt: -1 }).lean(),
+  ]);
+
+  const refundByOrderCode = new Map();
+  refundRequests.forEach((r) => {
+    refundByOrderCode.set(String(r.orderCode), r);
+  });
+
+  let grossCredited = 0;
+  let commissionDeducted = 0;
+  let netCredited = 0;
+  let refundDebited = 0;
+  const transactions = [];
+
+  for (const ord of orders) {
+    const payStatus = String(ord?.payment?.status || '').toLowerCase();
+    const ordStatus = String(ord?.status || '').toLowerCase();
+    const wasPaidOrDelivered =
+      payStatus === 'paid' ||
+      payStatus === 'refunded' ||
+      ordStatus === 'delivered' ||
+      Boolean(ord?.payment?.refundMode) ||
+      refundByOrderCode.has(String(ord.orderId));
+
+    if (!wasPaidOrDelivered) continue;
+
+    const split = computeOrderVendorSplit(ord, vendor.commissionRate ?? 12);
+    grossCredited += split.grossAmount;
+    commissionDeducted += split.platformCommission;
+    netCredited += split.vendorNetAmount;
+
+    transactions.push({
+      id: `credit-${ord._id}`,
+      orderCode: ord.orderId,
+      type: 'credit',
+      category: 'order_credit',
+      amount: split.vendorNetAmount,
+      grossAmount: split.grossAmount,
+      commissionRate: split.commissionRate,
+      commissionAmount: split.platformCommission,
+      title: `Order ${ord.orderId}`,
+      subtitle: `Credited (after ${split.commissionRate}% fee: ₹${split.platformCommission})`,
+      createdAt: ord.createdAt,
+    });
+
+    const refReq = refundByOrderCode.get(String(ord.orderId));
+    const isCancelledOrRefunded =
+      ordStatus === 'cancelled' ||
+      payStatus === 'refunded' ||
+      Boolean(refReq && refReq.status !== 'rejected');
+
+    if (isCancelledOrRefunded) {
+      const debAmt = Number(refReq?.vendorShareAmount ?? split.vendorNetAmount) || 0;
+      refundDebited += debAmt;
+      transactions.push({
+        id: `refund-${ord._id}`,
+        orderCode: ord.orderId,
+        type: 'debit',
+        category: 'refund_debit',
+        amount: debAmt,
+        title: `Order Cancelled - Refunded`,
+        subtitle: `${ord.orderId} • Debited from wallet`,
+        status: refReq?.status || 'refunded',
+        createdAt: refReq?.createdAt || ord.updatedAt || ord.createdAt,
+      });
+    }
+  }
+
+  let withdrawnAmount = 0;
+  let pendingWithdrawals = 0;
+  for (const p of payouts) {
+    if (p.status === 'approved') {
+      withdrawnAmount += Number(p.amount || 0);
+    } else if (p.status === 'pending') {
+      pendingWithdrawals += Number(p.amount || 0);
+    }
+    transactions.push({
+      id: `payout-${p._id}`,
+      orderCode: '',
+      type: 'debit',
+      category: 'withdrawal_debit',
+      amount: Number(p.amount || 0),
+      status: p.status,
+      title: `Withdrawal (${String(p.method || 'UPI').toUpperCase()})`,
+      subtitle: p.status === 'approved' ? 'Approved & Debited' : String(p.status || 'pending').toUpperCase(),
+      createdAt: p.createdAt,
+    });
+  }
+
+  transactions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const availableBalance = Math.max(0, netCredited - refundDebited - withdrawnAmount);
+
+  return {
+    availableBalance,
+    grossCredited,
+    commissionDeducted,
+    netCredited,
+    refundDebited,
+    withdrawnAmount,
+    pendingWithdrawals,
+    commissionRate: Number(vendor.commissionRate ?? 12),
+    transactions,
+    payouts,
+  };
+}
+
+async function computeAdminWalletData() {
+  const [vendors, orders, payouts, refunds] = await Promise.all([
+    Vendor.find().sort({ storeName: 1 }).lean(),
+    Order.find({
+      $or: [
+        { 'payment.status': { $in: ['paid', 'refunded'] } },
+        { status: 'delivered' },
+        { status: 'cancelled' },
+      ],
+    })
+      .sort({ createdAt: -1 })
+      .lean(),
+    PayoutRequest.find().sort({ createdAt: -1 }).lean(),
+    RefundRequest.find().sort({ createdAt: -1 }).lean(),
+  ]);
+
+  const vendorMap = new Map(vendors.map((v) => [v._id.toString(), v]));
+  const refundByOrderCode = new Map(refunds.map((r) => [String(r.orderCode), r]));
+  const approvedPayoutsByEmail = new Map();
+  const pendingPayoutsByEmail = new Map();
+
+  for (const p of payouts) {
+    const em = String(p.vendorEmail || '').toLowerCase().trim();
+    if (!em) continue;
+    if (p.status === 'approved') {
+      approvedPayoutsByEmail.set(em, (approvedPayoutsByEmail.get(em) || 0) + Number(p.amount || 0));
+    } else if (p.status === 'pending') {
+      pendingPayoutsByEmail.set(em, (pendingPayoutsByEmail.get(em) || 0) + Number(p.amount || 0));
+    }
+  }
+
+  const perVendor = new Map();
+  for (const v of vendors) {
+    const em = String(v.email || '').toLowerCase().trim();
+    const withdrawn = approvedPayoutsByEmail.get(em) || 0;
+    const pendingWithdraw = pendingPayoutsByEmail.get(em) || 0;
+    perVendor.set(v._id.toString(), {
+      vendorId: v._id.toString(),
+      storeName: v.storeName || v.fullName || 'Store',
+      email: v.email || '',
+      commissionRate: Number(v.commissionRate ?? 12),
+      ordersCount: 0,
+      cancelledOrdersCount: 0,
+      grossAmount: 0,
+      platformCommission: 0,
+      commissionReversed: 0,
+      vendorCredited: 0,
+      refundDebited: 0,
+      withdrawnAmount: withdrawn,
+      pendingWithdrawals: pendingWithdraw,
+      availableWalletBalance: 0,
+    });
+  }
+
+  let totalOnlineCollected = 0;
+  let totalCommissionEarned = 0;
+  let totalCommissionReversed = 0;
+  let totalRefundedToUsers = 0;
+  let totalDeliveryAndGstRetained = 0;
+  const adminTransactions = [];
+
+  for (const ord of orders) {
+    const payStatus = String(ord?.payment?.status || '').toLowerCase();
+    const ordStatus = String(ord?.status || '').toLowerCase();
+    const refReq = refundByOrderCode.get(String(ord.orderId));
+    const wasPaid =
+      payStatus === 'paid' ||
+      payStatus === 'refunded' ||
+      ordStatus === 'delivered' ||
+      Boolean(ord?.payment?.refundMode) ||
+      Boolean(refReq);
+
+    if (!wasPaid) continue;
+
+    const totalAmt = Number(ord?.pricing?.total || 0);
+    const vId = ord.vendor
+      ? ord.vendor.toString()
+      : ord.items?.find((i) => i.vendorId && isObjId(i.vendorId))?.vendorId?.toString() || '';
+    const vDoc = vId ? vendorMap.get(vId) : null;
+    const split = computeOrderVendorSplit(ord, vDoc?.commissionRate ?? 12);
+
+    const isOnlineCollection =
+      String(ord?.payment?.method || '').toUpperCase() !== 'COD' ||
+      payStatus === 'paid' ||
+      payStatus === 'refunded';
+    if (isOnlineCollection) {
+      totalOnlineCollected += totalAmt;
+    }
+
+    totalCommissionEarned += split.platformCommission;
+
+    const deliveryPlusGst = Math.max(
+      0,
+      Number(ord?.pricing?.deliveryFee || 0) + Number(ord?.pricing?.gstAmount || 0)
+    );
+
+    const isCancelledOrRefunded =
+      ordStatus === 'cancelled' ||
+      payStatus === 'refunded' ||
+      Boolean(refReq && refReq.status !== 'rejected');
+
+    const vRow = vId ? perVendor.get(vId) : null;
+    if (vRow) {
+      vRow.ordersCount += 1;
+      vRow.grossAmount += split.grossAmount;
+      vRow.vendorCredited += split.vendorNetAmount;
+    }
+
+    if (isCancelledOrRefunded) {
+      const refundedAmt = Number(refReq?.refundAmount ?? totalAmt);
+      const revComm = Number(refReq?.adminCommissionAmount ?? split.platformCommission);
+      const revVendor = Number(refReq?.vendorShareAmount ?? split.vendorNetAmount);
+      totalCommissionReversed += revComm;
+      totalRefundedToUsers += refundedAmt;
+
+      if (vRow) {
+        vRow.cancelledOrdersCount += 1;
+        vRow.commissionReversed += revComm;
+        vRow.refundDebited += revVendor;
+      }
+
+      adminTransactions.push({
+        id: `adm-rev-${ord._id}`,
+        orderCode: ord.orderId,
+        vendorName: vDoc?.storeName || 'Direct Store',
+        type: 'debit',
+        amount: refundedAmt,
+        commissionAmount: revComm,
+        vendorShareAmount: revVendor,
+        title: `Refund ${ord.orderId} (${refReq?.refundMode === 'wallet' ? 'Wallet' : 'Account'})`,
+        subtitle: `Vendor ₹${revVendor} + Admin Commission ₹${revComm}`,
+        status: refReq?.status || 'refunded',
+        createdAt: refReq?.processedAt || refReq?.createdAt || ord.updatedAt || ord.createdAt,
+      });
+    } else {
+      totalDeliveryAndGstRetained += deliveryPlusGst;
+      if (vRow) {
+        vRow.platformCommission += split.platformCommission;
+      }
+      adminTransactions.push({
+        id: `adm-comm-${ord._id}`,
+        orderCode: ord.orderId,
+        vendorName: vDoc?.storeName || 'Direct Store',
+        type: 'credit',
+        amount: split.platformCommission,
+        grossAmount: split.grossAmount,
+        commissionRate: split.commissionRate,
+        vendorShareAmount: split.vendorNetAmount,
+        title: `Platform Commission (${split.commissionRate}%) - ${ord.orderId}`,
+        subtitle: `${vDoc?.storeName || 'Store'} • Gross ₹${split.grossAmount} • Vendor ₹${split.vendorNetAmount}`,
+        status: 'credited',
+        createdAt: ord.createdAt,
+      });
+    }
+  }
+
+  let totalDisbursedToVendors = 0;
+  let totalVendorPayableBalances = 0;
+  let pendingVendorWithdrawals = 0;
+  const vendorBreakdown = [];
+
+  for (const row of perVendor.values()) {
+    row.availableWalletBalance = Math.max(0, row.vendorCredited - row.refundDebited - row.withdrawnAmount);
+    totalDisbursedToVendors += row.withdrawnAmount;
+    totalVendorPayableBalances += row.availableWalletBalance;
+    pendingVendorWithdrawals += row.pendingWithdrawals;
+    if (row.ordersCount > 0 || row.withdrawnAmount > 0 || row.pendingWithdrawals > 0) {
+      vendorBreakdown.push(row);
+    }
+  }
+
+  vendorBreakdown.sort((a, b) => b.grossAmount - a.grossAmount);
+  adminTransactions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const netCommissionRevenue = Math.max(0, totalCommissionEarned - totalCommissionReversed);
+  const adminWalletBalance = Math.max(
+    0,
+    netCommissionRevenue + totalDeliveryAndGstRetained
+  );
+  const netCashHeldAfterPayouts = Math.max(
+    0,
+    totalOnlineCollected - totalRefundedToUsers - totalDisbursedToVendors
+  );
+
+  return {
+    adminWallet: {
+      adminWalletBalance,
+      netCommissionRevenue,
+      totalCommissionEarned,
+      totalCommissionReversed,
+      totalDeliveryAndGstRetained,
+      totalOnlineCollected,
+      totalRefundedToUsers,
+      totalDisbursedToVendors,
+      totalVendorPayableBalances,
+      pendingVendorWithdrawals,
+      netCashHeldAfterPayouts,
+    },
+    vendorBreakdown,
+    transactions: adminTransactions.slice(0, 60),
+  };
+}
+
+module.exports = {
+  computeOrderVendorSplit,
+  resolveVendorForOrder,
+  recordPaidOrderWalletCredits,
+  computeVendorWalletData,
+  computeAdminWalletData,
+};

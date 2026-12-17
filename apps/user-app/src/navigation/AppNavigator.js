@@ -33,6 +33,8 @@ import ServiceDetailScreen from '../screens/ServiceDetailScreen';
 import ServiceCategoryScreen from '../screens/ServiceCategoryScreen';
 import LegalScreen from '../screens/LegalScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import WalletScreen from '../screens/WalletScreen';
+import RefundOrdersScreen from '../screens/RefundOrdersScreen';
 import FloatingNotificationBell from '../components/FloatingNotificationBell';
 
 const Tab = createBottomTabNavigator();
@@ -243,6 +245,8 @@ export default function AppNavigator() {
         <Stack.Screen name="StoreDetail" component={StoreDetailScreen} />
         <Stack.Screen name="Legal" component={LegalScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="Wallet" component={WalletScreen} />
+        <Stack.Screen name="RefundOrders" component={RefundOrdersScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

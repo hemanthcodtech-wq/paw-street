@@ -1,11 +1,15 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { useAuth } from './AuthContext';
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const OrderContext = createContext();
 
 export function OrderProvider({ children }) {
   const { user } = useAuth();
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [walletTransactions, setWalletTransactions] = useState([]);
+  const [refundOrders, setRefundOrders] = useState([]);
   const [orders, setOrders] = useState(() => {
     try {
       const token = localStorage.getItem('paw_token');
@@ -52,7 +56,15 @@ export function OrderProvider({ children }) {
             type: i.type || 'product',
             isService: i.type === 'service'
           })),
-          paymentMode: o.payment?.method === 'COD' ? 'Cash on Delivery' : 'Online (Razorpay / UPI / Cards)',
+          paymentMode: o.payment?.method === 'COD' ? 'Cash on Delivery' : o.payment?.method === 'WALLET' ? 'Wallet Paid' : 'Online (Razorpay / UPI / Cards)',
+          rawPaymentMethod: o.payment?.method || 'RAZORPAY_ONLINE',
+          rawPaymentStatus: o.payment?.status || 'pending',
+          razorpayPaymentId: o.payment?.razorpayPaymentId || '',
+          walletUsed: Number(o.pricing?.walletUsed || 0),
+          refundStatus: o.payment?.refundStatus || '',
+          refundedAmount: Number(o.payment?.refundedAmount || 0),
+          assignedRider: o.assignedRider || null,
+          assignedDeliveryBoyId: o.assignedDeliveryBoyId || null,
           totalAmount: o.pricing?.total || 0,
           deliveryAddress: o.shippingAddress || {}
         }));
@@ -67,6 +79,47 @@ export function OrderProvider({ children }) {
       }
     }).catch(err => console.log('Offline orders sync notice'));
   }, [user?._id, user?.id, user?.email]);
+
+  const refreshWallet = useCallback(async () => {
+    const token = localStorage.getItem('paw_token');
+    if (!token) {
+      setWalletBalance(0);
+      setWalletTransactions([]);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/wallets/user`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (data?.success) {
+        setWalletBalance(Number(data.walletBalance || 0));
+        setWalletTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+      }
+    } catch (_) {}
+  }, []);
+
+  const refreshRefunds = useCallback(async () => {
+    const token = localStorage.getItem('paw_token');
+    if (!token) {
+      setRefundOrders([]);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/refunds/my`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.refunds)) {
+        setRefundOrders(data.refunds);
+      }
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    refreshWallet();
+    refreshRefunds();
+  }, [refreshWallet, refreshRefunds, user?._id, user?.id, user?.email]);
 
   const placeOrder = async (orderData) => {
     const newId = `ORD-${Math.floor(10000 + Math.random() * 90000)}`;
@@ -151,11 +204,12 @@ export function OrderProvider({ children }) {
         gstAmount: orderData.gstAmount || 0,
         tip: orderData.tip || 0,
         discount: orderData.couponDiscount || 0,
+        walletUsed: orderData.walletUsed || 0,
         total: orderData.finalTotal || 0
       },
       payment: {
-        method: orderData.paymentMethod === 'Cash on Delivery' ? 'COD' : 'RAZORPAY_ONLINE',
-        status: orderData.paymentMethod === 'Cash on Delivery' ? 'pending' : (orderData.paymentStatus || (orderData.paymentDetails?.razorpay_payment_id ? 'paid' : 'pending')),
+        method: orderData.paymentMethod === 'Cash on Delivery' ? 'COD' : orderData.paymentMethod === 'Wallet Paid' ? 'WALLET' : 'RAZORPAY_ONLINE',
+        status: orderData.paymentMethod === 'Cash on Delivery' && Number(orderData.finalTotal || 0) > Number(orderData.walletUsed || 0) ? 'pending' : (orderData.paymentStatus || (orderData.paymentDetails?.razorpay_payment_id || orderData.paymentMethod === 'Wallet Paid' ? 'paid' : 'pending')),
         razorpayOrderId: orderData.razorpayOrderId || orderData.paymentDetails?.razorpay_order_id || '',
         razorpayPaymentId: orderData.razorpayPaymentId || orderData.paymentDetails?.razorpay_payment_id || '',
         razorpaySignature: orderData.razorpaySignature || orderData.paymentDetails?.razorpay_signature || ''
@@ -190,7 +244,39 @@ export function OrderProvider({ children }) {
 
     setOrders(prev => [newOrder, ...prev]);
     localStorage.setItem('paw_orders', JSON.stringify([newOrder, ...orders]));
+    refreshWallet();
     return newOrder;
+  };
+
+  const cancelOrder = async (orderId, reason = '') => {
+    const token = localStorage.getItem('paw_token');
+    const res = await fetch(`${API_BASE_URL}/orders/${orderId}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ reason }),
+    });
+    const data = await res.json();
+    if (!data?.success) throw new Error(data?.message || 'Could not cancel order.');
+    setOrders(prev => prev.map(o => (o.id === orderId || o._id === orderId ? { ...o, status: 'cancelled', statusLabel: 'Cancelled' } : o)));
+    refreshWallet();
+    refreshRefunds();
+    return data;
+  };
+
+  const submitRefundCancel = async (payload) => {
+    const token = localStorage.getItem('paw_token');
+    const res = await fetch(`${API_BASE_URL}/refunds/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!data?.success) throw new Error(data?.message || 'Could not submit refund request.');
+    setOrders(prev => prev.map(o => (o.id === payload.orderId || o._id === payload.orderId ? { ...o, status: 'cancelled', statusLabel: 'Cancelled' } : o)));
+    if (data.walletBalance != null) setWalletBalance(Number(data.walletBalance));
+    refreshWallet();
+    refreshRefunds();
+    return data;
   };
 
   const getOrderById = (id) => {
@@ -201,7 +287,14 @@ export function OrderProvider({ children }) {
     <OrderContext.Provider
       value={{
         orders,
+        walletBalance,
+        walletTransactions,
+        refundOrders,
         placeOrder,
+        cancelOrder,
+        submitRefundCancel,
+        refreshWallet,
+        refreshRefunds,
         getOrderById
       }}
     >

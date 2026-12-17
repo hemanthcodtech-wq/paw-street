@@ -207,6 +207,18 @@ export default function AccountScreen({ navigation }) {
 
       {/* Account Settings / Links */}
       <View style={styles.menuCard}>
+        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Wallet')}>
+          <Ionicons name="wallet-outline" size={20} color={colors.primaryDark} />
+          <Text style={styles.menuText}>My Wallet &amp; Transactions</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('RefundOrders')}>
+          <Ionicons name="cash-outline" size={20} color="#16A34A" />
+          <Text style={styles.menuText}>Refund Orders</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('ChatBot')}>
           <Ionicons name="help-buoy-outline" size={20} color={colors.textPrimary} />
           <Text style={styles.menuText}>Help & Pet Care Support</Text>

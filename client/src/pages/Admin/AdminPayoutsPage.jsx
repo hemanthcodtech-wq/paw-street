@@ -98,6 +98,13 @@ export default function AdminPayoutsPage() {
               <div>
                 <h3 className="font-bold text-slate-900 text-sm">{p.vendorName} ({p.vendorEmail})</h3>
                 <p className="text-xs text-slate-500">Method: {p.method?.toUpperCase()} • {new Date(p.createdAt).toLocaleString()}</p>
+                {p.verifiedWalletBalance != null && (
+                  <p className={`text-xs font-black mt-1 ${p.amount > p.verifiedWalletBalance ? 'text-red-600' : 'text-emerald-700'}`}>
+                    Verified Available Vendor Wallet: ₹{Number(p.verifiedWalletBalance || 0).toLocaleString('en-IN')}
+                    {p.commissionRate != null ? ` (Commission: ${p.commissionRate}%)` : ''}
+                    {p.amount > p.verifiedWalletBalance ? ' — EXCEEDS WALLET BALANCE!' : ' — Sufficient Balance ✓'}
+                  </p>
+                )}
               </div>
               <div className="text-right">
                 <span className="text-lg font-black text-slate-900">₹{p.amount}</span>

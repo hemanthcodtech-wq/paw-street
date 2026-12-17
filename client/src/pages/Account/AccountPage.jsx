@@ -42,7 +42,72 @@ export default function AccountPage() {
   const { user, pets, addPet, deletePet, uploadAvatar, logout } = useAuth();
   const { wishlist, addToCart } = useCart();
   const { savedAddresses, addAddress, deleteAddress } = useLocationContext();
-  const { orders } = useOrders();
+  const { orders, walletBalance, walletTransactions, refundOrders, cancelOrder, submitRefundCancel } = useOrders();
+  const [refundOrderTarget, setRefundOrderTarget] = useState(null);
+  const [refundMode, setRefundMode] = useState('wallet');
+  const [payoutMethod, setPayoutMethod] = useState('upi');
+  const [enteredOrderCode, setEnteredOrderCode] = useState('');
+  const [upiId, setUpiId] = useState('');
+  const [qrImage, setQrImage] = useState('');
+  const [accountHolder, setAccountHolder] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [ifscCode, setIfscCode] = useState('');
+  const [paymentProofRef, setPaymentProofRef] = useState('');
+  const [paymentProofImage, setPaymentProofImage] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [submittingRefund, setSubmittingRefund] = useState(false);
+
+  const readFileAsDataUrl = (file, cb) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => cb(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  };
+
+  const handleOpenRefundModal = (ord) => {
+    setRefundOrderTarget(ord);
+    setRefundMode('wallet');
+    setPayoutMethod('upi');
+    setEnteredOrderCode('');
+    setUpiId('');
+    setQrImage('');
+    setAccountHolder('');
+    setBankName('');
+    setAccountNumber('');
+    setIfscCode('');
+    setPaymentProofRef(ord.razorpayPaymentId || '');
+    setPaymentProofImage('');
+    setRefundReason('');
+  };
+
+  const handleRefundSubmit = async (e) => {
+    e.preventDefault();
+    if (!refundOrderTarget) return;
+    setSubmittingRefund(true);
+    try {
+      const res = await submitRefundCancel({
+        orderId: refundOrderTarget._id || refundOrderTarget.id,
+        enteredOrderCode: enteredOrderCode.trim().replace(/^#/, ''),
+        refundMode,
+        payoutMethod: refundMode === 'wallet' ? 'wallet' : payoutMethod,
+        upiId: upiId.trim(),
+        qrImage,
+        bankDetails: { accountHolder, bankName, accountNumber, ifscCode },
+        paymentProofImage,
+        paymentProofRef: paymentProofRef.trim(),
+        reason: refundReason.trim() || 'Cancelled by customer',
+        customerEmail: user?.email || '',
+      });
+      setRefundOrderTarget(null);
+      alert(res.message || 'Refund processed.');
+      setActiveTab('refunds');
+    } catch (err) {
+      alert(err.message || 'Could not submit refund request.');
+    } finally {
+      setSubmittingRefund(false);
+    }
+  };
 
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [uploadMsg, setUploadMsg] = useState('');
@@ -208,6 +273,8 @@ export default function AccountPage() {
         {[
           { id: 'pets', label: '🐾 My Pets', count: pets.length },
           { id: 'orders', label: '📦 Orders', count: orders.length },
+          { id: 'wallet', label: `💰 Wallet (₹${walletBalance})`, count: walletTransactions.length },
+          { id: 'refunds', label: '🔄 Refund Orders', count: refundOrders.length },
           { id: 'wishlist', label: '🤍 Wishlist', count: wishlist.length },
           { id: 'addresses', label: '📍 Addresses', count: savedAddresses.length }
         ].map((tab) => {
@@ -243,6 +310,8 @@ export default function AccountPage() {
           {[
             { id: 'pets', label: 'My Pet Profiles', icon: Sparkles, count: pets.length },
             { id: 'orders', label: 'Orders & History', icon: Package, count: orders.length },
+            { id: 'wallet', label: `My Wallet (₹${walletBalance})`, icon: CreditCard, count: walletTransactions.length },
+            { id: 'refunds', label: 'Refund Orders', icon: RotateCcw, count: refundOrders.length },
             { id: 'wishlist', label: 'Saved Wishlist', icon: Heart, count: wishlist.length },
             { id: 'addresses', label: 'Saved Addresses', icon: MapPin, count: savedAddresses.length }
           ].map((tab) => {
@@ -513,19 +582,100 @@ export default function AccountPage() {
                           </Link>
                         )}
 
-                        <button
-                          onClick={() => {
-                            order.items?.forEach(it => addToCart(it, it.size, it.quantity));
-                          }}
-                          className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl border border-amber-200 flex items-center gap-1.5 transition-colors"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Reorder All</span>
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              order.items?.forEach(it => addToCart(it, it.size, it.quantity));
+                            }}
+                            className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl border border-amber-200 flex items-center gap-1.5 transition-colors"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Reorder All</span>
+                          </button>
+
+                          {!order.assignedRider &&
+                            !order.assignedDeliveryBoyId &&
+                            !['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered', 'cancelled'].includes(String(order.status || '').toLowerCase()) && (
+                              <button
+                                onClick={async () => {
+                                  const isPaid = order.rawPaymentStatus === 'paid' || order.rawPaymentMethod !== 'COD' || order.walletUsed > 0;
+                                  if (isPaid) {
+                                    handleOpenRefundModal(order);
+                                  } else if (window.confirm(`Cancel COD Order #${order.id}?`)) {
+                                    try {
+                                      await cancelOrder(order._id || order.id, 'Cancelled by customer');
+                                    } catch (e) {
+                                      alert(e.message);
+                                    }
+                                  }
+                                }}
+                                className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs rounded-xl border border-red-200 transition-colors"
+                              >
+                                Cancel Order
+                              </button>
+                            )}
+                        </div>
                       </div>
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2B: MY WALLET */}
+          {activeTab === 'wallet' && (
+            <div className="space-y-4">
+              <div className="bg-slate-900 text-white rounded-3xl p-6 space-y-2">
+                <span className="text-xs font-extrabold text-amber-300 uppercase">Available Paws Near Wallet Balance</span>
+                <div className="text-3xl font-black">₹{Number(walletBalance || 0).toLocaleString('en-IN')}</div>
+                <p className="text-xs text-slate-300">Apply wallet balance using the checkbox at Checkout.</p>
+              </div>
+              <div className="bg-white rounded-3xl p-5 border border-slate-200 space-y-3">
+                <h3 className="font-heading font-bold text-sm text-slate-900">Wallet Transactions</h3>
+                {walletTransactions.length === 0 ? (
+                  <p className="text-xs text-slate-500">No wallet transactions yet.</p>
+                ) : (
+                  walletTransactions.map((tx, idx) => (
+                    <div key={tx._id || idx} className="flex items-center justify-between py-2.5 border-t border-slate-100 text-xs">
+                      <div>
+                        <p className="font-bold text-slate-900">{tx.title}</p>
+                        <p className="text-slate-500">{tx.description}</p>
+                      </div>
+                      <span className={`font-black text-sm ${tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        {tx.type === 'credit' ? `+₹${tx.amount}` : `-₹${tx.amount}`}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2C: REFUND ORDERS */}
+          {activeTab === 'refunds' && (
+            <div className="space-y-4">
+              <h2 className="font-heading font-black text-slate-900 text-xl">Refund Orders &amp; Status</h2>
+              {refundOrders.length === 0 ? (
+                <div className="bg-white rounded-3xl p-10 text-center border border-slate-200 text-xs text-slate-500 font-bold">
+                  No refund orders yet.
+                </div>
+              ) : (
+                refundOrders.map((r) => (
+                  <div key={r._id} className="bg-white rounded-3xl p-5 border border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-black text-sm text-slate-900">#{r.orderCode}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${r.status === 'rejected' ? 'bg-rose-100 text-rose-700' : r.status === 'pending_admin' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800'}`}>
+                        {r.status === 'refunded_to_wallet' ? 'Refunded to Wallet' : r.status === 'approved_refunded' ? 'Refunded to Account' : r.status === 'pending_admin' ? 'Pending Admin' : 'Rejected'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-xs font-bold text-slate-800">
+                      <span>Mode: {r.refundMode === 'wallet' ? 'Wallet (Instant)' : `Account (${r.payoutMethod?.toUpperCase()})`}</span>
+                      <span className="text-base font-black text-emerald-700">₹{r.refundAmount}</span>
+                    </div>
+                    {!!r.adminRefundProof && <p className="text-xs text-slate-600">Ref: {r.adminRefundProof}</p>}
+                  </div>
+                ))
               )}
             </div>
           )}
@@ -687,6 +837,102 @@ export default function AccountPage() {
           </div>
         </main>
       </div>
+
+      {/* Web Dual Refund Request Modal */}
+      {refundOrderTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4" onClick={() => setRefundOrderTarget(null)}>
+          <form
+            onSubmit={handleRefundSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-heading font-black text-lg text-slate-900">Cancel &amp; Refund Order</h3>
+                <p className="text-xs text-amber-700 font-bold">Order #{refundOrderTarget.id} • ₹{refundOrderTarget.totalAmount}</p>
+              </div>
+              <button type="button" onClick={() => setRefundOrderTarget(null)} className="text-slate-500 font-bold text-sm">Close</button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Enter Order ID ({refundOrderTarget.id}) *</label>
+              <input
+                type="text"
+                required
+                placeholder={`Type ${refundOrderTarget.id}`}
+                value={enteredOrderCode}
+                onChange={(e) => setEnteredOrderCode(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setRefundMode('wallet')}
+                className={`p-3 rounded-xl border text-left text-xs font-bold ${refundMode === 'wallet' ? 'border-amber-500 bg-amber-50' : 'border-slate-200'}`}
+              >
+                Credit to Wallet (Instant)
+              </button>
+              <button
+                type="button"
+                onClick={() => setRefundMode('account')}
+                className={`p-3 rounded-xl border text-left text-xs font-bold ${refundMode === 'account' ? 'border-amber-500 bg-amber-50' : 'border-slate-200'}`}
+              >
+                Credit to Bank / UPI / QR
+              </button>
+            </div>
+
+            {refundMode === 'account' && (
+              <div className="space-y-3">
+                <input type="text" placeholder="Cancellation Reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                <input type="text" placeholder="Razorpay Payment ID / UTR Reference" value={paymentProofRef} onChange={(e) => setPaymentProofRef(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Upload Payment Screenshot Proof</label>
+                  <input type="file" accept="image/*" onChange={(e) => readFileAsDataUrl(e.target.files?.[0], setPaymentProofImage)} className="text-xs" />
+                </div>
+                <div className="flex gap-2">
+                  {[{ key: 'upi', label: 'UPI ID' }, { key: 'bank', label: 'Bank Details' }, { key: 'qr', label: 'QR Code' }].map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setPayoutMethod(t.key)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-bold border ${payoutMethod === t.key ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-200 text-slate-600'}`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                {payoutMethod === 'upi' && (
+                  <input type="text" placeholder="UPI ID (e.g. name@okaxis)" value={upiId} onChange={(e) => setUpiId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                )}
+                {payoutMethod === 'bank' && (
+                  <div className="space-y-2">
+                    <input type="text" placeholder="Account Holder Name *" value={accountHolder} onChange={(e) => setAccountHolder(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                    <input type="text" placeholder="Bank Name *" value={bankName} onChange={(e) => setBankName(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                    <input type="text" placeholder="Account Number *" value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                    <input type="text" placeholder="IFSC Code *" value={ifscCode} onChange={(e) => setIfscCode(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                  </div>
+                )}
+                {payoutMethod === 'qr' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Upload QR Code Image *</label>
+                    <input type="file" accept="image/*" onChange={(e) => readFileAsDataUrl(e.target.files?.[0], setQrImage)} className="text-xs" />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submittingRefund}
+              className="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-black text-xs rounded-xl"
+            >
+              {submittingRefund ? 'Submitting...' : refundMode === 'wallet' ? `Cancel & Credit ₹${refundOrderTarget.totalAmount} to Wallet` : 'Submit Account Refund Request'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

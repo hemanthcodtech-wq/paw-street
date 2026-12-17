@@ -49,7 +49,8 @@ const formatUser = (user, vendor = null) => {
       ? user.pinnedLocation
       : null,
     pets: user.pets || [],
-    addresses: user.addresses || []
+    addresses: user.addresses || [],
+    walletBalance: Number(user.walletBalance || 0)
   };
 };
 

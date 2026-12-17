@@ -48,6 +48,8 @@ const orderSchema = new mongoose.Schema({
     gstRate: { type: Number, default: 0 },
     gstAmount: { type: Number, default: 0 },
     tip: { type: Number, default: 0 },
+    walletUsed: { type: Number, default: 0 },
+    onlinePaidAmount: { type: Number, default: 0 },
     total: { type: Number, required: true }
   },
   payment: {
@@ -66,7 +68,10 @@ const orderSchema = new mongoose.Schema({
     razorpaySignature: { type: String, default: '' },
     isCodCollected: { type: Boolean, default: false },
     codTenderedAmount: { type: Number, default: 0 },
-    paymentCollectedMethod: { type: String, enum: ['ONLINE', 'COD', ''], default: '' }
+    paymentCollectedMethod: { type: String, enum: ['ONLINE', 'COD', ''], default: '' },
+    refundMode: { type: String, enum: ['', 'wallet', 'account'], default: '' },
+    refundStatus: { type: String, enum: ['', 'none', 'pending_admin', 'refunded', 'rejected'], default: '' },
+    refundedAmount: { type: Number, default: 0 }
   },
   settlement: {
     status: {

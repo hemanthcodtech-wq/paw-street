@@ -4,9 +4,13 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Vendor = require('../models/Vendor');
+const User = require('../models/User');
+const WalletTransaction = require('../models/WalletTransaction');
+const RefundRequest = require('../models/RefundRequest');
 const { protect } = require('../middleware/authMiddleware');
 const { sendOrderConfirmationEmail } = require('../config/email');
 const { dispatchNotification, resolveOrderVendorAndRider } = require('../utils/notify');
+const { recordPaidOrderWalletCredits, computeOrderVendorSplit, resolveVendorForOrder } = require('../utils/walletHelpers');
 
 const isMongoObjectId = (id) => id && /^[a-f\d]{24}$/i.test(id);
 const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -347,6 +351,35 @@ router.post('/', protect, async (req, res) => {
       }
     }
 
+    // Validate & atomically deduct User Wallet if wallet balance is used at Checkout
+    let requestedWalletUsed = Math.max(0, Number(pricing?.walletUsed) || 0);
+    let updatedCustomerWallet = null;
+    if (requestedWalletUsed > 0) {
+      if (!req.user?._id) {
+        return res.status(401).json({ success: false, message: 'Login required to use wallet balance.' });
+      }
+      const debitedUser = await User.findOneAndUpdate(
+        { _id: req.user._id, walletBalance: { $gte: requestedWalletUsed } },
+        { $inc: { walletBalance: -requestedWalletUsed } },
+        { new: true }
+      );
+      if (!debitedUser) {
+        return res.status(400).json({ success: false, message: 'Insufficient wallet balance for this checkout.' });
+      }
+      updatedCustomerWallet = Number(debitedUser.walletBalance || 0);
+    }
+
+    const totalOrderVal = Number(pricing?.total ?? 999);
+    const remainingAfterWallet = Math.max(0, totalOrderVal - requestedWalletUsed);
+    const resolvedPaymentMethod =
+      requestedWalletUsed > 0 && remainingAfterWallet <= 0
+        ? 'WALLET'
+        : (payment?.method || 'RAZORPAY_ONLINE');
+    const resolvedPaymentStatus =
+      requestedWalletUsed > 0 && remainingAfterWallet <= 0
+        ? 'paid'
+        : (payment?.status || (resolvedPaymentMethod === 'COD' ? 'pending' : 'paid'));
+
     const order = await Order.create({
       orderId,
       user: req.user ? req.user._id : null,
@@ -368,12 +401,14 @@ router.post('/', protect, async (req, res) => {
             gstRate: Number(pricing.gstRate ?? 0),
             gstAmount: Number(pricing.gstAmount ?? pricing.tax ?? 0),
             tip: Number(pricing.tip ?? 0),
+            walletUsed: requestedWalletUsed,
+            onlinePaidAmount: resolvedPaymentMethod === 'COD' ? 0 : remainingAfterWallet,
             total: Number(pricing.total ?? 0)
           }
-        : { subtotal: 999, deliveryFee: 0, tax: 0, gstRate: 0, gstAmount: 0, total: 999 },
+        : { subtotal: 999, deliveryFee: 0, tax: 0, gstRate: 0, gstAmount: 0, walletUsed: 0, onlinePaidAmount: 999, total: 999 },
       payment: {
-        method: payment?.method || 'RAZORPAY_ONLINE',
-        status: payment?.status || 'pending',
+        method: resolvedPaymentMethod,
+        status: resolvedPaymentStatus,
         razorpayOrderId: payment?.razorpayOrderId || '',
         razorpayPaymentId: payment?.razorpayPaymentId || '',
         razorpaySignature: payment?.razorpaySignature || ''
@@ -435,6 +470,22 @@ router.post('/', protect, async (req, res) => {
     };
     await order.save();
 
+    if (requestedWalletUsed > 0 && req.user?._id) {
+      await WalletTransaction.create({
+        ownerRole: 'customer',
+        user: req.user._id,
+        order: order._id,
+        orderCode: order.orderId,
+        type: 'debit',
+        amount: requestedWalletUsed,
+        category: 'checkout_debit',
+        title: `Paid via Wallet - ${order.orderId}`,
+        description: `Used ₹${requestedWalletUsed} wallet balance at checkout`,
+      }).catch(() => {});
+    }
+
+    await recordPaidOrderWalletCredits(order).catch(() => {});
+
     // Send confirmation email asynchronously
     if (customerEmail) {
       sendOrderConfirmationEmail(customerEmail, order).catch(err => console.error(err));
@@ -472,7 +523,8 @@ router.post('/', protect, async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Order created successfully!',
-      order
+      order,
+      walletBalance: updatedCustomerWallet
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -656,6 +708,10 @@ router.put('/:id/status', protect, async (req, res) => {
     }
 
     await order.save();
+
+    if (String(status || '').toLowerCase() === 'delivered') {
+      await recordPaidOrderWalletCredits(order).catch(() => {});
+    }
 
     // Update rider availability/stats when delivered
     if (status === 'delivered') {
@@ -948,13 +1004,86 @@ const handleCancelOrder = async (req, res) => {
     }
 
     const reason = String(req.body?.reason || '').trim();
+    const wasPaid = String(order.payment?.status || '').toLowerCase() === 'paid' || Number(order.pricing?.walletUsed || 0) > 0;
+    const refundAmt = String(order.payment?.status || '').toLowerCase() === 'paid'
+      ? Number(order.pricing?.total || 0)
+      : Number(order.pricing?.walletUsed || 0);
+
     order.status = 'cancelled';
+    if (wasPaid && refundAmt > 0) {
+      order.payment.status = 'refunded';
+      order.payment.refundMode = 'wallet';
+      order.payment.refundStatus = 'refunded';
+      order.payment.refundedAmount = refundAmt;
+    }
     order.statusTimeline.push({
       status: 'cancelled',
       timestamp: new Date(),
       notes: reason || (isStaff ? 'Order cancelled by store/admin.' : 'Order cancelled by customer.')
     });
     await order.save();
+
+    if (wasPaid && refundAmt > 0) {
+      const existingRef = await RefundRequest.findOne({ order: order._id }).lean();
+      if (!existingRef) {
+        const vendorDoc = await resolveVendorForOrder(order);
+        const split = computeOrderVendorSplit(order, vendorDoc?.commissionRate ?? 12);
+        await RefundRequest.create({
+          order: order._id,
+          orderCode: order.orderId,
+          enteredOrderCode: order.orderId,
+          user: order.user || req.user?._id,
+          customerName: order.customerName || 'Pet Parent',
+          customerEmail: (order.customerEmail || '').toLowerCase(),
+          customerPhone: order.customerPhone || '',
+          vendor: vendorDoc?._id || undefined,
+          vendorName: vendorDoc?.storeName || 'Pet Store',
+          itemsSummary: (order.items || []).map((i) => ({ title: i.title || 'Item', quantity: i.quantity || 1, price: i.price || 0 })),
+          refundMode: 'wallet',
+          payoutMethod: 'wallet',
+          paymentProofRef: order.payment?.razorpayPaymentId || 'Auto-Wallet Refund',
+          reason: reason || (isStaff ? 'Cancelled by Store / Admin' : 'Cancelled by Customer'),
+          orderTotal: Number(order.pricing?.total || 0),
+          walletUsed: Number(order.pricing?.walletUsed || 0),
+          onlinePaid: Number(order.pricing?.onlinePaidAmount || 0),
+          vendorShareAmount: split.vendorNetAmount,
+          adminCommissionAmount: split.platformCommission,
+          refundAmount: refundAmt,
+          status: 'refunded_to_wallet',
+          adminRefundProof: 'Auto-credited to Wallet',
+          adminNote: 'Credited to Customer Paws Near Wallet on cancellation',
+          processedAt: new Date(),
+        }).catch(() => {});
+
+        if (order.user) {
+          await User.findByIdAndUpdate(order.user, { $inc: { walletBalance: refundAmt } }).catch(() => {});
+          await WalletTransaction.create({
+            ownerRole: 'customer',
+            user: order.user,
+            order: order._id,
+            orderCode: order.orderId,
+            type: 'credit',
+            amount: refundAmt,
+            category: 'refund_credit',
+            title: `Refund Credited - ${order.orderId}`,
+            description: `Order cancelled • ₹${refundAmt} credited to Wallet`,
+          }).catch(() => {});
+        }
+        if (vendorDoc && split.vendorNetAmount > 0) {
+          await WalletTransaction.create({
+            ownerRole: 'vendor',
+            vendor: vendorDoc._id,
+            order: order._id,
+            orderCode: order.orderId,
+            type: 'debit',
+            amount: split.vendorNetAmount,
+            category: 'refund_debit',
+            title: 'Order Cancelled - Refunded',
+            description: `${order.orderId} • Debited from Vendor Wallet`,
+          }).catch(() => {});
+        }
+      }
+    }
 
     const io = req.app.get('io');
     if (io) {

@@ -129,6 +129,8 @@ app.use('/api/relocation', require('./routes/relocationRoutes'));
 app.use('/api/legal', require('./routes/legalRoutes'));
 app.use('/api/payouts', require('./routes/payoutRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
+app.use('/api/wallets', require('./routes/walletRoutes'));
+app.use('/api/refunds', require('./routes/refundRoutes'));
 
 // Dynamic App Categories (Pet Categories & Product Categories)
 let appCategories = {

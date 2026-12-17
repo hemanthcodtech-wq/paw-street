@@ -26,8 +26,9 @@ export default function CheckoutPage() {
   const navigate = useNavigate();
   const { items, itemsTotal, mrpTotal, deliveryFee, platformFee, gstRate = 0, gstAmount = 0, couponDiscount, finalTotal, clearCart } = useCart();
   const { selectedLocation, savedAddresses, switchLocation, addAddress } = useLocationContext();
-  const { placeOrder } = useOrders();
+  const { placeOrder, walletBalance } = useOrders();
   const { user } = useAuth();
+  const [useWallet, setUseWallet] = useState(false);
 
   const getNext5Days = () => {
     const dates = [];
@@ -54,6 +55,8 @@ export default function CheckoutPage() {
   const [addressError, setAddressError] = useState('');
 
   const grandTotalWithTip = finalTotal + tipAmount;
+  const walletUsedAmount = useWallet && walletBalance > 0 ? Math.min(grandTotalWithTip, Number(walletBalance || 0)) : 0;
+  const remainingPayable = Math.max(0, grandTotalWithTip - walletUsedAmount);
 
   // Add Address Inline State
   const [showAddressForm, setShowAddressForm] = useState(savedAddresses.length === 0);
@@ -101,7 +104,7 @@ export default function CheckoutPage() {
     const newOrder = await placeOrder({
       deliveryAddress: activeAddress,
       deliverySpeed: deliverySpeed === 'instant' ? 'Instant 20-Min Express' : `Scheduled (${scheduledSlot})`,
-      paymentMethod: paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online (Razorpay / UPI / Cards)',
+      paymentMethod: remainingPayable <= 0 && walletUsedAmount > 0 ? 'Wallet Paid' : paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online (Razorpay / UPI / Cards)',
       paymentDetails,
       customerEmail: user?.email || '',
       customerPhone: user?.phone || activeAddress.phone || '',
@@ -113,6 +116,7 @@ export default function CheckoutPage() {
       gstRate: gstRate,
       gstAmount: gstAmount,
       tip: tipAmount,
+      walletUsed: walletUsedAmount,
       finalTotal: grandTotalWithTip
     });
 
@@ -155,7 +159,12 @@ export default function CheckoutPage() {
     submittingRef.current = true;
     setIsProcessing(true);
 
-    // 1. CASH ON DELIVERY (COD)
+    // 1. WALLET FULL PAYMENT OR CASH ON DELIVERY (COD)
+    if (remainingPayable <= 0 && walletUsedAmount > 0) {
+      completeOrderSuccess({ mode: 'wallet', status: 'paid' });
+      return;
+    }
+
     if (paymentMethod === 'cod') {
       completeOrderSuccess({ mode: 'cod', status: 'pending_on_delivery' });
       return;
@@ -170,7 +179,7 @@ export default function CheckoutPage() {
         return;
       }
 
-      const razorpayRes = await api.createRazorpayOrder(grandTotalWithTip, `rcpt_${Date.now()}`);
+      const razorpayRes = await api.createRazorpayOrder(remainingPayable, `rcpt_${Date.now()}`);
       const key = razorpayRes?.keyId || razorpayRes?.key || import.meta.env.VITE_RAZORPAY_KEY_ID;
       if (!razorpayRes?.success || !razorpayRes?.order || !key) {
         setIsProcessing(false);
@@ -499,7 +508,27 @@ export default function CheckoutPage() {
             </h3>
 
             <div className="space-y-3">
-              
+              {Number(walletBalance || 0) > 0 && (
+                <label className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${useWallet ? 'border-emerald-500 bg-emerald-50/70' : 'border-emerald-200 bg-emerald-50/30'}`}>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={useWallet}
+                      onChange={(e) => setUseWallet(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">
+                        Use Paws Near Wallet (Available: ₹{Number(walletBalance || 0).toLocaleString('en-IN')})
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        {useWallet ? `Deducting ₹${walletUsedAmount} from Wallet • Remaining ₹${remainingPayable}` : 'Check to apply your wallet balance'}
+                      </p>
+                    </div>
+                  </div>
+                </label>
+              )}
+
               {/* 1. Online Payment via Razorpay */}
               <div
                 onClick={() => setPaymentMethod('online')}
@@ -660,9 +689,15 @@ export default function CheckoutPage() {
                   <span>+ ₹{tipAmount}</span>
                 </div>
               )}
+              {walletUsedAmount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-bold">
+                  <span>Wallet Applied</span>
+                  <span>- ₹{walletUsedAmount}</span>
+                </div>
+              )}
               <div className="pt-2 border-t border-slate-200 flex justify-between items-baseline">
-                <span className="font-extrabold text-slate-900 text-sm">To Pay</span>
-                <span className="text-2xl font-black text-slate-900">₹{grandTotalWithTip}</span>
+                <span className="font-extrabold text-slate-900 text-sm">{walletUsedAmount > 0 ? 'Remaining To Pay' : 'To Pay'}</span>
+                <span className="text-2xl font-black text-slate-900">₹{remainingPayable}</span>
               </div>
             </div>
 
@@ -676,9 +711,11 @@ export default function CheckoutPage() {
               <span>
                 {isProcessing 
                   ? 'Connecting to Payment...' 
+                  : remainingPayable <= 0 && walletUsedAmount > 0
+                    ? `Pay ₹${walletUsedAmount} via Wallet`
                   : paymentMethod === 'cod' 
-                    ? `Place COD Order (₹${grandTotalWithTip})` 
-                    : `Pay with Razorpay (₹${grandTotalWithTip})`
+                    ? `Place COD Order (₹${remainingPayable})` 
+                    : `Pay with Razorpay (₹${remainingPayable})`
                 }
               </span>
             </button>

@@ -39,6 +39,39 @@ export function OrderProvider({ children }) {
   const { user, isLoggedIn } = useAuth();
   const [orders, setOrders] = useState([]);
   const [activeTrackingOrder, setActiveTrackingOrder] = useState(null);
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [walletTransactions, setWalletTransactions] = useState([]);
+  const [refundOrders, setRefundOrders] = useState([]);
+
+  const refreshWallet = useCallback(async () => {
+    if (!isLoggedIn) {
+      setWalletBalance(0);
+      setWalletTransactions([]);
+      return { walletBalance: 0, transactions: [] };
+    }
+    try {
+      const data = await api.getWallet();
+      setWalletBalance(Number(data.walletBalance || 0));
+      setWalletTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+      return data;
+    } catch (_) {
+      return { walletBalance: 0, transactions: [] };
+    }
+  }, [isLoggedIn]);
+
+  const refreshRefunds = useCallback(async () => {
+    if (!isLoggedIn) {
+      setRefundOrders([]);
+      return [];
+    }
+    try {
+      const list = await api.getMyRefunds();
+      setRefundOrders(list);
+      return list;
+    } catch (_) {
+      return [];
+    }
+  }, [isLoggedIn]);
 
   const refreshOrders = useCallback(async () => {
     if (!isLoggedIn) {
@@ -57,7 +90,9 @@ export function OrderProvider({ children }) {
 
   useEffect(() => {
     refreshOrders();
-  }, [refreshOrders, user?._id, user?.email]);
+    refreshWallet();
+    refreshRefunds();
+  }, [refreshOrders, refreshWallet, refreshRefunds, user?._id, user?.email]);
 
   const placeOrder = async (orderDetails) => {
     const addr = orderDetails.shippingAddress || {};
@@ -98,11 +133,12 @@ export function OrderProvider({ children }) {
         gstAmount: Number(orderDetails.gstAmount ?? 0),
         tax: Number(orderDetails.gstAmount ?? 0),
         tip: Number(orderDetails.tip ?? 0),
+        walletUsed: Number(orderDetails.walletUsed ?? 0),
         total: Number(orderDetails.total ?? 0)
       },
       payment: {
-        method: orderDetails.paymentMethod === 'COD' ? 'COD' : 'RAZORPAY_ONLINE',
-        status: orderDetails.paymentMethod === 'COD' ? 'pending' : 'paid',
+        method: orderDetails.paymentMethod === 'COD' ? 'COD' : (orderDetails.paymentMethod === 'WALLET' ? 'WALLET' : 'RAZORPAY_ONLINE'),
+        status: orderDetails.paymentMethod === 'COD' && Number(orderDetails.total ?? 0) > Number(orderDetails.walletUsed ?? 0) ? 'pending' : 'paid',
         razorpayOrderId: orderDetails.razorpayOrderId || '',
         razorpayPaymentId: orderDetails.razorpayPaymentId || '',
         razorpaySignature: orderDetails.razorpaySignature || ''
@@ -113,6 +149,10 @@ export function OrderProvider({ children }) {
     const created = normalizeOrder(res.order);
     setOrders(prev => [created, ...prev]);
     setActiveTrackingOrder(created);
+    if (res.walletBalance != null) {
+      setWalletBalance(Number(res.walletBalance));
+    }
+    refreshWallet();
     return created;
   };
 
@@ -126,6 +166,27 @@ export function OrderProvider({ children }) {
         return updated || { ...o, status: 'cancelled' };
       })
     );
+    refreshWallet();
+    refreshRefunds();
+    return res;
+  };
+
+  const submitRefundCancel = async (refundPayload) => {
+    const res = await api.requestRefund(refundPayload);
+    const updated = res?.order ? normalizeOrder(res.order) : null;
+    setOrders(prev =>
+      prev.map(o => {
+        const oid = String(refundPayload.orderId || '');
+        const match = String(o._id || '') === oid || String(o.orderId || '') === oid || String(o.id || '') === oid;
+        if (!match) return o;
+        return updated || { ...o, status: 'cancelled' };
+      })
+    );
+    if (res.walletBalance != null) {
+      setWalletBalance(Number(res.walletBalance));
+    }
+    refreshWallet();
+    refreshRefunds();
     return res;
   };
 
@@ -135,9 +196,15 @@ export function OrderProvider({ children }) {
         orders,
         activeTrackingOrder,
         setActiveTrackingOrder,
+        walletBalance,
+        walletTransactions,
+        refundOrders,
         placeOrder,
         cancelOrder,
-        refreshOrders
+        submitRefundCancel,
+        refreshOrders,
+        refreshWallet,
+        refreshRefunds
       }}
     >
       {children}
