@@ -30,6 +30,7 @@ import LostPetScreen from '../screens/LostPetScreen';
 import ServiceDetailScreen from '../screens/ServiceDetailScreen';
 import ServiceCategoryScreen from '../screens/ServiceCategoryScreen';
 import LegalScreen from '../screens/LegalScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
 import FloatingNotificationBell from '../components/FloatingNotificationBell';
 
 const Tab = createBottomTabNavigator();
@@ -127,7 +128,7 @@ function MainTabNavigator({ navigation }) {
         <Tab.Screen name="CartTab" component={CartScreen} options={{ tabBarLabel: 'Cart' }} />
         <Tab.Screen name="AccountTab" component={AccountScreen} options={{ tabBarLabel: 'Profile' }} />
       </Tab.Navigator>
-      <FloatingNotificationBell onNavigateToOrders={() => navigation.navigate('MainTabs', { screen: 'OrdersTab' })} />
+      <FloatingNotificationBell onOpenNotifications={() => navigation.navigate('Notifications')} />
     </View>
   );
 }
@@ -175,6 +176,7 @@ export default function AppNavigator() {
         <Stack.Screen name="ServiceCategory" component={ServiceCategoryScreen} />
         <Stack.Screen name="StoreDetail" component={StoreDetailScreen} />
         <Stack.Screen name="Legal" component={LegalScreen} />
+        <Stack.Screen name="Notifications" component={NotificationsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
