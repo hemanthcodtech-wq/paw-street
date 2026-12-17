@@ -56,9 +56,18 @@ function renderRazorpayBridgeHtml({ title, accentColor = '#FFB703', inlineScript
     <button id="retryBtn" type="button">Retry Payment</button>
   </div>
   <script>
+    function notifyReady() {
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ status: 'ready' }));
+      }
+    }
     function showLoader(msg) {
       document.getElementById('statusWrap').style.display = 'none';
       var lw = document.getElementById('loaderWrap');
+      if (window.ReactNativeWebView && msg === 'Connecting to Razorpay...') {
+        lw.style.display = 'none';
+        return;
+      }
       lw.style.display = 'flex';
       if (msg) document.getElementById('loaderText').innerText = msg;
     }
@@ -73,6 +82,10 @@ function renderRazorpayBridgeHtml({ title, accentColor = '#FFB703', inlineScript
       st.className = cls || '';
       st.innerText = msg;
       document.getElementById('retryBtn').style.display = showRetry ? 'block' : 'none';
+      notifyReady();
+    }
+    if (window.ReactNativeWebView) {
+      document.getElementById('loaderWrap').style.display = 'none';
     }
     ${inlineScript}
   </script>

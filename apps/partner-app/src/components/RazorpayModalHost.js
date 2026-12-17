@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Modal,
   View,
@@ -11,6 +11,8 @@ import {
   NativeModules,
   TurboModuleRegistry,
   Linking,
+  Animated,
+  Easing,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -73,14 +75,54 @@ const finishActiveSession = (result) => {
 export default function RazorpayModalHost() {
   const insets = useSafeAreaInsets();
   const [session, setSession] = useState(null);
-  const [pageLoading, setPageLoading] = useState(true);
+  const [showLoaderOverlay, setShowLoaderOverlay] = useState(true);
+  const loaderOpacity = useRef(new Animated.Value(1)).current;
+  const sheetRevealOpacity = useRef(new Animated.Value(0)).current;
+  const hasRevealedRef = useRef(false);
+  const fallbackTimerRef = useRef(null);
+
+  const clearFallbackTimer = () => {
+    if (fallbackTimerRef.current) {
+      clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+  };
+
+  const revealWebViewSmoothly = useCallback(() => {
+    if (hasRevealedRef.current) return;
+    hasRevealedRef.current = true;
+    clearFallbackTimer();
+    Animated.parallel([
+      Animated.timing(loaderOpacity, {
+        toValue: 0,
+        duration: 550,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(sheetRevealOpacity, {
+        toValue: 1,
+        duration: 550,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setShowLoaderOverlay(false);
+    });
+  }, [loaderOpacity, sheetRevealOpacity]);
 
   useEffect(() => {
     activeListener = (nextSession) => {
-      setPageLoading(Boolean(nextSession));
+      clearFallbackTimer();
+      hasRevealedRef.current = false;
+      if (nextSession) {
+        loaderOpacity.setValue(1);
+        sheetRevealOpacity.setValue(0);
+        setShowLoaderOverlay(true);
+      }
       setSession(nextSession);
     };
     return () => {
+      clearFallbackTimer();
       activeListener = null;
       if (pendingResolver) {
         const r = pendingResolver;
@@ -88,24 +130,36 @@ export default function RazorpayModalHost() {
         r({ status: 'dismissed' });
       }
     };
-  }, []);
+  }, [loaderOpacity, sheetRevealOpacity]);
 
   const WebViewComp = getNativeWebView();
   if (!session || !WebViewComp) return null;
 
   const handleClose = () => {
+    clearFallbackTimer();
     finishActiveSession({ status: 'dismissed' });
   };
 
   const handleMessage = (event) => {
     try {
       const payload = JSON.parse(event?.nativeEvent?.data || '{}');
-      if (payload.status === 'paid') {
+      if (payload.status === 'ready') {
+        revealWebViewSmoothly();
+      } else if (payload.status === 'paid') {
+        clearFallbackTimer();
         finishActiveSession(payload);
       } else if (payload.status === 'dismissed') {
+        clearFallbackTimer();
         finishActiveSession({ status: 'dismissed' });
       }
     } catch (_) {}
+  };
+
+  const handleLoadEnd = () => {
+    clearFallbackTimer();
+    fallbackTimerRef.current = setTimeout(() => {
+      revealWebViewSmoothly();
+    }, 3200);
   };
 
   const handleNavIntercept = (req) => {
@@ -124,7 +178,7 @@ export default function RazorpayModalHost() {
   return (
     <Modal
       visible={Boolean(session)}
-      animationType="slide"
+      animationType="fade"
       onRequestClose={handleClose}
     >
       <View style={[styles.container, { paddingTop: Math.max(insets.top, 12), paddingBottom: insets.bottom }]}>
@@ -144,26 +198,35 @@ export default function RazorpayModalHost() {
         </View>
 
         <View style={styles.webWrap}>
-          {pageLoading && (
-            <View style={styles.loaderOverlay}>
-              <ActivityIndicator size="large" color={colors.primaryDark} />
-              <Text style={styles.loaderText}>Loading Razorpay inside Paws Near Partner...</Text>
-            </View>
+          <Animated.View style={{ flex: 1, opacity: sheetRevealOpacity }}>
+            <WebViewComp
+              source={{ uri: session.checkoutUrl }}
+              javaScriptEnabled
+              domStorageEnabled
+              sharedCookiesEnabled
+              thirdPartyCookiesEnabled
+              setSupportMultipleWindows={false}
+              originWhitelist={['*']}
+              mixedContentMode="compatibility"
+              onLoadEnd={handleLoadEnd}
+              onMessage={handleMessage}
+              onShouldStartLoadWithRequest={handleNavIntercept}
+              style={{ flex: 1, backgroundColor: '#FAF7F2' }}
+            />
+          </Animated.View>
+
+          {showLoaderOverlay && (
+            <Animated.View
+              pointerEvents="auto"
+              style={[styles.loaderOverlay, { opacity: loaderOpacity }]}
+            >
+              <View style={styles.loaderCard}>
+                <ActivityIndicator size="large" color={colors.primaryDark} />
+                <Text style={styles.loaderText}>Opening Razorpay Secure Checkout...</Text>
+                <Text style={styles.loaderSubText}>Preparing your subscription payment</Text>
+              </View>
+            </Animated.View>
           )}
-          <WebViewComp
-            source={{ uri: session.checkoutUrl }}
-            javaScriptEnabled
-            domStorageEnabled
-            sharedCookiesEnabled
-            thirdPartyCookiesEnabled
-            setSupportMultipleWindows={false}
-            originWhitelist={['*']}
-            mixedContentMode="compatibility"
-            onLoadEnd={() => setPageLoading(false)}
-            onMessage={handleMessage}
-            onShouldStartLoadWithRequest={handleNavIntercept}
-            style={{ flex: 1, backgroundColor: '#FAF7F2' }}
-          />
         </View>
       </View>
     </Modal>
@@ -173,7 +236,7 @@ export default function RazorpayModalHost() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FAF7F2',
   },
   header: {
     flexDirection: 'row',
@@ -221,11 +284,25 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF7F2',
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 24,
+  },
+  loaderCard: {
+    alignItems: 'center',
     gap: 10,
+    paddingVertical: 20,
+    paddingHorizontal: 24,
   },
   loaderText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#475569',
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  loaderSubText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+    textAlign: 'center',
   },
 });

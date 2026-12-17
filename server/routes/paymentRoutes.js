@@ -192,7 +192,10 @@ router.get('/razorpay/checkout-page', (req, res) => {
           showStatus(msg, 'err', true);
         });
         rzp.open();
-        setTimeout(hideAllOverlay, 350);
+        setTimeout(function() {
+          hideAllOverlay();
+          notifyReady();
+        }, 750);
       } catch (err) {
         showStatus((err && err.message) || 'Could not launch Razorpay checkout.', 'err', true);
       }
