@@ -205,7 +205,9 @@ export function AuthProvider({ children }) {
         }
         let expoPushToken = '';
         if (finalStatus === 'granted') {
-          const tokenObj = await Notifications.getExpoPushTokenAsync().catch(() => null);
+          const tokenObj =
+            (await Notifications.getExpoPushTokenAsync({ projectId: '5032f132-1d36-4600-bdc8-7385f668db8c' }).catch(() => null)) ||
+            (await Notifications.getExpoPushTokenAsync().catch(() => null));
           expoPushToken = tokenObj?.data || '';
         }
 
