@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  Linking,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -99,6 +101,63 @@ export default function MyOrdersScreen({ navigation }) {
     }
   };
 
+  const getClinicLocationInfo = (ord) => {
+    const apptMode = String(ord?.appointment?.mode || '').toLowerCase();
+    const apptCat = String(ord?.appointment?.serviceCategory || '').toLowerCase();
+    const firstSvcMode = String(ord?.items?.[0]?.serviceMode || '').toLowerCase();
+    const isClinicVisit =
+      apptMode === 'vet_consultation' ||
+      apptMode === 'clinic_visit' ||
+      apptMode === 'pet_boarding' ||
+      firstSvcMode.includes('clinic') ||
+      (apptCat.includes('vet') && apptMode !== 'home_service' && !firstSvcMode.includes('at-home'));
+
+    if (!isClinicVisit) return null;
+
+    const sLoc = ord?.appointment?.serviceLocation;
+    const storeLoc = ord?.store;
+    const shipLoc = ord?.shippingAddress;
+    const lat = Number(sLoc?.lat ?? storeLoc?.lat ?? shipLoc?.lat);
+    const lng = Number(sLoc?.lng ?? storeLoc?.lng ?? shipLoc?.lng);
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+
+    const address =
+      [sLoc?.address, sLoc?.city].filter(Boolean).join(', ') ||
+      [storeLoc?.address, storeLoc?.city].filter(Boolean).join(', ') ||
+      [shipLoc?.street, shipLoc?.city, shipLoc?.pincode].filter(Boolean).join(', ');
+
+    const mapLink = typeof sLoc?.mapLink === 'string' && /^https?:\/\//i.test(sLoc.mapLink.trim())
+      ? sLoc.mapLink.trim()
+      : hasCoords
+        ? `https://www.google.com/maps?q=${lat},${lng}`
+        : address
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+          : '';
+
+    if (!mapLink && !address) return null;
+
+    const label =
+      apptMode === 'pet_boarding'
+        ? 'Hostel Drop-off Location'
+        : 'Veterinary Clinic Location';
+
+    return {
+      label,
+      address: address || (hasCoords ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'View on Google Maps'),
+      mapLink,
+    };
+  };
+
+  const handleOpenClinicMap = (clinicLoc) => {
+    if (!clinicLoc?.mapLink) {
+      Alert.alert('Location Unavailable', 'Clinic coordinates are not available for this booking yet.');
+      return;
+    }
+    Linking.openURL(clinicLoc.mapLink).catch(() => {
+      Alert.alert('Map Error', 'Could not open Google Maps on this device.');
+    });
+  };
+
   return (
     <SafeScreen backgroundColor={colors.background}>
       <View style={styles.header}>
@@ -172,6 +231,7 @@ export default function MyOrdersScreen({ navigation }) {
             const ordKey = String(ord._id || ord.orderId || ord.id);
             const displayOrderCode = String(ord.orderId || ord.id || '');
             const isCopied = copiedKey === ordKey;
+            const clinicLoc = getClinicLocationInfo(ord);
 
             return (
               <View key={ordKey} style={styles.orderCard}>
@@ -220,6 +280,35 @@ export default function MyOrdersScreen({ navigation }) {
                     </View>
                   ))}
                 </View>
+
+                {!!ord.appointment?.scheduledSlot && (
+                  <View style={styles.slotPillRow}>
+                    <Ionicons name="calendar-outline" size={14} color="#1E40AF" />
+                    <Text style={styles.slotPillText} numberOfLines={1}>
+                      Slot: {ord.appointment.scheduledSlot}
+                    </Text>
+                  </View>
+                )}
+
+                {clinicLoc && (
+                  <TouchableOpacity
+                    style={styles.clinicLocCard}
+                    onPress={() => handleOpenClinicMap(clinicLoc)}
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons name="location" size={17} color="#15803D" style={{ marginTop: 1 }} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.clinicLocTitle}>{clinicLoc.label}</Text>
+                      <Text style={styles.clinicLocAddress} numberOfLines={2}>
+                        {clinicLoc.address}
+                      </Text>
+                    </View>
+                    <View style={styles.clinicMapBadge}>
+                      <Ionicons name="map-outline" size={13} color="#15803D" />
+                      <Text style={styles.clinicMapBadgeText}>Map ↗</Text>
+                    </View>
+                  </TouchableOpacity>
+                )}
 
                 <View style={styles.metaRow}>
                   <Text style={styles.totalText}>
@@ -454,6 +543,64 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 10,
     gap: 4,
+  },
+  slotPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
+  slotPillText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E40AF',
+  },
+  clinicLocCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    marginBottom: 10,
+  },
+  clinicLocTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#166534',
+  },
+  clinicLocAddress: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1E293B',
+    marginTop: 2,
+  },
+  clinicMapBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    flexShrink: 0,
+  },
+  clinicMapBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#15803D',
   },
   itemRow: {
     flexDirection: 'row',
