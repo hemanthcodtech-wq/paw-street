@@ -34,6 +34,7 @@ export function PartnerNotificationProvider({ children }) {
   const seenIdsRef = useRef(new Set());
   const pushReceivedIdsRef = useRef(new Set());
   const initialLoadDoneRef = useRef(false);
+  const registeredPushTokenRef = useRef('');
 
   const getToken = useCallback(async () => {
     if (partnerToken) return partnerToken;
@@ -175,6 +176,38 @@ export function PartnerNotificationProvider({ children }) {
     } catch (_) {}
   }, [partnerRole, getToken]);
 
+  const syncPushTokenToBackend = useCallback(async () => {
+    if (Platform.OS === 'web' || !isLoggedIn || !Notifications?.getPermissionsAsync) return;
+    try {
+      const { status: existing } = await Notifications.getPermissionsAsync();
+      let finalStatus = existing;
+      if (existing !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+      if (finalStatus === 'granted' && Notifications?.getExpoPushTokenAsync) {
+        const tokenObj =
+          (await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID }).catch(() => null)) ||
+          (await Notifications.getExpoPushTokenAsync().catch(() => null));
+        const expoPushToken = tokenObj?.data || '';
+        const authTok = await getToken();
+        if (expoPushToken && authTok && registeredPushTokenRef.current !== `${authTok.slice(-10)}:${expoPushToken}`) {
+          const res = await fetch(`${API_URL}/auth/profile`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authTok}`,
+            },
+            body: JSON.stringify({ expoPushToken }),
+          }).catch(() => null);
+          if (res?.ok) {
+            registeredPushTokenRef.current = `${authTok.slice(-10)}:${expoPushToken}`;
+          }
+        }
+      }
+    } catch (_) {}
+  }, [isLoggedIn, getToken]);
+
   useEffect(() => {
     (async () => {
       try {
@@ -199,41 +232,16 @@ export function PartnerNotificationProvider({ children }) {
         } catch (_) {}
       }
 
-      if (Platform.OS !== 'web' && isLoggedIn && Notifications?.getPermissionsAsync) {
-        try {
-          const { status: existing } = await Notifications.getPermissionsAsync();
-          let finalStatus = existing;
-          if (existing !== 'granted') {
-            const { status } = await Notifications.requestPermissionsAsync();
-            finalStatus = status;
-          }
-          if (finalStatus === 'granted' && Notifications?.getExpoPushTokenAsync) {
-            const tokenObj =
-              (await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID }).catch(() => null)) ||
-              (await Notifications.getExpoPushTokenAsync().catch(() => null));
-            const expoPushToken = tokenObj?.data || '';
-            const authTok = await getToken();
-            if (expoPushToken && authTok) {
-              await fetch(`${API_URL}/auth/profile`, {
-                method: 'PUT',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${authTok}`,
-                },
-                body: JSON.stringify({ expoPushToken }),
-              }).catch(() => {});
-            }
-          }
-        } catch (_) {}
-      }
+      await syncPushTokenToBackend();
     })();
-  }, [isLoggedIn, partnerUser?._id, partnerRole, getToken]);
+  }, [isLoggedIn, partnerUser?._id, partnerUser?.id, partnerRole, syncPushTokenToBackend]);
 
   useEffect(() => {
     if (!isLoggedIn || !partnerRole) {
       setNotifications([]);
       setUnreadCount(0);
       initialLoadDoneRef.current = false;
+      registeredPushTokenRef.current = '';
       return;
     }
 
@@ -251,7 +259,7 @@ export function PartnerNotificationProvider({ children }) {
       } catch (_) {}
     }
 
-    const socket = io(SOCKET_URL, { transports: ['websocket'] });
+    const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
     const uid = partnerUser?._id || partnerUser?.id;
     const vid = partnerUser?.vendorId || partnerUser?.vendor?._id || partnerUser?.vendor || null;
     const joinRooms = () => {
@@ -273,6 +281,7 @@ export function PartnerNotificationProvider({ children }) {
 
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        syncPushTokenToBackend();
         refreshNotifications({ triggerLocalForNew: true });
       }
     });
@@ -283,7 +292,7 @@ export function PartnerNotificationProvider({ children }) {
       if (pushSub && typeof pushSub.remove === 'function') pushSub.remove();
       if (appSub && typeof appSub.remove === 'function') appSub.remove();
     };
-  }, [isLoggedIn, partnerRole, partnerUser?._id, partnerUser?.id, partnerUser?.vendorId, refreshNotifications, showStatusBarAlert]);
+  }, [isLoggedIn, partnerRole, partnerUser?._id, partnerUser?.id, partnerUser?.vendorId, refreshNotifications, showStatusBarAlert, syncPushTokenToBackend]);
 
   return (
     <PartnerNotificationContext.Provider

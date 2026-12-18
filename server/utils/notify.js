@@ -21,13 +21,20 @@ async function sendExpoPush(tokens = [], { title, body, data = {} }) {
   }));
 
   try {
-    await fetch('https://exp.host/--/api/v2/push/send', {
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(messages),
+    });
+    const json = await res.json().catch(() => null);
+    const tickets = Array.isArray(json?.data) ? json.data : (json?.data ? [json.data] : []);
+    tickets.forEach((t, idx) => {
+      if (t?.status === 'error') {
+        console.warn(`Expo Push ticket error (${validTokens[idx] || 'token'}):`, t.message, t.details?.error || '');
+      }
     });
   } catch (err) {
     console.warn('Expo Push notification dispatch skipped:', err.message);

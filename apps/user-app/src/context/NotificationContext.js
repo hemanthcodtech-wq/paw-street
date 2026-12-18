@@ -21,6 +21,7 @@ export function NotificationProvider({ children }) {
   const seenIdsRef = useRef(new Set());
   const pushReceivedIdsRef = useRef(new Set());
   const initialLoadDoneRef = useRef(false);
+  const registeredPushTokenRef = useRef('');
 
   const getToken = async () => {
     for (const k of ['paw_user_token', 'paw_token', 'token']) {
@@ -161,6 +162,37 @@ export function NotificationProvider({ children }) {
     } catch (_) {}
   }, []);
 
+  const syncPushTokenToBackend = useCallback(async () => {
+    if (Platform.OS === 'web' || !isLoggedIn) return;
+    try {
+      const { status: existing } = await Notifications.getPermissionsAsync();
+      let finalStatus = existing;
+      if (existing !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+      if (finalStatus !== 'granted') return;
+      const tokenObj =
+        (await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID }).catch(() => null)) ||
+        (await Notifications.getExpoPushTokenAsync().catch(() => null));
+      const expoPushToken = tokenObj?.data || '';
+      const authTok = await getToken();
+      if (expoPushToken && authTok && registeredPushTokenRef.current !== `${authTok.slice(-10)}:${expoPushToken}`) {
+        const res = await fetch(`${API_URL}/auth/profile`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authTok}`,
+          },
+          body: JSON.stringify({ expoPushToken }),
+        }).catch(() => null);
+        if (res?.ok) {
+          registeredPushTokenRef.current = `${authTok.slice(-10)}:${expoPushToken}`;
+        }
+      }
+    } catch (_) {}
+  }, [isLoggedIn]);
+
   // Load seen notification IDs and set up Android order-updates channel + push registration
   useEffect(() => {
     (async () => {
@@ -186,41 +218,16 @@ export function NotificationProvider({ children }) {
         } catch (_) {}
       }
 
-      if (Platform.OS !== 'web' && isLoggedIn) {
-        try {
-          const { status: existing } = await Notifications.getPermissionsAsync();
-          let finalStatus = existing;
-          if (existing !== 'granted') {
-            const { status } = await Notifications.requestPermissionsAsync();
-            finalStatus = status;
-          }
-          if (finalStatus === 'granted') {
-            const tokenObj =
-              (await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID }).catch(() => null)) ||
-              (await Notifications.getExpoPushTokenAsync().catch(() => null));
-            const expoPushToken = tokenObj?.data || '';
-            const authTok = await getToken();
-            if (expoPushToken && authTok) {
-              await fetch(`${API_URL}/auth/profile`, {
-                method: 'PUT',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${authTok}`,
-                },
-                body: JSON.stringify({ expoPushToken }),
-              }).catch(() => {});
-            }
-          }
-        } catch (_) {}
-      }
+      await syncPushTokenToBackend();
     })();
-  }, [isLoggedIn, user?._id]);
+  }, [isLoggedIn, user?._id, user?.id, syncPushTokenToBackend]);
 
   // Listen to foreground push events + Socket.io + polling + AppState resume
   useEffect(() => {
     if (!isLoggedIn) {
       setNotifications([]);
       setUnreadCount(0);
+      registeredPushTokenRef.current = '';
       return;
     }
 
@@ -236,7 +243,7 @@ export function NotificationProvider({ children }) {
       });
     }
 
-    const socket = io(SOCKET_URL, { transports: ['websocket'] });
+    const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
     const uid = user?._id || user?.id;
     if (uid) {
       socket.on('connect', () => {
@@ -256,6 +263,7 @@ export function NotificationProvider({ children }) {
 
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        syncPushTokenToBackend();
         refreshNotifications({ triggerLocalForNew: true });
       }
     });
@@ -266,7 +274,7 @@ export function NotificationProvider({ children }) {
       if (pushSub && typeof pushSub.remove === 'function') pushSub.remove();
       if (appSub && typeof appSub.remove === 'function') appSub.remove();
     };
-  }, [isLoggedIn, user?._id, user?.id, refreshNotifications, showStatusBarAlert]);
+  }, [isLoggedIn, user?._id, user?.id, refreshNotifications, showStatusBarAlert, syncPushTokenToBackend]);
 
   return (
     <NotificationContext.Provider
