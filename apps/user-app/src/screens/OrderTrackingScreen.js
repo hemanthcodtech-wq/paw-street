@@ -193,10 +193,64 @@ function buildTrackingMapHtml(initialPayload, riderUri = RIDER_MAP_AVATAR_URI, v
         });
       }
 
-      function animateMarkerTo(marker, toLatLng) {
+      function snapPointToPolyline(lat, lng, pts) {
+        if (!Array.isArray(pts) || pts.length < 2) return null;
+        var cosLat = Math.cos((lat * Math.PI) / 180) || 1;
+        var bestDistSq = Infinity;
+        var bestLat = lat;
+        var bestLng = lng;
+        var bestIdx = 0;
+
+        for (var i = 0; i < pts.length - 1; i++) {
+          var aLat = pts[i][0];
+          var aLng = pts[i][1];
+          var bLat = pts[i + 1][0];
+          var bLng = pts[i + 1][1];
+          var dx = (bLng - aLng) * cosLat;
+          var dy = bLat - aLat;
+          var px = (lng - aLng) * cosLat;
+          var py = lat - aLat;
+          var lenSq = dx * dx + dy * dy;
+          var t = lenSq > 1e-12 ? Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq)) : 0;
+          var projLat = aLat + t * (bLat - aLat);
+          var projLng = aLng + t * (bLng - aLng);
+          var ex = (lng - projLng) * cosLat;
+          var ey = lat - projLat;
+          var distSq = ex * ex + ey * ey;
+          if (distSq < bestDistSq) {
+            bestDistSq = distSq;
+            bestLat = projLat;
+            bestLng = projLng;
+            bestIdx = i;
+          }
+        }
+
+        var distMeters = Math.sqrt(bestDistSq) * 111320;
+        return {
+          lat: bestLat,
+          lng: bestLng,
+          segIdx: bestIdx,
+          distMeters: distMeters
+        };
+      }
+
+      function computeRemainingPolyline(curLatLng, rawRoute) {
+        if (!Array.isArray(rawRoute) || rawRoute.length < 2) return null;
+        var snap = snapPointToPolyline(curLatLng[0], curLatLng[1], rawRoute);
+        if (!snap) return rawRoute;
+        var head = snap.distMeters <= 40 ? [snap.lat, snap.lng] : curLatLng;
+        var tail = rawRoute.slice(snap.segIdx + 1);
+        return [head].concat(tail.length ? tail : [rawRoute[rawRoute.length - 1]]);
+      }
+
+      function animateMarkerTo(marker, toLatLng, fullRoutePts, lineObj) {
         var from = marker.getLatLng();
         if (!from || (Math.abs(from.lat - toLatLng[0]) < 0.000005 && Math.abs(from.lng - toLatLng[1]) < 0.000005)) {
           marker.setLatLng(toLatLng);
+          if (lineObj && Array.isArray(fullRoutePts) && fullRoutePts.length >= 2) {
+            var staticClip = computeRemainingPolyline(toLatLng, fullRoutePts);
+            if (staticClip && staticClip.length >= 2) lineObj.setLatLngs(staticClip);
+          }
           return;
         }
         if (slideRaf) cancelAnimationFrame(slideRaf);
@@ -205,11 +259,15 @@ function buildTrackingMapHtml(initialPayload, riderUri = RIDER_MAP_AVATAR_URI, v
         var dLat = toLatLng[0] - startLat;
         var dLng = toLatLng[1] - startLng;
         var startTime = performance.now();
-        var duration = 700;
+        var duration = 1650;
         function step(now) {
           var t = Math.min(1, (now - startTime) / duration);
-          var ease = 1 - Math.pow(1 - t, 3);
-          marker.setLatLng([startLat + dLat * ease, startLng + dLng * ease]);
+          var curPos = [startLat + dLat * t, startLng + dLng * t];
+          marker.setLatLng(curPos);
+          if (lineObj && Array.isArray(fullRoutePts) && fullRoutePts.length >= 2) {
+            var dynClip = computeRemainingPolyline(curPos, fullRoutePts);
+            if (dynClip && dynClip.length >= 2) lineObj.setLatLngs(dynClip);
+          }
           if (t < 1) {
             slideRaf = requestAnimationFrame(step);
           } else {
@@ -251,8 +309,44 @@ function buildTrackingMapHtml(initialPayload, riderUri = RIDER_MAP_AVATAR_URI, v
           }
         }
 
+        var hasRawRoute = Array.isArray(d.routeCoords) && d.routeCoords.length >= 2;
+        var startCoord = (d.isRiderAssigned && d.captainCoords) ? d.captainCoords : (d.storeCoords || d.riderPinCoords);
+        var targetVehiclePos = null;
+
         if (d.isRiderAssigned && d.riderPinCoords) {
-          var rPos = [d.riderPinCoords.latitude, d.riderPinCoords.longitude];
+          var rawRPos = [d.riderPinCoords.latitude, d.riderPinCoords.longitude];
+          targetVehiclePos = rawRPos;
+          if (hasRawRoute) {
+            var rSnap = snapPointToPolyline(rawRPos[0], rawRPos[1], d.routeCoords);
+            if (rSnap && rSnap.distMeters <= 40) {
+              targetVehiclePos = [rSnap.lat, rSnap.lng];
+            }
+          }
+        }
+
+        // Prepare crisp clipped road polyline anchored right to the active vehicle position
+        if (startCoord && d.customerCoords) {
+          var basePts = hasRawRoute
+            ? d.routeCoords
+            : [
+                [startCoord.latitude, startCoord.longitude],
+                [d.customerCoords.latitude, d.customerCoords.longitude]
+              ];
+          var clippedPts = targetVehiclePos ? computeRemainingPolyline(targetVehiclePos, basePts) : basePts;
+          if (!routeLine) {
+            routeLine = L.polyline(clippedPts || basePts, {
+              color: '#2563EB',
+              weight: 5,
+              opacity: 0.94,
+              lineJoin: 'round',
+              lineCap: 'round'
+            }).addTo(map);
+          } else if (!riderMarker) {
+            routeLine.setLatLngs(clippedPts || basePts);
+          }
+        }
+
+        if (d.isRiderAssigned && targetVehiclePos) {
           var isVan = Boolean(d.isVanService);
           var kindKey = isVan ? 'van' : 'rider';
           var rLabel = isVan
@@ -265,9 +359,13 @@ function buildTrackingMapHtml(initialPayload, riderUri = RIDER_MAP_AVATAR_URI, v
             if (riderMarker) map.removeLayer(riderMarker);
             currentVehicleKind = kindKey;
             var rIcon = makeVehicleIcon(rLabel, currentAngle, isVan);
-            riderMarker = L.marker(rPos, { icon: rIcon, zIndexOffset: 600 }).addTo(map);
+            riderMarker = L.marker(targetVehiclePos, { icon: rIcon, zIndexOffset: 600 }).addTo(map);
+            if (routeLine && hasRawRoute) {
+              var initClip = computeRemainingPolyline(targetVehiclePos, d.routeCoords);
+              if (initClip && initClip.length >= 2) routeLine.setLatLngs(initClip);
+            }
           } else {
-            animateMarkerTo(riderMarker, rPos);
+            animateMarkerTo(riderMarker, targetVehiclePos, hasRawRoute ? d.routeCoords : null, routeLine);
             var el = riderMarker.getElement();
             if (el) {
               var lblEl = el.querySelector('.paw-vehicle-label');
@@ -281,28 +379,6 @@ function buildTrackingMapHtml(initialPayload, riderUri = RIDER_MAP_AVATAR_URI, v
           map.removeLayer(riderMarker);
           riderMarker = null;
           currentVehicleKind = '';
-        }
-
-        // Draw crisp road-following Blue route line from active Rider/Store to User Location
-        var startCoord = (d.isRiderAssigned && d.captainCoords) ? d.captainCoords : (d.storeCoords || d.riderPinCoords);
-        if (startCoord && d.customerCoords) {
-          var pts = (Array.isArray(d.routeCoords) && d.routeCoords.length >= 2)
-            ? d.routeCoords
-            : [
-                [startCoord.latitude, startCoord.longitude],
-                [d.customerCoords.latitude, d.customerCoords.longitude]
-              ];
-          if (!routeLine) {
-            routeLine = L.polyline(pts, {
-              color: '#2563EB',
-              weight: 5,
-              opacity: 0.92,
-              lineJoin: 'round',
-              lineCap: 'round'
-            }).addTo(map);
-          } else {
-            routeLine.setLatLngs(pts);
-          }
         }
 
         var bounds = [];
@@ -367,9 +443,16 @@ export default function OrderTrackingScreen({ route }) {
   const [copiedCode, setCopiedCode] = useState(false);
   const webMapRef = useRef(null);
   const lastRoutedRef = useRef({ sLat: null, sLng: null, eLat: null, eLng: null, at: 0 });
+  const routeReqSeqRef = useRef(0);
+  const roadRoutePointsRef = useRef([]);
   const prevCaptainCoordsRef = useRef(toValidCoords(initialOrder?.captainLat, initialOrder?.captainLon));
   const lastBearingRef = useRef(Number(initialOrder?.captainHeading || 0) || 0);
+  const latestGpsAtRef = useRef(initialOrder?.lastLocationUpdate ? new Date(initialOrder.lastLocationUpdate).getTime() : 0);
   const canRenderWebView = useMemo(() => isWebViewSupported(), []);
+
+  useEffect(() => {
+    roadRoutePointsRef.current = roadRoutePoints;
+  }, [roadRoutePoints]);
 
   const orderCodeStr = String(order?.orderId || route?.params?.orderId || '').toUpperCase();
   const apptCat = String(order?.appointment?.serviceCategory || order?.appointment?.mode || '').toLowerCase();
@@ -380,16 +463,24 @@ export default function OrderTrackingScreen({ route }) {
     firstItemTitle.includes('pet van') ||
     firstItemTitle.includes('mobile pet van');
 
-  const applyCaptainUpdate = useCallback((nextCoords, rawHeading, speedVal, updatedAtVal) => {
+  const applyCaptainUpdate = useCallback((nextCoords, rawHeading, speedVal, updatedAtVal, isRealtimeSocket = false) => {
     if (!nextCoords) return;
+    const incomingMs = updatedAtVal ? new Date(updatedAtVal).getTime() : Date.now();
+    if (!isRealtimeSocket && Number.isFinite(incomingMs) && latestGpsAtRef.current > incomingMs + 500) {
+      return; // Ignore older HTTP poll snapshot when a fresher socket update already arrived
+    }
+    if (Number.isFinite(incomingMs) && incomingMs > latestGpsAtRef.current) {
+      latestGpsAtRef.current = incomingMs;
+    }
+
     let resolvedHeading = lastBearingRef.current;
     const rawNum = rawHeading != null && rawHeading !== '' ? Number(rawHeading) : NaN;
     const prev = prevCaptainCoordsRef.current;
 
     if (
       prev &&
-      (Math.abs(nextCoords.latitude - prev.latitude) > 0.000025 ||
-        Math.abs(nextCoords.longitude - prev.longitude) > 0.000025)
+      (Math.abs(nextCoords.latitude - prev.latitude) > 0.000022 ||
+        Math.abs(nextCoords.longitude - prev.longitude) > 0.000022)
     ) {
       resolvedHeading =
         Number.isFinite(rawNum) && rawNum > 0
@@ -498,7 +589,7 @@ export default function OrderTrackingScreen({ route }) {
 
       const next = toValidCoords(payload.lat, payload.lon);
       if (!next) return;
-      applyCaptainUpdate(next, payload.heading, payload.speed, payload.lastLocationUpdate || new Date().toISOString());
+      applyCaptainUpdate(next, payload.heading, payload.speed, payload.lastLocationUpdate || new Date().toISOString(), true);
     });
 
     socket.on('order_status_changed', (payload) => {
@@ -541,18 +632,47 @@ export default function OrderTrackingScreen({ route }) {
     const prev = lastRoutedRef.current;
     const movedStart =
       prev.sLat === null ||
-      Math.abs(routeStartCoord.latitude - prev.sLat) > 0.00025 ||
-      Math.abs(routeStartCoord.longitude - prev.sLng) > 0.00025;
+      Math.abs(routeStartCoord.latitude - prev.sLat) > 0.00011 ||
+      Math.abs(routeStartCoord.longitude - prev.sLng) > 0.00011;
     const movedEnd =
       prev.eLat === null ||
-      Math.abs(customerCoords.latitude - prev.eLat) > 0.00025 ||
-      Math.abs(customerCoords.longitude - prev.eLng) > 0.00025;
-    const enoughTime = Date.now() - prev.at > 4500 || prev.sLat === null;
+      Math.abs(customerCoords.latitude - prev.eLat) > 0.00018 ||
+      Math.abs(customerCoords.longitude - prev.eLng) > 0.00018;
 
-    if (!movedStart && !movedEnd) return;
+    // Check if rider deviated > 25m off the current blue polyline (wrong turn / reversed direction)
+    let isOffRoute = false;
+    const existingPts = roadRoutePointsRef.current;
+    if (Array.isArray(existingPts) && existingPts.length >= 2) {
+      const cosLat = Math.cos((routeStartCoord.latitude * Math.PI) / 180) || 1;
+      let minDistSq = Infinity;
+      for (let i = 0; i < existingPts.length - 1; i++) {
+        const aLat = existingPts[i][0];
+        const aLng = existingPts[i][1];
+        const bLat = existingPts[i + 1][0];
+        const bLng = existingPts[i + 1][1];
+        const dx = (bLng - aLng) * cosLat;
+        const dy = bLat - aLat;
+        const px = (routeStartCoord.longitude - aLng) * cosLat;
+        const py = routeStartCoord.latitude - aLat;
+        const lenSq = dx * dx + dy * dy;
+        const t = lenSq > 1e-12 ? Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq)) : 0;
+        const ex = (routeStartCoord.longitude - (aLng + t * (bLng - aLng))) * cosLat;
+        const ey = routeStartCoord.latitude - (aLat + t * (bLat - aLat));
+        const dSq = ex * ex + ey * ey;
+        if (dSq < minDistSq) minDistSq = dSq;
+      }
+      if (Math.sqrt(minDistSq) * 111320 > 26) {
+        isOffRoute = true;
+      }
+    }
+
+    const elapsedMs = Date.now() - prev.at;
+    const enoughTime = isOffRoute ? elapsedMs > 1200 : (elapsedMs > 2200 || prev.sLat === null);
+
+    if (!movedStart && !movedEnd && !isOffRoute) return;
     if (prev.sLat !== null && !movedEnd && !enoughTime) return;
 
-    let cancelled = false;
+    const reqSeq = ++routeReqSeqRef.current;
     lastRoutedRef.current = {
       sLat: routeStartCoord.latitude,
       sLng: routeStartCoord.longitude,
@@ -565,7 +685,7 @@ export default function OrderTrackingScreen({ route }) {
     fetch(url)
       .then((r) => r.json())
       .then((data) => {
-        if (cancelled) return;
+        if (reqSeq !== routeReqSeqRef.current) return;
         const route = data?.routes?.[0];
         const coords = route?.geometry?.coordinates;
         if (Array.isArray(coords) && coords.length >= 2) {
@@ -576,10 +696,6 @@ export default function OrderTrackingScreen({ route }) {
         }
       })
       .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
   }, [routeStartCoord?.latitude, routeStartCoord?.longitude, customerCoords?.latitude, customerCoords?.longitude]);
 
   const mapPayload = useMemo(() => ({

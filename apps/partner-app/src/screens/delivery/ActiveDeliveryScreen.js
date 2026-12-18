@@ -1,21 +1,53 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Linking, Platform } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Linking, Platform, AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { io } from 'socket.io-client';
 import { useDelivery } from '../../context/DeliveryContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from '../../services/backgroundLocationService';
+import BackgroundGpsDisclosureModal from '../../components/BackgroundGpsDisclosureModal';
+import {
+  startBackgroundLocationTracking,
+  stopBackgroundLocationTracking,
+  hasLocationPermissionsGranted,
+  requestBackgroundLocationPermissions,
+} from '../../services/backgroundLocationService';
+import {
+  canDrawOverlays,
+  requestOverlayPermission,
+  showFloatingTripOverlay,
+  hideFloatingTripOverlay,
+} from '../../services/floatingOverlay';
 
 const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+
+const calcLocalBearingDeg = (from, to) => {
+  if (!from || !to) return 0;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const lat1 = toRad(from.latitude);
+  const lat2 = toRad(to.latitude);
+  const dLon = toRad(to.longitude - from.longitude);
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360) % 360;
+};
 
 export default function ActiveDeliveryScreen({ navigation }) {
-  const { activeTask, pickupOrder, markArrived, deliverOrder } = useDelivery();
+  const { activeTask, pickupOrder, markArrived, deliverOrder, refreshDeliveryOrders } = useDelivery();
   const [otpInput, setOtpInput] = useState('');
   const [codCollected, setCodCollected] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [gpsDisclosureVisible, setGpsDisclosureVisible] = useState(false);
+  const [requestingGps, setRequestingGps] = useState(false);
+
+  const prevCoordsRef = useRef(null);
+  const lastBearingRef = useRef(0);
+  const pendingOverlayNavRef = useRef(false);
+  const gpsPromptedHereRef = useRef(false);
 
   useEffect(() => {
     setCodCollected(Boolean(activeTask?.isCodCollected));
@@ -25,77 +57,185 @@ export default function ActiveDeliveryScreen({ navigation }) {
 
   const trackingOrderId = activeTask?._dbOrderId || activeTask?.orderId;
 
-  useEffect(() => {
-    if (!trackingOrderId) return;
-    startBackgroundLocationTracking([trackingOrderId]);
+  const beginLiveWatchers = useCallback(async (orderId) => {
+    if (!orderId) return null;
+    await startBackgroundLocationTracking([orderId]).catch(() => {});
+    const fg = await Location.getForegroundPermissionsAsync();
+    if (fg.status !== 'granted') return null;
 
     const socket = io(SOCKET_URL, { transports: ['websocket'] });
-    let sub;
-    (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') return;
-      sub = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 3000, distanceInterval: 5 },
-        (pos) => {
-          const { latitude, longitude, heading, speed } = pos.coords;
-          const speedKmh = speed && speed > 0 ? Math.round(speed * 3.6) : 0;
-          const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+    const sub = await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1500, distanceInterval: 4 },
+      (pos) => {
+        const { latitude, longitude, heading, speed } = pos.coords;
+        const speedKmh = speed && speed > 0 ? Math.round(speed * 3.6) : 0;
 
-          if (socket.connected) {
-            socket.emit('captain_location_update', {
-              orderId: trackingOrderId,
-              lat: latitude,
-              lon: longitude,
-              heading: heading || 0,
-              speed: speedKmh
-            });
+        let resolvedHeading = lastBearingRef.current;
+        const prev = prevCoordsRef.current;
+        if (
+          prev &&
+          (Math.abs(latitude - prev.latitude) > 0.000025 ||
+            Math.abs(longitude - prev.longitude) > 0.000025)
+        ) {
+          resolvedHeading =
+            heading != null && Number.isFinite(heading) && heading > 0
+              ? Math.round(heading)
+              : calcLocalBearingDeg(prev, { latitude, longitude });
+          prevCoordsRef.current = { latitude, longitude };
+        } else {
+          if (!prev) prevCoordsRef.current = { latitude, longitude };
+          if (heading != null && Number.isFinite(heading) && heading > 0) {
+            resolvedHeading = Math.round(heading);
           }
-
-          fetch(`${baseUrl}/orders/${trackingOrderId}/location`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              lat: latitude,
-              lon: longitude,
-              heading: heading || 0,
-              speed: speedKmh
-            })
-          }).catch(() => {});
         }
-      );
-    })();
+        lastBearingRef.current = resolvedHeading;
+
+        if (socket.connected) {
+          socket.emit('captain_location_update', {
+            orderId,
+            lat: latitude,
+            lon: longitude,
+            heading: resolvedHeading,
+            speed: speedKmh
+          });
+        }
+
+        fetch(`${API_URL}/orders/${orderId}/location`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lat: latitude,
+            lon: longitude,
+            heading: resolvedHeading,
+            speed: speedKmh
+          })
+        }).catch(() => {});
+      }
+    );
 
     return () => {
       if (sub) sub.remove();
       socket.disconnect();
     };
-  }, [trackingOrderId]);
+  }, []);
 
-  const openGoogleMaps = () => {
+  useEffect(() => {
+    if (!trackingOrderId) return;
+    let cleanupFn = null;
+    let cancelled = false;
+
+    (async () => {
+      const perm = await hasLocationPermissionsGranted();
+      if (cancelled) return;
+      if (!perm.allGranted && !gpsPromptedHereRef.current) {
+        gpsPromptedHereRef.current = true;
+        setGpsDisclosureVisible(true);
+        if (perm.foreground) {
+          cleanupFn = await beginLiveWatchers(trackingOrderId);
+        }
+      } else {
+        cleanupFn = await beginLiveWatchers(trackingOrderId);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (typeof cleanupFn === 'function') cleanupFn();
+    };
+  }, [trackingOrderId, beginLiveWatchers]);
+
+  const openGoogleMaps = useCallback(() => {
     const dest =
       activeTask?.dropLat && activeTask?.dropLng
         ? `${activeTask.dropLat},${activeTask.dropLng}`
         : encodeURIComponent(activeTask?.dropAddress || 'Hyderabad');
     Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}`);
+  }, [activeTask?.dropLat, activeTask?.dropLng, activeTask?.dropAddress]);
+
+  const launchOverlayAndMaps = useCallback(async () => {
+    let authToken = '';
+    for (const k of ['paw_partner_token', 'partnerToken', 'token']) {
+      authToken = (await AsyncStorage.getItem(k).catch(() => null)) || '';
+      if (authToken) break;
+    }
+    await showFloatingTripOverlay({
+      apiBaseUrl: API_URL,
+      authToken,
+      targetOrderId: trackingOrderId || '',
+      orderCode: activeTask?.orderId || 'ACTIVE TRIP',
+      customerName: activeTask?.customerName || 'Pet Parent',
+      dropAddress: activeTask?.dropAddress || 'Delivery Location',
+      paymentLabel: activeTask?.paymentType || '',
+      isArrived: Boolean(activeTask?.isArrived),
+    });
+    openGoogleMaps();
+  }, [
+    trackingOrderId,
+    activeTask?.orderId,
+    activeTask?.customerName,
+    activeTask?.dropAddress,
+    activeTask?.paymentType,
+    activeTask?.isArrived,
+    openGoogleMaps,
+  ]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', async (state) => {
+      if (state === 'active') {
+        refreshDeliveryOrders?.();
+        if (pendingOverlayNavRef.current) {
+          pendingOverlayNavRef.current = false;
+          const allowed = await canDrawOverlays();
+          if (allowed === true) {
+            await launchOverlayAndMaps();
+            return;
+          }
+        }
+        hideFloatingTripOverlay().catch(() => {});
+      }
+    });
+    return () => {
+      if (sub && typeof sub.remove === 'function') sub.remove();
+    };
+  }, [refreshDeliveryOrders, launchOverlayAndMaps]);
+
+  const handleAllowGpsDisclosure = async () => {
+    setRequestingGps(true);
+    try {
+      await requestBackgroundLocationPermissions();
+      if (trackingOrderId) {
+        await startBackgroundLocationTracking([trackingOrderId]).catch(() => {});
+      }
+    } finally {
+      setRequestingGps(false);
+      setGpsDisclosureVisible(false);
+    }
   };
 
   const handleNavigatePress = async () => {
     if (trackingOrderId) {
-      await startBackgroundLocationTracking([trackingOrderId]);
+      await startBackgroundLocationTracking([trackingOrderId]).catch(() => {});
     }
     if (Platform.OS === 'android') {
+      const overlayAllowed = await canDrawOverlays();
+      if (overlayAllowed === true) {
+        await launchOverlayAndMaps();
+        return;
+      }
+      if (overlayAllowed === null) {
+        openGoogleMaps();
+        return;
+      }
       Alert.alert(
         'Display Over Other Apps (PiP)',
-        'Allow Paws Near Partner Captain to display a floating live delivery card over Google Maps so you can mark Arrived without leaving navigation.',
+        'Allow Paws Near Partner to show a compact floating delivery card over Google Maps so you can mark Arrived or return with 1 tap.',
         [
-          { text: 'Deny', style: 'cancel', onPress: openGoogleMaps },
+          { text: 'Maps Only', style: 'cancel', onPress: openGoogleMaps },
           {
             text: 'Allow',
             onPress: async () => {
-              try {
-                await Linking.sendIntent('android.settings.action.MANAGE_OVERLAY_PERMISSION');
-              } catch (e) {}
-              openGoogleMaps();
+              pendingOverlayNavRef.current = true;
+              await requestOverlayPermission();
             }
           }
         ]
@@ -149,6 +289,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
         setErrorMsg(res.message);
       } else {
         stopBackgroundLocationTracking();
+        hideFloatingTripOverlay().catch(() => {});
         Alert.alert('Trip Completed! 🎉', 'Order marked as Delivered successfully.');
         if (navigation.canGoBack()) {
           navigation.goBack();
@@ -319,82 +460,90 @@ export default function ActiveDeliveryScreen({ navigation }) {
         )}
 
         {activeTask.isArrived && (
-          <View style={styles.completedTag}>
-            <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
-            <Text style={styles.completedTagText}>Marked Arrived at Customer Location</Text>
-          </View>
-        )}
-
-        {/* For COD: Rider must Collect Payment BEFORE entering OTP & Finishing Ride */}
-        {activeTask.isCod && (
-          codCollected ? (
-            <View style={[styles.completedTag, { marginTop: 8 }]}>
-              <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
-              <Text style={[styles.completedTagText, { color: '#16A34A' }]}>
-                Payment Collected (₹{activeTask.totalAmount || 0} Cash)
-              </Text>
+          <>
+            <View style={styles.completedTag}>
+              <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
+              <Text style={styles.completedTagText}>Marked Arrived at Customer Location</Text>
             </View>
-          ) : (
-            <TouchableOpacity
-              style={[styles.arrivedBtn, { backgroundColor: '#D97706', marginTop: 8 }]}
-              onPress={() => {
-                setCodCollected(true);
-                setErrorMsg('');
-              }}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="cash-outline" size={17} color={colors.white} />
-              <Text style={styles.actionBtnText}>
-                Collect Payment (₹{activeTask.totalAmount || 0})
+
+            {/* For COD: Rider must Collect Payment BEFORE entering OTP & Finishing Ride */}
+            {activeTask.isCod && (
+              codCollected ? (
+                <View style={[styles.completedTag, { marginTop: 8 }]}>
+                  <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
+                  <Text style={[styles.completedTagText, { color: '#16A34A' }]}>
+                    Payment Collected (₹{activeTask.totalAmount || 0} Cash)
+                  </Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.arrivedBtn, { backgroundColor: '#D97706', marginTop: 8 }]}
+                  onPress={() => {
+                    setCodCollected(true);
+                    setErrorMsg('');
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="cash-outline" size={17} color={colors.white} />
+                  <Text style={styles.actionBtnText}>
+                    Collect Payment (₹{activeTask.totalAmount || 0})
+                  </Text>
+                </TouchableOpacity>
+              )
+            )}
+
+            {/* OTP & Finish Ride Form (Shown strictly after Arrived at Location) */}
+            <View style={styles.otpCard}>
+              <Text style={styles.otpHeading}>Customer Delivery OTP</Text>
+              <Text style={styles.otpHint}>
+                {activeTask.isCod && !codCollected
+                  ? 'Collect COD cash payment above first to unlock OTP & Finish Ride.'
+                  : 'Ask customer for the 4-digit code shown on their My Orders / Tracking screen'}
               </Text>
-            </TouchableOpacity>
-          )
+              <TextInput
+                style={[
+                  styles.otpInput,
+                  activeTask.isCod && !codCollected && { opacity: 0.45 },
+                ]}
+                placeholder="e.g. 4821"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                maxLength={6}
+                editable={!activeTask.isCod || codCollected}
+                value={otpInput}
+                onChangeText={(val) => {
+                  setOtpInput(val);
+                  setErrorMsg('');
+                }}
+              />
+              {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
+
+              <TouchableOpacity
+                style={[
+                  styles.completeBtn,
+                  (submitting || (activeTask.isCod && !codCollected)) && { opacity: 0.45 },
+                ]}
+                onPress={handleDeliver}
+                disabled={submitting || (activeTask.isCod && !codCollected)}
+              >
+                <Ionicons name="checkmark-done" size={18} color={colors.white} />
+                <Text style={styles.completeBtnText}>
+                  {submitting ? 'Completing...' : 'Finish Ride'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </>
         )}
-
-        {/* OTP & Finish Ride Form */}
-        <View style={styles.otpCard}>
-          <Text style={styles.otpHeading}>Customer Delivery OTP</Text>
-          <Text style={styles.otpHint}>
-            {activeTask.isCod && !codCollected
-              ? 'Collect COD cash payment above first to unlock OTP & Finish Ride.'
-              : 'Ask customer for the 4-digit code shown on their My Orders / Tracking screen'}
-          </Text>
-          <TextInput
-            style={[
-              styles.otpInput,
-              activeTask.isCod && !codCollected && { opacity: 0.45 },
-            ]}
-            placeholder="e.g. 4821"
-            placeholderTextColor={colors.textMuted}
-            keyboardType="numeric"
-            maxLength={6}
-            editable={!activeTask.isCod || codCollected}
-            value={otpInput}
-            onChangeText={(val) => {
-              setOtpInput(val);
-              setErrorMsg('');
-            }}
-          />
-          {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
-
-          <TouchableOpacity
-            style={[
-              styles.completeBtn,
-              (submitting || (activeTask.isCod && !codCollected)) && { opacity: 0.45 },
-            ]}
-            onPress={handleDeliver}
-            disabled={submitting || (activeTask.isCod && !codCollected)}
-          >
-            <Ionicons name="checkmark-done" size={18} color={colors.white} />
-            <Text style={styles.completeBtnText}>
-              {submitting ? 'Completing...' : 'Finish Ride'}
-            </Text>
-          </TouchableOpacity>
-        </View>
       </View>
 
       <View style={{ height: 40 }} />
     </ScrollView>
+    <BackgroundGpsDisclosureModal
+      visible={gpsDisclosureVisible}
+      requesting={requestingGps}
+      onAllow={handleAllowGpsDisclosure}
+      onCancel={() => setGpsDisclosureVisible(false)}
+    />
     </SafeScreen>
   );
 }
@@ -527,6 +676,15 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     marginTop: 10,
     gap: 6,
+  },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    gap: 8,
   },
   actionBtnText: {
     color: colors.white,

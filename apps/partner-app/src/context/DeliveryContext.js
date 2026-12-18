@@ -82,7 +82,9 @@ export function DeliveryProvider({ children }) {
             const matched = activeList.find(a => String(a._dbOrderId) === String(prev._dbOrderId) || String(a.orderId) === String(prev.orderId));
             return matched ? toTaskShape(matched) : null;
           }
-          const autoInTransit = activeList.find(a => a.dbStatus === 'out_for_delivery' || a.dbStatus === 'picked_up');
+          const autoInTransit = activeList.find(
+            a => a.dbStatus === 'out_for_delivery' || a.dbStatus === 'picked_up' || a.dbStatus === 'arrived'
+          );
           return autoInTransit ? toTaskShape(autoInTransit) : null;
         });
       }

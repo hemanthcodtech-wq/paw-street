@@ -22,7 +22,13 @@ import { useDelivery } from '../../context/DeliveryContext';
 import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from '../../services/backgroundLocationService';
+import BackgroundGpsDisclosureModal from '../../components/BackgroundGpsDisclosureModal';
+import {
+  startBackgroundLocationTracking,
+  stopBackgroundLocationTracking,
+  hasLocationPermissionsGranted,
+  requestBackgroundLocationPermissions,
+} from '../../services/backgroundLocationService';
 
 const API_URL = 'https://pawsnear.com/api';
 
@@ -46,6 +52,10 @@ export default function DeliveryDashboardScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [acceptingId, setAcceptingId] = useState(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [gpsDisclosureVisible, setGpsDisclosureVisible] = useState(false);
+  const [requestingGps, setRequestingGps] = useState(false);
+  const gpsPromptedRef = useRef(false);
+  const activeOrderIdsRef = useRef([]);
   const seenOrderIds = useRef(new Set());
 
   const triggerStatusBarNotification = async (order) => {
@@ -93,10 +103,17 @@ export default function DeliveryDashboardScreen({ navigation }) {
 
       // Start background GPS automatically if rider has active in-transit orders
       const activeIds = merged
-        .filter((o) => ['assigned_rider', 'picked_up', 'out_for_delivery'].includes(String(o.status || '').toLowerCase()))
+        .filter((o) => ['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived'].includes(String(o.status || '').toLowerCase()))
         .map((o) => String(o._id || o.orderId));
+      activeOrderIdsRef.current = activeIds;
       if (activeIds.length > 0) {
-        startBackgroundLocationTracking(activeIds).catch(() => {});
+        const perm = await hasLocationPermissionsGranted();
+        if (perm.allGranted) {
+          startBackgroundLocationTracking(activeIds).catch(() => {});
+        } else if (!gpsPromptedRef.current) {
+          gpsPromptedRef.current = true;
+          setGpsDisclosureVisible(true);
+        }
       } else {
         stopBackgroundLocationTracking().catch(() => {});
       }
@@ -113,6 +130,28 @@ export default function DeliveryDashboardScreen({ navigation }) {
     const timer = setInterval(fetchOrders, 20000);
     return () => clearInterval(timer);
   }, [fetchOrders]);
+
+  useEffect(() => {
+    hasLocationPermissionsGranted().then((perm) => {
+      if (!perm.allGranted && !gpsPromptedRef.current) {
+        gpsPromptedRef.current = true;
+        setGpsDisclosureVisible(true);
+      }
+    }).catch(() => {});
+  }, []);
+
+  const handleAllowBackgroundGps = async () => {
+    setRequestingGps(true);
+    try {
+      await requestBackgroundLocationPermissions();
+      if (activeOrderIdsRef.current.length > 0) {
+        await startBackgroundLocationTracking(activeOrderIdsRef.current).catch(() => {});
+      }
+    } finally {
+      setRequestingGps(false);
+      setGpsDisclosureVisible(false);
+    }
+  };
 
   const handlePickAvatar = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -374,6 +413,12 @@ export default function DeliveryDashboardScreen({ navigation }) {
       )}
 
       {/* Sidebar removed — bottom navigation handles Assigned Deliveries, Delivered Orders & Profile */}
+      <BackgroundGpsDisclosureModal
+        visible={gpsDisclosureVisible}
+        requesting={requestingGps}
+        onAllow={handleAllowBackgroundGps}
+        onCancel={() => setGpsDisclosureVisible(false)}
+      />
     </SafeScreen>
   );
 }
