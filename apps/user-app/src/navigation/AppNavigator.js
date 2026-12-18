@@ -24,6 +24,7 @@ import CartScreen from '../screens/CartScreen';
 import CheckoutScreen from '../screens/CheckoutScreen';
 import OrderSuccessScreen from '../screens/OrderSuccessScreen';
 import OrderTrackingScreen from '../screens/OrderTrackingScreen';
+import CancelOrderScreen from '../screens/CancelOrderScreen';
 import AccountScreen from '../screens/AccountScreen';
 import ChatBotScreen from '../screens/ChatBotScreen';
 import MobilePetVanStoresScreen from '../screens/MobilePetVanStoresScreen';
@@ -231,6 +232,17 @@ export default function AppNavigator() {
           options={{
             headerShown: true,
             title: 'Live Order Tracker',
+            headerStyle: { backgroundColor: '#FFF' },
+            headerTintColor: colors.textPrimary,
+            headerTitleStyle: { fontWeight: '800' }
+          }}
+        />
+        <Stack.Screen
+          name="CancelOrder"
+          component={CancelOrderScreen}
+          options={{
+            headerShown: true,
+            title: 'Cancel & Refund Order',
             headerStyle: { backgroundColor: '#FFF' },
             headerTintColor: colors.textPrimary,
             headerTitleStyle: { fontWeight: '800' }

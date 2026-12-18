@@ -122,14 +122,14 @@ export function OrderProvider({ children }) {
   }, [refreshWallet, refreshRefunds, user?._id, user?.id, user?.email]);
 
   const placeOrder = async (orderData) => {
-    const newId = `ORD-${Math.floor(10000 + Math.random() * 90000)}`;
+    const newId = `PAWS-${Math.floor(100000 + Math.random() * 900000)}`;
     const addr = orderData.deliveryAddress || {};
     const hasService = (orderData.items || []).some(item => item.type === 'service' || item.isService);
     const appointment = orderData.appointment || {};
 
     // Frontend display order object
     const newOrder = {
-      id: hasService ? newId.replace('ORD-', 'BKG-') : newId,
+      id: hasService ? newId.replace('PAWS-', 'BKG-') : newId,
       date: 'Just now',
       timestamp: Date.now(),
       status: 'placed',

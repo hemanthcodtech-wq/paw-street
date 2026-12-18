@@ -17,6 +17,7 @@ import { io } from 'socket.io-client';
 import { useAuth } from '../context/AuthContext';
 import { normalizeOrder } from '../context/OrderContext';
 import { api } from '../services/api';
+import { copyToClipboard } from '../utils/clipboard';
 import { colors } from '../theme/colors';
 
 const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
@@ -269,6 +270,7 @@ export default function OrderTrackingScreen({ route }) {
   const [mapLoadFailed, setMapLoadFailed] = useState(false);
   const [roadRoutePoints, setRoadRoutePoints] = useState([]);
   const [roadDistanceKm, setRoadDistanceKm] = useState(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const webMapRef = useRef(null);
   const lastRoutedRef = useRef({ sLat: null, sLng: null, eLat: null, eLng: null, at: 0 });
   const canRenderWebView = useMemo(() => isWebViewSupported(), []);
@@ -502,11 +504,31 @@ export default function OrderTrackingScreen({ route }) {
           <View style={styles.mapHeader}>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.etaTitle}>{statusHeadline}</Text>
-              <Text style={styles.orderCodeLabel}>
-                Order #{codeOrderId}
-                {roadDistanceKm != null ? ` • ${roadDistanceKm} km by road` : ''}
-                {isRiderAssigned && captainCoords ? ` • ${captainSpeed} km/h` : ''}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                <Text style={[styles.orderCodeLabel, { marginTop: 0 }]} selectable>
+                  Order #{codeOrderId}
+                  {roadDistanceKm != null ? ` • ${roadDistanceKm} km by road` : ''}
+                  {isRiderAssigned && captainCoords ? ` • ${captainSpeed} km/h` : ''}
+                </Text>
+                {!!codeOrderId && codeOrderId !== 'ORDER' && (
+                  <TouchableOpacity
+                    style={[styles.copyIdMini, copiedCode && { backgroundColor: '#DCFCE7', borderColor: '#BBF7D0' }]}
+                    onPress={async () => {
+                      const ok = await copyToClipboard(codeOrderId);
+                      if (ok) {
+                        setCopiedCode(true);
+                        setTimeout(() => setCopiedCode(false), 1800);
+                      }
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name={copiedCode ? 'checkmark' : 'copy-outline'} size={11} color={copiedCode ? '#15803D' : '#0F172A'} />
+                    <Text style={[styles.copyIdMiniText, copiedCode && { color: '#15803D' }]}>
+                      {copiedCode ? 'Copied' : 'Copy'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
             <View style={[styles.liveBadge, !isRiderAssigned && { backgroundColor: '#FEF3C7' }]}>
               <View style={[styles.liveDot, !isRiderAssigned && { backgroundColor: '#D97706' }]} />
@@ -675,6 +697,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textSecondary,
     marginTop: 2,
+  },
+  copyIdMini: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  copyIdMiniText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0F172A',
   },
   mapWrap: {
     height: 260,

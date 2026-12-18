@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { copyToClipboard } from '../utils/clipboard';
 import { colors } from '../theme/colors';
 
 export default function OrderSuccessScreen({ route, navigation }) {
   const { order } = route.params || {};
+  const [copiedId, setCopiedId] = useState(false);
+  const displayOrderId = order?.orderId || order?.id || 'PAWS-782910';
 
   return (
     <View style={styles.container}>
@@ -19,7 +22,25 @@ export default function OrderSuccessScreen({ route, navigation }) {
       <View style={styles.orderInfoCard}>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Order ID</Text>
-          <Text style={styles.infoVal}>{order?.id || 'PAW-782910'}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={styles.infoVal} selectable>{displayOrderId}</Text>
+            <TouchableOpacity
+              style={[styles.copyPill, copiedId && { backgroundColor: '#DCFCE7', borderColor: '#BBF7D0' }]}
+              onPress={async () => {
+                const ok = await copyToClipboard(displayOrderId);
+                if (ok) {
+                  setCopiedId(true);
+                  setTimeout(() => setCopiedId(false), 1800);
+                }
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name={copiedId ? 'checkmark' : 'copy-outline'} size={12} color={copiedId ? '#15803D' : '#0F172A'} />
+              <Text style={[styles.copyPillText, copiedId && { color: '#15803D' }]}>
+                {copiedId ? 'Copied' : 'Copy'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Estimated Delivery</Text>
@@ -98,6 +119,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: colors.textPrimary,
+  },
+  copyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  copyPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0F172A',
   },
   infoValHighlight: {
     fontSize: 13,

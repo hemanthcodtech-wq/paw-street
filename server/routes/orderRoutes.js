@@ -199,7 +199,7 @@ router.post('/', protect, async (req, res) => {
       appointment
     } = req.body;
 
-    const orderPrefix = (items || []).some(item => item.type === 'service') ? 'BKG' : 'ORD';
+    const orderPrefix = (items || []).some(item => item.type === 'service') ? 'BKG' : 'PAWS';
     const orderId = `${orderPrefix}-${Math.floor(100000 + Math.random() * 900000)}`;
     const deliveryOtp = Math.floor(1000 + Math.random() * 9000).toString();
     const normalizedItems = (items || []).map(item => {
