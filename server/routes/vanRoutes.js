@@ -5,6 +5,8 @@ const PlatformCMS = require('../models/PlatformCMS');
 const Vendor = require('../models/Vendor');
 const Order = require('../models/Order');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const { dispatchNotification } = require('../utils/notify');
+const { getOrAssignUserDeliveryOtp } = require('../utils/deliveryPin');
 
 const haversineKm = (lat1, lon1, lat2, lon2) => {
   if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
@@ -563,9 +565,14 @@ router.post('/book-vendor-van', protect, async (req, res) => {
 
     const amount = orderItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
     const isPaidOnline = Boolean(razorpayPaymentId) && paymentMethod !== 'COD';
+    const deliveryOtp = await getOrAssignUserDeliveryOtp({
+      userId: req.user?._id,
+      email: req.user?.email || '',
+    });
 
     const order = await Order.create({
       orderId: `VAN-${Date.now().toString().slice(-6)}`,
+      deliveryOtp,
       user: req.user._id,
       customerName: req.user.name || 'Pet Parent',
       customerEmail: req.user.email || '',
@@ -601,6 +608,31 @@ router.post('/book-vendor-van', protect, async (req, res) => {
         notes: `Mobile Pet Van Booking | Date: ${scheduledDate || 'Today'} | Slot: ${timeSlot || 'ASAP'}${petName ? ` | Pet: ${petName}` : ''}`
       }
     });
+
+    const io = req.app.get('io');
+    dispatchNotification({
+      io,
+      recipientUserId: req.user?._id || order.user || null,
+      recipientEmail: order.customerEmail || req.user?.email || '',
+      recipientRole: 'customer',
+      vendorId: vendor._id,
+      orderId: order._id,
+      orderCode: order.orderId,
+      title: 'Order Confirmed',
+      body: `Your Mobile Pet Van booking ${order.orderId} is confirmed.`,
+      type: 'order_confirmed'
+    }).catch(() => {});
+
+    dispatchNotification({
+      io,
+      recipientRole: 'vendor',
+      vendorId: vendor._id,
+      orderId: order._id,
+      orderCode: order.orderId,
+      title: 'New Order Received',
+      body: `New Mobile Pet Van booking ${order.orderId} from ${order.customerName || 'Pet Parent'} (₹${amount}).`,
+      type: 'new_order'
+    }).catch(() => {});
 
     res.status(201).json({
       success: true,
