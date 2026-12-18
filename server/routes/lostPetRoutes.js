@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const LostPet = require('../models/LostPet');
 const User = require('../models/User');
+const { sendFcmV1Messages } = require('../utils/fcmPush');
 
 const attachUserIfPresent = async (req, res, next) => {
   try {
@@ -43,23 +44,32 @@ const haversineKm = (lat1, lon1, lat2, lon2) => {
 const notifyNearbyUsers = async (alert) => {
   try {
     if (!alert.lat || !alert.lng) return;
-    const users = await User.find({ expoPushToken: { $exists: true, $ne: '' } }).select('expoPushToken lat lng pinnedLocation');
+    const users = await User.find({
+      $or: [
+        { expoPushToken: { $exists: true, $ne: '' } },
+        { fcmToken: { $exists: true, $ne: '' } },
+      ],
+    }).select('expoPushToken fcmToken lat lng pinnedLocation');
     const messages = [];
     for (const u of users) {
-      if (!u.expoPushToken || !u.expoPushToken.startsWith('ExponentPushToken')) continue;
+      if (!u.fcmToken && (!u.expoPushToken || !u.expoPushToken.startsWith('ExponentPushToken'))) continue;
       if (alert.reporter && String(u._id) === String(alert.reporter)) continue;
       const uLat = Number(u.pinnedLocation?.lat ?? u.lat);
       const uLng = Number(u.pinnedLocation?.lng ?? u.lng);
       if (!Number.isFinite(uLat) || !Number.isFinite(uLng) || uLat === 0 || uLng === 0) continue;
       const dist = haversineKm(alert.lat, alert.lng, uLat, uLng);
       if (dist <= 10) {
-        messages.push({
-          to: u.expoPushToken,
-          sound: 'default',
-          title: `🚨 Lost ${alert.petType || 'Pet'} Nearby (${dist} km away)`,
-          body: `${alert.petName || alert.breed || 'Pet'} last seen at ${alert.lastSeenAddress}${alert.rewardAmount ? ` • Reward ₹${alert.rewardAmount}` : ''}`,
-          data: { type: 'lost_pet_alert', alertId: alert._id.toString(), screen: 'LostPet' }
-        });
+        const title = `🚨 Lost ${alert.petType || 'Pet'} Nearby (${dist} km away)`;
+        const body = `${alert.petName || alert.breed || 'Pet'} last seen at ${alert.lastSeenAddress}${alert.rewardAmount ? ` • Reward ₹${alert.rewardAmount}` : ''}`;
+        const data = { type: 'lost_pet_alert', alertId: alert._id.toString(), screen: 'LostPet' };
+        let sentFcm = false;
+        if (u.fcmToken) {
+          const r = await sendFcmV1Messages([u.fcmToken], { title, body, data, channelId: 'lost-pet-alerts' });
+          sentFcm = r.sentCount > 0;
+        }
+        if (!sentFcm && u.expoPushToken && u.expoPushToken.startsWith('ExponentPushToken')) {
+          messages.push({ to: u.expoPushToken, sound: 'default', channelId: 'lost-pet-alerts', title, body, data });
+        }
       }
     }
     if (messages.length > 0 && typeof fetch === 'function') {

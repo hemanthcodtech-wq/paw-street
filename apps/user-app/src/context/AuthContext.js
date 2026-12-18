@@ -204,11 +204,19 @@ export function AuthProvider({ children }) {
           finalStatus = status;
         }
         let expoPushToken = '';
+        let fcmToken = '';
         if (finalStatus === 'granted') {
-          const tokenObj =
-            (await Notifications.getExpoPushTokenAsync({ projectId: '5032f132-1d36-4600-bdc8-7385f668db8c' }).catch(() => null)) ||
-            (await Notifications.getExpoPushTokenAsync().catch(() => null));
+          const [tokenObj, devTokenObj] = await Promise.all([
+            Notifications.getExpoPushTokenAsync({ projectId: '5032f132-1d36-4600-bdc8-7385f668db8c' }).catch(() =>
+              Notifications.getExpoPushTokenAsync().catch(() => null)
+            ),
+            Notifications.getDevicePushTokenAsync().catch(() => null),
+          ]);
           expoPushToken = tokenObj?.data || '';
+          fcmToken =
+            devTokenObj?.type === 'fcm' || Platform.OS === 'android'
+              ? String(devTokenObj?.data || '')
+              : '';
         }
 
         let lat = selectedLocation?.lat || null;
@@ -228,7 +236,7 @@ export function AuthProvider({ children }) {
           (await AsyncStorage.getItem('paw_user_token')) ||
           (await AsyncStorage.getItem('paw_token')) ||
           (await AsyncStorage.getItem('token'));
-        if (authTok && (expoPushToken || (lat && lng))) {
+        if (authTok && (expoPushToken || fcmToken || (lat && lng))) {
           const base = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
           await fetch(`${base}/auth/profile`, {
             method: 'PUT',
@@ -238,6 +246,7 @@ export function AuthProvider({ children }) {
             },
             body: JSON.stringify({
               ...(expoPushToken ? { expoPushToken } : {}),
+              ...(fcmToken ? { fcmToken } : {}),
               ...(lat && lng ? { lat, lng } : {}),
             }),
           }).catch(() => {});

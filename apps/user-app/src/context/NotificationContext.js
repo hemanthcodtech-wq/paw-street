@@ -172,22 +172,33 @@ export function NotificationProvider({ children }) {
         finalStatus = status;
       }
       if (finalStatus !== 'granted') return;
-      const tokenObj =
-        (await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID }).catch(() => null)) ||
-        (await Notifications.getExpoPushTokenAsync().catch(() => null));
+      const [tokenObj, devTokenObj] = await Promise.all([
+        Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID }).catch(() =>
+          Notifications.getExpoPushTokenAsync().catch(() => null)
+        ),
+        Notifications.getDevicePushTokenAsync().catch(() => null),
+      ]);
       const expoPushToken = tokenObj?.data || '';
+      const fcmToken =
+        devTokenObj?.type === 'fcm' || Platform.OS === 'android'
+          ? String(devTokenObj?.data || '')
+          : '';
       const authTok = await getToken();
-      if (expoPushToken && authTok && registeredPushTokenRef.current !== `${authTok.slice(-10)}:${expoPushToken}`) {
+      const cacheSig = `${authTok ? authTok.slice(-10) : ''}:${expoPushToken}:${fcmToken}`;
+      if ((expoPushToken || fcmToken) && authTok && registeredPushTokenRef.current !== cacheSig) {
         const res = await fetch(`${API_URL}/auth/profile`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authTok}`,
           },
-          body: JSON.stringify({ expoPushToken }),
+          body: JSON.stringify({
+            ...(expoPushToken ? { expoPushToken } : {}),
+            ...(fcmToken ? { fcmToken } : {}),
+          }),
         }).catch(() => null);
         if (res?.ok) {
-          registeredPushTokenRef.current = `${authTok.slice(-10)}:${expoPushToken}`;
+          registeredPushTokenRef.current = cacheSig;
         }
       }
     } catch (_) {}

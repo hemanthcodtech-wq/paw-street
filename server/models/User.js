@@ -83,6 +83,7 @@ const userSchema = new mongoose.Schema({
   },
   operatingHours: { type: String, default: '9:00 AM - 9:00 PM' },
   expoPushToken: { type: String, default: '' },
+  fcmToken: { type: String, default: '' },
   deliveryOtp: { type: String, default: '' },
   walletBalance: { type: Number, default: 0 },
   // Active OTP verification

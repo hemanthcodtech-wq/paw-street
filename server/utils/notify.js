@@ -3,6 +3,7 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Vendor = require('../models/Vendor');
 const DeliveryPartner = require('../models/DeliveryPartner');
+const { sendFcmV1Messages } = require('./fcmPush');
 
 const isObjId = (v) => Boolean(v && mongoose.Types.ObjectId.isValid(String(v)));
 
@@ -45,6 +46,7 @@ async function resolvePushTargets({ recipientUserId, recipientEmail, recipientRo
   const userIds = new Set();
   const emails = new Set();
   const pushTokens = new Set();
+  const fcmTokens = new Set();
 
   if (isObjId(recipientUserId)) userIds.add(String(recipientUserId));
   if (recipientEmail) emails.add(String(recipientEmail).toLowerCase().trim());
@@ -68,7 +70,7 @@ async function resolvePushTargets({ recipientUserId, recipientEmail, recipientRo
   let primaryEmail = recipientEmail ? String(recipientEmail).toLowerCase().trim() : '';
 
   if (orQuery.length > 0) {
-    const users = await User.find({ $or: orQuery }).select('_id email expoPushToken role').lean().catch(() => []);
+    const users = await User.find({ $or: orQuery }).select('_id email expoPushToken fcmToken role').lean().catch(() => []);
     for (const u of users) {
       if (!primaryUserId && (!recipientRole || u.role === recipientRole)) {
         primaryUserId = u._id;
@@ -79,6 +81,9 @@ async function resolvePushTargets({ recipientUserId, recipientEmail, recipientRo
       if (u.expoPushToken) {
         pushTokens.add(u.expoPushToken);
       }
+      if (u.fcmToken) {
+        fcmTokens.add(u.fcmToken);
+      }
     }
     if (!primaryUserId && users[0]) primaryUserId = users[0]._id;
   }
@@ -87,6 +92,7 @@ async function resolvePushTargets({ recipientUserId, recipientEmail, recipientRo
     primaryUserId,
     primaryEmail,
     pushTokens: Array.from(pushTokens),
+    fcmTokens: Array.from(fcmTokens),
   };
 }
 
@@ -105,7 +111,7 @@ async function dispatchNotification({
   if (!title) return null;
 
   try {
-    const { primaryUserId, primaryEmail, pushTokens } = await resolvePushTargets({
+    const { primaryUserId, primaryEmail, pushTokens, fcmTokens } = await resolvePushTargets({
       recipientUserId,
       recipientEmail,
       recipientRole,
@@ -147,17 +153,30 @@ async function dispatchNotification({
       }
     }
 
-    await sendExpoPush(pushTokens, {
+    const pushData = {
+      notificationId: doc._id.toString(),
+      orderId: doc.orderId ? doc.orderId.toString() : '',
+      orderCode: doc.orderCode,
+      type,
+      recipientRole,
+    };
+
+    // Send directly via Google FCM HTTP v1 (works without Expo Dashboard key upload)
+    const fcmResult = await sendFcmV1Messages(fcmTokens, {
       title,
       body,
-      data: {
-        notificationId: doc._id.toString(),
-        orderId: doc.orderId ? doc.orderId.toString() : '',
-        orderCode: doc.orderCode,
-        type,
-        recipientRole,
-      },
+      data: pushData,
+      channelId: 'order-updates',
     });
+
+    // Fallback to Expo Push API only if direct FCM v1 did not deliver
+    if (!fcmResult?.sentCount) {
+      await sendExpoPush(pushTokens, {
+        title,
+        body,
+        data: pushData,
+      });
+    }
 
     return doc;
   } catch (err) {

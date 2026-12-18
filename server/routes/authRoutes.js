@@ -936,7 +936,7 @@ router.get('/me', protect, async (req, res) => {
 // @desc    Update user addresses and pet profiles
 router.put('/profile', protect, async (req, res) => {
   try {
-    const { name, phone, pets, addresses, avatar, address, city, lat, lng, pinnedLocation, operatingHours, storeName, storeImage, expoPushToken } = req.body;
+    const { name, phone, pets, addresses, avatar, address, city, lat, lng, pinnedLocation, operatingHours, storeName, storeImage, expoPushToken, fcmToken } = req.body;
     const user = await User.findById(req.user._id);
 
     if (user) {
@@ -1015,6 +1015,7 @@ router.put('/profile', protect, async (req, res) => {
       if (storeName !== undefined) user.storeName = storeName;
       if (storeImage !== undefined) user.storeImage = storeImage;
       if (expoPushToken !== undefined) user.expoPushToken = expoPushToken;
+      if (fcmToken !== undefined) user.fcmToken = fcmToken;
       await user.save();
       const vendorSync = {};
       if (operatingHours !== undefined) vendorSync.operatingHours = operatingHours;
