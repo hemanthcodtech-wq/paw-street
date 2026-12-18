@@ -62,7 +62,9 @@ export function NotificationProvider({ children }) {
             type: notif.type || 'order_update',
             recipientRole: notif.recipientRole || 'customer',
           },
-          ...(Platform.OS === 'android' ? { channelId: 'order-updates' } : {}),
+          ...(Platform.OS === 'android'
+            ? { channelId: notif.type === 'lost_pet_alert' ? 'lost-pet-alerts' : 'order-updates' }
+            : {}),
         },
         trigger: null,
       });
@@ -225,6 +227,13 @@ export function NotificationProvider({ children }) {
             sound: 'default',
             vibrationPattern: [0, 250, 250, 250],
             lightColor: '#FFB703',
+          });
+          await Notifications.setNotificationChannelAsync('lost-pet-alerts', {
+            name: 'Lost Pet SOS Alerts',
+            importance: Notifications.AndroidImportance.MAX,
+            sound: 'default',
+            vibrationPattern: [0, 300, 200, 300],
+            lightColor: '#DC2626',
           });
         } catch (_) {}
       }

@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const LostPet = require('../models/LostPet');
 const User = require('../models/User');
-const { sendFcmV1Messages } = require('../utils/fcmPush');
+const { dispatchNotification } = require('../utils/notify');
 
 const attachUserIfPresent = async (req, res, next) => {
   try {
@@ -40,46 +40,60 @@ const haversineKm = (lat1, lon1, lat2, lon2) => {
   return Math.round(R * c * 10) / 10;
 };
 
-// Send Expo Push Notifications to all users within 10 km
-const notifyNearbyUsers = async (alert) => {
+// Notify all users within 10 km (DB in-app notification + Socket.io + Direct FCM v1 push)
+const notifyNearbyUsers = async (alert, io = null) => {
   try {
-    if (!alert.lat || !alert.lng) return;
+    const aLat = Number(alert?.lat);
+    const aLng = Number(alert?.lng);
+    if (!Number.isFinite(aLat) || !Number.isFinite(aLng) || aLat === 0 || aLng === 0) return;
+
     const users = await User.find({
-      $or: [
-        { expoPushToken: { $exists: true, $ne: '' } },
-        { fcmToken: { $exists: true, $ne: '' } },
-      ],
-    }).select('expoPushToken fcmToken lat lng pinnedLocation');
-    const messages = [];
+      $or: [{ role: 'customer' }, { role: 'user' }, { role: { $exists: false } }],
+    }).select('_id email phone role lat lng pinnedLocation');
+
+    const reporterPhone = normPhoneDigits(alert.contactPhone);
+    const tasks = [];
+
     for (const u of users) {
-      if (!u.fcmToken && (!u.expoPushToken || !u.expoPushToken.startsWith('ExponentPushToken'))) continue;
       if (alert.reporter && String(u._id) === String(alert.reporter)) continue;
-      const uLat = Number(u.pinnedLocation?.lat ?? u.lat);
-      const uLng = Number(u.pinnedLocation?.lng ?? u.lng);
+      const uPhone = normPhoneDigits(u.phone);
+      if (reporterPhone.length >= 10 && uPhone.length >= 10 && reporterPhone === uPhone) continue;
+
+      const pinLat = Number(u.pinnedLocation?.lat);
+      const pinLng = Number(u.pinnedLocation?.lng);
+      const uLat = Number.isFinite(pinLat) && pinLat !== 0 ? pinLat : Number(u.lat);
+      const uLng = Number.isFinite(pinLng) && pinLng !== 0 ? pinLng : Number(u.lng);
       if (!Number.isFinite(uLat) || !Number.isFinite(uLng) || uLat === 0 || uLng === 0) continue;
-      const dist = haversineKm(alert.lat, alert.lng, uLat, uLng);
+
+      const dist = haversineKm(aLat, aLng, uLat, uLng);
       if (dist <= 10) {
         const title = `🚨 Lost ${alert.petType || 'Pet'} Nearby (${dist} km away)`;
         const body = `${alert.petName || alert.breed || 'Pet'} last seen at ${alert.lastSeenAddress}${alert.rewardAmount ? ` • Reward ₹${alert.rewardAmount}` : ''}`;
-        const data = { type: 'lost_pet_alert', alertId: alert._id.toString(), screen: 'LostPet' };
-        let sentFcm = false;
-        if (u.fcmToken) {
-          const r = await sendFcmV1Messages([u.fcmToken], { title, body, data, channelId: 'lost-pet-alerts' });
-          sentFcm = r.sentCount > 0;
-        }
-        if (!sentFcm && u.expoPushToken && u.expoPushToken.startsWith('ExponentPushToken')) {
-          messages.push({ to: u.expoPushToken, sound: 'default', channelId: 'lost-pet-alerts', title, body, data });
-        }
+        tasks.push(
+          dispatchNotification({
+            io,
+            recipientUserId: u._id,
+            recipientEmail: u.email || '',
+            recipientRole: 'customer',
+            title,
+            body,
+            type: 'lost_pet_alert',
+            channelId: 'lost-pet-alerts',
+            extraData: {
+              alertId: alert._id.toString(),
+              screen: 'LostPet',
+            },
+          }).catch(() => null)
+        );
       }
     }
-    if (messages.length > 0 && typeof fetch === 'function') {
-      await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(messages)
-      }).catch(() => {});
+
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
     }
-  } catch (_) {}
+  } catch (err) {
+    console.warn('notifyNearbyUsers error:', err.message);
+  }
 };
 
 // @route   GET /api/lost-pets/mine
@@ -272,7 +286,7 @@ router.post('/report', attachUserIfPresent, async (req, res) => {
       status: 'lost'
     });
 
-    notifyNearbyUsers(newAlert);
+    notifyNearbyUsers(newAlert, req.app.get('io')).catch(() => {});
 
     res.status(201).json({
       success: true,

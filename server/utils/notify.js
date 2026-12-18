@@ -7,7 +7,7 @@ const { sendFcmV1Messages } = require('./fcmPush');
 
 const isObjId = (v) => Boolean(v && mongoose.Types.ObjectId.isValid(String(v)));
 
-async function sendExpoPush(tokens = [], { title, body, data = {} }) {
+async function sendExpoPush(tokens = [], { title, body, data = {}, channelId = 'order-updates' }) {
   const validTokens = [...new Set(tokens.filter((t) => typeof t === 'string' && t.startsWith('ExponentPushToken')))];
   if (validTokens.length === 0) return;
 
@@ -15,7 +15,7 @@ async function sendExpoPush(tokens = [], { title, body, data = {} }) {
     to,
     sound: 'default',
     priority: 'high',
-    channelId: 'order-updates',
+    channelId,
     title,
     body,
     data,
@@ -107,6 +107,8 @@ async function dispatchNotification({
   title,
   body = '',
   type = 'order_update',
+  channelId = 'order-updates',
+  extraData = {},
 }) {
   if (!title) return null;
 
@@ -159,6 +161,7 @@ async function dispatchNotification({
       orderCode: doc.orderCode,
       type,
       recipientRole,
+      ...extraData,
     };
 
     // Send directly via Google FCM HTTP v1 (works without Expo Dashboard key upload)
@@ -166,7 +169,7 @@ async function dispatchNotification({
       title,
       body,
       data: pushData,
-      channelId: 'order-updates',
+      channelId,
     });
 
     // Fallback to Expo Push API only if direct FCM v1 did not deliver
@@ -175,6 +178,7 @@ async function dispatchNotification({
         title,
         body,
         data: pushData,
+        channelId,
       });
     }
 

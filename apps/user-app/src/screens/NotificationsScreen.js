@@ -25,6 +25,7 @@ const ICON_BY_TYPE = {
   rider_started: { name: 'navigate', color: '#7C3AED', bg: '#EDE9FE' },
   rider_arrived: { name: 'location', color: '#059669', bg: '#D1FAE5' },
   order_cancelled: { name: 'close-circle', color: '#DC2626', bg: '#FEE2E2' },
+  lost_pet_alert: { name: 'paw', color: '#DC2626', bg: '#FEE2E2' },
 };
 
 const formatNotifTime = (iso) => {
@@ -126,7 +127,9 @@ function SwipeableNotificationCard({ item, onPress, onDismiss }) {
             </View>
             {!!item.body && <Text style={styles.notifBody}>{item.body}</Text>}
             <View style={styles.cardFooterRow}>
-              {(item.orderCode || item.orderId) ? (
+              {item.type === 'lost_pet_alert' ? (
+                <Text style={[styles.viewOrderLink, { color: '#DC2626' }]}>Tap to view Lost Pet Alerts →</Text>
+              ) : (item.orderCode || item.orderId) ? (
                 <Text style={styles.viewOrderLink}>Tap to view in My Orders →</Text>
               ) : <View />}
             </View>
@@ -225,7 +228,7 @@ export default function NotificationsScreen({ navigation }) {
             </View>
             <Text style={styles.emptyTitle}>No Notifications Yet</Text>
             <Text style={styles.emptySub}>
-              Updates for Order Confirmed, Rider Assigned, Rider Started, Arrived, and Cancellations appear here.
+              Updates for Order Confirmed, Rider Assigned, Rider Started, Arrived, Lost Pet SOS Alerts, and Cancellations appear here.
             </Text>
           </View>
         ) : (
@@ -235,7 +238,9 @@ export default function NotificationsScreen({ navigation }) {
               item={n}
               onDismiss={(id) => deleteNotification(id)}
               onPress={() => {
-                if (n.orderCode || n.orderId) {
+                if (n.type === 'lost_pet_alert') {
+                  navigation.navigate('LostPet');
+                } else if (n.orderCode || n.orderId) {
                   navigation.navigate('MainTabs', { screen: 'OrdersTab' });
                 }
               }}
