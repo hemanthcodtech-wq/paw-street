@@ -21,7 +21,8 @@ import { readFromClipboard } from '../utils/clipboard';
 import {
   HYDERABAD_HUBS,
   geocodeAddress,
-  reverseGeocodeCoords
+  reverseGeocodeCoords,
+  getFreshDeviceCoords
 } from '../services/geocoding';
 
 const isRawCoordsOnly = (val) => {
@@ -64,24 +65,11 @@ export default function LocationPinModal({ visible, onClose }) {
         return;
       }
 
-      let pos = await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('GPS timeout')), 4000)),
-      ]).catch(() => null);
-      if (!pos?.coords) {
-        pos = await Location.getLastKnownPositionAsync({
-          maxAge: 180000,
-          requiredAccuracy: 500,
-        }).catch(() => null);
+      const fresh = await getFreshDeviceCoords({ maxAcceptableAccuracyMeters: 300 });
+      if (!fresh) {
+        throw new Error('Accurate GPS unavailable');
       }
-      if (!pos?.coords) {
-        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }).catch(() => null);
-      }
-      if (!pos?.coords) {
-        throw new Error('GPS unavailable');
-      }
-      const lat = Number(pos.coords.latitude.toFixed(6));
-      const lng = Number(pos.coords.longitude.toFixed(6));
+      const { lat, lng } = fresh;
       const geo = await reverseGeocodeCoords(lat, lng);
       const generatedUrl = `https://www.google.com/maps?q=${lat},${lng}`;
       const fullAddr = geo.formattedAddress || `${geo.area || 'Current Location'}, ${geo.city || 'Hyderabad'}`;

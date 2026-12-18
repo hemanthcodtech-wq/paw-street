@@ -317,32 +317,40 @@ app.get('/api/platform/reverse-geocode', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid lat and lng are required' });
     }
 
-    // 1. Nominatim (returns colony/neighbourhood + locality + pincode)
+    // 1. Nominatim (returns colony/neighbourhood + locality + pincode) with strict 3.5s timeout
     try {
       const nomRes = await fetch(
         `https://nominatim.openstreetmap.org/reverse?lat=${pLat}&lon=${pLng}&addressdetails=1&format=json`,
-        { headers: { 'User-Agent': 'PawNearServer/1.0' } }
+        {
+          headers: { 'User-Agent': 'PawNearServer/1.0' },
+          signal: AbortSignal.timeout(3500)
+        }
       );
-      const nomData = await nomRes.json();
-      if (nomData && nomData.address) {
-        const parsed = formatNominatimGeo(nomData, 'Current Location');
-        if (parsed) {
-          return res.json({ success: true, provider: 'nominatim', ...parsed, lat: pLat, lng: pLng });
+      if (nomRes.ok) {
+        const nomData = await nomRes.json();
+        if (nomData && nomData.address) {
+          const parsed = formatNominatimGeo(nomData, 'Current Location');
+          if (parsed) {
+            return res.json({ success: true, provider: 'nominatim', ...parsed, lat: pLat, lng: pLng });
+          }
         }
       }
     } catch (_) {}
 
-    // 2. Mapbox fallback (multi-layer neighborhood + locality + postcode)
+    // 2. Mapbox fallback (fast, reliable multi-layer neighborhood + locality + postcode)
     const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN;
     if (mapboxToken) {
       try {
         const mbRes = await fetch(
-          `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${mapboxToken}`
+          `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${mapboxToken}`,
+          { signal: AbortSignal.timeout(4000) }
         );
-        const mbData = await mbRes.json();
-        const parsed = formatMapboxGeo(mbData?.features, 'Current Location');
-        if (parsed) {
-          return res.json({ success: true, provider: 'mapbox', ...parsed, lat: pLat, lng: pLng });
+        if (mbRes.ok) {
+          const mbData = await mbRes.json();
+          const parsed = formatMapboxGeo(mbData?.features, 'Current Location');
+          if (parsed) {
+            return res.json({ success: true, provider: 'mapbox', ...parsed, lat: pLat, lng: pLng });
+          }
         }
       } catch (_) {}
     }

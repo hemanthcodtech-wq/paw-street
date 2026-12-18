@@ -5,7 +5,7 @@ import * as Notifications from 'expo-notifications';
 import * as Location from 'expo-location';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { api } from '../services/api';
-import { reverseGeocodeCoords } from '../services/geocoding';
+import { reverseGeocodeCoords, getFreshDeviceCoords } from '../services/geocoding';
 
 const AUTO_REPIN_DISTANCE_METERS = 500;
 
@@ -101,10 +101,56 @@ export function AuthProvider({ children }) {
     loadSavedSession();
   }, []);
 
-  const checkAndAutoUpdateLocation = useCallback(async ({ promptPermissionIfMissing = false } = {}) => {
+  const applyDetectedCoords = useCallback(async (curLat, curLng, accuracyMeters = null, bypassDistanceThreshold = false) => {
+    if (!Number.isFinite(curLat) || !Number.isFinite(curLng)) return false;
+    if (accuracyMeters != null && Number.isFinite(Number(accuracyMeters)) && Number(accuracyMeters) > 250) {
+      return false; // Ignore noisy cell-tower jumps
+    }
+
+    const savedLoc = selectedLocationRef.current;
+    const distMeters =
+      savedLoc?.lat != null && savedLoc?.lng != null
+        ? getDistanceMeters(savedLoc.lat, savedLoc.lng, curLat, curLng)
+        : null;
+
+    const hasSuspectLabel =
+      !savedLoc?.area ||
+      savedLoc.area === 'Select Location' ||
+      savedLoc.area === 'Current Location' ||
+      savedLoc.area.startsWith('Near ');
+
+    // Silent auto-pin: first time (distMeters === null), moved >= 500m, or suspect fallback label
+    if (!bypassDistanceThreshold && distMeters !== null && distMeters < AUTO_REPIN_DISTANCE_METERS && !hasSuspectLabel) {
+      return false;
+    }
+
+    const geo = await reverseGeocodeCoords(curLat, curLng).catch(() => null);
+    if (!geo) return false;
+    const mapsUrl = `https://www.google.com/maps?q=${curLat},${curLng}`;
+    const nextLoc = {
+      label: 'Current Location',
+      area: geo?.area || 'Current Location',
+      city: geo?.city || 'Hyderabad',
+      pincode: geo?.pincode || '500034',
+      lat: curLat,
+      lng: curLng,
+      mapsUrl,
+      formattedAddress: geo?.formattedAddress || `${geo?.area || 'Current Location'}, ${geo?.city || 'Hyderabad'}`,
+    };
+
+    lastLocalPinUpdateRef.current = Date.now();
+    selectedLocationRef.current = nextLoc;
+    setSelectedLocation(nextLoc);
+    setHasPinnedLocation(true);
+    await AsyncStorage.setItem('paw_saved_location', JSON.stringify(nextLoc)).catch(() => {});
+    syncLocationToServer(nextLoc);
+    return true;
+  }, []);
+
+  const checkAndAutoUpdateLocation = useCallback(async ({ promptPermissionIfMissing = false, bypassCooldown = false, bypassDistanceThreshold = false } = {}) => {
     if (autoLocBusyRef.current) return;
     const now = Date.now();
-    if (now - lastAutoLocCheckRef.current < 15000) return;
+    if (!bypassCooldown && now - lastAutoLocCheckRef.current < 15000) return;
 
     autoLocBusyRef.current = true;
     lastAutoLocCheckRef.current = now;
@@ -117,61 +163,50 @@ export function AuthProvider({ children }) {
       }
       if (!granted) return;
 
-      let pos = await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-        new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
-      ]).catch(() => null);
-      if (!pos?.coords) {
-        pos = await Location.getLastKnownPositionAsync({ maxAge: 180000 }).catch(() => null);
-      }
-      if (!pos?.coords) return;
-
-      const curLat = Number(Number(pos.coords.latitude).toFixed(6));
-      const curLng = Number(Number(pos.coords.longitude).toFixed(6));
-      if (!Number.isFinite(curLat) || !Number.isFinite(curLng)) return;
-
-      const savedLoc = selectedLocationRef.current;
-      const distMeters =
-        savedLoc?.lat != null && savedLoc?.lng != null
-          ? getDistanceMeters(savedLoc.lat, savedLoc.lng, curLat, curLng)
-          : null;
-
-      // Silent auto-pin: first time (distMeters === null) OR moved >= 500m away
-      if (distMeters !== null && distMeters < AUTO_REPIN_DISTANCE_METERS) {
-        return;
-      }
-
-      const geo = await reverseGeocodeCoords(curLat, curLng).catch(() => null);
-      const mapsUrl = `https://www.google.com/maps?q=${curLat},${curLng}`;
-      const nextLoc = {
-        label: 'Current Location',
-        area: geo?.area || 'Current Location',
-        city: geo?.city || 'Hyderabad',
-        pincode: geo?.pincode || '500034',
-        lat: curLat,
-        lng: curLng,
-        mapsUrl,
-        formattedAddress: geo?.formattedAddress || `${geo?.area || 'Current Location'}, ${geo?.city || 'Hyderabad'}`,
-      };
-
-      lastLocalPinUpdateRef.current = Date.now();
-      selectedLocationRef.current = nextLoc;
-      setSelectedLocation(nextLoc);
-      setHasPinnedLocation(true);
-      await AsyncStorage.setItem('paw_saved_location', JSON.stringify(nextLoc)).catch(() => {});
-      syncLocationToServer(nextLoc);
+      const fresh = await getFreshDeviceCoords({ maxAcceptableAccuracyMeters: 250 });
+      if (!fresh) return;
+      await applyDetectedCoords(fresh.lat, fresh.lng, fresh.accuracy, bypassDistanceThreshold);
     } catch (_) {
     } finally {
       autoLocBusyRef.current = false;
     }
-  }, []);
+  }, [applyDetectedCoords]);
 
-  // Trigger silent 500m GPS auto-pin on app open and when returning from background to foreground
+  // Trigger silent 500m GPS auto-pin on app open, foreground resume, and continuous movement while open
   useEffect(() => {
     if (loading) return;
     const saved = selectedLocationRef.current;
     const needsFirstPin = !isValidSavedLocation(saved) || saved?.lat == null || saved?.lng == null;
     checkAndAutoUpdateLocation({ promptPermissionIfMissing: needsFirstPin });
+
+    let watchSub = null;
+    let activeMounted = true;
+
+    (async () => {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (!activeMounted || !(perm.status === 'granted' || perm.granted)) return;
+        watchSub = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.High,
+            distanceInterval: 100,
+            timeInterval: 15000,
+          },
+          (pos) => {
+            if (!activeMounted || !pos?.coords || autoLocBusyRef.current) return;
+            const cLat = Number(Number(pos.coords.latitude).toFixed(6));
+            const cLng = Number(Number(pos.coords.longitude).toFixed(6));
+            const acc = Number(pos.coords.accuracy);
+            autoLocBusyRef.current = true;
+            applyDetectedCoords(cLat, cLng, Number.isFinite(acc) ? acc : null)
+              .catch(() => {})
+              .finally(() => {
+                autoLocBusyRef.current = false;
+              });
+          }
+        );
+      } catch (_) {}
+    })();
 
     const sub = AppState.addEventListener('change', (nextState) => {
       const prevState = appStateRef.current;
@@ -181,9 +216,11 @@ export function AuthProvider({ children }) {
       }
     });
     return () => {
+      activeMounted = false;
+      if (watchSub && typeof watchSub.remove === 'function') watchSub.remove();
       if (sub && typeof sub.remove === 'function') sub.remove();
     };
-  }, [loading, isLoggedIn, checkAndAutoUpdateLocation]);
+  }, [loading, isLoggedIn, checkAndAutoUpdateLocation, applyDetectedCoords]);
 
   // Register Expo Push Token & sync latest GPS coords for 10 km Lost Pet Alerts
   useEffect(() => {
@@ -532,6 +569,7 @@ export function AuthProvider({ children }) {
         updateUserProfile,
         selectedLocation,
         updateLocation,
+        checkAndAutoUpdateLocation,
         hasPinnedLocation,
         isLocationModalOpen,
         openLocationModal,

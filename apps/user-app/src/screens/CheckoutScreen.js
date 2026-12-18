@@ -10,7 +10,7 @@ import { colors } from '../theme/colors';
 import { useKeyboardInset } from '../components/SafeScreen';
 import { collectRazorpayPayment } from '../utils/razorpayCheckout';
 import LocationPinModal from '../components/LocationPinModal';
-import { reverseGeocodeCoords } from '../services/geocoding';
+import { reverseGeocodeCoords, getFreshDeviceCoords } from '../services/geocoding';
 
 export default function CheckoutScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -68,20 +68,10 @@ export default function CheckoutScreen({ navigation }) {
         setLocatingMe(false);
         return;
       }
-      let pos = await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('GPS timeout')), 4000)),
-      ]).catch(() => null);
-      if (!pos?.coords) {
-        pos = await Location.getLastKnownPositionAsync({ maxAge: 180000, requiredAccuracy: 500 }).catch(() => null);
-      }
-      if (!pos?.coords) {
-        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }).catch(() => null);
-      }
-      if (!pos?.coords) throw new Error('Could not detect GPS');
+      const fresh = await getFreshDeviceCoords({ maxAcceptableAccuracyMeters: 300 });
+      if (!fresh) throw new Error('Accurate GPS unavailable');
 
-      const lat = Number(pos.coords.latitude.toFixed(6));
-      const lng = Number(pos.coords.longitude.toFixed(6));
+      const { lat, lng } = fresh;
       const geo = await reverseGeocodeCoords(lat, lng);
       const generatedUrl = `https://www.google.com/maps?q=${lat},${lng}`;
       const fullAddr = geo.formattedAddress || `${geo.area || 'Current Location'}, ${geo.city || 'Hyderabad'}`;

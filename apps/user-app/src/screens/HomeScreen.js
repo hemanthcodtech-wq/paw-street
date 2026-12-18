@@ -25,6 +25,7 @@ export default function HomeScreen({ navigation }) {
   const {
     user,
     selectedLocation,
+    checkAndAutoUpdateLocation,
     pets,
     hasPinnedLocation,
     isLocationModalOpen,
@@ -110,12 +111,19 @@ export default function HomeScreen({ navigation }) {
   const handleHomePullRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refreshHomeData();
+      await Promise.all([
+        refreshHomeData(),
+        checkAndAutoUpdateLocation?.({
+          promptPermissionIfMissing: false,
+          bypassCooldown: true,
+          bypassDistanceThreshold: true,
+        }),
+      ]);
       checkOtaUpdate({ reloadImmediately: true });
     } finally {
       setRefreshing(false);
     }
-  }, [refreshHomeData]);
+  }, [refreshHomeData, checkAndAutoUpdateLocation]);
 
   useEffect(() => {
     if (!getWarmSnapshot().home) {
