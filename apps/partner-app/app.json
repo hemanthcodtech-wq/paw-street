@@ -57,13 +57,13 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/d78bb57c-eab2-47da-8791-4b35c0d09891",
+      "url": "https://u.expo.dev/07d114cd-fb35-40b0-aa61-67da28868f2e",
       "fallbackToCacheTimeout": 0
     },
-    "owner": "student15",
+    "owner": "akhil129",
     "extra": {
       "eas": {
-        "projectId": "d78bb57c-eab2-47da-8791-4b35c0d09891"
+        "projectId": "07d114cd-fb35-40b0-aa61-67da28868f2e"
       }
     }
   }
