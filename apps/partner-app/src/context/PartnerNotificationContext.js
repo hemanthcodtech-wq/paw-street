@@ -7,7 +7,7 @@ import { usePartnerAuth } from './PartnerAuthContext';
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const SOCKET_URL = API_URL.replace(/\/api\/?$/, '');
 const SEEN_IDS_KEY = 'paw_partner_seen_notif_ids';
-const PROJECT_ID = '0a2c5441-8cae-4e94-8b04-4eb12f1a33a2';
+const PROJECT_ID = 'd78bb57c-eab2-47da-8791-4b35c0d09891';
 
 let Notifications = null;
 try {
