@@ -17,24 +17,34 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
+import { readFromClipboard } from '../utils/clipboard';
 import {
   HYDERABAD_HUBS,
   geocodeAddress,
   reverseGeocodeCoords
 } from '../services/geocoding';
 
+const isRawCoordsOnly = (val) => {
+  const s = String(val || '').trim();
+  if (!s) return true;
+  if (/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(s)) return true;
+  return false;
+};
+
 export default function LocationPinModal({ visible, onClose }) {
   const insets = useSafeAreaInsets();
-  const { selectedLocation, updateLocation } = useAuth();
+  const { selectedLocation, hasPinnedLocation, updateLocation } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [detecting, setDetecting] = useState(false);
   const [searching, setSearching] = useState(false);
   const [currentDraft, setCurrentDraft] = useState(selectedLocation);
+  const [addressDraft, setAddressDraft] = useState(selectedLocation?.formattedAddress || selectedLocation?.area || '');
   const [mapsLinkInput, setMapsLinkInput] = useState('');
 
   useEffect(() => {
     if (visible) {
       setCurrentDraft(selectedLocation);
+      setAddressDraft(selectedLocation?.formattedAddress || selectedLocation?.area || '');
       const existingUrl =
         selectedLocation?.mapsUrl ||
         (selectedLocation?.lat != null && selectedLocation?.lng != null
@@ -54,20 +64,27 @@ export default function LocationPinModal({ visible, onClose }) {
         return;
       }
 
-      let pos = await Location.getLastKnownPositionAsync({
-        maxAge: 120000,
-        requiredAccuracy: 500,
-      });
-      if (!pos) {
-        pos = await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('GPS timeout')), 3500)),
-        ]).catch(() => Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }));
+      let pos = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('GPS timeout')), 4000)),
+      ]).catch(() => null);
+      if (!pos?.coords) {
+        pos = await Location.getLastKnownPositionAsync({
+          maxAge: 180000,
+          requiredAccuracy: 500,
+        }).catch(() => null);
+      }
+      if (!pos?.coords) {
+        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }).catch(() => null);
+      }
+      if (!pos?.coords) {
+        throw new Error('GPS unavailable');
       }
       const lat = Number(pos.coords.latitude.toFixed(6));
       const lng = Number(pos.coords.longitude.toFixed(6));
       const geo = await reverseGeocodeCoords(lat, lng);
       const generatedUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+      const fullAddr = geo.formattedAddress || `${geo.area || 'Current Location'}, ${geo.city || 'Hyderabad'}`;
       const newLoc = {
         label: 'Current Location',
         area: geo.area || 'Current Location',
@@ -76,14 +93,15 @@ export default function LocationPinModal({ visible, onClose }) {
         lat,
         lng,
         mapsUrl: generatedUrl,
-        formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
+        formattedAddress: fullAddr
       };
       setCurrentDraft(newLoc);
+      setAddressDraft(fullAddr);
       setMapsLinkInput(generatedUrl);
       setDetecting(false);
     } catch (err) {
       setDetecting(false);
-      Alert.alert('GPS Notice', 'Unable to detect device GPS. Please search your area or paste a Google Maps link.');
+      Alert.alert('GPS Notice', 'Unable to detect device GPS. Please paste a Google Maps link below.');
     }
   };
 
@@ -149,8 +167,8 @@ export default function LocationPinModal({ visible, onClose }) {
     }
   };
 
-  const handlePasteMapsLink = async () => {
-    const trimmedLink = mapsLinkInput.trim();
+  const handlePasteMapsLink = async (explicitLink = null) => {
+    const trimmedLink = String(explicitLink != null ? explicitLink : mapsLinkInput).trim();
     if (!trimmedLink) {
       Alert.alert('No Link', 'Please paste a Google Maps link first.');
       return;
@@ -159,6 +177,10 @@ export default function LocationPinModal({ visible, onClose }) {
     setSearching(true);
     try {
       let coords = extractCoordsFromMapsLink(trimmedLink);
+      let backendAddr = '';
+      let backendArea = '';
+      let backendCity = '';
+      let backendPincode = '';
       if (!coords) {
         const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
         const res = await fetch(`${baseUrl}/auth/resolve-maps-link`, {
@@ -168,7 +190,11 @@ export default function LocationPinModal({ visible, onClose }) {
         });
         const data = await res.json();
         if (data && data.success && data.lat && data.lng) {
-          coords = { lat: data.lat, lng: data.lng };
+          coords = { lat: Number(data.lat), lng: Number(data.lng) };
+          if (!isRawCoordsOnly(data.formattedAddress)) backendAddr = String(data.formattedAddress).trim();
+          backendArea = data.area || '';
+          backendCity = data.city || '';
+          backendPincode = data.pincode || '';
         }
       }
 
@@ -178,38 +204,42 @@ export default function LocationPinModal({ visible, onClose }) {
         return;
       }
 
-      const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+      const geo = await reverseGeocodeCoords(coords.lat, coords.lng).catch(() => ({}));
+      const fullAddr =
+        (!isRawCoordsOnly(geo?.formattedAddress) && geo?.formattedAddress) ||
+        backendAddr ||
+        `${geo?.area || backendArea || 'Pinned Location'}, ${geo?.city || backendCity || 'Hyderabad'}`;
       const resolvedUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lng}`;
       const newLoc = {
         label: 'Pinned Location',
-        area: geo.area || 'Selected Location',
-        city: geo.city || 'Hyderabad',
-        pincode: geo.pincode || '500034',
+        area: geo?.area || backendArea || 'Selected Location',
+        city: geo?.city || backendCity || 'Hyderabad',
+        pincode: geo?.pincode || backendPincode || '500034',
         lat: coords.lat,
         lng: coords.lng,
         mapsUrl: resolvedUrl,
-        formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
+        formattedAddress: fullAddr
       };
       setCurrentDraft(newLoc);
+      setAddressDraft(fullAddr);
       setSearching(false);
       setMapsLinkInput(resolvedUrl);
-      Alert.alert('Location Extracted! 🔗', `From Google Maps:\n${geo.formattedAddress || geo.area}\n(${coords.lat}, ${coords.lng})`);
+      Alert.alert('Location Extracted! 🔗', `From Google Maps:\n${fullAddr}\n(${coords.lat}, ${coords.lng})`);
     } catch (e) {
       setSearching(false);
       Alert.alert('Reverse Geocoding Error', e.message || 'Could not get address details for these coordinates.');
     }
   };
 
-  const handleSelectHub = (hub) => {
-    const newLoc = {
-      label: 'Delivery Hub',
-      area: hub.area,
-      city: hub.city,
-      pincode: hub.pincode,
-      lat: hub.lat,
-      lng: hub.lng
-    };
-    setCurrentDraft(newLoc);
+  const handlePasteFromClipboard = async () => {
+    const clip = await readFromClipboard();
+    if (!clip || !clip.trim()) {
+      Alert.alert('Clipboard Empty', 'Copy a Google Maps link first, then tap Paste.');
+      return;
+    }
+    const val = clip.trim();
+    setMapsLinkInput(val);
+    await handlePasteMapsLink(val);
   };
 
   const handleConfirm = async () => {
@@ -226,10 +256,15 @@ export default function LocationPinModal({ visible, onClose }) {
       }
     }
     if (!currentDraft?.lat && (!currentDraft?.area || currentDraft.area === 'Select Location')) {
-      Alert.alert('Select Location', 'Please tap Use Current Device Location or paste a Google Maps link first.');
+      Alert.alert('Select Location', 'Please tap Locate Me / Use Current Device Location or paste a Google Maps link first.');
       return;
     }
-    updateLocation(currentDraft);
+    const cleanAddr = addressDraft.trim();
+    const finalLoc = {
+      ...currentDraft,
+      ...(cleanAddr ? { formattedAddress: cleanAddr } : {}),
+    };
+    updateLocation(finalLoc);
     if (onClose) onClose();
   };
 
@@ -254,14 +289,19 @@ export default function LocationPinModal({ visible, onClose }) {
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalHeading}>Pin Delivery Location</Text>
                 <Text style={styles.modalSubheading}>
-                  Pin your exact delivery address using GPS or a Google Maps link
+                  Pin your exact delivery address using Locate Me or a Google Maps link
                 </Text>
               </View>
+              {hasPinnedLocation && onClose ? (
+                <TouchableOpacity onPress={onClose} style={styles.closeXBtn} activeOpacity={0.8}>
+                  <Ionicons name="close" size={18} color="#475569" />
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
 
-          <ScrollView style={styles.scrollContent} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
-            {/* GPS 1-Tap Auto Detect */}
+          <ScrollView style={styles.scrollContent} contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {/* GPS 1-Tap Locate Me */}
             <TouchableOpacity
               style={styles.gpsButton}
               onPress={handleUseGPS}
@@ -275,9 +315,9 @@ export default function LocationPinModal({ visible, onClose }) {
               )}
               <View style={styles.gpsTextWrap}>
                 <Text style={styles.gpsButtonTitle}>
-                  {detecting ? 'Detecting Your GPS Location...' : 'Use Current Device Location'}
+                  {detecting ? 'Detecting Your GPS Location...' : 'Locate Me • Use Current Device Location'}
                 </Text>
-                <Text style={styles.gpsButtonSub}>Fastest • Auto-detects street & 15-min stores</Text>
+                <Text style={styles.gpsButtonSub}>Auto-fills address, colony &amp; current location link</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color="#0F172A" />
             </TouchableOpacity>
@@ -290,11 +330,11 @@ export default function LocationPinModal({ visible, onClose }) {
             </View>
 
             {/* Google Maps Link Paste Section */}
-            <Text style={styles.mapsLinkLabel}>Or Paste Google Maps Link 🔗</Text>
+            <Text style={styles.mapsLinkLabel}>Current Location Link (Google Maps) 🔗</Text>
             <View style={styles.mapsLinkContainer}>
               <TextInput
                 style={styles.mapsLinkInput}
-                placeholder="https://maps.app.goo.gl/xyz or https://goo.gl/maps/abc"
+                placeholder="https://maps.app.goo.gl/xyz or tap Locate Me"
                 placeholderTextColor="#94A3B8"
                 value={mapsLinkInput}
                 onChangeText={setMapsLinkInput}
@@ -302,14 +342,33 @@ export default function LocationPinModal({ visible, onClose }) {
                 multiline
               />
               <TouchableOpacity
+                style={styles.pasteChipBtn}
+                onPress={handlePasteFromClipboard}
+                disabled={searching}
+              >
+                <Ionicons name="clipboard-outline" size={14} color="#0F172A" />
+                <Text style={styles.pasteChipText}>Paste</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={styles.mapsLinkBtn}
-                onPress={handlePasteMapsLink}
+                onPress={() => handlePasteMapsLink()}
                 disabled={searching || !mapsLinkInput.trim()}
               >
-                <Ionicons name="link" size={16} color="#FFF" />
+                <Ionicons name="link" size={15} color="#FFF" />
                 <Text style={styles.mapsLinkBtnText}>Pin</Text>
               </TouchableOpacity>
             </View>
+
+            {/* Editable Pinned Address Box */}
+            <Text style={styles.mapsLinkLabel}>Pinned Address (Auto-filled • Editable)</Text>
+            <TextInput
+              style={styles.addressDraftInput}
+              placeholder="House / Flat, Street, Colony, City, Pincode"
+              placeholderTextColor="#94A3B8"
+              value={addressDraft}
+              onChangeText={setAddressDraft}
+              multiline
+            />
 
             {/* Currently Pinned Location Card */}
             <View style={styles.currentPinCard}>
@@ -614,6 +673,46 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     lineHeight: 20,
     marginTop: 2,
+  },
+  closeXBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pasteChipBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 10,
+    paddingVertical: 12,
+    borderRadius: 12,
+    minHeight: 44,
+  },
+  pasteChipText: {
+    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  addressDraftInput: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    minHeight: 54,
+    marginBottom: 14,
+    textAlignVertical: 'top',
   },
 });
 

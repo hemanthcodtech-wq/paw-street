@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Platform, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useOrder } from '../context/OrderContext';
 import { colors } from '../theme/colors';
 import { useKeyboardInset } from '../components/SafeScreen';
 import { collectRazorpayPayment } from '../utils/razorpayCheckout';
+import LocationPinModal from '../components/LocationPinModal';
+import { reverseGeocodeCoords } from '../services/geocoding';
 
 export default function CheckoutScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -24,7 +27,7 @@ export default function CheckoutScreen({ navigation }) {
     total,
     clearCart
   } = useCart();
-  const { selectedLocation, user } = useAuth();
+  const { selectedLocation, updateLocation, user } = useAuth();
   const { placeOrder, walletBalance, refreshWallet } = useOrder();
 
   const [paymentMethod, setPaymentMethod] = useState('online'); // online | cod
@@ -32,10 +35,148 @@ export default function CheckoutScreen({ navigation }) {
   const [addressLine, setAddressLine] = useState(
     selectedLocation?.formattedAddress || selectedLocation?.area || ''
   );
+  const [checkoutMapsLink, setCheckoutMapsLink] = useState(
+    selectedLocation?.mapsUrl ||
+      (selectedLocation?.lat != null && selectedLocation?.lng != null
+        ? `https://www.google.com/maps?q=${selectedLocation.lat},${selectedLocation.lng}`
+        : '')
+  );
+  const [locatingMe, setLocatingMe] = useState(false);
+  const [pinningLink, setPinningLink] = useState(false);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
   const [tipAmount, setTipAmount] = useState(0);
   const [customTipText, setCustomTipText] = useState('');
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
+
+  useEffect(() => {
+    const nextAddr = selectedLocation?.formattedAddress || selectedLocation?.area || '';
+    if (nextAddr) setAddressLine(nextAddr);
+    const nextUrl =
+      selectedLocation?.mapsUrl ||
+      (selectedLocation?.lat != null && selectedLocation?.lng != null
+        ? `https://www.google.com/maps?q=${selectedLocation.lat},${selectedLocation.lng}`
+        : '');
+    if (nextUrl) setCheckoutMapsLink(nextUrl);
+  }, [selectedLocation?.formattedAddress, selectedLocation?.area, selectedLocation?.lat, selectedLocation?.lng, selectedLocation?.mapsUrl]);
+
+  const handleLocateMe = async () => {
+    setLocatingMe(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Needed', 'Please allow location permission to auto-detect your address.');
+        setLocatingMe(false);
+        return;
+      }
+      let pos = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('GPS timeout')), 4000)),
+      ]).catch(() => null);
+      if (!pos?.coords) {
+        pos = await Location.getLastKnownPositionAsync({ maxAge: 180000, requiredAccuracy: 500 }).catch(() => null);
+      }
+      if (!pos?.coords) {
+        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }).catch(() => null);
+      }
+      if (!pos?.coords) throw new Error('Could not detect GPS');
+
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      const geo = await reverseGeocodeCoords(lat, lng);
+      const generatedUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+      const fullAddr = geo.formattedAddress || `${geo.area || 'Current Location'}, ${geo.city || 'Hyderabad'}`;
+      const nextLoc = {
+        label: 'Current Location',
+        area: geo.area || 'Current Location',
+        city: geo.city || 'Hyderabad',
+        pincode: geo.pincode || '500034',
+        lat,
+        lng,
+        mapsUrl: generatedUrl,
+        formattedAddress: fullAddr,
+      };
+      setAddressLine(fullAddr);
+      setCheckoutMapsLink(generatedUrl);
+      updateLocation?.(nextLoc);
+    } catch (_) {
+      Alert.alert('GPS Notice', 'Could not detect current GPS. Try pasting a Google Maps link below.');
+    } finally {
+      setLocatingMe(false);
+    }
+  };
+
+  const handlePinCheckoutLink = async () => {
+    const trimmed = checkoutMapsLink.trim();
+    if (!trimmed) {
+      Alert.alert('Link Required', 'Paste a Google Maps link first.');
+      return;
+    }
+    setPinningLink(true);
+    try {
+      let coords = null;
+      const mAt = trimmed.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+      const mQ = trimmed.match(/[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i);
+      const mPlace = trimmed.match(/place\/[^@]+@(-?\d+\.\d+),(-?\d+\.\d+)/);
+      if (mAt) coords = { lat: parseFloat(mAt[1]), lng: parseFloat(mAt[2]) };
+      else if (mQ) coords = { lat: parseFloat(mQ[1]), lng: parseFloat(mQ[2]) };
+      else if (mPlace) coords = { lat: parseFloat(mPlace[1]), lng: parseFloat(mPlace[2]) };
+
+      let backendAddr = '';
+      let backendArea = '';
+      let backendCity = '';
+      let backendPincode = '';
+      if (!coords) {
+        const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+        const res = await fetch(`${baseUrl}/auth/resolve-maps-link`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: trimmed }),
+        });
+        const data = await res.json();
+        if (data?.success && data.lat && data.lng) {
+          coords = { lat: Number(data.lat), lng: Number(data.lng) };
+          if (data.formattedAddress && !/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(data.formattedAddress)) {
+            backendAddr = String(data.formattedAddress).trim();
+          }
+          backendArea = data.area || '';
+          backendCity = data.city || '';
+          backendPincode = data.pincode || '';
+        }
+      }
+
+      if (!coords) {
+        Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link.');
+        setPinningLink(false);
+        return;
+      }
+
+      const geo = await reverseGeocodeCoords(coords.lat, coords.lng).catch(() => ({}));
+      const fullAddr =
+        (geo?.formattedAddress && !/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(geo.formattedAddress) && geo.formattedAddress) ||
+        backendAddr ||
+        `${geo?.area || backendArea || 'Pinned Location'}, ${geo?.city || backendCity || 'Hyderabad'}`;
+      const resolvedUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lng}`;
+      const nextLoc = {
+        label: 'Pinned Location',
+        area: geo?.area || backendArea || 'Pinned Location',
+        city: geo?.city || backendCity || 'Hyderabad',
+        pincode: geo?.pincode || backendPincode || '500034',
+        lat: coords.lat,
+        lng: coords.lng,
+        mapsUrl: resolvedUrl,
+        formattedAddress: fullAddr,
+      };
+      setAddressLine(fullAddr);
+      setCheckoutMapsLink(resolvedUrl);
+      updateLocation?.(nextLoc);
+      Alert.alert('Pinned!', `Delivery address updated:\n${fullAddr}`);
+    } catch (_) {
+      Alert.alert('Error', 'Could not pin location from link.');
+    } finally {
+      setPinningLink(false);
+    }
+  };
 
   useEffect(() => {
     refreshBillingSettings?.();
@@ -118,18 +259,73 @@ export default function CheckoutScreen({ navigation }) {
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, { paddingBottom: 110 + Math.max(insets.bottom, 12) }]}>
         {/* Delivery Address Card */}
         <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Ionicons name="location" size={20} color={colors.primaryDark} />
-            <Text style={styles.cardTitle}>Delivery Address</Text>
+          <View style={styles.addressHeaderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <Ionicons name="location" size={20} color={colors.primaryDark} />
+              <Text style={styles.cardTitle}>Delivery Address</Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                style={styles.locateMeBtn}
+                onPress={handleLocateMe}
+                disabled={locatingMe}
+                activeOpacity={0.85}
+              >
+                {locatingMe ? (
+                  <ActivityIndicator size="small" color="#0F172A" />
+                ) : (
+                  <Ionicons name="navigate" size={13} color="#0F172A" />
+                )}
+                <Text style={styles.locateMeText}>Locate Me</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.changePinBtn}
+                onPress={() => setPinModalOpen(true)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="pin" size={13} color="#0F172A" />
+                <Text style={styles.changePinText}>Pin</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-          <Text style={styles.cityText}>{selectedLocation.city} ({selectedLocation.pincode})</Text>
+          <Text style={styles.cityText}>
+            {selectedLocation?.city || 'Hyderabad'} ({selectedLocation?.pincode || '500034'})
+          </Text>
           <TextInput
             style={styles.addressInput}
             value={addressLine}
             onChangeText={setAddressLine}
             placeholder="Flat, House No, Street name"
+            multiline
           />
-          <Text style={styles.areaNote}>Delivering to: {selectedLocation.area}</Text>
+          <View style={styles.linkPinRow}>
+            <TextInput
+              style={styles.linkPinInput}
+              value={checkoutMapsLink}
+              onChangeText={setCheckoutMapsLink}
+              placeholder="Paste Google Maps link or tap Locate Me"
+              placeholderTextColor="#94A3B8"
+              autoCapitalize="none"
+            />
+            <TouchableOpacity
+              style={[styles.linkPinBtn, pinningLink && { opacity: 0.6 }]}
+              onPress={handlePinCheckoutLink}
+              disabled={pinningLink}
+              activeOpacity={0.85}
+            >
+              {pinningLink ? (
+                <ActivityIndicator size="small" color="#FFF" />
+              ) : (
+                <Text style={styles.linkPinBtnText}>Pin Link</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.areaNote}>
+            Delivering to: {selectedLocation?.area || 'Current Location'}
+            {selectedLocation?.lat != null && selectedLocation?.lng != null
+              ? ` (${Number(selectedLocation.lat).toFixed(4)}, ${Number(selectedLocation.lng).toFixed(4)})`
+              : ''}
+          </Text>
         </View>
 
         {/* Delivery Slot */}
@@ -346,6 +542,7 @@ export default function CheckoutScreen({ navigation }) {
           </Text>
         </TouchableOpacity>
       </View>
+      <LocationPinModal visible={pinModalOpen} onClose={() => setPinModalOpen(false)} />
     </View>
   );
 }
@@ -603,6 +800,73 @@ const styles = StyleSheet.create({
   tipPillTextActive: {
     color: '#DC2626',
     fontWeight: '900',
+  },
+  addressHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  locateMeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFB703',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  locateMeText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  changePinBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  changePinText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  linkPinRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  linkPinInput: {
+    flex: 1,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 11.5,
+    color: colors.textPrimary,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  linkPinBtn: {
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linkPinBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '800',
   },
 });
 
