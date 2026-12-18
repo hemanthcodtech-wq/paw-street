@@ -158,6 +158,11 @@ const getRiderOrdersHandler = async (req, res) => {
         isCodCollected: o.payment?.isCodCollected || false,
         customerOtp: o.deliveryOtp || '',
         estimatedPayout: Number(o.settlement?.riderPayoutAmount || Math.round((o.pricing?.deliveryFee || 49) * 0.6)),
+        scheduledSlot: o.appointment?.scheduledSlot || '',
+        bookingDate: o.appointment?.bookingDate || '',
+        slotLabel: o.appointment?.slotLabel || '',
+        serviceCategory: o.appointment?.serviceCategory || '',
+        isVanService: /^VAN-/i.test(String(o.orderId || '')) || /pet van/i.test(String(o.appointment?.serviceCategory || '')) || (o.items || []).some(i => /mobile pet van/i.test(String(i.title || ''))),
         timestamp: new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
         store: {
           id: o.vendor?.toString() || 'VND-000',

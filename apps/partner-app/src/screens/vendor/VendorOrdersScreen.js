@@ -174,6 +174,14 @@ export default function VendorOrdersScreen({ navigation, route }) {
       item.riderName || item.deliveryPartnerAssigned || 'Not Assigned';
     const addressLabel =
       item.customerAddress || item.deliveryAddress || 'Store Pickup / Local Address';
+    const isVanOrder = Boolean(
+      item.isVanOrder ||
+        /^VAN-/i.test(String(item.orderNumber || item.id || '')) ||
+        /pet van/i.test(String(item.serviceCategory || ''))
+    );
+    const hasScheduledTiming = Boolean(
+      item.scheduledSlot && item.scheduledSlot !== 'Instant 15-Min Delivery'
+    );
 
     const statusColors =
       raw === 'cancelled'
@@ -211,6 +219,24 @@ export default function VendorOrdersScreen({ navigation, route }) {
             {item.customerPhone ? ` (${item.customerPhone})` : ''}
           </Text>
         </View>
+
+        {(isVanOrder || hasScheduledTiming) && (
+          <View style={styles.scheduleBanner}>
+            <Ionicons
+              name={isVanOrder ? 'car-sport-outline' : 'time-outline'}
+              size={15}
+              color="#92400E"
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.scheduleBannerTitle}>
+                {isVanOrder ? '🚐 Mobile Pet Van • Scheduled Timing' : '📅 Scheduled Timing'}
+              </Text>
+              <Text style={styles.scheduleBannerValue}>
+                {item.scheduledSlot || 'Scheduled Slot'}
+              </Text>
+            </View>
+          </View>
+        )}
 
         <View style={styles.addressBox}>
           <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
@@ -260,8 +286,10 @@ export default function VendorOrdersScreen({ navigation, route }) {
               onPress={() => navigation.navigate('AssignDeliveryFleet', { order: item })}
               activeOpacity={0.85}
             >
-              <Ionicons name="bicycle" size={16} color={colors.white} />
-              <Text style={styles.actionBtnText}>Assign Order to Delivery Fleet</Text>
+              <Ionicons name={isVanOrder ? 'car-sport' : 'bicycle'} size={16} color={colors.white} />
+              <Text style={styles.actionBtnText}>
+                {isVanOrder ? 'Assign Delivery Fleet (Mobile Pet Van)' : 'Assign Order to Delivery Fleet'}
+              </Text>
             </TouchableOpacity>
           )}
 
@@ -490,6 +518,30 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textPrimary,
     fontWeight: '600',
+  },
+  scheduleBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  scheduleBannerTitle: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  scheduleBannerValue: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: '#78350F',
+    marginTop: 1,
   },
   addressBox: {
     flexDirection: 'row',

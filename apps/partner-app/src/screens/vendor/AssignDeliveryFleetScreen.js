@@ -120,6 +120,15 @@ export default function AssignDeliveryFleetScreen({ route, navigation }) {
 
   const orderCode = order?.orderNumber || order?.id || 'ORDER';
   const orderTotal = Number(order?.totalAmount ?? order?.total ?? 0);
+  const isVanOrder = Boolean(
+    order?.isVanOrder ||
+      /^VAN-/i.test(String(orderCode)) ||
+      /pet van/i.test(String(order?.serviceCategory || order?.appointment?.serviceCategory || ''))
+  );
+  const scheduledTiming =
+    (order?.scheduledSlot && order.scheduledSlot !== 'Instant 15-Min Delivery'
+      ? order.scheduledSlot
+      : order?.appointment?.scheduledSlot) || '';
 
   return (
     <SafeScreen backgroundColor="#FFF9F2" edges={['top', 'bottom']}>
@@ -129,12 +138,26 @@ export default function AssignDeliveryFleetScreen({ route, navigation }) {
           <Ionicons name="arrow-back" size={20} color="#0F172A" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle} numberOfLines={1}>Assign to Delivery Fleet</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {isVanOrder ? 'Assign Fleet for Pet Van' : 'Assign to Delivery Fleet'}
+          </Text>
           <Text style={styles.headerSub} numberOfLines={1}>
             Order {orderCode} • ₹{orderTotal} • {order?.customerName || 'Customer'}
           </Text>
         </View>
       </View>
+
+      {!!scheduledTiming && (
+        <View style={styles.scheduleStrip}>
+          <Ionicons name="time-outline" size={16} color="#92400E" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.scheduleStripTitle}>
+              {isVanOrder ? '🚐 Mobile Pet Van Scheduled Slot (Assign Rider for This Time)' : '📅 Scheduled Slot'}
+            </Text>
+            <Text style={styles.scheduleStripValue}>{scheduledTiming}</Text>
+          </View>
+        </View>
+      )}
 
       {/* Availability Overview Strip */}
       <View style={styles.statsStrip}>
@@ -283,6 +306,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#B45309',
     marginTop: 2,
+  },
+  scheduleStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 10,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  scheduleStripTitle: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  scheduleStripValue: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#78350F',
+    marginTop: 1,
   },
   statsStrip: {
     flexDirection: 'row',

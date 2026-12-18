@@ -8,6 +8,18 @@ const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { dispatchNotification } = require('../utils/notify');
 const { getOrAssignUserDeliveryOtp } = require('../utils/deliveryPin');
 
+const isVanObjectId = (id) => id && /^[a-f\d]{24}$/i.test(String(id));
+const toLocalIsoDate = (d = new Date()) => {
+  const dt = new Date(d);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+};
+const normalizeVanSlotKey = (s) =>
+  String(s || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\s*(?:to|→|–|-)\s*/gi, ' - ')
+    .toLowerCase();
+
 const haversineKm = (lat1, lon1, lat2, lon2) => {
   if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
   const R = 6371;
@@ -495,6 +507,52 @@ router.get('/nearby-stores', async (req, res) => {
   }
 });
 
+// @route   GET /api/van-services/booked-slots
+// @desc    Get already booked scheduled time slots for a vendor's Mobile Pet Van on a given date
+router.get('/booked-slots', async (req, res) => {
+  try {
+    const vendorId = String(req.query.vendorId || '').trim();
+    const targetDate = String(req.query.date || toLocalIsoDate()).trim();
+    if (!vendorId) {
+      return res.json({ success: true, date: targetDate, bookedSlots: [] });
+    }
+
+    const existing = await Order.find({
+      status: { $ne: 'cancelled' },
+      ...(isVanObjectId(vendorId)
+        ? { $or: [{ vendor: vendorId }, { 'items.vendorId': vendorId }] }
+        : { 'items.vendorId': vendorId }),
+      $and: [
+        {
+          $or: [
+            { orderId: /^VAN-/i },
+            { 'appointment.serviceCategory': /Mobile Pet Van/i }
+          ]
+        }
+      ]
+    })
+      .select('appointment createdAt')
+      .lean();
+
+    const bookedSet = new Set();
+    existing.forEach((ord) => {
+      const bDate = String(ord?.appointment?.bookingDate || '').trim() || toLocalIsoDate(ord.createdAt);
+      const slotLbl = String(ord?.appointment?.slotLabel || '').trim();
+      if (bDate === targetDate && slotLbl) {
+        bookedSet.add(slotLbl);
+      }
+    });
+
+    res.json({
+      success: true,
+      date: targetDate,
+      bookedSlots: Array.from(bookedSet),
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Book a Vendor's Mobile Pet Van service as a real trackable Order (Vendor assigns Captain -> Live Map)
 router.post('/book-vendor-van', protect, async (req, res) => {
   try {
@@ -505,6 +563,7 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       price,
       selectedItems,
       scheduledDate,
+      bookingDate,
       timeSlot,
       address,
       lat,
@@ -532,6 +591,37 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Vendor store not found' });
     }
 
+    const displayDate = String(scheduledDate || 'Today').trim();
+    const resolvedBookingDate = String(bookingDate || toLocalIsoDate()).trim();
+    const displaySlot = String(timeSlot || '09:00 AM - 10:30 AM').trim();
+
+    // Prevent double-booking of the exact same vendor Mobile Pet Van slot on the same date
+    if (displaySlot && !/instant|asap/i.test(displaySlot)) {
+      const candidates = await Order.find({
+        vendor: vendor._id,
+        status: { $ne: 'cancelled' },
+        $or: [
+          { orderId: /^VAN-/i },
+          { 'appointment.serviceCategory': /Mobile Pet Van/i }
+        ]
+      })
+        .select('appointment createdAt')
+        .lean();
+
+      const targetKey = normalizeVanSlotKey(displaySlot);
+      const taken = candidates.some((ord) => {
+        const bDate = String(ord?.appointment?.bookingDate || '').trim() || toLocalIsoDate(ord.createdAt);
+        const slotKey = normalizeVanSlotKey(ord?.appointment?.slotLabel || '');
+        return bDate === resolvedBookingDate && slotKey === targetKey;
+      });
+      if (taken) {
+        return res.status(409).json({
+          success: false,
+          message: `The ${displaySlot} slot on ${displayDate} is already booked. Please choose another scheduled time slot.`
+        });
+      }
+    }
+
     const vendorLogo =
       [
         vendor.photos?.storeFront,
@@ -550,6 +640,10 @@ router.post('/book-vendor-van', protect, async (req, res) => {
               name: `🚐 Mobile Pet Van: ${lbl}`,
               price: Number(it.price) || 0,
               quantity: 1,
+              type: 'service',
+              serviceMode: 'Mobile Pet Van',
+              vendorId: vendor._id.toString(),
+              vendorName: vendor.storeName,
               image: vendorLogo
             };
           })
@@ -559,6 +653,10 @@ router.post('/book-vendor-van', protect, async (req, res) => {
               name: `🚐 Mobile Pet Van: ${breedTier ? `${serviceName} (${breedTier})` : serviceName}`,
               price: Number(price) || 0,
               quantity: 1,
+              type: 'service',
+              serviceMode: 'Mobile Pet Van',
+              vendorId: vendor._id.toString(),
+              vendorName: vendor.storeName,
               image: vendorLogo
             }
           ];
@@ -602,10 +700,12 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       },
       appointment: {
         mode: 'home_service',
-        scheduledSlot: `${scheduledDate || 'Today'} (${timeSlot || 'ASAP'})`,
+        scheduledSlot: `${displayDate} • ${displaySlot}`,
+        bookingDate: resolvedBookingDate,
+        slotLabel: displaySlot,
         serviceCategory: 'Mobile Pet Van',
         serviceName: orderItems.map((i) => i.name).join(', '),
-        notes: `Mobile Pet Van Booking | Date: ${scheduledDate || 'Today'} | Slot: ${timeSlot || 'ASAP'}${petName ? ` | Pet: ${petName}` : ''}`
+        notes: `Mobile Pet Van Booking | Date: ${displayDate} | Slot: ${displaySlot}${petName ? ` | Pet: ${petName}` : ''}`
       }
     });
 
@@ -619,7 +719,7 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       orderId: order._id,
       orderCode: order.orderId,
       title: 'Order Confirmed',
-      body: `Your Mobile Pet Van booking ${order.orderId} is confirmed.`,
+      body: `Your Mobile Pet Van booking ${order.orderId} for ${displayDate} (${displaySlot}) is confirmed.`,
       type: 'order_confirmed'
     }).catch(() => {});
 
@@ -630,7 +730,7 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       orderId: order._id,
       orderCode: order.orderId,
       title: 'New Order Received',
-      body: `New Mobile Pet Van booking ${order.orderId} from ${order.customerName || 'Pet Parent'} (₹${amount}).`,
+      body: `New Mobile Pet Van booking ${order.orderId} scheduled for ${displayDate} (${displaySlot}) from ${order.customerName || 'Pet Parent'} (₹${amount}).`,
       type: 'new_order'
     }).catch(() => {});
 

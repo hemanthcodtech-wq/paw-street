@@ -1159,8 +1159,15 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
       // show all items so vendor can see what was ordered
       const displayItems = vendorItems.length > 0 ? vendorItems : o.items;
 
-      const isService = displayItems.some(i => i.type === 'service');
-      const serviceItem = displayItems.find(i => i.type === 'service');
+      const isVanOrder =
+        /^VAN-/i.test(String(o.orderId || '')) ||
+        /pet van/i.test(String(o.appointment?.serviceCategory || '')) ||
+        displayItems.some(i => /mobile pet van/i.test(String(i.title || '')));
+      const isService =
+        displayItems.some(i => i.type === 'service') ||
+        isVanOrder ||
+        Boolean(o.appointment?.scheduledSlot);
+      const serviceItem = displayItems.find(i => i.type === 'service') || (isVanOrder ? displayItems[0] : null);
       const appointmentMode = o.appointment?.mode || (serviceItem?.serviceMode === 'Clinic Visit' ? 'clinic_visit' : 'home_service');
 
       // Status mapping
@@ -1176,8 +1183,9 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
         _id: o._id,
         id: o.orderId || o._id.toString(),
         rawStatus: o.status,
+        isVanOrder,
         orderType: isService ? appointmentMode : 'product_delivery',
-        serviceCategory: isService ? (o.appointment?.serviceCategory || 'Veterinary & Grooming') : 'Retail Pet Care',
+        serviceCategory: isService ? (o.appointment?.serviceCategory || (isVanOrder ? 'Mobile Pet Van' : 'Veterinary & Grooming')) : 'Retail Pet Care',
         serviceName: isService ? (o.appointment?.serviceName || serviceItem?.title || 'Pet Service') : null,
         petName: o.appointment?.petName || (isService ? 'Pet Parent Request' : ''),
         customerName: o.customerName || 'Pet Parent',
@@ -1185,6 +1193,8 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
         customerAddress: o.shippingAddress?.street ? `${o.shippingAddress.street}, ${o.shippingAddress.city}` : 'Hyderabad Delivery Area',
         deliveryAddress: o.shippingAddress?.street ? `${o.shippingAddress.street}, ${o.shippingAddress.city}` : 'Hyderabad Delivery Area',
         scheduledSlot: isService ? (o.appointment?.scheduledSlot || 'Today, Immediate Slot') : 'Instant 15-Min Delivery',
+        bookingDate: o.appointment?.bookingDate || '',
+        slotLabel: o.appointment?.slotLabel || '',
         items: displayItems.map(i => ({
           id: i.product?.toString() || 'item-1',
           product: i.product?.toString() || null,

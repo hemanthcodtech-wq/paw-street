@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  Modal,
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +18,31 @@ import { collectRazorpayPayment } from '../utils/razorpayCheckout';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const BASE_HOST = API_URL.replace(/\/api\/?$/, '');
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const VAN_SLOTS = [
+  '09:00 AM - 10:30 AM',
+  '11:00 AM - 12:30 PM',
+  '02:00 PM - 03:30 PM',
+  '04:30 PM - 06:00 PM',
+  '06:30 PM - 08:00 PM',
+];
+
+const toStartOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const toLocalIso = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const formatDisplayDate = (d) =>
+  `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+const normalizeSlotKey = (s) =>
+  String(s || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\s*(?:to|→|–|-)\s*/gi, ' - ')
+    .toLowerCase();
 
 const resolveLogoUri = (store) => {
   const raw =
@@ -72,11 +98,76 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
   const { selectedLocation, user } = useAuth();
   const services = Array.isArray(store.petVanServices) ? store.petVanServices : [];
 
+  const today = useMemo(() => toStartOfDay(new Date()), []);
+  const tomorrow = useMemo(() => {
+    const t = toStartOfDay(new Date());
+    t.setDate(t.getDate() + 1);
+    return t;
+  }, []);
+
   const [selectedItems, setSelectedItems] = useState(() => {
     const first = getDefaultItemForService(services[0]);
     return first ? [first] : [];
   });
+  const [selectedDateObj, setSelectedDateObj] = useState(today);
+  const [calendarModalVisible, setCalendarModalVisible] = useState(false);
+  const [calendarMonthDate, setCalendarMonthDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const [bookedSlots, setBookedSlots] = useState([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState(VAN_SLOTS[0]);
   const [booking, setBooking] = useState(false);
+
+  const selectedIsoDate = useMemo(() => toLocalIso(selectedDateObj), [selectedDateObj]);
+  const storeVendorId = String(store?.id || store?._id || '');
+
+  const loadBookedSlots = useCallback(async (isoDate) => {
+    if (!storeVendorId) {
+      setBookedSlots([]);
+      return;
+    }
+    setLoadingSlots(true);
+    try {
+      const res = await fetch(
+        `${API_URL}/van-services/booked-slots?vendorId=${encodeURIComponent(storeVendorId)}&date=${encodeURIComponent(isoDate)}&t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => null);
+      if (data?.success && Array.isArray(data.bookedSlots)) {
+        setBookedSlots(data.bookedSlots);
+      } else {
+        setBookedSlots([]);
+      }
+    } catch (_) {
+      setBookedSlots([]);
+    } finally {
+      setLoadingSlots(false);
+    }
+  }, [storeVendorId]);
+
+  useEffect(() => {
+    loadBookedSlots(selectedIsoDate);
+  }, [loadBookedSlots, selectedIsoDate]);
+
+  const bookedNormSet = useMemo(() => new Set(bookedSlots.map(normalizeSlotKey)), [bookedSlots]);
+  const availableSlots = useMemo(
+    () => VAN_SLOTS.filter((s) => !bookedNormSet.has(normalizeSlotKey(s))),
+    [bookedNormSet]
+  );
+  const effectiveSlot = availableSlots.includes(selectedSlot) ? selectedSlot : (availableSlots[0] || '');
+
+  const calendarDays = useMemo(() => {
+    const year = calendarMonthDate.getFullYear();
+    const month = calendarMonthDate.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d));
+    return cells;
+  }, [calendarMonthDate]);
+
+  const isSameDay = (a, b) =>
+    a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
   const getSvcPrefix = (svc) => `${svc?.subServiceId || svc?.name || ''}::`;
 
@@ -117,6 +208,10 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
 
   const handleBook = async () => {
     if (booking || selectedItems.length === 0) return;
+    if (!effectiveSlot) {
+      Alert.alert('No Slots Available', 'All scheduled slots for this date are booked. Please pick another date.');
+      return;
+    }
     setBooking(true);
     try {
       const token =
@@ -128,6 +223,12 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
         setBooking(false);
         return;
       }
+
+      const displayDateLabel = isSameDay(selectedDateObj, today)
+        ? `Today (${formatDisplayDate(selectedDateObj)})`
+        : isSameDay(selectedDateObj, tomorrow)
+        ? `Tomorrow (${formatDisplayDate(selectedDateObj)})`
+        : formatDisplayDate(selectedDateObj);
 
       const paymentProof = await collectRazorpayPayment({
         amount: activePrice,
@@ -158,8 +259,9 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
             breedTier: it.breedTier,
             price: it.price,
           })),
-          scheduledDate: 'Today',
-          timeSlot: 'Instant Live Van',
+          scheduledDate: displayDateLabel,
+          bookingDate: selectedIsoDate,
+          timeSlot: effectiveSlot,
           address: selectedLocation?.formattedAddress || selectedLocation?.area || selectedLocation?.city || 'Doorstep Location',
           lat: selectedLocation?.lat,
           lng: selectedLocation?.lng,
@@ -169,13 +271,14 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
+        if (res.status === 409) loadBookedSlots(selectedIsoDate);
         Alert.alert('Booking Failed', data?.message || 'Could not book service.');
         return;
       }
 
       Alert.alert(
-        '🚐 Pet Van Booked!',
-        `${store.storeName} received your booking. Once a captain is assigned, track them live on the map!`,
+        '🚐 Pet Van Scheduled!',
+        `${store.storeName} received your booking for ${displayDateLabel} (${effectiveSlot}). A Delivery Fleet captain will be assigned in the Pet Van for this time!`,
         [
           {
             text: 'Track Live on Map',
@@ -303,9 +406,168 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
                   })}
               </View>
             ))}
+
+            {/* Scheduled Arrival Date & Time Slot Section */}
+            <View style={{ marginTop: 4, marginBottom: 20 }}>
+              <Text style={styles.catTitle}>Schedule Pet Van Date &amp; Time Slot</Text>
+
+              <TouchableOpacity
+                style={styles.pickerFieldCard}
+                onPress={() => {
+                  setCalendarMonthDate(new Date(selectedDateObj.getFullYear(), selectedDateObj.getMonth(), 1));
+                  setCalendarModalVisible(true);
+                }}
+                activeOpacity={0.82}
+              >
+                <View style={styles.pickerIconWrap}>
+                  <Ionicons name="calendar" size={18} color="#D97706" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.pickerFieldLabel}>Preferred Date</Text>
+                  <Text style={styles.pickerFieldValue}>
+                    {isSameDay(selectedDateObj, today) ? 'Today • ' : isSameDay(selectedDateObj, tomorrow) ? 'Tomorrow • ' : ''}
+                    {formatDisplayDate(selectedDateObj)}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-down" size={18} color="#64748B" />
+              </TouchableOpacity>
+
+              <Text style={[styles.pickerFieldLabel, { marginTop: 12, marginBottom: 8 }]}>
+                Select Arrival Time Slot {loadingSlots ? '(Checking availability...)' : ''}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {VAN_SLOTS.map((slot) => {
+                  const isBooked = bookedNormSet.has(normalizeSlotKey(slot));
+                  const isActive = !isBooked && effectiveSlot === slot;
+                  return (
+                    <TouchableOpacity
+                      key={slot}
+                      disabled={isBooked}
+                      onPress={() => setSelectedSlot(slot)}
+                      style={[
+                        styles.slotChip,
+                        isActive && styles.slotChipActive,
+                        isBooked && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0', opacity: 0.55 },
+                      ]}
+                      activeOpacity={0.82}
+                    >
+                      <Text
+                        style={[
+                          styles.slotText,
+                          isActive && { color: '#FFFFFF', fontWeight: '800' },
+                          isBooked && { textDecorationLine: 'line-through', color: '#94A3B8' },
+                        ]}
+                      >
+                        {isBooked ? `${slot} (Booked)` : slot}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={styles.selectedWindowBanner}>
+                <Ionicons name="time-outline" size={16} color="#B45309" />
+                <Text style={styles.selectedWindowText}>
+                  {effectiveSlot
+                    ? `${formatDisplayDate(selectedDateObj)} • ${effectiveSlot} — Vendor assigns Delivery Fleet rider with the Pet Van for this exact slot.`
+                    : 'All slots booked for this date. Please choose another date.'}
+                </Text>
+              </View>
+            </View>
           </>
         )}
       </ScrollView>
+
+      {/* Calendar Date Modal */}
+      <Modal
+        visible={calendarModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCalendarModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setCalendarModalVisible(false)}
+        >
+          <TouchableOpacity style={styles.pickerModalCard} activeOpacity={1} onPress={() => {}}>
+            <View style={styles.calHeader}>
+              <TouchableOpacity
+                style={styles.calNavBtn}
+                onPress={() =>
+                  setCalendarMonthDate(
+                    (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
+                  )
+                }
+              >
+                <Ionicons name="chevron-back" size={18} color="#0F172A" />
+              </TouchableOpacity>
+              <Text style={styles.calMonthTitle}>
+                {MONTH_NAMES[calendarMonthDate.getMonth()]} {calendarMonthDate.getFullYear()}
+              </Text>
+              <TouchableOpacity
+                style={styles.calNavBtn}
+                onPress={() =>
+                  setCalendarMonthDate(
+                    (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
+                  )
+                }
+              >
+                <Ionicons name="chevron-forward" size={18} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.calWeekRow}>
+              {WEEKDAYS.map((w) => (
+                <Text key={w} style={styles.calWeekLabel}>
+                  {w}
+                </Text>
+              ))}
+            </View>
+
+            <View style={styles.calGrid}>
+              {calendarDays.map((dayObj, i) => {
+                if (!dayObj) return <View key={`e-${i}`} style={styles.calDayCell} />;
+                const isPast = dayObj.getTime() < today.getTime();
+                const isSelected = isSameDay(dayObj, selectedDateObj);
+                const isTodayCell = isSameDay(dayObj, today);
+                return (
+                  <TouchableOpacity
+                    key={dayObj.toISOString()}
+                    disabled={isPast}
+                    style={[
+                      styles.calDayCell,
+                      isTodayCell && !isSelected && styles.calDayToday,
+                      isSelected && styles.calDaySelected,
+                    ]}
+                    onPress={() => {
+                      setSelectedDateObj(dayObj);
+                      setCalendarModalVisible(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.calDayText,
+                        isPast && styles.calDayDisabledText,
+                        isSelected && styles.calDaySelectedText,
+                      ]}
+                    >
+                      {dayObj.getDate()}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity
+              style={styles.modalCloseBtn}
+              onPress={() => setCalendarModalVisible(false)}
+            >
+              <Text style={styles.modalCloseBtnText}>Close</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
 
       {selectedItems.length > 0 && (
         <View style={styles.footer}>

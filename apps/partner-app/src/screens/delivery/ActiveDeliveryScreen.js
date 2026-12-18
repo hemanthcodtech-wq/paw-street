@@ -324,6 +324,20 @@ export default function ActiveDeliveryScreen({ navigation }) {
         </View>
       </View>
 
+      {(activeTask.isVanService || !!activeTask.scheduledSlot) && (
+        <View style={styles.vanScheduleCard}>
+          <Ionicons name={activeTask.isVanService ? 'car-sport' : 'time-outline'} size={18} color="#B45309" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.vanScheduleTitle}>
+              {activeTask.isVanService ? '🚐 Mobile Pet Van Trip • Scheduled Slot' : '📅 Scheduled Arrival Time'}
+            </Text>
+            <Text style={styles.vanScheduleValue}>
+              {activeTask.scheduledSlot || 'Reach Customer in Mobile Pet Van'}
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Stage Tracker */}
       <View style={styles.stageCard}>
         <View style={styles.stageRow}>
@@ -581,6 +595,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '900',
     color: '#22C55E',
+  },
+  vanScheduleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  vanScheduleTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  vanScheduleValue: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#78350F',
+    marginTop: 1,
   },
   stageCard: {
     backgroundColor: colors.surface,

@@ -320,6 +320,13 @@ export default function DeliveryDashboardScreen({ navigation }) {
                   ? `${order.shippingAddress.street}, ${order.shippingAddress.city || ''}`
                   : order.shippingAddress?.fullAddress || order.shippingAddress?.area || 'Customer Address';
               const displayTotal = order.pricing?.total ?? order.totalAmount ?? 0;
+              const isVanJob = Boolean(
+                order?._assignment?.isVanService ||
+                  /^VAN-/i.test(String(order.orderId || '')) ||
+                  /pet van/i.test(String(order.appointment?.serviceCategory || ''))
+              );
+              const scheduledSlotText =
+                order?._assignment?.scheduledSlot || order.appointment?.scheduledSlot || '';
               return (
                 <View key={oid} style={styles.orderCard}>
                   <View style={styles.orderTop}>
@@ -330,6 +337,28 @@ export default function DeliveryDashboardScreen({ navigation }) {
                       </Text>
                     </View>
                   </View>
+                  {(isVanJob || !!scheduledSlotText) && (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        backgroundColor: '#FEF3C7',
+                        borderWidth: 1,
+                        borderColor: '#FDE68A',
+                        borderRadius: 8,
+                        paddingHorizontal: 9,
+                        paddingVertical: 5,
+                        marginBottom: 6,
+                      }}
+                    >
+                      <Ionicons name={isVanJob ? 'car-sport' : 'time-outline'} size={14} color="#B45309" />
+                      <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '800', color: '#78350F' }}>
+                        {isVanJob ? '🚐 Pet Van' : 'Scheduled'}
+                        {scheduledSlotText ? ` • ${scheduledSlotText}` : ''}
+                      </Text>
+                    </View>
+                  )}
                   {!!order.customerName && (
                     <Text style={[styles.orderTotal, { marginBottom: 4 }]}>{order.customerName} • {order.customerPhone || ''}</Text>
                   )}
