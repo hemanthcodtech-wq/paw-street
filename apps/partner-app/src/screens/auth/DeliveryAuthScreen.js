@@ -92,14 +92,8 @@ export default function DeliveryAuthScreen({ navigation }) {
       } else if (status === 'not_registered') {
         Alert.alert(
           'Rider Account Not Found',
-          `No registered delivery account found for ${googleEmail || 'this email'}. Please complete registration below to join the fleet.`
+          `No registered delivery account found for ${googleEmail || 'this email'}. Please contact your store owner.`
         );
-        setMode('signup');
-        setRiderForm((prev) => ({
-          ...prev,
-          email: googleEmail || prev.email,
-          name: googleName || prev.name,
-        }));
       } else if (status === 'error') {
         Alert.alert('Sign In Error', message || 'Google sign-in was cancelled.');
       }
@@ -154,7 +148,7 @@ export default function DeliveryAuthScreen({ navigation }) {
       const data = await response.json();
 
       if (data.status === 'success' && data.token && data.user) {
-        loginPartnerWithTokenAndUser(data.token, data.user, 'delivery');
+        await loginPartnerWithTokenAndUser(data.token, data.user, 'delivery');
         navigation.replace('MainTabs');
       } else if (data.status === 'not_registered') {
         Alert.alert(
@@ -284,6 +278,22 @@ export default function DeliveryAuthScreen({ navigation }) {
             <Text style={styles.submitBtnText}>
               {loading ? 'Accessing Hub...' : 'Sign In as Delivery Captain'}
             </Text>
+          </TouchableOpacity>
+
+          {/* Google Sign In Option */}
+          <View style={styles.orDividerRow}>
+            <View style={styles.orDividerLine} />
+            <Text style={styles.orDividerText}>OR</Text>
+            <View style={styles.orDividerLine} />
+          </View>
+
+          <TouchableOpacity
+            style={styles.googleBtn}
+            onPress={handleGoogleSignIn}
+            disabled={loading}
+          >
+            <Ionicons name="logo-google" size={18} color="#EA4335" style={{ marginRight: 8 }} />
+            <Text style={styles.googleBtnText}>Continue with Google</Text>
           </TouchableOpacity>
         </View>
       </View>
