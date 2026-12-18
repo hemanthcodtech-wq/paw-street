@@ -8,7 +8,7 @@ import { useAuth } from './AuthContext';
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const SOCKET_URL = API_URL.replace(/\/api\/?$/, '');
 const SEEN_IDS_KEY = 'paw_user_seen_notif_ids';
-const PROJECT_ID = '5032f132-1d36-4600-bdc8-7385f668db8c';
+const PROJECT_ID = '9b36cf42-5c64-4ed2-9924-11e89605d6f7';
 
 const NotificationContext = createContext();
 

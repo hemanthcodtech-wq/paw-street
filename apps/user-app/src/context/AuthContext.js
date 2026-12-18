@@ -207,7 +207,7 @@ export function AuthProvider({ children }) {
         let fcmToken = '';
         if (finalStatus === 'granted') {
           const [tokenObj, devTokenObj] = await Promise.all([
-            Notifications.getExpoPushTokenAsync({ projectId: '5032f132-1d36-4600-bdc8-7385f668db8c' }).catch(() =>
+            Notifications.getExpoPushTokenAsync({ projectId: '9b36cf42-5c64-4ed2-9924-11e89605d6f7' }).catch(() =>
               Notifications.getExpoPushTokenAsync().catch(() => null)
             ),
             Notifications.getDevicePushTokenAsync().catch(() => null),

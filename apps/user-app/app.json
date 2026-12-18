@@ -37,13 +37,13 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/5032f132-1d36-4600-bdc8-7385f668db8c",
+      "url": "https://u.expo.dev/9b36cf42-5c64-4ed2-9924-11e89605d6f7",
       "fallbackToCacheTimeout": 0
     },
-    "owner": "neelaakhil143",
+    "owner": "akhil129",
     "extra": {
       "eas": {
-        "projectId": "5032f132-1d36-4600-bdc8-7385f668db8c"
+        "projectId": "9b36cf42-5c64-4ed2-9924-11e89605d6f7"
       }
     }
   }
