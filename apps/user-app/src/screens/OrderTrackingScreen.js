@@ -19,8 +19,20 @@ import { normalizeOrder } from '../context/OrderContext';
 import { api } from '../services/api';
 import { copyToClipboard } from '../utils/clipboard';
 import { colors } from '../theme/colors';
+import { RIDER_MAP_AVATAR_URI, VAN_MAP_AVATAR_URI } from '../assets/mapAvatars';
 
 const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
+
+const computeBearingDeg = (from, to) => {
+  if (!from || !to) return 0;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const lat1 = toRad(from.latitude);
+  const lat2 = toRad(to.latitude);
+  const dLon = toRad(to.longitude - from.longitude);
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return (Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360)) % 360;
+};
 
 const toValidCoords = (lat, lng) => {
   if (lat === null || lat === undefined || lng === null || lng === undefined || lat === '' || lng === '') {
@@ -46,8 +58,10 @@ const isWebViewSupported = () => {
   }
 };
 
-function buildTrackingMapHtml(initialPayload) {
+function buildTrackingMapHtml(initialPayload, riderUri = RIDER_MAP_AVATAR_URI, vanUri = VAN_MAP_AVATAR_URI) {
   const safeJson = JSON.stringify(initialPayload || {}).replace(/</g, '\\u003c');
+  const safeRiderUri = JSON.stringify(riderUri || '');
+  const safeVanUri = JSON.stringify(vanUri || '');
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -63,6 +77,34 @@ function buildTrackingMapHtml(initialPayload) {
       transform: translate(-50%, -100%);
       pointer-events: none;
     }
+    .paw-vehicle-anchor {
+      position: relative;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .paw-vehicle-label {
+      position: absolute;
+      bottom: calc(100% + 2px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0F172A;
+      color: #FFB703;
+      font-family: -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(15,23,42,0.38);
+      border: 1px solid rgba(255,255,255,0.75);
+      z-index: 2;
+    }
+    .paw-vehicle-img {
+      display: block;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 7px rgba(15,23,42,0.42));
+      transition: transform 0.65s ease-out;
+      transform-origin: center center;
+      will-change: transform;
+    }
     .paw-label {
       color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
       font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
@@ -74,12 +116,6 @@ function buildTrackingMapHtml(initialPayload) {
       border: 2.5px solid #FFFFFF; box-shadow: 0 3px 10px rgba(15,23,42,0.4);
       display: flex; align-items: center; justify-content: center;
     }
-    .paw-rider-circle {
-      width: 38px; height: 38px; border-radius: 50%;
-      background: #FFB703; border: 2.5px solid #FFFFFF;
-      box-shadow: 0 4px 12px rgba(15,23,42,0.45);
-      display: flex; align-items: center; justify-content: center;
-    }
   </style>
 </head>
 <body>
@@ -87,6 +123,8 @@ function buildTrackingMapHtml(initialPayload) {
   <script>
     (function() {
       var initData = ${safeJson};
+      var RIDER_AVATAR = ${safeRiderUri};
+      var VAN_AVATAR = ${safeVanUri};
       if (typeof L === 'undefined') {
         document.getElementById('map').innerHTML = '<div style="padding:20px;font-family:sans-serif;color:#475569;text-align:center;">Map library loading failed. Tap Open in Maps below.</div>';
         return;
@@ -106,6 +144,9 @@ function buildTrackingMapHtml(initialPayload) {
       var routeLine = null;
       var hasAutoFitted = false;
       var lastSignature = '';
+      var currentVehicleKind = '';
+      var currentAngle = 0;
+      var slideRaf = null;
 
       map.on('dragstart', function() {
         if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
@@ -115,7 +156,6 @@ function buildTrackingMapHtml(initialPayload) {
 
       var HOME_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
       var STORE_HOME_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M12 3L2 12h3v8h6v-5h2v5h6v-8h3L12 3z"/></svg>';
-      var RIDER_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="#0F172A"><path d="M19 7c0-1.1-.9-2-2-2h-3v2h3v2.65L13.52 14H10V9H6c-2.21 0-4 1.79-4 4v3h2c0 1.66 1.34 3 3 3s3-1.34 3-3h4.48L19 10.35V7zM7 17c-.55 0-1-.45-1-1h2c0 .55-.45 1-1 1zm12-4c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3zm0 4c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"/></svg>';
 
       function makeBadgeIcon(bg, svgHtml, labelText, labelBg, offsetX) {
         var shift = offsetX ? ('margin-left:' + offsetX + 'px;') : '';
@@ -130,16 +170,53 @@ function buildTrackingMapHtml(initialPayload) {
         });
       }
 
-      function makeRiderIcon(labelText, rotDeg) {
+      function computeShortestAngle(prevDeg, targetDeg) {
+        var normTarget = ((Number(targetDeg) || 0) % 360 + 360) % 360;
+        var currentMod = ((prevDeg % 360) + 360) % 360;
+        var delta = normTarget - currentMod;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        return prevDeg + delta;
+      }
+
+      function makeVehicleIcon(labelText, rotDeg, isVan) {
+        var imgSrc = isVan ? VAN_AVATAR : RIDER_AVATAR;
+        var px = isVan ? 50 : 46;
         return L.divIcon({
           className: 'paw-pin-wrap',
-          html: '<div class="paw-pin-col">' +
-            '<div class="paw-label" style="background:#0F172A;color:#FFB703">' + String(labelText || 'Rider').replace(/</g, '&lt;') + '</div>' +
-            '<div class="paw-rider-circle" style="transform:rotate(' + (Number(rotDeg) || 0) + 'deg)">' + RIDER_SVG + '</div>' +
+          html: '<div class="paw-vehicle-anchor">' +
+            '<div class="paw-vehicle-label">' + String(labelText || (isVan ? 'Pet Van' : 'Rider')).replace(/</g, '&lt;') + '</div>' +
+            '<img class="paw-vehicle-img" src="' + imgSrc + '" style="width:' + px + 'px;height:' + px + 'px;transform:rotate(' + rotDeg + 'deg)" />' +
           '</div>',
           iconSize: [0, 0],
           iconAnchor: [0, 0]
         });
+      }
+
+      function animateMarkerTo(marker, toLatLng) {
+        var from = marker.getLatLng();
+        if (!from || (Math.abs(from.lat - toLatLng[0]) < 0.000005 && Math.abs(from.lng - toLatLng[1]) < 0.000005)) {
+          marker.setLatLng(toLatLng);
+          return;
+        }
+        if (slideRaf) cancelAnimationFrame(slideRaf);
+        var startLat = from.lat;
+        var startLng = from.lng;
+        var dLat = toLatLng[0] - startLat;
+        var dLng = toLatLng[1] - startLng;
+        var startTime = performance.now();
+        var duration = 700;
+        function step(now) {
+          var t = Math.min(1, (now - startTime) / duration);
+          var ease = 1 - Math.pow(1 - t, 3);
+          marker.setLatLng([startLat + dLat * ease, startLng + dLng * ease]);
+          if (t < 1) {
+            slideRaf = requestAnimationFrame(step);
+          } else {
+            slideRaf = null;
+          }
+        }
+        slideRaf = requestAnimationFrame(step);
       }
 
       function isVeryClose(a, b) {
@@ -176,17 +253,34 @@ function buildTrackingMapHtml(initialPayload) {
 
         if (d.isRiderAssigned && d.riderPinCoords) {
           var rPos = [d.riderPinCoords.latitude, d.riderPinCoords.longitude];
-          var rLabel = d.captainCoords ? (d.riderName || 'Live Rider') : (d.riderName || 'Rider Assigned');
-          var rIcon = makeRiderIcon(rLabel, d.captainCoords ? d.captainHeading : 0);
-          if (!riderMarker) {
+          var isVan = Boolean(d.isVanService);
+          var kindKey = isVan ? 'van' : 'rider';
+          var rLabel = isVan
+            ? ('🚐 ' + (d.riderName || 'Pet Van'))
+            : (d.captainCoords ? (d.riderName || 'Live Rider') : (d.riderName || 'Rider Assigned'));
+          var nextTargetDeg = d.captainCoords ? (Number(d.captainHeading) || 0) : 0;
+          currentAngle = computeShortestAngle(currentAngle, nextTargetDeg);
+
+          if (!riderMarker || currentVehicleKind !== kindKey) {
+            if (riderMarker) map.removeLayer(riderMarker);
+            currentVehicleKind = kindKey;
+            var rIcon = makeVehicleIcon(rLabel, currentAngle, isVan);
             riderMarker = L.marker(rPos, { icon: rIcon, zIndexOffset: 600 }).addTo(map);
           } else {
-            riderMarker.setLatLng(rPos);
-            riderMarker.setIcon(rIcon);
+            animateMarkerTo(riderMarker, rPos);
+            var el = riderMarker.getElement();
+            if (el) {
+              var lblEl = el.querySelector('.paw-vehicle-label');
+              if (lblEl && lblEl.textContent !== rLabel) lblEl.textContent = rLabel;
+              var imgEl = el.querySelector('.paw-vehicle-img');
+              if (imgEl) imgEl.style.transform = 'rotate(' + currentAngle + 'deg)';
+            }
           }
         } else if (riderMarker) {
+          if (slideRaf) { cancelAnimationFrame(slideRaf); slideRaf = null; }
           map.removeLayer(riderMarker);
           riderMarker = null;
+          currentVehicleKind = '';
         }
 
         // Draw crisp road-following Blue route line from active Rider/Store to User Location
@@ -273,7 +367,52 @@ export default function OrderTrackingScreen({ route }) {
   const [copiedCode, setCopiedCode] = useState(false);
   const webMapRef = useRef(null);
   const lastRoutedRef = useRef({ sLat: null, sLng: null, eLat: null, eLng: null, at: 0 });
+  const prevCaptainCoordsRef = useRef(toValidCoords(initialOrder?.captainLat, initialOrder?.captainLon));
+  const lastBearingRef = useRef(Number(initialOrder?.captainHeading || 0) || 0);
   const canRenderWebView = useMemo(() => isWebViewSupported(), []);
+
+  const orderCodeStr = String(order?.orderId || route?.params?.orderId || '').toUpperCase();
+  const apptCat = String(order?.appointment?.serviceCategory || order?.appointment?.mode || '').toLowerCase();
+  const firstItemTitle = String(order?.items?.[0]?.name || order?.items?.[0]?.title || order?.items?.[0]?.category || '').toLowerCase();
+  const isVanService =
+    orderCodeStr.startsWith('VAN-') ||
+    apptCat.includes('van') ||
+    firstItemTitle.includes('pet van') ||
+    firstItemTitle.includes('mobile pet van');
+
+  const applyCaptainUpdate = useCallback((nextCoords, rawHeading, speedVal, updatedAtVal) => {
+    if (!nextCoords) return;
+    let resolvedHeading = lastBearingRef.current;
+    const rawNum = rawHeading != null && rawHeading !== '' ? Number(rawHeading) : NaN;
+    const prev = prevCaptainCoordsRef.current;
+
+    if (
+      prev &&
+      (Math.abs(nextCoords.latitude - prev.latitude) > 0.000025 ||
+        Math.abs(nextCoords.longitude - prev.longitude) > 0.000025)
+    ) {
+      resolvedHeading =
+        Number.isFinite(rawNum) && rawNum > 0
+          ? rawNum
+          : computeBearingDeg(prev, nextCoords);
+      prevCaptainCoordsRef.current = nextCoords;
+    } else {
+      if (!prev) prevCaptainCoordsRef.current = nextCoords;
+      if (Number.isFinite(rawNum) && rawNum > 0) {
+        resolvedHeading = rawNum;
+      }
+    }
+
+    lastBearingRef.current = resolvedHeading;
+    setCaptainCoords(nextCoords);
+    setCaptainHeading(resolvedHeading);
+    if (speedVal != null && Number.isFinite(Number(speedVal))) {
+      setCaptainSpeed(Number(speedVal));
+    }
+    if (updatedAtVal) {
+      setLastUpdatedAt(updatedAtVal);
+    }
+  }, []);
 
   const dbOrderId = order?._id || order?.id;
   const codeOrderId = order?.orderId || order?.id || 'ORDER';
@@ -322,10 +461,7 @@ export default function OrderTrackingScreen({ route }) {
           setOrder(norm);
           const nextCapt = toValidCoords(norm.captainLat, norm.captainLon);
           if (nextCapt) {
-            setCaptainCoords(nextCapt);
-            setCaptainHeading(Number(norm.captainHeading || 0) || 0);
-            setCaptainSpeed(Number(norm.captainSpeed || 0) || 0);
-            if (norm.lastLocationUpdate) setLastUpdatedAt(norm.lastLocationUpdate);
+            applyCaptainUpdate(nextCapt, norm.captainHeading, norm.captainSpeed, norm.lastLocationUpdate);
           }
         }
       }
@@ -362,10 +498,7 @@ export default function OrderTrackingScreen({ route }) {
 
       const next = toValidCoords(payload.lat, payload.lon);
       if (!next) return;
-      setCaptainCoords(next);
-      if (payload.heading != null && Number.isFinite(Number(payload.heading))) setCaptainHeading(Number(payload.heading));
-      if (payload.speed != null && Number.isFinite(Number(payload.speed))) setCaptainSpeed(Number(payload.speed));
-      if (payload.lastLocationUpdate) setLastUpdatedAt(payload.lastLocationUpdate);
+      applyCaptainUpdate(next, payload.heading, payload.speed, payload.lastLocationUpdate || new Date().toISOString());
     });
 
     socket.on('order_status_changed', (payload) => {
@@ -460,9 +593,10 @@ export default function OrderTrackingScreen({ route }) {
     riderName,
     isOutForDelivery,
     isRiderAssigned,
+    isVanService,
     captainHeading,
     userZoomedOrPanned,
-  }), [initialMapCenter, storeCoords, customerCoords, riderPinCoords, captainCoords, roadRoutePoints, order?.store?.name, riderName, isOutForDelivery, isRiderAssigned, captainHeading, userZoomedOrPanned]);
+  }), [initialMapCenter, storeCoords, customerCoords, riderPinCoords, captainCoords, roadRoutePoints, order?.store?.name, riderName, isOutForDelivery, isRiderAssigned, isVanService, captainHeading, userZoomedOrPanned]);
 
   const pushMapUpdate = useCallback((recenter = false) => {
     if (!canRenderWebView || !webMapRef.current || !initialMapCenter) return;
@@ -595,7 +729,11 @@ export default function OrderTrackingScreen({ route }) {
               </View>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: '#FFB703' }]} />
-                <Text style={styles.legendText}>{isRiderAssigned ? 'Rider (Live)' : 'Rider Pending'}</Text>
+                <Text style={styles.legendText}>
+                  {isVanService
+                    ? (isRiderAssigned ? 'Pet Van (Live)' : 'Pet Van Pending')
+                    : (isRiderAssigned ? 'Rider (Live)' : 'Rider Pending')}
+                </Text>
               </View>
             </View>
           )}
@@ -634,13 +772,15 @@ export default function OrderTrackingScreen({ route }) {
         {isRiderAssigned && (
           <View style={styles.riderCard}>
             <Image
-              source={require('../../assets/rider-avatar.jpg')}
+              source={isVanService ? require('../../assets/van-map-pin.png') : require('../../assets/rider-avatar.jpg')}
               style={styles.riderAvatarImg}
-              resizeMode="cover"
+              resizeMode={isVanService ? 'contain' : 'cover'}
             />
             <View style={styles.riderInfo}>
               <Text style={styles.riderName}>{riderName}</Text>
-              <Text style={styles.riderSub}>{vehicleInfo}</Text>
+              <Text style={styles.riderSub}>
+                {isVanService ? 'Mobile Pet Van Captain' : vehicleInfo}
+              </Text>
             </View>
             {riderPhone ? (
               <TouchableOpacity
