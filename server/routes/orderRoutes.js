@@ -756,7 +756,7 @@ router.put('/:id/status', protect, async (req, res) => {
     }
 
     // Dispatch status-specific notifications
-    const { vendorId: resolvedVendorId, riderUserId, riderEmail } = await resolveOrderVendorAndRider(order);
+    const { vendorId: resolvedVendorId } = await resolveOrderVendorAndRider(order);
     const normSt = String(order.status || '').toLowerCase();
     if (normSt === 'out_for_delivery' || normSt === 'picked_up') {
       dispatchNotification({
@@ -771,18 +771,6 @@ router.put('/:id/status', protect, async (req, res) => {
         body: `Your delivery captain is on the way with order ${order.orderId}.`,
         type: 'rider_started'
       }).catch(() => {});
-      dispatchNotification({
-        io,
-        recipientUserId: riderUserId || req.user?._id || null,
-        recipientEmail: riderEmail || req.user?.email || '',
-        recipientRole: 'delivery',
-        vendorId: resolvedVendorId,
-        orderId: order._id,
-        orderCode: order.orderId,
-        title: 'Rider Started',
-        body: `Started delivery trip for order ${order.orderId}.`,
-        type: 'rider_started'
-      }).catch(() => {});
     } else if (normSt === 'arrived') {
       dispatchNotification({
         io,
@@ -794,18 +782,6 @@ router.put('/:id/status', protect, async (req, res) => {
         orderCode: order.orderId,
         title: 'Arrived',
         body: `Your delivery captain has arrived at your location for order ${order.orderId}.`,
-        type: 'rider_arrived'
-      }).catch(() => {});
-      dispatchNotification({
-        io,
-        recipientUserId: riderUserId || req.user?._id || null,
-        recipientEmail: riderEmail || req.user?.email || '',
-        recipientRole: 'delivery',
-        vendorId: resolvedVendorId,
-        orderId: order._id,
-        orderCode: order.orderId,
-        title: 'Arrived',
-        body: `Marked arrived at customer location for order ${order.orderId}.`,
         type: 'rider_arrived'
       }).catch(() => {});
     } else if (normSt === 'cancelled') {

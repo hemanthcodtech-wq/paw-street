@@ -1709,8 +1709,8 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
       vendorId: vendor._id,
       orderId: order._id,
       orderCode: order.orderId,
-      title: 'Assigned to Delivery Captain',
-      body: `New pickup assigned: Order ${order.orderId} from ${vendor.storeName || 'Store'}.`,
+      title: 'New order has been assigned to you',
+      body: `Order ${order.orderId} from ${vendor.storeName || 'Store'} has been assigned to you.`,
       type: 'assigned_rider'
     }).catch(() => {});
 
@@ -1722,8 +1722,8 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
       vendorId: vendor._id,
       orderId: order._id,
       orderCode: order.orderId,
-      title: 'Assigned to Delivery Captain',
-      body: `${riderLabel} has been assigned to deliver your order ${order.orderId}.`,
+      title: 'Rider Assigned',
+      body: `Your order has been assigned to a rider and is on the way. (Order ${order.orderId})`,
       type: 'assigned_rider'
     }).catch(() => {});
 
