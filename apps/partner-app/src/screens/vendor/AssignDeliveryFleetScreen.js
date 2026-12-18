@@ -111,6 +111,8 @@ export default function AssignDeliveryFleetScreen({ route, navigation }) {
       } else {
         Alert.alert('Assignment Failed', 'Could not assign this rider. Please try again.');
       }
+    } catch (err) {
+      Alert.alert('Assignment Failed', err?.message || 'Could not assign this delivery partner.');
     } finally {
       setAssigningId(null);
     }
