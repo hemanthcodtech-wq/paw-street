@@ -8,6 +8,7 @@ const DeliveryPartner = require('../models/DeliveryPartner');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { sendOtpEmail } = require('../config/email');
 const { normalizeBusinessTypesList } = require('../utils/onboardingConfigDefaults');
+const { ensureUserDeliveryOtp } = require('../utils/deliveryPin');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const allowedRoles = ['customer', 'vendor', 'admin', 'delivery'];
@@ -50,7 +51,8 @@ const formatUser = (user, vendor = null) => {
       : null,
     pets: user.pets || [],
     addresses: user.addresses || [],
-    walletBalance: Number(user.walletBalance || 0)
+    walletBalance: Number(user.walletBalance || 0),
+    deliveryOtp: user.deliveryOtp || ''
   };
 };
 
@@ -254,6 +256,7 @@ router.post('/register', async (req, res) => {
       }
     }
 
+    await ensureUserDeliveryOtp(user);
     const token = generateToken(user._id, user.role, user.email);
 
     res.status(201).json({
@@ -349,6 +352,7 @@ router.post('/login', async (req, res) => {
       }
     }
 
+    await ensureUserDeliveryOtp(user);
     const token = generateToken(user._id, user.role, user.email);
 
     res.json({
@@ -445,6 +449,7 @@ router.post('/verify-otp', async (req, res) => {
       }
     }
 
+    await ensureUserDeliveryOtp(user);
     const token = generateToken(user._id, user.role, user.email);
 
     res.json({
@@ -677,6 +682,7 @@ router.get('/google/callback', async (req, res) => {
       }
     }
 
+    await ensureUserDeliveryOtp(user);
     const token = generateToken(user._id, user.role, user.email);
 
     return redirectWithBridge(res, app, {
@@ -886,6 +892,7 @@ router.post('/google/verify', async (req, res) => {
       }
     }
 
+    await ensureUserDeliveryOtp(user);
     const token = generateToken(user._id, user.role, user.email);
 
     res.json({
@@ -914,6 +921,7 @@ router.get('/me', protect, async (req, res) => {
     if (!user) {
       return res.json({ success: true, user: req.user });
     }
+    await ensureUserDeliveryOtp(user);
     const meVendorDoc = user.role === 'vendor'
       ? await Vendor.findOne({ $or: [{ user: user._id }, { email: user.email.toLowerCase() }] })
       : null;

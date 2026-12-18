@@ -155,6 +155,12 @@ export default function AccountScreen({ navigation }) {
           <Text style={styles.userName}>{user?.name || 'Pet Parent'}</Text>
           {!!user?.email && <Text style={styles.userEmail}>{user.email}</Text>}
           {!!user?.phone && <Text style={styles.userPhone}>{user.phone}</Text>}
+          {!!user?.deliveryOtp && (
+            <View style={styles.deliveryPinPill}>
+              <Ionicons name="shield-checkmark" size={12} color="#B45309" />
+              <Text style={styles.deliveryPinText}>Fixed Delivery OTP: {user.deliveryOtp}</Text>
+            </View>
+          )}
           {saveSuccessNotice && (
             <View style={styles.savedPill}>
               <Ionicons name="checkmark-circle" size={12} color="#15803D" />
@@ -490,6 +496,25 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textMuted,
     marginTop: 2,
+  },
+  deliveryPinPill: {
+    marginTop: 6,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  deliveryPinText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#92400E',
+    letterSpacing: 0.4,
   },
   editBtn: {
     width: 34,

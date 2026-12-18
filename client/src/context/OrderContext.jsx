@@ -157,7 +157,7 @@ export function OrderProvider({ children }) {
       deliveryFee: orderData.deliveryFee,
       platformFee: orderData.platformFee,
       totalAmount: orderData.finalTotal,
-      deliveryOtp: `${Math.floor(1000 + Math.random() * 9000)}`,
+      deliveryOtp: user?.deliveryOtp || `${Math.floor(1000 + Math.random() * 9000)}`,
       liveCoordinates: {
         store: { lat: 17.4319, lng: 78.4073 },
         customer: { lat: 17.4156, lng: 78.4350 },

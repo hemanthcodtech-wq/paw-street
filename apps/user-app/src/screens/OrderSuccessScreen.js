@@ -1,13 +1,19 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../context/AuthContext';
 import { copyToClipboard } from '../utils/clipboard';
 import { colors } from '../theme/colors';
 
 export default function OrderSuccessScreen({ route, navigation }) {
   const { order } = route.params || {};
+  const { user } = useAuth();
   const [copiedId, setCopiedId] = useState(false);
   const displayOrderId = order?.orderId || order?.id || 'PAWS-782910';
+  const displayOtp = (order?.deliveryOtp && order.deliveryOtp !== '----' ? order.deliveryOtp : null) ||
+    (order?.otp && order.otp !== '----' ? order.otp : null) ||
+    user?.deliveryOtp ||
+    '----';
 
   return (
     <View style={styles.container}>
@@ -47,8 +53,8 @@ export default function OrderSuccessScreen({ route, navigation }) {
           <Text style={styles.infoValHighlight}>{order?.estimatedDelivery || '15-20 Mins'}</Text>
         </View>
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Delivery OTP</Text>
-          <Text style={styles.otpVal}>{order?.otp || '4821'}</Text>
+          <Text style={styles.infoLabel}>Fixed Delivery OTP</Text>
+          <Text style={styles.otpVal}>{displayOtp}</Text>
         </View>
         <Text style={styles.otpNote}>Share this OTP with the delivery partner upon arrival.</Text>
       </View>

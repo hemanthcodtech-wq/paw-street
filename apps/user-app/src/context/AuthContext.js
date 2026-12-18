@@ -314,9 +314,16 @@ export function AuthProvider({ children }) {
           .then((r) => r.json())
           .then(async (res) => {
             if (explicitLoggedOutRef.current) return;
+            const remoteUser = res?.user || res?.data;
+            if (remoteUser) {
+              setUser((prev) => {
+                const merged = { ...(prev || {}), ...remoteUser };
+                AsyncStorage.setItem('paw_user_profile', JSON.stringify(merged)).catch(() => {});
+                return merged;
+              });
+            }
             // Prevent older server fetch from overwriting a fresher auto-pinned or manual pin
             if (Date.now() - lastLocalPinUpdateRef.current < 20000) return;
-            const remoteUser = res?.user || res?.data;
             const rp = remoteUser?.pinnedLocation;
             if (isValidSavedLocation(rp)) {
               const localNow = selectedLocationRef.current;

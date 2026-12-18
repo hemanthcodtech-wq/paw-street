@@ -11,6 +11,7 @@ const { protect } = require('../middleware/authMiddleware');
 const { sendOrderConfirmationEmail } = require('../config/email');
 const { dispatchNotification, resolveOrderVendorAndRider } = require('../utils/notify');
 const { recordPaidOrderWalletCredits, computeOrderVendorSplit, resolveVendorForOrder } = require('../utils/walletHelpers');
+const { getOrAssignUserDeliveryOtp } = require('../utils/deliveryPin');
 
 const isMongoObjectId = (id) => id && /^[a-f\d]{24}$/i.test(id);
 const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -201,7 +202,10 @@ router.post('/', protect, async (req, res) => {
 
     const orderPrefix = (items || []).some(item => item.type === 'service') ? 'BKG' : 'PAWS';
     const orderId = `${orderPrefix}-${Math.floor(100000 + Math.random() * 900000)}`;
-    const deliveryOtp = Math.floor(1000 + Math.random() * 9000).toString();
+    const deliveryOtp = await getOrAssignUserDeliveryOtp({
+      userId: req.user?._id,
+      email: customerEmail || req.user?.email || '',
+    });
     const normalizedItems = (items || []).map(item => {
       const productId = isMongoObjectId(item.product || item.id || item._id) ? (item.product || item.id || item._id) : null;
       const rawVendor = item.vendorId && typeof item.vendorId === 'object'
