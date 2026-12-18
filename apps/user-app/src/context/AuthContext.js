@@ -7,7 +7,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { api } from '../services/api';
 import { reverseGeocodeCoords, getFreshDeviceCoords } from '../services/geocoding';
 
-const AUTO_REPIN_DISTANCE_METERS = 500;
+const AUTO_REPIN_DISTANCE_METERS = 100;
 
 const getDistanceMeters = (lat1, lon1, lat2, lon2) => {
   const p1 = Number(lat1);
@@ -101,9 +101,9 @@ export function AuthProvider({ children }) {
     loadSavedSession();
   }, []);
 
-  const applyDetectedCoords = useCallback(async (curLat, curLng, accuracyMeters = null, bypassDistanceThreshold = false) => {
+  const applyDetectedCoords = useCallback(async (curLat, curLng, accuracyMeters = null, bypassDistanceThreshold = false, maxAccuracyAllowed = 150) => {
     if (!Number.isFinite(curLat) || !Number.isFinite(curLng)) return false;
-    if (accuracyMeters != null && Number.isFinite(Number(accuracyMeters)) && Number(accuracyMeters) > 250) {
+    if (accuracyMeters != null && Number.isFinite(Number(accuracyMeters)) && Number(accuracyMeters) > maxAccuracyAllowed) {
       return false; // Ignore noisy cell-tower jumps
     }
 
@@ -119,7 +119,7 @@ export function AuthProvider({ children }) {
       savedLoc.area === 'Current Location' ||
       savedLoc.area.startsWith('Near ');
 
-    // Silent auto-pin: first time (distMeters === null), moved >= 500m, or suspect fallback label
+    // Silent auto-pin: first time (distMeters === null), moved >= 100m, or suspect fallback label
     if (!bypassDistanceThreshold && distMeters !== null && distMeters < AUTO_REPIN_DISTANCE_METERS && !hasSuspectLabel) {
       return false;
     }
@@ -150,7 +150,7 @@ export function AuthProvider({ children }) {
   const checkAndAutoUpdateLocation = useCallback(async ({ promptPermissionIfMissing = false, bypassCooldown = false, bypassDistanceThreshold = false } = {}) => {
     if (autoLocBusyRef.current) return;
     const now = Date.now();
-    if (!bypassCooldown && now - lastAutoLocCheckRef.current < 15000) return;
+    if (!bypassCooldown && now - lastAutoLocCheckRef.current < 3000) return;
 
     autoLocBusyRef.current = true;
     lastAutoLocCheckRef.current = now;
@@ -163,21 +163,21 @@ export function AuthProvider({ children }) {
       }
       if (!granted) return;
 
-      const fresh = await getFreshDeviceCoords({ maxAcceptableAccuracyMeters: 250 });
+      const fresh = await getFreshDeviceCoords({ maxAcceptableAccuracyMeters: 150 });
       if (!fresh) return;
-      await applyDetectedCoords(fresh.lat, fresh.lng, fresh.accuracy, bypassDistanceThreshold);
+      await applyDetectedCoords(fresh.lat, fresh.lng, fresh.accuracy, bypassDistanceThreshold, 150);
     } catch (_) {
     } finally {
       autoLocBusyRef.current = false;
     }
   }, [applyDetectedCoords]);
 
-  // Trigger silent 500m GPS auto-pin on app open, foreground resume, and continuous movement while open
+  // Trigger silent 100m GPS auto-pin on app open, foreground resume, and 3s continuous watch while open
   useEffect(() => {
     if (loading) return;
     const saved = selectedLocationRef.current;
     const needsFirstPin = !isValidSavedLocation(saved) || saved?.lat == null || saved?.lng == null;
-    checkAndAutoUpdateLocation({ promptPermissionIfMissing: needsFirstPin });
+    checkAndAutoUpdateLocation({ promptPermissionIfMissing: needsFirstPin, bypassCooldown: true });
 
     let watchSub = null;
     let activeMounted = true;
@@ -189,8 +189,8 @@ export function AuthProvider({ children }) {
         watchSub = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.High,
-            distanceInterval: 100,
-            timeInterval: 15000,
+            distanceInterval: 35,
+            timeInterval: 3000,
           },
           (pos) => {
             if (!activeMounted || !pos?.coords || autoLocBusyRef.current) return;
@@ -198,7 +198,7 @@ export function AuthProvider({ children }) {
             const cLng = Number(Number(pos.coords.longitude).toFixed(6));
             const acc = Number(pos.coords.accuracy);
             autoLocBusyRef.current = true;
-            applyDetectedCoords(cLat, cLng, Number.isFinite(acc) ? acc : null)
+            applyDetectedCoords(cLat, cLng, Number.isFinite(acc) ? acc : null, false, 80)
               .catch(() => {})
               .finally(() => {
                 autoLocBusyRef.current = false;
@@ -212,7 +212,7 @@ export function AuthProvider({ children }) {
       const prevState = appStateRef.current;
       appStateRef.current = nextState;
       if (prevState !== 'active' && nextState === 'active') {
-        checkAndAutoUpdateLocation({ promptPermissionIfMissing: false });
+        checkAndAutoUpdateLocation({ promptPermissionIfMissing: false, bypassCooldown: true });
       }
     });
     return () => {

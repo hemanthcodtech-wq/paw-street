@@ -309,6 +309,9 @@ app.get('/api/platform/geocode', async (req, res) => {
   }
 });
 
+const reverseGeocodeCache = new Map();
+const REVERSE_GEO_CACHE_TTL_MS = 15 * 60 * 1000;
+
 app.get('/api/platform/reverse-geocode', async (req, res) => {
   try {
     const pLat = Number(req.query.lat);
@@ -317,13 +320,30 @@ app.get('/api/platform/reverse-geocode', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid lat and lng are required' });
     }
 
-    // 1. Nominatim (returns colony/neighbourhood + locality + pincode) with strict 3.5s timeout
+    const cacheKey = `${pLat.toFixed(4)},${pLng.toFixed(4)}`;
+    const cached = reverseGeocodeCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return res.json({ ...cached.payload, lat: pLat, lng: pLng, cached: true });
+    }
+
+    const saveCache = (payload) => {
+      if (reverseGeocodeCache.size >= 1000) {
+        const firstKey = reverseGeocodeCache.keys().next().value;
+        if (firstKey) reverseGeocodeCache.delete(firstKey);
+      }
+      reverseGeocodeCache.set(cacheKey, {
+        payload,
+        expiresAt: Date.now() + REVERSE_GEO_CACHE_TTL_MS,
+      });
+    };
+
+    // 1. Nominatim (exact Indian colony name) with fast 1.8s timeout
     try {
       const nomRes = await fetch(
         `https://nominatim.openstreetmap.org/reverse?lat=${pLat}&lon=${pLng}&addressdetails=1&format=json`,
         {
           headers: { 'User-Agent': 'PawNearServer/1.0' },
-          signal: AbortSignal.timeout(3500)
+          signal: AbortSignal.timeout(1800)
         }
       );
       if (nomRes.ok) {
@@ -331,7 +351,9 @@ app.get('/api/platform/reverse-geocode', async (req, res) => {
         if (nomData && nomData.address) {
           const parsed = formatNominatimGeo(nomData, 'Current Location');
           if (parsed) {
-            return res.json({ success: true, provider: 'nominatim', ...parsed, lat: pLat, lng: pLng });
+            const payload = { success: true, provider: 'nominatim', ...parsed };
+            saveCache(payload);
+            return res.json({ ...payload, lat: pLat, lng: pLng });
           }
         }
       }
@@ -343,13 +365,15 @@ app.get('/api/platform/reverse-geocode', async (req, res) => {
       try {
         const mbRes = await fetch(
           `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${mapboxToken}`,
-          { signal: AbortSignal.timeout(4000) }
+          { signal: AbortSignal.timeout(2500) }
         );
         if (mbRes.ok) {
           const mbData = await mbRes.json();
           const parsed = formatMapboxGeo(mbData?.features, 'Current Location');
           if (parsed) {
-            return res.json({ success: true, provider: 'mapbox', ...parsed, lat: pLat, lng: pLng });
+            const payload = { success: true, provider: 'mapbox', ...parsed };
+            saveCache(payload);
+            return res.json({ ...payload, lat: pLat, lng: pLng });
           }
         }
       } catch (_) {}

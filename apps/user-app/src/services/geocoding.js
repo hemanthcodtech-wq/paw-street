@@ -168,12 +168,12 @@ export const reverseGeocodeCoords = async (lat, lng) => {
   const pLat = Number(lat);
   const pLng = Number(lng);
 
-  // 1. Backend Hybrid Reverse Geocoding (Nominatim + Mapbox fallback) with 4.5s timeout
+  // 1. Backend Hybrid Reverse Geocoding (Nominatim + Mapbox fallback) with fast 3s timeout
   try {
     const data = await fetchJsonWithTimeout(
       `${API_URL}/platform/reverse-geocode?lat=${pLat}&lng=${pLng}`,
       {},
-      4500
+      3000
     );
     if (data?.success && data.area) {
       return {
@@ -195,7 +195,7 @@ export const reverseGeocodeCoords = async (lat, lng) => {
       const mbData = await fetchJsonWithTimeout(
         `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${MAPBOX_TOKEN}`,
         {},
-        4500
+        3000
       );
       const parsed = parseMapboxFeatures(mbData?.features, 'Current Location');
       if (parsed && parsed.area) {
@@ -295,22 +295,30 @@ export const reverseGeocodeCoords = async (lat, lng) => {
 export const getFreshDeviceCoords = async ({ maxAcceptableAccuracyMeters = 250 } = {}) => {
   const Location = require('expo-location');
 
-  const isAccurate = (pos) => {
+  const isAccurate = (pos, maxAcc = maxAcceptableAccuracyMeters) => {
     if (!pos?.coords) return false;
     const acc = Number(pos.coords.accuracy);
-    if (Number.isFinite(acc) && acc > maxAcceptableAccuracyMeters) return false;
+    if (Number.isFinite(acc) && acc > maxAcc) return false;
     return Number.isFinite(Number(pos.coords.latitude)) && Number.isFinite(Number(pos.coords.longitude));
   };
 
-  let pos = await Promise.race([
-    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-    new Promise((resolve) => setTimeout(() => resolve(null), 9000)),
-  ]).catch(() => null);
+  // Fast warm-GPS check (< 15s old & <= 60m accuracy) for instant response on app open
+  let pos = await Location.getLastKnownPositionAsync({
+    maxAge: 15000,
+    requiredAccuracy: Math.min(60, maxAcceptableAccuracyMeters),
+  }).catch(() => null);
+
+  if (!isAccurate(pos, Math.min(60, maxAcceptableAccuracyMeters))) {
+    pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      new Promise((resolve) => setTimeout(() => resolve(null), 4500)),
+    ]).catch(() => null);
+  }
 
   if (!isAccurate(pos)) {
     const balPos = await Promise.race([
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+      new Promise((resolve) => setTimeout(() => resolve(null), 3500)),
     ]).catch(() => null);
     if (isAccurate(balPos)) pos = balPos;
   }
@@ -318,7 +326,7 @@ export const getFreshDeviceCoords = async ({ maxAcceptableAccuracyMeters = 250 }
   if (!isAccurate(pos)) {
     const lastPos = await Location.getLastKnownPositionAsync({
       maxAge: 60000,
-      requiredAccuracy: 150,
+      requiredAccuracy: Math.min(150, maxAcceptableAccuracyMeters),
     }).catch(() => null);
     if (isAccurate(lastPos)) pos = lastPos;
   }
