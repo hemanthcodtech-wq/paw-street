@@ -10,10 +10,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { io } from 'socket.io-client';
+import { useAuth } from '../context/AuthContext';
 import { useOrder } from '../context/OrderContext';
 import { copyToClipboard } from '../utils/clipboard';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+
+const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
 
 const STATUS_BADGE = {
   placed: { label: 'ORDER PLACED', bg: '#FEF3C7', text: '#92400E' },
@@ -26,11 +30,13 @@ const STATUS_BADGE = {
   out_for_delivery: { label: 'OUT FOR DELIVERY', bg: '#EDE9FE', text: '#5B21B6' },
   arrived: { label: 'ARRIVED AT LOCATION', bg: '#DCFCE7', text: '#166534' },
   delivered: { label: 'DELIVERED', bg: '#DCFCE7', text: '#166534' },
+  completed: { label: 'DELIVERED', bg: '#DCFCE7', text: '#166534' },
   cancelled: { label: 'CANCELLED', bg: '#FEE2E2', text: '#991B1B' },
 };
 
 export default function MyOrdersScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const { orders, refreshOrders, walletBalance } = useOrder();
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -50,6 +56,38 @@ export default function MyOrdersScreen({ navigation }) {
     const unsub = navigation?.addListener?.('focus', load);
     return unsub;
   }, [navigation, load]);
+
+  const hasActiveOrders =
+    Array.isArray(orders) &&
+    orders.some((o) => {
+      const st = String(o?.status || 'placed').toLowerCase().replace(/\s+/g, '_');
+      return !['delivered', 'completed', 'cancelled'].includes(st);
+    });
+
+  // Real-time Socket.io + background refresh while orders are active so DELIVERED updates without manual pull
+  useEffect(() => {
+    if (!hasActiveOrders) return undefined;
+
+    const timer = setInterval(() => {
+      refreshOrders?.().catch(() => {});
+    }, 10000);
+
+    const uid = user?._id || user?.id;
+    let socket = null;
+    if (uid) {
+      socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+      socket.on('connect', () => socket.emit('join_user', String(uid)));
+      socket.emit('join_user', String(uid));
+      socket.on('order_status_changed', () => {
+        refreshOrders?.().catch(() => {});
+      });
+    }
+
+    return () => {
+      clearInterval(timer);
+      if (socket) socket.disconnect();
+    };
+  }, [hasActiveOrders, user?._id, user?.id, refreshOrders]);
 
   const handleCopyOrderId = async (code, key) => {
     const ok = await copyToClipboard(code);
@@ -120,13 +158,17 @@ export default function MyOrdersScreen({ navigation }) {
             const otp = ord.deliveryOtp || ord.otp || '';
             const payMethod = String(ord.payment?.method || 'RAZORPAY_ONLINE').toUpperCase();
 
+            const isDelivered = ['delivered', 'completed'].includes(stKey);
+            const isCancelled = stKey === 'cancelled';
+            const showTrackBtn = !isDelivered && !isCancelled;
+
             // Cancel is strictly allowed ONLY BEFORE rider assignment!
             const riderAssigned = Boolean(
               ord.assignedRider ||
               ord.assignedDeliveryBoyId ||
               ['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived'].includes(stKey)
             );
-            const canCancel = !riderAssigned && !['delivered', 'completed', 'cancelled'].includes(stKey);
+            const canCancel = !riderAssigned && !isDelivered && !isCancelled;
             const ordKey = String(ord._id || ord.orderId || ord.id);
             const displayOrderCode = String(ord.orderId || ord.id || '');
             const isCopied = copiedKey === ordKey;
@@ -203,26 +245,35 @@ export default function MyOrdersScreen({ navigation }) {
                   </View>
                 )}
 
-                <View style={styles.cardActionsRow}>
-                  <TouchableOpacity
-                    style={[styles.trackBtn, { flex: 1 }]}
-                    activeOpacity={0.85}
-                    onPress={() => navigation.navigate('OrderTracking', { order: ord })}
-                  >
-                    <Ionicons name="navigate" size={16} color="#0F172A" />
-                    <Text style={styles.trackBtnText}>Track Order</Text>
-                  </TouchableOpacity>
-                  {canCancel && (
-                    <TouchableOpacity
-                      style={styles.cancelBtn}
-                      activeOpacity={0.85}
-                      onPress={() => navigation.navigate('CancelOrder', { order: ord })}
-                    >
-                      <Ionicons name="close-circle-outline" size={16} color="#DC2626" />
-                      <Text style={styles.cancelBtnText}>Cancel</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
+                {isDelivered ? (
+                  <View style={styles.deliveredFooter}>
+                    <Ionicons name="checkmark-circle" size={18} color="#15803D" />
+                    <Text style={styles.deliveredFooterText}>Delivered Successfully</Text>
+                  </View>
+                ) : (showTrackBtn || canCancel) ? (
+                  <View style={styles.cardActionsRow}>
+                    {showTrackBtn && (
+                      <TouchableOpacity
+                        style={[styles.trackBtn, { flex: 1 }]}
+                        activeOpacity={0.85}
+                        onPress={() => navigation.navigate('OrderTracking', { order: ord })}
+                      >
+                        <Ionicons name="navigate" size={16} color="#0F172A" />
+                        <Text style={styles.trackBtnText}>Track Order</Text>
+                      </TouchableOpacity>
+                    )}
+                    {canCancel && (
+                      <TouchableOpacity
+                        style={styles.cancelBtn}
+                        activeOpacity={0.85}
+                        onPress={() => navigation.navigate('CancelOrder', { order: ord })}
+                      >
+                        <Ionicons name="close-circle-outline" size={16} color="#DC2626" />
+                        <Text style={styles.cancelBtnText}>Cancel</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ) : null}
               </View>
             );
           })
@@ -466,6 +517,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  deliveredFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  deliveredFooterText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#15803D',
   },
   trackBtn: {
     backgroundColor: '#FFB703',

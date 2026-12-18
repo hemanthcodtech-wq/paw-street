@@ -424,7 +424,7 @@ function buildTrackingMapHtml(initialPayload, riderUri = RIDER_MAP_AVATAR_URI, v
 </html>`;
 }
 
-export default function OrderTrackingScreen({ route }) {
+export default function OrderTrackingScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const { user, selectedLocation } = useAuth();
   const rawOrderParam = route?.params?.order || (route?.params?.orderId ? { _id: route.params.orderId, orderId: route.params.orderId } : {});
@@ -508,6 +508,9 @@ export default function OrderTrackingScreen({ route }) {
   const dbOrderId = order?._id || order?.id;
   const codeOrderId = order?.orderId || order?.id || 'ORDER';
   const statusLower = String(order?.status || 'placed').toLowerCase().replace(/\s+/g, '_');
+  const isDelivered = statusLower === 'delivered' || statusLower === 'completed';
+  const isCancelled = statusLower === 'cancelled';
+  const isClosedOrder = isDelivered || isCancelled;
   const isOutForDelivery = ['picked_up', 'out_for_delivery', 'arrived', 'delivered'].includes(statusLower);
   const isRiderAssigned = Boolean(
     order?.assignedRider ||
@@ -561,10 +564,10 @@ export default function OrderTrackingScreen({ route }) {
 
   useEffect(() => {
     fetchLatestOrder();
-    if (statusLower === 'delivered' || statusLower === 'cancelled') return;
+    if (isClosedOrder) return;
     const poll = setInterval(fetchLatestOrder, 5000);
     return () => clearInterval(poll);
-  }, [fetchLatestOrder, statusLower]);
+  }, [fetchLatestOrder, isClosedOrder]);
 
   useEffect(() => {
     if (!dbOrderId && (!codeOrderId || codeOrderId === 'ORDER')) return;
@@ -757,8 +760,8 @@ export default function OrderTrackingScreen({ route }) {
               <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
                 <Text style={[styles.orderCodeLabel, { marginTop: 0 }]} selectable>
                   Order #{codeOrderId}
-                  {roadDistanceKm != null ? ` • ${roadDistanceKm} km by road` : ''}
-                  {isRiderAssigned && captainCoords ? ` • ${captainSpeed} km/h` : ''}
+                  {!isClosedOrder && roadDistanceKm != null ? ` • ${roadDistanceKm} km by road` : ''}
+                  {!isClosedOrder && isRiderAssigned && captainCoords ? ` • ${captainSpeed} km/h` : ''}
                 </Text>
                 {!!codeOrderId && codeOrderId !== 'ORDER' && (
                   <TouchableOpacity
@@ -780,112 +783,139 @@ export default function OrderTrackingScreen({ route }) {
                 )}
               </View>
             </View>
-            <View style={[styles.liveBadge, !isRiderAssigned && { backgroundColor: '#FEF3C7' }]}>
-              <View style={[styles.liveDot, !isRiderAssigned && { backgroundColor: '#D97706' }]} />
-              <Text style={[styles.liveText, !isRiderAssigned && { color: '#92400E' }]}>
-                {statusLower === 'delivered' ? 'DONE' : statusLower === 'cancelled' ? 'CANCELLED' : isRiderAssigned ? 'LIVE' : 'ACTIVE'}
+            <View style={[styles.liveBadge, !isRiderAssigned && { backgroundColor: '#FEF3C7' }, isCancelled && { backgroundColor: '#FEE2E2' }]}>
+              <View style={[styles.liveDot, !isRiderAssigned && { backgroundColor: '#D97706' }, isCancelled && { backgroundColor: '#DC2626' }]} />
+              <Text style={[styles.liveText, !isRiderAssigned && { color: '#92400E' }, isCancelled && { color: '#991B1B' }]}>
+                {isDelivered ? 'DELIVERED' : isCancelled ? 'CANCELLED' : isRiderAssigned ? 'LIVE' : 'ACTIVE'}
               </Text>
             </View>
           </View>
 
-          {initialMapCenter && canRenderWebView && !mapLoadFailed && initialHtmlRef.current ? (
-            <View style={styles.mapWrap}>
-              <WebView
-                ref={webMapRef}
-                originWhitelist={['*']}
-                source={{ html: initialHtmlRef.current }}
-                style={styles.map}
-                javaScriptEnabled
-                domStorageEnabled
-                scrollEnabled={false}
-                nestedScrollEnabled
-                onLoadEnd={() => pushMapUpdate(true)}
-                onError={() => setMapLoadFailed(true)}
-                onMessage={(e) => {
-                  try {
-                    const msg = JSON.parse(e?.nativeEvent?.data || '{}');
-                    if (msg?.type === 'USER_PANNED') setUserZoomedOrPanned(true);
-                    if (msg?.type === 'MAP_READY') pushMapUpdate(true);
-                  } catch (_) {}
-                }}
+          {isClosedOrder ? (
+            <View style={[styles.closedSummaryCard, isCancelled && { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
+              <Ionicons
+                name={isDelivered ? 'checkmark-done-circle' : 'close-circle'}
+                size={46}
+                color={isDelivered ? '#16A34A' : '#DC2626'}
               />
-              <TouchableOpacity style={styles.recenterBtn} onPress={handleRecenter}>
-                <Ionicons name="locate" size={16} color="#0F172A" />
-                <Text style={styles.recenterText}>Recenter</Text>
-              </TouchableOpacity>
-            </View>
-          ) : initialMapCenter ? (
-            <View style={styles.mapFallbackCard}>
-              <Ionicons name="map-outline" size={28} color="#D97706" />
-              <Text style={styles.mapFallbackTitle}>Live Route Ready</Text>
-              <Text style={styles.mapFallbackSub}>
-                {riderPinCoords
-                  ? `Store / Rider: ${riderPinCoords.latitude.toFixed(4)}, ${riderPinCoords.longitude.toFixed(4)}`
-                  : `Delivery: ${initialMapCenter.latitude.toFixed(4)}, ${initialMapCenter.longitude.toFixed(4)}`}
+              <Text style={[styles.closedSummaryTitle, isCancelled && { color: '#991B1B' }]}>
+                {isDelivered ? 'Order Delivered!' : 'Order Cancelled'}
               </Text>
-              <TouchableOpacity style={styles.openMapFallbackBtn} onPress={openRiderInMaps}>
-                <Ionicons name="navigate" size={15} color="#0F172A" />
-                <Text style={styles.openMapFallbackText}>Open Live Map in Google Maps ↗</Text>
+              <Text style={styles.closedSummarySub}>
+                {isDelivered
+                  ? 'Your order has been safely delivered. Live tracking has ended.'
+                  : 'This order was cancelled. Live tracking is no longer active.'}
+              </Text>
+              <TouchableOpacity
+                style={styles.closedBackBtn}
+                onPress={() => (navigation?.canGoBack?.() ? navigation.goBack() : navigation?.navigate?.('MainTabs', { screen: 'OrdersTab' }))}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.closedBackBtnText}>Back to My Orders</Text>
               </TouchableOpacity>
             </View>
           ) : (
-            <Text style={styles.etaSub}>Fetching store & delivery coordinates...</Text>
-          )}
+            <>
+              {initialMapCenter && canRenderWebView && !mapLoadFailed && initialHtmlRef.current ? (
+                <View style={styles.mapWrap}>
+                  <WebView
+                    ref={webMapRef}
+                    originWhitelist={['*']}
+                    source={{ html: initialHtmlRef.current }}
+                    style={styles.map}
+                    javaScriptEnabled
+                    domStorageEnabled
+                    scrollEnabled={false}
+                    nestedScrollEnabled
+                    onLoadEnd={() => pushMapUpdate(true)}
+                    onError={() => setMapLoadFailed(true)}
+                    onMessage={(e) => {
+                      try {
+                        const msg = JSON.parse(e?.nativeEvent?.data || '{}');
+                        if (msg?.type === 'USER_PANNED') setUserZoomedOrPanned(true);
+                        if (msg?.type === 'MAP_READY') pushMapUpdate(true);
+                      } catch (_) {}
+                    }}
+                  />
+                  <TouchableOpacity style={styles.recenterBtn} onPress={handleRecenter}>
+                    <Ionicons name="locate" size={16} color="#0F172A" />
+                    <Text style={styles.recenterText}>Recenter</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : initialMapCenter ? (
+                <View style={styles.mapFallbackCard}>
+                  <Ionicons name="map-outline" size={28} color="#D97706" />
+                  <Text style={styles.mapFallbackTitle}>Live Route Ready</Text>
+                  <Text style={styles.mapFallbackSub}>
+                    {riderPinCoords
+                      ? `Store / Rider: ${riderPinCoords.latitude.toFixed(4)}, ${riderPinCoords.longitude.toFixed(4)}`
+                      : `Delivery: ${initialMapCenter.latitude.toFixed(4)}, ${initialMapCenter.longitude.toFixed(4)}`}
+                  </Text>
+                  <TouchableOpacity style={styles.openMapFallbackBtn} onPress={openRiderInMaps}>
+                    <Ionicons name="navigate" size={15} color="#0F172A" />
+                    <Text style={styles.openMapFallbackText}>Open Live Map in Google Maps ↗</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <Text style={styles.etaSub}>Fetching store &amp; delivery coordinates...</Text>
+              )}
 
-          {/* Pin Legend */}
-          {initialMapCenter && (
-            <View style={styles.legendRow}>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: '#059669' }]} />
-                <Text style={styles.legendText}>Store</Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: '#2563EB' }]} />
-                <Text style={styles.legendText}>Your Location</Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: '#FFB703' }]} />
-                <Text style={styles.legendText}>
-                  {isVanService
-                    ? (isRiderAssigned ? 'Pet Van (Live)' : 'Pet Van Pending')
-                    : (isRiderAssigned ? 'Rider (Live)' : 'Rider Pending')}
+              {/* Pin Legend */}
+              {initialMapCenter && (
+                <View style={styles.legendRow}>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: '#059669' }]} />
+                    <Text style={styles.legendText}>Store</Text>
+                  </View>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: '#2563EB' }]} />
+                    <Text style={styles.legendText}>Your Location</Text>
+                  </View>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: '#FFB703' }]} />
+                    <Text style={styles.legendText}>
+                      {isVanService
+                        ? (isRiderAssigned ? 'Pet Van (Live)' : 'Pet Van Pending')
+                        : (isRiderAssigned ? 'Rider (Live)' : 'Rider Pending')}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {initialMapCenter && (
+                <View style={styles.gpsMetaRow}>
+                  <Text style={styles.gpsMetaText}>
+                    {isRiderAssigned && captainCoords
+                      ? `GPS: ${captainCoords.latitude.toFixed(5)}, ${captainCoords.longitude.toFixed(5)}${lastUpdatedAt ? ` • ${new Date(lastUpdatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`
+                      : isRiderAssigned
+                        ? `${riderName} assigned • Awaiting rider GPS ping`
+                        : `Store: ${order?.store?.name || 'Partner Store'}`}
+                  </Text>
+                  <TouchableOpacity onPress={openRiderInMaps}>
+                    <Text style={styles.openMapsLink}>Open in Maps ↗</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {(!isRiderAssigned || !captainCoords) && (
+                <Text style={styles.etaSub}>
+                  {isRiderAssigned
+                    ? `${riderName} is assigned and live tracking begins automatically as their GPS updates.`
+                    : `Your order is active at ${order?.store?.name || 'the store'}. Live rider tracking starts as soon as a captain is assigned.`}
                 </Text>
-              </View>
-            </View>
-          )}
+              )}
 
-          {initialMapCenter && (
-            <View style={styles.gpsMetaRow}>
-              <Text style={styles.gpsMetaText}>
-                {isRiderAssigned && captainCoords
-                  ? `GPS: ${captainCoords.latitude.toFixed(5)}, ${captainCoords.longitude.toFixed(5)}${lastUpdatedAt ? ` • ${new Date(lastUpdatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`
-                  : isRiderAssigned
-                    ? `${riderName} assigned • Awaiting rider GPS ping`
-                    : `Store: ${order?.store?.name || 'Partner Store'}`}
-              </Text>
-              <TouchableOpacity onPress={openRiderInMaps}>
-                <Text style={styles.openMapsLink}>Open in Maps ↗</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {(!isRiderAssigned || !captainCoords) && (
-            <Text style={styles.etaSub}>
-              {isRiderAssigned
-                ? `${riderName} is assigned and live tracking begins automatically as their GPS updates.`
-                : `Your order is active at ${order?.store?.name || 'the store'}. Live rider tracking starts as soon as a captain is assigned.`}
-            </Text>
-          )}
-
-          {otpCode !== '----' && statusLower !== 'cancelled' && (
-            <View style={styles.otpBanner}>
-              <Text style={styles.otpLabel}>Fixed Delivery Verification OTP</Text>
-              <Text style={styles.otpValue}>{otpCode}</Text>
-            </View>
+              {otpCode !== '----' && (
+                <View style={styles.otpBanner}>
+                  <Text style={styles.otpLabel}>Fixed Delivery Verification OTP</Text>
+                  <Text style={styles.otpValue}>{otpCode}</Text>
+                </View>
+              )}
+            </>
           )}
         </View>
 
-        {isRiderAssigned && (
+        {isRiderAssigned && !isClosedOrder && (
           <View style={styles.riderCard}>
             <Image
               source={isVanService ? require('../../assets/van-map-pin.png') : require('../../assets/rider-avatar.jpg')}
@@ -1188,5 +1218,39 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.textMuted,
     marginTop: 4,
+  },
+  closedSummaryCard: {
+    backgroundColor: '#F0FDF4',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    padding: 24,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  closedSummaryTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#166534',
+    marginTop: 10,
+  },
+  closedSummarySub: {
+    fontSize: 12.5,
+    color: '#475569',
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  closedBackBtn: {
+    marginTop: 16,
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
+  closedBackBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

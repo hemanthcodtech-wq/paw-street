@@ -753,6 +753,9 @@ router.put('/:id/status', protect, async (req, res) => {
       if (order.orderId) {
         io.to(`order_${order.orderId}`).emit('order_status_changed', statusPayload);
       }
+      if (order.user) {
+        io.to(`user_${order.user.toString()}`).emit('order_status_changed', statusPayload);
+      }
     }
 
     // Dispatch status-specific notifications
@@ -1078,6 +1081,9 @@ const handleCancelOrder = async (req, res) => {
       io.to(`order_${order._id.toString()}`).emit('order_status_changed', statusPayload);
       if (order.orderId) {
         io.to(`order_${order.orderId}`).emit('order_status_changed', statusPayload);
+      }
+      if (order.user) {
+        io.to(`user_${order.user.toString()}`).emit('order_status_changed', statusPayload);
       }
     }
 
