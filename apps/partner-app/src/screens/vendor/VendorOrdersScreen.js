@@ -1,9 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
-  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -42,19 +40,21 @@ const isOrderAssigned = (order, raw) => {
   return Boolean(order?.riderId || order?.assignedDeliveryBoyId);
 };
 
-export default function VendorOrdersScreen() {
+export default function VendorOrdersScreen({ navigation, route }) {
   const {
     vendorOrders,
-    deliveryTeam,
     updateOrderStatus,
-    assignOrderToRider,
     refreshVendorData,
   } = useVendor();
 
   const [selectedFilter, setSelectedFilter] = useState('Pending Orders');
   const [refreshing, setRefreshing] = useState(false);
-  const [assignModalOrder, setAssignModalOrder] = useState(null);
-  const [assigningId, setAssigningId] = useState(null);
+
+  useEffect(() => {
+    if (route?.params?.focusTab) {
+      setSelectedFilter(route.params.focusTab);
+    }
+  }, [route?.params?.focusTab, route?.params?.assignedAt]);
 
   const pendingOrders = useMemo(
     () =>
@@ -153,28 +153,6 @@ export default function VendorOrdersScreen() {
         },
       ]
     );
-  };
-
-  const handleAssignRider = async (member) => {
-    if (!assignModalOrder || !member?._id) return;
-    setAssigningId(member._id);
-    try {
-      const ok = await assignOrderToRider(assignModalOrder.id, member._id);
-      if (ok) {
-        setAssignModalOrder(null);
-        setSelectedFilter('Assigned Orders');
-        Alert.alert(
-          'Rider Assigned',
-          `${member.name || 'Delivery partner'} has been assigned to order ${
-            assignModalOrder.orderNumber || assignModalOrder.id
-          }.`
-        );
-      } else {
-        Alert.alert('Assignment Failed', 'Could not assign this rider. Please try again.');
-      }
-    } finally {
-      setAssigningId(null);
-    }
   };
 
   const renderOrderCard = ({ item }) => {
@@ -279,7 +257,7 @@ export default function VendorOrdersScreen() {
           {!isPending && !isAssigned && !isDelivered && !isCancelled && (
             <TouchableOpacity
               style={styles.actionBtnDispatch}
-              onPress={() => setAssignModalOrder(item)}
+              onPress={() => navigation.navigate('AssignDeliveryFleet', { order: item })}
               activeOpacity={0.85}
             >
               <Ionicons name="bicycle" size={16} color={colors.white} />
@@ -405,75 +383,6 @@ export default function VendorOrdersScreen() {
           </View>
         }
       />
-
-      <Modal
-        visible={Boolean(assignModalOrder)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setAssignModalOrder(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View>
-                <Text style={styles.modalTitle}>Assign to Delivery Fleet</Text>
-                <Text style={styles.modalSubtitle}>
-                  Order {assignModalOrder?.orderNumber || assignModalOrder?.id}
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setAssignModalOrder(null)}>
-                <Ionicons name="close" size={24} color={colors.textPrimary} />
-              </TouchableOpacity>
-            </View>
-
-            {(!deliveryTeam || deliveryTeam.length === 0) ? (
-              <View style={styles.emptyFleetBox}>
-                <Ionicons name="bicycle-outline" size={38} color={colors.textSecondary} />
-                <Text style={styles.emptyFleetTitle}>No Delivery Partners Found</Text>
-                <Text style={styles.emptyFleetSub}>
-                  Add delivery partners in Store &gt; Delivery Fleet first so you can assign orders to them.
-                </Text>
-              </View>
-            ) : (
-              <FlatList
-                data={deliveryTeam}
-                keyExtractor={(m, idx) => String(m._id || idx)}
-                style={{ maxHeight: 340 }}
-                renderItem={({ item: member }) => {
-                  const busy = assigningId === member._id;
-                  return (
-                    <TouchableOpacity
-                      style={styles.fleetRow}
-                      onPress={() => handleAssignRider(member)}
-                      disabled={Boolean(assigningId)}
-                      activeOpacity={0.85}
-                    >
-                      <View style={styles.fleetAvatar}>
-                        <Ionicons name="bicycle" size={18} color={colors.delivery} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.fleetName}>
-                          {member.name || 'Delivery Partner'}
-                        </Text>
-                        <Text style={styles.fleetMeta}>
-                          {member.phone || 'No phone'} • {member.vehicleType || 'Two-Wheeler'}
-                        </Text>
-                      </View>
-                      {busy ? (
-                        <ActivityIndicator size="small" color={colors.delivery} />
-                      ) : (
-                        <View style={styles.fleetAssignPill}>
-                          <Text style={styles.fleetAssignPillText}>Assign</Text>
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                }}
-              />
-            )}
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -734,88 +643,5 @@ const styles = StyleSheet.create({
   emptySubtitle: {
     fontSize: 12,
     color: colors.textSecondary,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: colors.white,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 28,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  modalSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  fleetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: '#F9FAFB',
-    marginBottom: 8,
-  },
-  fleetAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#E0F2FE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fleetName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  fleetMeta: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  fleetAssignPill: {
-    backgroundColor: colors.delivery,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  fleetAssignPillText: {
-    color: colors.white,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  emptyFleetBox: {
-    alignItems: 'center',
-    paddingVertical: 24,
-    gap: 8,
-  },
-  emptyFleetTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  emptyFleetSub: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: 16,
   },
 });
