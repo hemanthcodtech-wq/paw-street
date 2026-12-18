@@ -153,14 +153,20 @@ export function DeliveryProvider({ children }) {
     const task = selectOrderForDelivery(poolItem);
     const token = await getToken();
     const targetId = task?._dbOrderId || task?.orderId;
-    if (token && targetId) {
-      await fetch(`${API_URL}/orders/${targetId}/status`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ status: 'accepted', notes: 'Delivery partner accepted the order and is heading to store.' })
-      }).catch(() => {});
-      await refreshDeliveryOrders();
+    if (!token || !targetId) {
+      throw new Error('Authentication session expired. Please sign in again.');
     }
+    const res = await fetch(`${API_URL}/orders/${targetId}/status`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ status: 'accepted', notes: 'Delivery partner accepted the order and is heading to store.' })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.success === false) {
+      throw new Error(data?.message || 'Unable to accept this order right now.');
+    }
+    await refreshDeliveryOrders();
+    return task;
   };
 
   const pickupOrder = async () => {

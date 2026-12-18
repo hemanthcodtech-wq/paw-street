@@ -34,7 +34,7 @@ try {
 export default function DeliveryDashboardScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { partnerUser, partnerToken, updatePartnerProfile, logoutPartner } = usePartnerAuth();
-  const { selectOrderForDelivery, refreshDeliveryOrders } = useDelivery();
+  const { selectOrderForDelivery, acceptOrder, refreshDeliveryOrders } = useDelivery();
   const { unreadCount, refreshNotifications } = usePartnerNotifications();
 
   const [activeView, setActiveView] = useState('orders'); // 'orders' | 'profile'
@@ -44,6 +44,7 @@ export default function DeliveryDashboardScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [acceptingId, setAcceptingId] = useState(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const seenOrderIds = useRef(new Set());
 
@@ -333,23 +334,35 @@ export default function DeliveryDashboardScreen({ navigation }) {
                         justifyContent: 'center',
                         gap: 6,
                         marginTop: 10,
+                        opacity: acceptingId === oid ? 0.7 : 1,
                       }}
+                      disabled={acceptingId === oid}
                       onPress={async () => {
                         const raw = String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase();
-                        if (raw === 'assigned_rider' || raw === 'placed') {
-                          await acceptOrder(order._assignment || order);
-                        } else {
-                          selectOrderForDelivery(order._assignment || order);
+                        setAcceptingId(oid);
+                        try {
+                          if (raw === 'assigned_rider' || raw === 'placed') {
+                            await acceptOrder(order._assignment || order);
+                            await fetchOrders();
+                          } else {
+                            selectOrderForDelivery(order._assignment || order);
+                          }
+                          refreshDeliveryOrders?.();
+                          navigation.navigate('ActiveDelivery');
+                        } catch (e) {
+                          Alert.alert('Accept Error', e?.message || 'Could not accept this order. Please try again.');
+                        } finally {
+                          setAcceptingId(null);
                         }
-                        refreshDeliveryOrders?.();
-                        navigation.navigate('ActiveDelivery');
                       }}
                     >
                       <Ionicons name="navigate" size={14} color="#FFF" />
                       <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>
-                        {['assigned_rider', 'placed'].includes(String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase())
-                          ? 'Accept Order'
-                          : 'Track & Deliver'}
+                        {acceptingId === oid
+                          ? 'Accepting...'
+                          : ['assigned_rider', 'placed'].includes(String(order.rawStatus || order.dbStatus || order.status || '').toLowerCase())
+                            ? 'Accept Order'
+                            : 'Track & Deliver'}
                       </Text>
                     </TouchableOpacity>
                   )}

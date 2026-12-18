@@ -14,7 +14,6 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
-import { useDelivery } from '../../context/DeliveryContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 
@@ -22,7 +21,6 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
 export default function DeliveryProfileScreen({ navigation }) {
   const { partnerUser, partnerToken, logoutPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
-  const { isDutyOnline, toggleDuty } = useDelivery();
 
   const [avatar, setAvatar] = useState(partnerUser?.avatar || '');
   const [uploading, setUploading] = useState(false);
@@ -109,24 +107,6 @@ export default function DeliveryProfileScreen({ navigation }) {
             <Text style={styles.name}>{partnerUser?.name || 'Delivery Captain'}</Text>
             <Text style={styles.role}>Delivery Captain</Text>
             <Text style={styles.tapHint}>Tap photo to upload profile image</Text>
-          </View>
-        </View>
-
-        {/* Duty Availability Toggle */}
-        <View style={styles.settingCard}>
-          <View style={styles.settingRow}>
-            <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={styles.settingTitle}>Duty Availability</Text>
-              <Text style={styles.settingSub}>
-                {isDutyOnline ? 'Online for assigned store deliveries' : 'Currently offline'}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.dutyBtn, isDutyOnline ? styles.dutyOnline : styles.dutyOffline]}
-              onPress={toggleDuty}
-            >
-              <Text style={styles.dutyBtnText}>{isDutyOnline ? 'ONLINE' : 'OFFLINE'}</Text>
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -248,21 +228,6 @@ const styles = StyleSheet.create({
   name: { fontSize: 18, fontWeight: '900', color: '#0F172A' },
   role: { fontSize: 13, fontWeight: '700', color: '#059669', marginTop: 2 },
   tapHint: { fontSize: 11, color: '#64748B', marginTop: 3 },
-  settingCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    marginBottom: 14,
-  },
-  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  settingTitle: { fontSize: 14.5, fontWeight: '800', color: '#0F172A' },
-  settingSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
-  dutyBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
-  dutyOnline: { backgroundColor: '#10B981' },
-  dutyOffline: { backgroundColor: '#94A3B8' },
-  dutyBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   detailsCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,

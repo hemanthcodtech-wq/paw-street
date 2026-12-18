@@ -5,6 +5,7 @@ import * as Location from 'expo-location';
 import { io } from 'socket.io-client';
 import { useDelivery } from '../../context/DeliveryContext';
 import { colors } from '../../theme/colors';
+import SafeScreen from '../../components/SafeScreen';
 import { startBackgroundLocationTracking, stopBackgroundLocationTracking } from '../../services/backgroundLocationService';
 
 const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
@@ -106,6 +107,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
 
   if (!activeTask) {
     return (
+      <SafeScreen backgroundColor={colors.background} edges={['top', 'bottom']}>
       <View style={styles.emptyContainer}>
         <Ionicons name="bicycle-outline" size={64} color={colors.textMuted} />
         <Text style={styles.emptyTitle}>No Active Delivery Trip</Text>
@@ -114,11 +116,12 @@ export default function ActiveDeliveryScreen({ navigation }) {
         </Text>
         <TouchableOpacity
           style={styles.goDashboardBtn}
-          onPress={() => navigation.navigate('DutyTab')}
+          onPress={() => navigation.navigate('MainTabs', { screen: 'DutyTab' })}
         >
           <Text style={styles.goDashboardText}>View Available Trips</Text>
         </TouchableOpacity>
       </View>
+      </SafeScreen>
     );
   }
 
@@ -147,7 +150,11 @@ export default function ActiveDeliveryScreen({ navigation }) {
       } else {
         stopBackgroundLocationTracking();
         Alert.alert('Trip Completed! 🎉', 'Order marked as Delivered successfully.');
-        navigation.navigate('DutyTab');
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate('MainTabs', { screen: 'DutyTab' });
+        }
       }
     } finally {
       setSubmitting(false);
@@ -155,12 +162,21 @@ export default function ActiveDeliveryScreen({ navigation }) {
   };
 
   return (
+    <SafeScreen backgroundColor={colors.background} edges={['top', 'bottom']}>
     <ScrollView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Active Delivery Trip</Text>
-          <Text style={styles.headerSubtitle}>Order {activeTask.orderId}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+          <TouchableOpacity
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'DutyTab' }))}
+            style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.surfaceBorder, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+          </TouchableOpacity>
+          <View>
+            <Text style={styles.headerTitle}>Active Delivery Trip</Text>
+            <Text style={styles.headerSubtitle}>Order {activeTask.orderId}</Text>
+          </View>
         </View>
         <View style={styles.payoutBadge}>
           <Text style={styles.payoutText}>{activeTask.estimatedFee}</Text>
@@ -379,6 +395,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
 
       <View style={{ height: 40 }} />
     </ScrollView>
+    </SafeScreen>
   );
 }
 
