@@ -30,7 +30,6 @@ export default function CheckoutScreen({ navigation }) {
   const { selectedLocation, updateLocation, user } = useAuth();
   const { placeOrder, walletBalance, refreshWallet } = useOrder();
 
-  const [paymentMethod, setPaymentMethod] = useState('online'); // online | cod
   const [useWallet, setUseWallet] = useState(false);
   const [addressLine, setAddressLine] = useState(
     selectedLocation?.formattedAddress || selectedLocation?.area || ''
@@ -206,7 +205,7 @@ export default function CheckoutScreen({ navigation }) {
     setLoading(true);
     try {
       let paymentProof = {};
-      if (paymentMethod === 'online' && remainingPayable > 0) {
+      if (remainingPayable > 0) {
         paymentProof = await collectRazorpayPayment({
           amount: remainingPayable,
           description: `PAWS NEAR Order (${cartItems.length} item${cartItems.length === 1 ? '' : 's'})`,
@@ -218,7 +217,7 @@ export default function CheckoutScreen({ navigation }) {
 
       const finalMethod = remainingPayable <= 0 && walletUsedAmount > 0
         ? 'WALLET'
-        : (paymentMethod === 'online' ? 'RAZORPAY_ONLINE' : 'COD');
+        : 'RAZORPAY_ONLINE';
 
       const order = await placeOrder({
         customerName: user?.name || 'Pet Parent',
@@ -376,33 +375,14 @@ export default function CheckoutScreen({ navigation }) {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
-            style={[styles.payOption, paymentMethod === 'online' && styles.payOptionActive]}
-            onPress={() => setPaymentMethod('online')}
-          >
+          <View style={[styles.payOption, styles.payOptionActive]}>
             <Ionicons name="qr-code" size={20} color={colors.primaryDark} />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={styles.payOptionTitle}>UPI, Cards & NetBanking (Razorpay)</Text>
-              <Text style={styles.payOptionSubtitle}>Instant 100% secure payment</Text>
+              <Text style={styles.payOptionSubtitle}>Instant 100% secure online payment</Text>
             </View>
-            {paymentMethod === 'online' && (
-              <Ionicons name="checkmark-circle" size={20} color={colors.primaryDark} />
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.payOption, paymentMethod === 'cod' && styles.payOptionActive]}
-            onPress={() => setPaymentMethod('cod')}
-          >
-            <Ionicons name="cash" size={20} color={colors.accent} />
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <Text style={styles.payOptionTitle}>Cash on Delivery (COD)</Text>
-              <Text style={styles.payOptionSubtitle}>Pay cash or scan QR upon rider arrival</Text>
-            </View>
-            {paymentMethod === 'cod' && (
-              <Ionicons name="checkmark-circle" size={20} color={colors.primaryDark} />
-            )}
-          </TouchableOpacity>
+            <Ionicons name="checkmark-circle" size={20} color={colors.primaryDark} />
+          </View>
         </View>
 
         {/* Delivery Captain Tip Section */}
@@ -536,9 +516,7 @@ export default function CheckoutScreen({ navigation }) {
               ? 'Placing Order...'
               : remainingPayable <= 0 && walletUsedAmount > 0
                 ? `Pay ₹${walletUsedAmount} via Wallet`
-                : paymentMethod === 'cod'
-                  ? `Place COD Order (₹${remainingPayable})`
-                  : `Pay Online (₹${remainingPayable})`}
+                : `Pay Online (₹${remainingPayable})`}
           </Text>
         </TouchableOpacity>
       </View>
