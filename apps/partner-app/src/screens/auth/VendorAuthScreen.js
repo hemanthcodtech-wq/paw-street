@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import { geocodeAddress, reverseGeocodeCoords, HYDERABAD_HUBS } from '../../services/geocoding';
+import { reverseGeocodeCoords, HYDERABAD_HUBS } from '../../services/geocoding';
 
 export default function VendorAuthScreen({ navigation }) {
   const { switchRole, loginPartner, registerPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
@@ -492,36 +492,6 @@ export default function VendorAuthScreen({ navigation }) {
     }
   };
 
-  const handleGeocodeStoreAddress = async () => {
-    const query = `${formData.address} ${formData.city} ${formData.pincode}`.trim();
-    if (!query) {
-      Alert.alert('Address Required', 'Please enter store address and city first.');
-      return;
-    }
-    setDetectingGps(true);
-    try {
-      const geo = await geocodeAddress(query);
-      if (geo) {
-        setFormData(prev => ({
-          ...prev,
-          lat: String(geo.lat),
-          lng: String(geo.lng),
-          address: geo.formattedAddress || prev.address,
-          city: geo.city || prev.city,
-          pincode: geo.pincode || prev.pincode,
-          gpsCaptured: true
-        }));
-        Alert.alert('Address Geocoded! 🎯', `Store location resolved to:\n${geo.formattedAddress}\n(${geo.lat}, ${geo.lng})`);
-      } else {
-        Alert.alert('Geocoding Notice', 'Could not resolve exact coordinates. Defaulted to Hyderabad center.');
-      }
-    } catch (e) {
-      Alert.alert('Geocoding Error', e.message);
-    } finally {
-      setDetectingGps(false);
-    }
-  };
-
   // Parse Google Maps URL and extract coordinates
   const extractCoordsFromMapsLink = (url) => {
     try {
@@ -597,9 +567,9 @@ export default function VendorAuthScreen({ navigation }) {
         pincode: geo.pincode || prev.pincode,
         gpsCaptured: true
       }));
+      setMapsLinkInput(trimmedLink);
       setDetectingGps(false);
       Alert.alert('Location Extracted! 🔗', `From Google Maps link:\n${geo.formattedAddress || geo.area}\n(${coords.lat}, ${coords.lng})`);
-      setMapsLinkInput(''); // Clear the input after successful extraction
     } catch (e) {
       setDetectingGps(false);
       Alert.alert('Reverse Geocoding Error', e.message || 'Could not get address details for these coordinates.');
@@ -1287,16 +1257,6 @@ export default function VendorAuthScreen({ navigation }) {
               </View>
             </View>
 
-            <TouchableOpacity
-              style={styles.geocodeBtn}
-              onPress={handleGeocodeStoreAddress}
-              disabled={detectingGps}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="search" size={15} color="#FB8500" />
-              <Text style={styles.geocodeBtnText}>🔍 Pin GPS from Address (Google Geocoding)</Text>
-            </TouchableOpacity>
-
             {renderMobileCustomFields('location')}
 
             {/* Section 6: Store Photographs & Branding */}
@@ -1746,23 +1706,6 @@ const styles = StyleSheet.create({
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     color: '#0F172A',
     fontWeight: '700',
-  },
-  geocodeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#FFF7ED',
-    borderWidth: 1,
-    borderColor: '#FED7AA',
-    borderRadius: 12,
-    paddingVertical: 9,
-    marginVertical: 6,
-  },
-  geocodeBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#C2410C',
   },
   mapsLinkContainer: {
     flexDirection: 'row',

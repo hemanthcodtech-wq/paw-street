@@ -400,55 +400,6 @@ export default function VendorOnboardingPage() {
     }
   };
 
-  // Forward geocoding from entered store address
-  const handleGeocodeAddress = async () => {
-    const fullQuery = `${formData.location.address || ''} ${formData.location.city || ''} ${formData.location.pincode || ''}`.trim();
-    if (!fullQuery) return;
-    setGpsLoading(true);
-    try {
-      const gUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(fullQuery)}&key=AIzaSyC1GuN_tIuHPzUkpD5B01icJTb96Tu49S0`;
-      const res = await fetch(gUrl);
-      const data = await res.json();
-      if (data.status === 'OK' && data.results?.[0]?.geometry?.location) {
-        const { lat, lng } = data.results[0].geometry.location;
-        setFormData(prev => ({
-          ...prev,
-          location: {
-            ...prev.location,
-            lat: Number(lat.toFixed(6)),
-            lng: Number(lng.toFixed(6))
-          }
-        }));
-        setGpsSuccess(true);
-        setGpsLoading(false);
-        return;
-      }
-    } catch (e) {
-      console.warn('Google geocode error:', e);
-    }
-
-    try {
-      const nUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(fullQuery)}&format=json&limit=1`;
-      const res = await fetch(nUrl, { headers: { 'User-Agent': 'PawNear/1.0' } });
-      const data = await res.json();
-      if (data && data[0]) {
-        setFormData(prev => ({
-          ...prev,
-          location: {
-            ...prev.location,
-            lat: Number(Number(data[0].lat).toFixed(6)),
-            lng: Number(Number(data[0].lon).toFixed(6))
-          }
-        }));
-        setGpsSuccess(true);
-      }
-    } catch (e) {
-      console.warn('Nominatim geocode error:', e);
-    } finally {
-      setGpsLoading(false);
-    }
-  };
-
   // Real-time GPS Location Trigger
   const handleCaptureGPS = () => {
     setGpsLoading(true);
@@ -1452,17 +1403,6 @@ export default function VendorOnboardingPage() {
                   />
                 </div>
 
-                <div className="sm:col-span-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleGeocodeAddress}
-                    disabled={gpsLoading}
-                    className="w-full py-2.5 px-4 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 shadow-2xs"
-                  >
-                    <MapPin className="w-4 h-4 text-amber-600" />
-                    <span>Pin Store Location on Map from Entered Address (Google Geocoding)</span>
-                  </button>
-                </div>
               </div>
 
               {renderCustomFields('location')}
