@@ -245,7 +245,11 @@ export default function VendorOrdersScreen({ navigation, route }) {
           </View>
           <View style={[styles.statusBadge, { backgroundColor: statusColors.bg }]}>
             <Text style={[styles.statusBadgeText, { color: statusColors.text }]}>
-              {item.status || 'Pending'}
+              {isDelivered && isVanOrder
+                ? 'Service Completed'
+                : isDelivered && isVetClinic
+                ? 'Visit Completed'
+                : item.status || 'Pending'}
             </Text>
           </View>
         </View>
@@ -366,11 +370,19 @@ export default function VendorOrdersScreen({ navigation, route }) {
               <Ionicons name="navigate-circle" size={16} color="#1D4ED8" />
               <Text style={styles.assignedInfoText}>
                 {raw === 'arrived'
-                  ? 'Rider arrived at customer location'
+                  ? isVanOrder
+                    ? 'Captain arrived at customer location for PetVan service'
+                    : 'Rider arrived at customer location'
                   : raw === 'out_for_delivery' || raw === 'picked_up'
-                  ? 'Rider picked up & out for delivery'
+                  ? isVanOrder
+                    ? 'Mobile Pet Van on the way to customer'
+                    : 'Rider picked up & out for delivery'
                   : raw === 'accepted'
-                  ? 'Rider accepted order'
+                  ? isVanOrder
+                    ? 'Captain accepted PetVan service'
+                    : 'Rider accepted order'
+                  : isVanOrder
+                  ? 'Assigned PetVan to captain • waiting for accept'
                   : 'Assigned to rider • waiting for accept'}
               </Text>
             </View>
@@ -395,7 +407,13 @@ export default function VendorOrdersScreen({ navigation, route }) {
           ) : isDelivered && (
             <View style={styles.deliveredFlag}>
               <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
-              <Text style={styles.deliveredFlagText}>Delivered &amp; Completed</Text>
+              <Text style={styles.deliveredFlagText}>
+                {isVanOrder
+                  ? 'PetVan Service Completed'
+                  : isVetClinic
+                  ? 'Appointment Completed'
+                  : 'Delivered & Completed'}
+              </Text>
             </View>
           )}
         </View>

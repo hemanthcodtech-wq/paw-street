@@ -333,7 +333,9 @@ export default function DeliveryDashboardScreen({ navigation }) {
                     <Text style={styles.orderId}>{order.orderId || `Order #${oid.slice(-6)}`}</Text>
                     <View style={styles.statusChip}>
                       <Text style={styles.statusChipText}>
-                        {String(order.status || 'Assigned').replace(/_/g, ' ').toUpperCase()}
+                        {isVanJob && isDelivered
+                          ? 'COMPLETED SERVICE'
+                          : String(order.status || 'Assigned').replace(/_/g, ' ').toUpperCase()}
                       </Text>
                     </View>
                   </View>

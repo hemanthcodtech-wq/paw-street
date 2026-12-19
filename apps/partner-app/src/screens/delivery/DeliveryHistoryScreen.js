@@ -39,7 +39,9 @@ export default function DeliveryHistoryScreen() {
       });
       const data = await res.json();
       const all = Array.isArray(data?.orders) ? data.orders : [];
-      const completed = all.filter((o) => (o.status || '').toLowerCase() === 'delivered');
+      const completed = all.filter((o) =>
+        ['delivered', 'completed'].includes((o.status || '').toLowerCase())
+      );
       setDeliveredOrders(completed);
     } catch (_) {
       setDeliveredOrders([]);
@@ -85,42 +87,64 @@ export default function DeliveryHistoryScreen() {
               </Text>
             </View>
           }
-          renderItem={({ item }) => (
-            <View style={styles.orderCard}>
-              <View style={styles.cardHeader}>
-                <View>
-                  <Text style={styles.orderId}>
-                    Order #{String(item._id || item.id).slice(-6).toUpperCase()}
-                  </Text>
-                  <Text style={styles.orderTime}>
-                    {item.updatedAt ? new Date(item.updatedAt).toLocaleString() : 'Delivered'}
-                  </Text>
+          renderItem={({ item }) => {
+            const isVan = Boolean(
+              item.isVanService ||
+                /^VAN-/i.test(String(item.orderId || '')) ||
+                item.orderType === 'pet_van' ||
+                /pet van/i.test(String(item.appointment?.serviceCategory || '')) ||
+                (Array.isArray(item.items) &&
+                  item.items.some((i) => /mobile pet van|pet van/i.test(String(i?.title || i?.name || ''))))
+            );
+            return (
+              <View style={styles.orderCard}>
+                <View style={styles.cardHeader}>
+                  <View>
+                    <Text style={styles.orderId}>
+                      {item.orderId || `Order #${String(item._id || item.id).slice(-6).toUpperCase()}`}
+                    </Text>
+                    <Text style={styles.orderTime}>
+                      {item.updatedAt
+                        ? new Date(item.updatedAt).toLocaleString()
+                        : isVan
+                        ? 'Service Completed'
+                        : 'Delivered'}
+                    </Text>
+                  </View>
+                  <View style={[styles.deliveredBadge, isVan && { backgroundColor: '#FEF3C7' }]}>
+                    <Text style={[styles.deliveredText, isVan && { color: '#B45309' }]}>
+                      {isVan ? 'Completed Service' : 'Delivered'}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.deliveredBadge}>
-                  <Text style={styles.deliveredText}>Delivered</Text>
-                </View>
-              </View>
 
-              {!!item.vendorName && (
+                {!!item.vendorName && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="storefront-outline" size={15} color={colors.vendor} />
+                    <Text style={styles.detailText}>{item.vendorName}</Text>
+                  </View>
+                )}
+
                 <View style={styles.detailRow}>
-                  <Ionicons name="storefront-outline" size={15} color={colors.vendor} />
-                  <Text style={styles.detailText}>{item.vendorName}</Text>
+                  <Ionicons name="location-outline" size={15} color={colors.delivery} />
+                  <Text style={styles.detailText} numberOfLines={2}>
+                    {item.shippingAddress?.street
+                      ? `${item.shippingAddress.street}, ${item.shippingAddress.city || ''}`
+                      : item.shippingAddress?.address || item.customerAddress || 'Customer Address'}
+                  </Text>
                 </View>
-              )}
 
-              <View style={styles.detailRow}>
-                <Ionicons name="location-outline" size={15} color={colors.delivery} />
-                <Text style={styles.detailText} numberOfLines={2}>
-                  {item.shippingAddress?.address || item.customerAddress || 'Customer Address'}
-                </Text>
+                <View style={styles.footerRow}>
+                  <Text style={styles.amountText}>
+                    ₹{item.pricing?.total ?? item.totalAmount ?? 0}
+                  </Text>
+                  <Text style={styles.paymentText}>
+                    {item.payment?.method || item.paymentMethod || 'Paid'}
+                  </Text>
+                </View>
               </View>
-
-              <View style={styles.footerRow}>
-                <Text style={styles.amountText}>₹{item.totalAmount || 0}</Text>
-                <Text style={styles.paymentText}>{item.paymentMethod || 'Paid'}</Text>
-              </View>
-            </View>
-          )}
+            );
+          }}
         />
       )}
     </SafeScreen>

@@ -36,6 +36,47 @@ const STATUS_BADGE = {
   cancelled: { label: 'CANCELLED', bg: '#FEE2E2', text: '#991B1B' },
 };
 
+const isPetVanOrder = (ord) => {
+  if (!ord) return false;
+  const idStr = String(ord.orderId || ord.id || '');
+  const typeStr = String(ord.orderType || '').toLowerCase();
+  const catStr = String(ord.appointment?.serviceCategory || '').toLowerCase();
+  return (
+    /^VAN-/i.test(idStr) ||
+    typeStr === 'pet_van' ||
+    /pet van/i.test(catStr) ||
+    (Array.isArray(ord.items) &&
+      ord.items.some((it) => /mobile pet van|pet van/i.test(String(it?.title || it?.name || ''))))
+  );
+};
+
+const isVetClinicAppointment = (ord) => {
+  if (!ord || isPetVanOrder(ord)) return false;
+  const typeStr = String(ord.orderType || '').toLowerCase();
+  const apptMode = String(ord.appointment?.mode || '').toLowerCase();
+  const apptCat = String(ord.appointment?.serviceCategory || '').toLowerCase();
+  const firstSvcMode = String(ord.items?.[0]?.serviceMode || '').toLowerCase();
+  if (
+    typeStr === 'vet_consultation' ||
+    typeStr === 'clinic_visit' ||
+    apptMode === 'vet_consultation' ||
+    apptMode === 'clinic_visit'
+  ) {
+    return true;
+  }
+  if (/vet|clinic|doctor|vaccin|consult/i.test(apptCat) && apptMode !== 'home_service' && !firstSvcMode.includes('at-home')) {
+    return true;
+  }
+  if (
+    firstSvcMode.includes('clinic') ||
+    (Array.isArray(ord.items) &&
+      ord.items.some((it) => /vet|clinic|doctor|vaccin|consult/i.test(String(it?.title || it?.name || ''))))
+  ) {
+    return true;
+  }
+  return false;
+};
+
 export default function MyOrdersScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -43,6 +84,7 @@ export default function MyOrdersScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState('');
+  const [activeFilter, setActiveFilter] = useState('orders'); // 'orders' | 'appointments'
 
   const load = useCallback(async () => {
     try {
@@ -164,7 +206,7 @@ export default function MyOrdersScreen({ navigation }) {
         <View style={styles.headerTopRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.headerTitle} numberOfLines={1}>My Orders</Text>
-            <Text style={styles.headerSub} numberOfLines={1}>Track Order ID, OTP &amp; live delivery</Text>
+            <Text style={styles.headerSub} numberOfLines={1}>Orders, PetVan Services &amp; Vet Appointments</Text>
           </View>
           <View style={styles.headerActions}>
             <TouchableOpacity style={styles.headerPill} onPress={() => navigation.navigate('Wallet')} activeOpacity={0.85}>
@@ -176,8 +218,45 @@ export default function MyOrdersScreen({ navigation }) {
             </TouchableOpacity>
           </View>
         </View>
+
+        <View style={styles.filterPillsRow}>
+          <TouchableOpacity
+            style={[styles.filterPill, activeFilter === 'orders' && styles.filterPillActive]}
+            onPress={() => setActiveFilter('orders')}
+            activeOpacity={0.85}
+          >
+            <Ionicons
+              name={activeFilter === 'orders' ? 'receipt' : 'receipt-outline'}
+              size={14}
+              color={activeFilter === 'orders' ? '#0F172A' : '#64748B'}
+            />
+            <Text style={[styles.filterPillText, activeFilter === 'orders' && styles.filterPillTextActive]}>
+              Orders
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.filterPill, activeFilter === 'appointments' && styles.filterPillActive]}
+            onPress={() => setActiveFilter('appointments')}
+            activeOpacity={0.85}
+          >
+            <Ionicons
+              name={activeFilter === 'appointments' ? 'medkit' : 'medkit-outline'}
+              size={14}
+              color={activeFilter === 'appointments' ? '#0F172A' : '#64748B'}
+            />
+            <Text style={[styles.filterPillText, activeFilter === 'appointments' && styles.filterPillTextActive]}>
+              Appointments
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
+      {(() => {
+        const filteredOrders = (orders || []).filter((ord) =>
+          activeFilter === 'appointments' ? isVetClinicAppointment(ord) : !isVetClinicAppointment(ord)
+        );
+        return (
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 110 + insets.bottom }]}
@@ -195,31 +274,56 @@ export default function MyOrdersScreen({ navigation }) {
       >
         {loading && (!orders || orders.length === 0) ? (
           <ActivityIndicator size="large" color={colors.primaryDark} style={{ marginTop: 48 }} />
-        ) : !orders || orders.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Ionicons name="receipt-outline" size={48} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>No Orders Yet</Text>
-            <Text style={styles.emptySub}>
-              Once you place a product or service order, it will appear here with a unique Order ID for live tracking.
-            </Text>
-            <TouchableOpacity
-              style={styles.shopBtn}
-              onPress={() => navigation.navigate('CatalogTab')}
-            >
-              <Text style={styles.shopBtnText}>Browse Shop →</Text>
-            </TouchableOpacity>
-          </View>
+        ) : filteredOrders.length === 0 ? (
+          activeFilter === 'appointments' ? (
+            <View style={styles.emptyBox}>
+              <Ionicons name="calendar-outline" size={48} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Appointments Yet</Text>
+              <Text style={styles.emptySub}>
+                Not yet booked. Once you book a Veterinary Clinic appointment, it will appear here.
+              </Text>
+              <TouchableOpacity
+                style={styles.shopBtn}
+                onPress={() => navigation.navigate('ServicesTab')}
+              >
+                <Text style={styles.shopBtnText}>Book Vet Clinic →</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.emptyBox}>
+              <Ionicons name="receipt-outline" size={48} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Orders Yet</Text>
+              <Text style={styles.emptySub}>
+                Once you place a product or PetVan service order, it will appear here with a unique Order ID for live tracking.
+              </Text>
+              <TouchableOpacity
+                style={styles.shopBtn}
+                onPress={() => navigation.navigate('CatalogTab')}
+              >
+                <Text style={styles.shopBtnText}>Browse Shop →</Text>
+              </TouchableOpacity>
+            </View>
+          )
         ) : (
-          orders.map((ord) => {
+          filteredOrders.map((ord) => {
             const stKey = String(ord.status || 'placed').toLowerCase().replace(/\s+/g, '_');
-            const badge = STATUS_BADGE[stKey] || STATUS_BADGE.placed;
+            const isVanService = isPetVanOrder(ord);
+            const isVetAppt = isVetClinicAppointment(ord);
+            const isDelivered = ['delivered', 'completed'].includes(stKey);
+            const isCancelled = stKey === 'cancelled';
+
+            let badge = STATUS_BADGE[stKey] || STATUS_BADGE.placed;
+            if (isDelivered && isVanService) {
+              badge = { label: 'COMPLETED SERVICE', bg: '#DCFCE7', text: '#166534' };
+            } else if (isDelivered && isVetAppt) {
+              badge = { label: 'VISIT COMPLETED', bg: '#DCFCE7', text: '#166534' };
+            }
+
             const itemsList = Array.isArray(ord.items) ? ord.items : [];
             const otp = ord.deliveryOtp || ord.otp || '';
             const payMethod = String(ord.payment?.method || 'RAZORPAY_ONLINE').toUpperCase();
 
-            const isDelivered = ['delivered', 'completed'].includes(stKey);
-            const isCancelled = stKey === 'cancelled';
-            const showTrackBtn = !isDelivered && !isCancelled;
+            const showTrackBtn = !isDelivered && !isCancelled && !isVetAppt;
 
             // Cancel is strictly allowed ONLY BEFORE rider assignment!
             const riderAssigned = Boolean(
@@ -262,6 +366,20 @@ export default function MyOrdersScreen({ navigation }) {
                     <Text style={[styles.statusBadgeText, { color: badge.text }]}>{badge.label}</Text>
                   </View>
                 </View>
+
+                {isVanService && (
+                  <View style={styles.vanServiceTypePill}>
+                    <Ionicons name="car-sport" size={14} color="#B45309" />
+                    <Text style={styles.vanServiceTypeText}>PetVan Service Booking</Text>
+                  </View>
+                )}
+
+                {isVetAppt && (
+                  <View style={styles.vetTypePill}>
+                    <Ionicons name="medkit" size={14} color="#1D4ED8" />
+                    <Text style={styles.vetTypeText}>Veterinary Clinic Appointment</Text>
+                  </View>
+                )}
 
                 {!!ord.store?.name && (
                   <View style={styles.storeRow}>
@@ -314,7 +432,7 @@ export default function MyOrdersScreen({ navigation }) {
                   <Text style={styles.totalText}>
                     Total: ₹{ord.total} ({payMethod === 'COD' ? 'Cash on Delivery' : payMethod === 'WALLET' ? 'Wallet Paid' : 'Online Paid'})
                   </Text>
-                  {otp && otp !== '----' && stKey !== 'delivered' && stKey !== 'cancelled' && (
+                  {!isVetAppt && otp && otp !== '----' && !isDelivered && !isCancelled && (
                     <View style={styles.otpPill}>
                       <Text style={styles.otpText}>OTP: {otp}</Text>
                     </View>
@@ -337,7 +455,13 @@ export default function MyOrdersScreen({ navigation }) {
                 {isDelivered ? (
                   <View style={styles.deliveredFooter}>
                     <Ionicons name="checkmark-circle" size={18} color="#15803D" />
-                    <Text style={styles.deliveredFooterText}>Delivered Successfully</Text>
+                    <Text style={styles.deliveredFooterText}>
+                      {isVanService
+                        ? 'Service Completed Successfully'
+                        : isVetAppt
+                        ? 'Appointment Completed'
+                        : 'Delivered Successfully'}
+                    </Text>
                   </View>
                 ) : (showTrackBtn || canCancel) ? (
                   <View style={styles.cardActionsRow}>
@@ -348,12 +472,14 @@ export default function MyOrdersScreen({ navigation }) {
                         onPress={() => navigation.navigate('OrderTracking', { order: ord })}
                       >
                         <Ionicons name="navigate" size={16} color="#0F172A" />
-                        <Text style={styles.trackBtnText}>Track Order</Text>
+                        <Text style={styles.trackBtnText}>
+                          {isVanService ? 'Track PetVan Live' : 'Track Order'}
+                        </Text>
                       </TouchableOpacity>
                     )}
                     {canCancel && (
                       <TouchableOpacity
-                        style={styles.cancelBtn}
+                        style={[styles.cancelBtn, !showTrackBtn && { flex: 1 }]}
                         activeOpacity={0.85}
                         onPress={() => navigation.navigate('CancelOrder', { order: ord })}
                       >
@@ -368,6 +494,8 @@ export default function MyOrdersScreen({ navigation }) {
           })
         )}
       </ScrollView>
+        );
+      })()}
     </SafeScreen>
   );
 }
@@ -426,6 +554,73 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  filterPillsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  filterPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  filterPillActive: {
+    backgroundColor: '#FFB703',
+    borderColor: '#FB8500',
+  },
+  filterPillText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#64748B',
+  },
+  filterPillTextActive: {
+    color: '#0F172A',
+  },
+  vanServiceTypePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  vanServiceTypeText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#B45309',
+  },
+  vetTypePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  vetTypeText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#1D4ED8',
   },
   scrollContent: {
     padding: 16,

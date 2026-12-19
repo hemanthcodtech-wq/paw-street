@@ -228,7 +228,9 @@ export function DeliveryProvider({ children }) {
           status: 'delivered',
           otp: cleanOtp,
           paymentCollectedMethod: paymentCollectedMethod === 'COD' ? 'COD' : 'ONLINE',
-          notes: `Delivered to customer with OTP verification (${paymentCollectedMethod === 'COD' ? 'Cash on Delivery' : 'Online Payment'}).`
+          notes: activeTask.isVanService
+            ? `Completed PetVan Service with customer OTP verification (${paymentCollectedMethod === 'COD' ? 'Cash on Delivery' : 'Online Payment'}).`
+            : `Delivered to customer with OTP verification (${paymentCollectedMethod === 'COD' ? 'Cash on Delivery' : 'Online Payment'}).`
         })
       });
       const data = await res.json();

@@ -787,6 +787,41 @@ router.put('/:id/status', protect, async (req, res) => {
         body: `Your delivery captain has arrived at your location for order ${order.orderId}.`,
         type: 'rider_arrived'
       }).catch(() => {});
+    } else if (normSt === 'delivered' || normSt === 'completed') {
+      const isVanServiceOrder =
+        /^VAN-/i.test(String(order.orderId || '')) ||
+        String(order.orderType || '').toLowerCase() === 'pet_van' ||
+        /pet van/i.test(String(order.appointment?.serviceCategory || '')) ||
+        (Array.isArray(order.items) && order.items.some((i) => /mobile pet van|pet van/i.test(String(i?.title || ''))));
+
+      if (resolvedVendorId) {
+        dispatchNotification({
+          io,
+          recipientRole: 'vendor',
+          vendorId: resolvedVendorId,
+          orderId: order._id,
+          orderCode: order.orderId,
+          title: isVanServiceOrder ? 'PetVan Service Completed' : 'Order Delivered',
+          body: isVanServiceOrder
+            ? `PetVan service ${order.orderId} has been marked Completed Service.`
+            : `Order ${order.orderId} has been delivered to customer.`,
+          type: isVanServiceOrder ? 'service_completed' : 'order_delivered',
+        }).catch(() => {});
+      }
+      dispatchNotification({
+        io,
+        recipientUserId: order.user || null,
+        recipientEmail: order.customerEmail || '',
+        recipientRole: 'customer',
+        vendorId: resolvedVendorId,
+        orderId: order._id,
+        orderCode: order.orderId,
+        title: isVanServiceOrder ? 'Completed Service' : 'Order Delivered',
+        body: isVanServiceOrder
+          ? `Your PetVan service (${order.orderId}) is completed! Thank you for choosing Paws Near.`
+          : `Your order ${order.orderId} has been delivered successfully!`,
+        type: isVanServiceOrder ? 'service_completed' : 'order_delivered',
+      }).catch(() => {});
     } else if (normSt === 'cancelled') {
       if (resolvedVendorId) {
         dispatchNotification({

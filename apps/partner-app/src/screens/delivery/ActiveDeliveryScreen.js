@@ -265,6 +265,8 @@ export default function ActiveDeliveryScreen({ navigation }) {
     );
   }
 
+  const isVanService = Boolean(activeTask.isVanService);
+
   const openStoreMaps = () => {
     const dest =
       activeTask?.storeLat && activeTask?.storeLng
@@ -290,7 +292,10 @@ export default function ActiveDeliveryScreen({ navigation }) {
       } else {
         stopBackgroundLocationTracking();
         hideFloatingTripOverlay().catch(() => {});
-        Alert.alert('Trip Completed! 🎉', 'Order marked as Delivered successfully.');
+        Alert.alert(
+          isVanService ? 'Service Completed! 🎉' : 'Trip Completed! 🎉',
+          isVanService ? 'PetVan service marked as Completed Service successfully.' : 'Order marked as Delivered successfully.'
+        );
         if (navigation.canGoBack()) {
           navigation.goBack();
         } else {
@@ -366,7 +371,9 @@ export default function ActiveDeliveryScreen({ navigation }) {
           <View style={styles.stepNumberBadge}>
             <Text style={styles.stepNum}>1</Text>
           </View>
-          <Text style={styles.stepTitle}>Pick Up Package from Store</Text>
+          <Text style={styles.stepTitle}>
+            {isVanService ? 'Prepare Mobile Pet Van' : 'Pick Up Package from Store'}
+          </Text>
         </View>
 
         <Text style={styles.nameText}>{activeTask.pickupStore}</Text>
@@ -389,7 +396,9 @@ export default function ActiveDeliveryScreen({ navigation }) {
             onPress={pickupOrder}
           >
             <Ionicons name="cube" size={16} color={colors.white} />
-            <Text style={styles.actionBtnText}>Picked Up &amp; Start to Deliver Location</Text>
+            <Text style={styles.actionBtnText}>
+              {isVanService ? 'Van Ready • Start to Customer Location' : 'Picked Up & Start to Deliver Location'}
+            </Text>
           </TouchableOpacity>
         ) : (
           <View style={styles.completedTag}>
@@ -405,7 +414,9 @@ export default function ActiveDeliveryScreen({ navigation }) {
           <View style={[styles.stepNumberBadge, { backgroundColor: colors.delivery }]}>
             <Text style={styles.stepNum}>2</Text>
           </View>
-          <Text style={styles.stepTitle}>Deliver to Pet Parent</Text>
+          <Text style={styles.stepTitle}>
+            {isVanService ? 'Reach Pet Parent & Complete Service' : 'Deliver to Pet Parent'}
+          </Text>
         </View>
 
         <View style={styles.customerRow}>
@@ -506,12 +517,16 @@ export default function ActiveDeliveryScreen({ navigation }) {
               )
             )}
 
-            {/* OTP & Finish Ride Form (Shown strictly after Arrived at Location) */}
+            {/* OTP & Completion Form (Shown strictly after Arrived at Location) */}
             <View style={styles.otpCard}>
-              <Text style={styles.otpHeading}>Customer Delivery OTP</Text>
+              <Text style={styles.otpHeading}>
+                {isVanService ? 'Customer Service OTP' : 'Customer Delivery OTP'}
+              </Text>
               <Text style={styles.otpHint}>
                 {activeTask.isCod && !codCollected
-                  ? 'Collect COD cash payment above first to unlock OTP & Finish Ride.'
+                  ? `Collect COD cash payment above first to unlock OTP & ${isVanService ? 'Completed Service' : 'Finish Ride'}.`
+                  : isVanService
+                  ? 'Ask customer for their 4-digit OTP on My Orders / Tracking screen to complete PetVan service'
                   : 'Ask customer for the 4-digit code shown on their My Orders / Tracking screen'}
               </Text>
               <TextInput
@@ -542,7 +557,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
               >
                 <Ionicons name="checkmark-done" size={18} color={colors.white} />
                 <Text style={styles.completeBtnText}>
-                  {submitting ? 'Completing...' : 'Finish Ride'}
+                  {submitting ? 'Completing...' : isVanService ? 'Completed Service' : 'Finish Ride'}
                 </Text>
               </TouchableOpacity>
             </View>
