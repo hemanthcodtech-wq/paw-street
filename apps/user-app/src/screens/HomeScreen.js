@@ -7,6 +7,7 @@ import { PET_CATEGORIES } from '../data/mockData';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
+import AnimatedAddButton from '../components/AnimatedAddButton';
 import LocationPinModal from '../components/LocationPinModal';
 import PetVanModal from '../components/PetVanModal';
 import LostPetSOSModal from '../components/LostPetSOSModal';
@@ -668,8 +669,10 @@ export default function HomeScreen({ navigation }) {
                         </View>
                       )}
                     </View>
-                    <TouchableOpacity
-                      style={styles.addCartBtn}
+                    <AnimatedAddButton
+                      variant="compact"
+                      label="+ ADD"
+                      addedLabel="✓ Added"
                       onPress={() => {
                         if (Array.isArray(prod.variants) && prod.variants.length > 0) {
                           navigation.navigate('ProductDetail', { product: prod });
@@ -677,9 +680,7 @@ export default function HomeScreen({ navigation }) {
                         }
                         addToCart(prod);
                       }}
-                    >
-                      <Text style={styles.addCartText}>+ ADD</Text>
-                    </TouchableOpacity>
+                    />
                   </View>
                 </TouchableOpacity>
               ))}

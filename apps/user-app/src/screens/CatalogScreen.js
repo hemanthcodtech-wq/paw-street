@@ -7,6 +7,8 @@ import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
+import AnimatedAddButton from '../components/AnimatedAddButton';
+import AnimatedStickyCartBar from '../components/AnimatedStickyCartBar';
 import { checkOtaUpdate } from '../utils/otaCheck';
 import {
   getWarmSnapshot,
@@ -583,15 +585,12 @@ export default function CatalogScreen({ navigation, route }) {
                           );
                         }
                         return (
-                          <TouchableOpacity
-                            style={styles.fullAddBtn}
+                          <AnimatedAddButton
+                            variant="full"
+                            label={qtyInCart > 0 ? `Added (${qtyInCart}) +` : 'Add to Cart'}
+                            addedLabel="Added ✓"
                             onPress={() => handleQuickAdd(item)}
-                          >
-                            <Ionicons name="cart-outline" size={13} color="#FFF" />
-                            <Text style={styles.fullAddText}>
-                              {qtyInCart > 0 ? `Added (${qtyInCart}) +` : 'Add to Cart'}
-                            </Text>
-                          </TouchableOpacity>
+                          />
                         );
                       })()
                     )}
@@ -662,23 +661,12 @@ export default function CatalogScreen({ navigation, route }) {
             </View>
           </TouchableOpacity>
         </Modal>
-        {/* Sticky Proceed to Checkout Bar when cart has items */}
-        {totalItemCount > 0 && (
-          <View style={styles.stickyCheckoutBar}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.stickyCheckoutCount}>{totalItemCount} item{totalItemCount > 1 ? 's' : ''} added</Text>
-              <Text style={styles.stickyCheckoutAmt}>Product Amount: ₹{subtotal}</Text>
-            </View>
-            <TouchableOpacity
-              style={styles.stickyCheckoutBtn}
-              onPress={() => navigation.navigate('Checkout')}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.stickyCheckoutBtnText}>Proceed to Checkout</Text>
-              <Ionicons name="arrow-forward" size={15} color="#FFF" />
-            </TouchableOpacity>
-          </View>
-        )}
+        {/* Animated Pop-Up Checkout Bar when cart has items */}
+        <AnimatedStickyCartBar
+          totalItemCount={totalItemCount}
+          subtotal={subtotal}
+          onPressCheckout={() => navigation.navigate('Checkout')}
+        />
       </View>
     </SafeScreen>
   );

@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View, Text, Platform, AppState, StatusBar as RNStatusBar } from 'react-native';
+import { Animated, StyleSheet, View, Text, Platform, AppState, StatusBar as RNStatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { AuthProvider } from './src/context/AuthContext';
@@ -52,15 +52,37 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 
 function GlobalToast() {
   const { toastMessage } = useCart();
+  const slideY = useRef(new Animated.Value(-24)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(0.9)).current;
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    slideY.setValue(-24);
+    opacity.setValue(0);
+    scale.setValue(0.9);
+    Animated.parallel([
+      Animated.spring(slideY, { toValue: 0, friction: 6, tension: 150, useNativeDriver: true }),
+      Animated.spring(scale, { toValue: 1, friction: 5, tension: 160, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
+    ]).start();
+  }, [toastMessage, slideY, opacity, scale]);
+
   if (!toastMessage) return null;
 
   return (
-    <View style={styles.toastContainer} pointerEvents="none">
+    <Animated.View
+      style={[
+        styles.toastContainer,
+        { opacity, transform: [{ translateY: slideY }, { scale }] },
+      ]}
+      pointerEvents="none"
+    >
       <View style={styles.toast}>
         <View style={styles.toastDot} />
         <Text style={styles.toastText}>{toastMessage}</Text>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

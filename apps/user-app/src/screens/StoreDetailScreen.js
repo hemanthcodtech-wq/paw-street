@@ -15,6 +15,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
+import AnimatedAddButton from '../components/AnimatedAddButton';
+import AnimatedStickyCartBar from '../components/AnimatedStickyCartBar';
 import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 
@@ -66,7 +68,7 @@ export default function StoreDetailScreen({ navigation, route }) {
   const storeId = String(route?.params?.storeId || initialStore?.id || initialStore?._id || '');
   const storeName = route?.params?.storeName || initialStore?.name || initialStore?.storeName || 'Pet Store';
 
-  const { addToCart, totalItemCount } = useCart();
+  const { addToCart, totalItemCount, subtotal } = useCart();
 
   const [storeInfo, setStoreInfo] = useState(initialStore);
   const [storeProducts, setStoreProducts] = useState([]);
@@ -422,12 +424,12 @@ export default function StoreDetailScreen({ navigation, route }) {
                           </View>
                         )}
                       </View>
-                      <TouchableOpacity
-                        style={styles.addBtn}
+                      <AnimatedAddButton
+                        variant="compact"
+                        label="+ ADD"
+                        addedLabel="✓ Added"
                         onPress={() => handleQuickAdd(item)}
-                      >
-                        <Text style={styles.addBtnText}>+ ADD</Text>
-                      </TouchableOpacity>
+                      />
                     </View>
                   </TouchableOpacity>
                 ))}
@@ -436,6 +438,12 @@ export default function StoreDetailScreen({ navigation, route }) {
           ))
         )}
       </ScrollView>
+
+      <AnimatedStickyCartBar
+        totalItemCount={totalItemCount}
+        subtotal={subtotal}
+        onPressCheckout={() => navigation.navigate('Checkout')}
+      />
 
       {/* Pack Size Variant Picker Modal */}
       <Modal

@@ -21,6 +21,7 @@ export function CartProvider({ children }) {
   const [billingMap, setBillingMap] = useState({ byVendorId: {}, byStoreName: {} });
   const [toastMessage, setToastMessage] = useState(null);
   const hydratedRef = useRef(false);
+  const toastTimerRef = useRef(null);
 
   // Hydrate persistent cart from AsyncStorage on app open so cart never disappears after exit
   useEffect(() => {
@@ -76,7 +77,8 @@ export function CartProvider({ children }) {
 
   const showToast = (msg) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2200);
   };
 
   const addToCart = (product, quantity = 1) => {
@@ -104,6 +106,9 @@ export function CartProvider({ children }) {
       }
       return [...prev, { ...normalized, quantity }];
     });
+    const itemLabel = String(normalized.name || 'Item').trim();
+    const shortLabel = itemLabel.length > 26 ? `${itemLabel.slice(0, 26)}…` : itemLabel;
+    showToast(`${shortLabel} added to cart 🐾`);
   };
 
   const removeFromCart = (productId) => {

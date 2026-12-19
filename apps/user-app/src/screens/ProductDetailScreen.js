@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import AnimatedAddButton from '../components/AnimatedAddButton';
 
 export default function ProductDetailScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
@@ -246,13 +247,18 @@ export default function ProductDetailScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity
-          style={[
-            styles.addToCartButton,
-            qtyInCart > 0 && !isOutOfStock && { backgroundColor: '#16A34A' },
-            isOutOfStock && { backgroundColor: '#94A3B8' }
-          ]}
+        <AnimatedAddButton
+          variant="cta"
           disabled={isOutOfStock}
+          isAdded={qtyInCart > 0}
+          label={
+            isOutOfStock
+              ? 'Out of Stock'
+              : qtyInCart > 0
+                ? `Proceed to Checkout • ₹${activePrice * qtyInCart}`
+                : `Add to Cart • ₹${activePrice}`
+          }
+          addedLabel={`Added ✓ • ₹${activePrice}`}
           onPress={() => {
             if (isOutOfStock) return;
             if (qtyInCart > 0) {
@@ -275,16 +281,7 @@ export default function ProductDetailScreen({ route, navigation }) {
               addToCart(product, 1);
             }
           }}
-        >
-          <Ionicons name={qtyInCart > 0 && !isOutOfStock ? 'arrow-forward-circle' : 'bag-add'} size={18} color="#FFF" />
-          <Text style={styles.addToCartText} numberOfLines={1}>
-            {isOutOfStock
-              ? 'Out of Stock'
-              : qtyInCart > 0
-                ? `Proceed to Checkout • ₹${activePrice * qtyInCart}`
-                : `Add to Cart • ₹${activePrice}`}
-          </Text>
-        </TouchableOpacity>
+        />
       </View>
     </View>
     </SafeScreen>
