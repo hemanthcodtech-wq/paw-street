@@ -12,7 +12,6 @@ import {
   Bell, 
   ExternalLink, 
   ShieldCheck, 
-  Sparkles,
   AlertCircle,
   TrendingUp,
   LogOut,
@@ -41,7 +40,6 @@ export default function AdminLayout({ children }) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [showDemoBar, setShowDemoBar] = useState(true);
   const [pendingPayoutsCount, setPendingPayoutsCount] = useState(0);
   const [payoutNotifs, setPayoutNotifs] = useState([]);
 
@@ -260,39 +258,6 @@ export default function AdminLayout({ children }) {
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-slate-900 flex flex-col font-sans selection:bg-[#FFB703] selection:text-slate-950">
       
-      {/* Top Demo Simulation Bar (Identical to Vendor Panel styling) */}
-      {showDemoBar && (
-        <div className="bg-slate-950 text-white text-xs px-3 sm:px-6 py-2 flex items-center justify-between gap-2 border-b border-slate-800/80 shadow-inner">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="flex items-center gap-1 bg-amber-400/15 text-amber-300 border border-amber-400/30 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0">
-              <Sparkles className="w-3 h-3 text-amber-400" />
-              <span>Admin Demo</span>
-            </span>
-            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs truncate">
-              <span className="text-slate-400 hidden xs:inline">Session:</span>
-              <span className="font-bold text-emerald-400 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                SUPER ADMIN ROOT ACCESS
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:flex items-center gap-1 text-[11px] text-slate-300">
-              <span>Audits Pending:</span>
-              <strong className="text-amber-400 font-bold">{totalAlertsCount}</strong>
-            </div>
-            <button
-              onClick={() => setShowDemoBar(false)}
-              className="text-slate-400 hover:text-slate-200 p-1 rounded-md hover:bg-slate-800/80 transition-colors"
-              aria-label="Dismiss banner"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Main Admin Header / Navbar (Clean White & Amber Theme) */}
       <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-0 z-30 shadow-xs">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
