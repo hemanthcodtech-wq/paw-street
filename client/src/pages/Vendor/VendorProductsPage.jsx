@@ -1063,9 +1063,9 @@ export default function VendorProductsPage() {
       featuresText: '',
       variants: [{ label: '', price: '' }],
       consultationContact: {
-        name: vendor?.storeName || '',
-        phone: vendor?.phone || '',
-        email: vendor?.email || ''
+        name: '',
+        phone: '',
+        email: ''
       },
       availableSlots: [
         { id: 'slot-1', fromTime: '09:00 AM', toTime: '10:00 AM', label: '09:00 AM - 10:00 AM' },
@@ -1122,8 +1122,8 @@ export default function VendorProductsPage() {
         : [{ label: '', price: '' }],
       consultationContact: {
         name: srv.consultationContact?.name || srv.name || '',
-        phone: srv.consultationContact?.phone || vendor?.phone || '',
-        email: srv.consultationContact?.email || vendor?.email || ''
+        phone: srv.consultationContact?.phone || '',
+        email: srv.consultationContact?.email || ''
       },
       availableSlots: Array.isArray(srv.availableSlots) && srv.availableSlots.length > 0
         ? srv.availableSlots
@@ -2748,7 +2748,7 @@ export default function VendorProductsPage() {
                         value={serviceFormData.consultationContact?.name || ''}
                         onChange={(e) => setServiceFormData((p) => ({
                           ...p,
-                          name: p.name || e.target.value,
+                          name: !editingService && (!p.name || p.name === p.consultationContact?.name) ? e.target.value : p.name,
                           consultationContact: { ...p.consultationContact, name: e.target.value }
                         }))}
                         placeholder="e.g. Dr. Ananya / CityCare Vet Clinic"

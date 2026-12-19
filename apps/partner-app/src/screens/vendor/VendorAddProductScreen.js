@@ -362,15 +362,15 @@ export default function VendorAddProductScreen({ navigation, route }) {
     return [{ label: '', price: '' }];
   });
 
-  // Veterinary Clinic Consultancy Contact & Slots
+  // Veterinary Clinic Consultancy Contact & Slots (never auto-fill store owner details)
   const [vetName, setVetName] = useState(
-    editingProduct?.consultationContact?.name || editingProduct?.name || partnerUser?.storeName || ''
+    editingProduct?.consultationContact?.name || editingProduct?.name || ''
   );
   const [vetPhone, setVetPhone] = useState(
-    editingProduct?.consultationContact?.phone || partnerUser?.phone || ''
+    editingProduct?.consultationContact?.phone || ''
   );
   const [vetEmail, setVetEmail] = useState(
-    editingProduct?.consultationContact?.email || partnerUser?.email || ''
+    editingProduct?.consultationContact?.email || ''
   );
   const [availableSlots, setAvailableSlots] = useState(
     Array.isArray(editingProduct?.availableSlots) && editingProduct.availableSlots.length > 0
