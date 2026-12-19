@@ -14,6 +14,7 @@ const { ensureUserDeliveryOtp } = require('../utils/deliveryPin');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const allowedRoles = ['customer', 'vendor', 'admin', 'delivery'];
+const AUTHORIZED_ADMIN_EMAIL = (process.env.AUTHORIZED_ADMIN_EMAIL || 'support@pawsnear.com').trim().toLowerCase();
 
 // Helper to generate JWT Token
 const generateToken = (id, role, email) => {
@@ -65,7 +66,7 @@ const ensurePlatformAccount = async (email, password, role) => {
   const isDemoLogin = password === 'pawnear_demo_pass';
   if (!user && isDemoLogin) {
     const defaults = {
-      admin: { name: 'PAW NEAR Administrator', phone: '+91 90000 00001' },
+      admin: { name: 'PAWS NEAR Administrator', phone: '+91 90000 00001' },
       vendor: { name: 'Vendor Store Manager', phone: '+91 90000 00002' },
       delivery: { name: 'Delivery Captain', phone: '+91 90000 00003' },
       customer: { name: 'Pet Parent', phone: '+91 90000 00004' }
@@ -304,7 +305,7 @@ router.post('/login', async (req, res) => {
     const requestedRole = allowedRoles.includes(role) ? role : null;
     const normalizedEmail = email.trim().toLowerCase();
 
-    if (requestedRole === 'admin' && normalizedEmail !== 'pawnear.support@gmail.com') {
+    if (requestedRole === 'admin' && normalizedEmail !== AUTHORIZED_ADMIN_EMAIL) {
       return res.status(403).json({
         success: false,
         message: 'Not an admin. Only authorized admin email can log in to the Admin Panel.'
@@ -734,9 +735,9 @@ router.get('/google/callback', async (req, res) => {
     const normalizedEmail = email.trim().toLowerCase();
     let user = await User.findOne({ email: normalizedEmail });
 
-    if (!user && normalizedEmail === 'pawnear.support@gmail.com') {
+    if (!user && normalizedEmail === AUTHORIZED_ADMIN_EMAIL) {
       user = await User.create({
-        name: 'PAW NEAR Administrator',
+        name: 'PAWS NEAR Administrator',
         email: normalizedEmail,
         password: Math.random().toString(36).slice(-10) + 'A1!',
         phone: '+91 90000 00001',
@@ -1166,9 +1167,9 @@ router.post('/forgot-password', async (req, res) => {
     const normalizedEmail = email.trim().toLowerCase();
     let user = await User.findOne({ email: normalizedEmail });
 
-    if (!user && normalizedEmail === 'pawnear.support@gmail.com') {
+    if (!user && normalizedEmail === AUTHORIZED_ADMIN_EMAIL) {
       user = await User.create({
-        name: 'PAW NEAR Administrator',
+        name: 'PAWS NEAR Administrator',
         email: normalizedEmail,
         password: Math.random().toString(36).slice(-10) + 'A1!',
         phone: '+91 90000 00001',
