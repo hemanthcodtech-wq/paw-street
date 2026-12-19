@@ -1,9 +1,14 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, Animated, TouchableOpacity, Image, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 
 export default function SplashScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const skipBottomOffset = Platform.OS === 'web'
+    ? 24
+    : Math.max(insets.bottom, 20) + 20;
   const progressAnim = useRef(new Animated.Value(0)).current;
 
   const navigateNext = async () => {
@@ -73,8 +78,9 @@ export default function SplashScreen({ navigation }) {
 
       {/* Skip button for instant testing */}
       <TouchableOpacity
-        style={styles.skipBtn}
+        style={[styles.skipBtn, { bottom: skipBottomOffset }]}
         onPress={navigateNext}
+        hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
       >
         <Text style={styles.skipText}>Skip Animation →</Text>
       </TouchableOpacity>
