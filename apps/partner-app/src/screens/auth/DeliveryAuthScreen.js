@@ -195,7 +195,7 @@ export default function DeliveryAuthScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor="#FAF7F2">
+    <SafeScreen backgroundColor="#FFFFFF">
       <KeyboardAvoidingView enabled={Platform.OS === 'ios'} style={{ flex: 1 }} behavior="padding">
       <ScrollView
         style={{ flex: 1 }}
@@ -365,7 +365,7 @@ export default function DeliveryAuthScreen({ navigation }) {
 const styles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
     padding: 18,
     justifyContent: 'center',
   },

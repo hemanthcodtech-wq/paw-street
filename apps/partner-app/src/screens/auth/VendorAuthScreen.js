@@ -709,7 +709,7 @@ export default function VendorAuthScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor="#FAF7F2">
+    <SafeScreen backgroundColor="#FFFFFF">
       <KeyboardAvoidingView 
         enabled={Platform.OS === 'ios'}
         behavior="padding"
@@ -1539,7 +1539,7 @@ export default function VendorAuthScreen({ navigation }) {
 const styles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
     padding: 18,
     justifyContent: 'center',
   },

@@ -573,7 +573,7 @@ export default function PartnerAuthScreen({ navigation }) {
 const styles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
     padding: 16,
     justifyContent: 'center',
   },

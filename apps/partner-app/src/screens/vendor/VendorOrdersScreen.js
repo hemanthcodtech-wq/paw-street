@@ -477,13 +477,13 @@ export default function VendorOrdersScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF9F2',
+    backgroundColor: '#FFFFFF',
   },
   headerBlock: {
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 12,
-    backgroundColor: '#FFF9F2',
+    backgroundColor: '#FFFFFF',
   },
   screenTitle: {
     fontSize: 22,

@@ -128,7 +128,7 @@ export default function DeliveryHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF7F2' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
   headerTitle: { fontSize: 22, fontWeight: '900', color: '#0F172A' },
   headerSubtitle: { fontSize: 13, color: '#64748B', marginTop: 2 },

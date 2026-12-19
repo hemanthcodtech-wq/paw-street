@@ -188,7 +188,7 @@ export default function DeliveryProfileScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF7F2' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   scrollContent: { padding: 16, paddingBottom: 110 },
   profileCard: {
     flexDirection: 'row',

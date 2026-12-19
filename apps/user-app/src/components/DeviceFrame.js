@@ -21,7 +21,7 @@ export default function DeviceFrame({ children, isDark = false }) {
         {/* Outer Titanium Bezel */}
         <View style={styles.outerBezel}>
           {/* Inner Screen Container */}
-          <View style={[styles.innerScreen, { backgroundColor: isDark ? '#0B0F19' : '#FAF7F2' }]}>
+          <View style={[styles.innerScreen, { backgroundColor: isDark ? '#0B0F19' : '#FFFFFF' }]}>
             
             {/* Top Phone Status Bar & Dynamic Island */}
             <View style={styles.statusBarContainer}>

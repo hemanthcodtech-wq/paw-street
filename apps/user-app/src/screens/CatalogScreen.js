@@ -876,7 +876,7 @@ const styles = StyleSheet.create({
   },
   rightContent: {
     flex: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
   },
   rightHeaderRow: {
     flexDirection: 'row',

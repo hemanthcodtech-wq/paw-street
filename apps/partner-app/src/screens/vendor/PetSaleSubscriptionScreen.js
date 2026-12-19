@@ -248,7 +248,7 @@ export default function PetSaleSubscriptionScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
   },
   header: {
     flexDirection: 'row',

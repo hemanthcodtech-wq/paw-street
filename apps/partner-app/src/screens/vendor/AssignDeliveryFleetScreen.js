@@ -136,7 +136,7 @@ export default function AssignDeliveryFleetScreen({ route, navigation }) {
       : order?.appointment?.scheduledSlot) || '';
 
   return (
-    <SafeScreen backgroundColor="#FFF9F2" edges={['top', 'bottom']}>
+    <SafeScreen backgroundColor="#FFFFFF" edges={['top', 'bottom']}>
       {/* Full-Page Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>

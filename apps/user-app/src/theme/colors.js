@@ -1,20 +1,20 @@
 export const colors = {
-  primary: '#FFB703',        // Warm Amber / Marigold
-  primaryDark: '#FB8500',    // Sunset Orange accent
-  primaryLight: '#FFF8E7',   // Cream tint
-  secondary: '#023047',      // Deep Navy
-  accent: '#2A9D8F',         // Mint Green / Success
+  primary: '#FFB703',        // Brand Logo Gold / Amber
+  primaryDark: '#FB8500',    // Brand Logo Warm Orange
+  primaryLight: '#FFF9E6',   // Soft Gold Wash
+  secondary: '#132028',      // Brand Logo Deep Charcoal
+  accent: '#16A34A',         // Fresh Green / Success
   danger: '#EF476F',         // Coral Red
-  warning: '#F4A261',        // Peach
-  background: '#FAF7F2',     // Warm off-white
-  surface: '#FFFFFF',        // Pure White card
-  surfaceSecondary: '#F1F5F9', // Light gray surface
-  textPrimary: '#0F172A',    // Slate 900
+  warning: '#F59E0B',        // Amber Warning
+  background: '#FFFFFF',     // Pure White Background (matches logo)
+  surface: '#FFFFFF',        // Pure White Card
+  surfaceSecondary: '#F8FAFC', // Light elevated gray surface
+  textPrimary: '#132028',    // Brand Charcoal Ink
   textSecondary: '#64748B',  // Slate 500
   textMuted: '#94A3B8',      // Slate 400
-  border: '#E2E8F0',         // Subtle border
-  borderLight: '#F1F5F9',    // Very light border
-  shadowColor: '#0F172A',
+  border: '#E2E8F0',         // Subtle crisp border
+  borderLight: '#E8EDF3',    // Clean border for white-on-white cards
+  shadowColor: '#132028',
   badge: '#DC2626',
   star: '#F59E0B'
 };

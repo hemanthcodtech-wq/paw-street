@@ -211,7 +211,7 @@ export default function RazorpayModalHost() {
               onLoadEnd={handleLoadEnd}
               onMessage={handleMessage}
               onShouldStartLoadWithRequest={handleNavIntercept}
-              style={{ flex: 1, backgroundColor: '#FAF7F2' }}
+              style={{ flex: 1, backgroundColor: '#FFFFFF' }}
             />
           </Animated.View>
 
@@ -236,7 +236,7 @@ export default function RazorpayModalHost() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
   },
   header: {
     flexDirection: 'row',
@@ -276,12 +276,12 @@ const styles = StyleSheet.create({
   webWrap: {
     flex: 1,
     position: 'relative',
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
   },
   loaderOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 10,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

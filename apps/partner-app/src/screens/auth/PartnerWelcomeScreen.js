@@ -6,7 +6,7 @@ import SafeScreen from '../../components/SafeScreen';
 
 export default function PartnerWelcomeScreen({ navigation }) {
   return (
-    <SafeScreen backgroundColor="#FAF7F2">
+    <SafeScreen backgroundColor="#FFFFFF">
       <ScrollView contentContainerStyle={styles.container}>
       {/* Logo at the top */}
       <View style={styles.logoContainer}>
@@ -67,7 +67,7 @@ export default function PartnerWelcomeScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
     padding: 22,
     justifyContent: 'center',
     alignItems: 'center',
