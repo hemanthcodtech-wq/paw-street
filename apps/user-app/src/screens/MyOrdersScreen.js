@@ -18,6 +18,7 @@ import { useOrder } from '../context/OrderContext';
 import { copyToClipboard } from '../utils/clipboard';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 const SOCKET_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api').replace(/\/api\/?$/, '');
 
@@ -201,8 +202,8 @@ export default function MyOrdersScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-      <View style={styles.header}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
+      <HeaderGradient style={styles.header}>
         <View style={styles.headerTopRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.headerTitle} numberOfLines={1}>My Orders</Text>
@@ -228,7 +229,7 @@ export default function MyOrdersScreen({ navigation }) {
             <Ionicons
               name={activeFilter === 'orders' ? 'receipt' : 'receipt-outline'}
               size={14}
-              color={activeFilter === 'orders' ? colors.headerBg : '#18242B'}
+              color={activeFilter === 'orders' ? colors.primary : '#18242B'}
             />
             <Text style={[styles.filterPillText, activeFilter === 'orders' && styles.filterPillTextActive]}>
               Orders
@@ -243,14 +244,14 @@ export default function MyOrdersScreen({ navigation }) {
             <Ionicons
               name={activeFilter === 'appointments' ? 'medkit' : 'medkit-outline'}
               size={14}
-              color={activeFilter === 'appointments' ? colors.headerBg : '#18242B'}
+              color={activeFilter === 'appointments' ? colors.primary : '#18242B'}
             />
             <Text style={[styles.filterPillText, activeFilter === 'appointments' && styles.filterPillTextActive]}>
               Appointments
             </Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </HeaderGradient>
 
       {(() => {
         const filteredOrders = (orders || []).filter((ord) =>
@@ -502,9 +503,7 @@ export default function MyOrdersScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   header: {
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

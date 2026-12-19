@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 import { collectRazorpayPayment } from '../utils/razorpayCheckout';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
@@ -465,10 +466,10 @@ export default function ServiceDetailScreen({ navigation, route }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg} edges={['top']}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
       <View style={styles.container}>
         {/* Header */}
-        <View style={styles.header}>
+        <HeaderGradient style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={20} color="#18242B" />
           </TouchableOpacity>
@@ -476,7 +477,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
             Service Details
           </Text>
           <View style={{ width: 38 }} />
-        </View>
+        </HeaderGradient>
 
         <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
           {/* Service Hero Image */}
@@ -943,9 +944,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

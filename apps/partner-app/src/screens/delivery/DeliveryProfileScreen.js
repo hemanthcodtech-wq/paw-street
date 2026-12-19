@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -105,11 +106,11 @@ export default function DeliveryProfileScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor={colors.headerBg}>
-      <View style={styles.topHeaderBand}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" rawTop>
+      <HeaderGradient style={styles.topHeaderBand}>
         <Text style={styles.topHeaderTitle}>Captain Profile</Text>
         <Text style={styles.topHeaderSubtitle}>Account details, store &amp; tip wallet</Text>
-      </View>
+      </HeaderGradient>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Profile Header with Photo Upload */}
         <View style={styles.profileCard}>
@@ -241,9 +242,7 @@ export default function DeliveryProfileScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   topHeaderBand: {
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

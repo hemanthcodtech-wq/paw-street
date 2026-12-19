@@ -7,6 +7,7 @@ import { useVendor } from '../../context/VendorContext';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import { checkOtaUpdate } from '../../utils/otaCheck';
 import {
   fetchPetSaleSubscriptionStatus,
@@ -457,10 +458,10 @@ export default function VendorProductsScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
       <View style={styles.container}>
       {/* Header */}
-      <View style={styles.header}>
+      <HeaderGradient style={styles.header}>
         <View style={{ flex: 1, marginRight: 8 }}>
           <Text style={styles.headerTitle} numberOfLines={1}>Inventory & Catalog</Text>
           <Text style={styles.headerSubtitle}>{products.length} SKUs in your store</Text>
@@ -469,10 +470,10 @@ export default function VendorProductsScreen({ navigation }) {
           style={styles.addBtn}
           onPress={openAddModal}
         >
-          <Ionicons name="add" size={15} color={colors.headerBg} />
+          <Ionicons name="add" size={15} color={colors.primary} />
           <Text style={styles.addBtnText}>{addBtnLabel}</Text>
         </TouchableOpacity>
-      </View>
+      </HeaderGradient>
 
       {/* Section Tabs */}
       <ScrollView
@@ -978,9 +979,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

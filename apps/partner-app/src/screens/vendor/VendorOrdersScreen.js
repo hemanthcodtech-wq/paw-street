@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import { useVendor } from '../../context/VendorContext';
 import { checkOtaUpdate } from '../../utils/otaCheck';
 
@@ -422,8 +423,8 @@ export default function VendorOrdersScreen({ navigation, route }) {
   };
 
   return (
-    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor={colors.headerBg}>
-      <View style={styles.headerBlock}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" rawTop>
+      <HeaderGradient style={styles.headerBlock}>
         <Text style={styles.screenTitle}>Order Fulfillment</Text>
         <Text style={styles.screenSubtitle}>
           Confirm pending orders and assign them to your delivery fleet
@@ -464,7 +465,7 @@ export default function VendorOrdersScreen({ navigation, route }) {
             );
           })}
         </ScrollView>
-      </View>
+      </HeaderGradient>
 
       <FlatList
         data={displayedOrders}
@@ -499,9 +500,7 @@ const styles = StyleSheet.create({
   },
   headerBlock: {
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
     marginBottom: 8,
@@ -544,7 +543,7 @@ const styles = StyleSheet.create({
     color: '#18242B',
   },
   filterPillTextActive: {
-    color: colors.headerBg,
+    color: colors.primary,
     fontWeight: '800',
   },
   listContent: {

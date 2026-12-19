@@ -6,6 +6,7 @@ import { useVendor } from '../../context/VendorContext';
 import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import { checkOtaUpdate } from '../../utils/otaCheck';
 
 const toLocalDayKey = (val) => {
@@ -65,9 +66,9 @@ export default function VendorDashboardScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
       {/* Top Header */}
-      <View style={styles.header}>
+      <HeaderGradient style={styles.header}>
         <View style={styles.storeInfo}>
           <Text style={styles.storeName} numberOfLines={1}>{partnerUser?.storeName || 'Pet Store'}</Text>
           <Text style={styles.ownerSubtitle} numberOfLines={1}>Logged in as {partnerUser?.ownerName || partnerUser?.name || 'Vendor'}</Text>
@@ -95,7 +96,7 @@ export default function VendorDashboardScreen({ navigation }) {
             )}
           </TouchableOpacity>
         </View>
-      </View>
+      </HeaderGradient>
 
       <ScrollView
         style={styles.container}
@@ -191,9 +192,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 16,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

@@ -6,6 +6,7 @@ import { useCart } from '../context/CartContext';
 import { PET_CATEGORIES } from '../data/mockData';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 import LocationPinModal from '../components/LocationPinModal';
 import PetVanModal from '../components/PetVanModal';
 import LostPetSOSModal from '../components/LostPetSOSModal';
@@ -218,7 +219,7 @@ export default function HomeScreen({ navigation }) {
   })();
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
       {/* Fresh Launch / On-Demand Location Pin Popup (only pops up automatically once if never saved) */}
       <LocationPinModal
         visible={(!authLoading && !hasPinnedLocation) || isLocationModalOpen}
@@ -241,8 +242,8 @@ export default function HomeScreen({ navigation }) {
         onClose={() => setIsRelocationModalOpen(false)}
       />
 
-      {/* Brand Yellow Top Header Band (Location + PawBot + Search Box) */}
-      <View style={styles.yellowHeaderBand}>
+      {/* Brand Pastel-Yellow Gradient Header Band (Location + PawBot + Search Box) */}
+      <HeaderGradient style={styles.yellowHeaderBand}>
         <View style={styles.topHeader}>
           <TouchableOpacity
             style={styles.locationWrapper}
@@ -267,7 +268,7 @@ export default function HomeScreen({ navigation }) {
             style={styles.aiChatButton}
             onPress={() => navigation.navigate('ChatBot')}
           >
-            <Ionicons name="sparkles" size={18} color={colors.headerBg} />
+            <Ionicons name="sparkles" size={18} color={colors.primary} />
             <Text style={styles.aiChatButtonText}>PawBot</Text>
           </TouchableOpacity>
         </View>
@@ -294,7 +295,7 @@ export default function HomeScreen({ navigation }) {
             </TouchableOpacity>
           )}
         </View>
-      </View>
+      </HeaderGradient>
 
       <ScrollView
         style={styles.container}
@@ -816,7 +817,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   yellowHeaderBand: {
-    backgroundColor: colors.headerBg,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

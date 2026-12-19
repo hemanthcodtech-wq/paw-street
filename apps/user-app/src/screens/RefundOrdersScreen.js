@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useOrder } from '../context/OrderContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 const STATUS_META = {
   refunded_to_wallet: { label: 'REFUNDED TO WALLET', bg: '#DCFCE7', text: '#166534' },
@@ -45,8 +46,8 @@ export default function RefundOrdersScreen({ navigation }) {
     .reduce((sum, r) => sum + Number(r.refundAmount || 0), 0);
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-      <View style={styles.header}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
           <Ionicons name="arrow-back" size={22} color="#18242B" />
         </TouchableOpacity>
@@ -58,7 +59,7 @@ export default function RefundOrdersScreen({ navigation }) {
           <Ionicons name="wallet" size={14} color="#0F172A" />
           <Text style={styles.walletBtnText}>₹{Number(walletBalance || 0).toLocaleString('en-IN')}</Text>
         </TouchableOpacity>
-      </View>
+      </HeaderGradient>
 
       <ScrollView
         style={{ flex: 1 }}
@@ -198,9 +199,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

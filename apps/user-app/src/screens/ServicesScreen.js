@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -169,13 +170,13 @@ export default function ServicesScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-      <View style={styles.header}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
+      <HeaderGradient style={styles.header}>
         <Text style={styles.headerTitle}>Our Services</Text>
         <Text style={styles.headerSubtitle}>
           Choose a service to browse verified vendors, packages & booking slots
         </Text>
-      </View>
+      </HeaderGradient>
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.scrollContent}
@@ -223,9 +224,7 @@ const styles = StyleSheet.create({
     paddingBottom: 110,
   },
   header: {
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 16,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

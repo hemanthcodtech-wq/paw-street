@@ -18,6 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 
 const API_URL = 'https://pawsnear.com/api';
 
@@ -232,8 +233,8 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-      <View style={styles.headerRow}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
+      <HeaderGradient style={styles.headerRow}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {navigation?.canGoBack?.() && (
             <TouchableOpacity onPress={() => navigation.goBack()} style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(24,36,43,0.12)', alignItems: 'center', justifyContent: 'center' }}>
@@ -257,10 +258,10 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
           }}
           activeOpacity={0.85}
         >
-          <Ionicons name="add" size={18} color={colors.headerBg} />
+          <Ionicons name="add" size={18} color={colors.primary} />
           <Text style={styles.addBtnText}>Add Fleet</Text>
         </TouchableOpacity>
-      </View>
+      </HeaderGradient>
 
       <ScrollView
         contentContainerStyle={styles.container}
@@ -368,9 +369,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

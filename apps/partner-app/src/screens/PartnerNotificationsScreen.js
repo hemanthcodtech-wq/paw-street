@@ -17,6 +17,7 @@ import { usePartnerAuth } from '../context/PartnerAuthContext';
 import { usePartnerNotifications } from '../context/PartnerNotificationContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -175,8 +176,8 @@ export default function PartnerNotificationsScreen({ navigation }) {
   const fallbackTab = isDelivery ? 'DutyTab' : 'VendorHomeTab';
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-      <View style={styles.header}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
           onPress={() => {
@@ -210,7 +211,7 @@ export default function PartnerNotificationsScreen({ navigation }) {
             <Text style={styles.clearAllText}>Clear All</Text>
           </TouchableOpacity>
         )}
-      </View>
+      </HeaderGradient>
 
       <ScrollView
         style={{ flex: 1 }}
@@ -270,9 +271,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

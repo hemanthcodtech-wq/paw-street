@@ -37,6 +37,7 @@ import NotificationsScreen from '../screens/NotificationsScreen';
 import WalletScreen from '../screens/WalletScreen';
 import RefundOrdersScreen from '../screens/RefundOrdersScreen';
 import FloatingNotificationBell from '../components/FloatingNotificationBell';
+import HeaderGradient from '../components/HeaderGradient';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -220,7 +221,8 @@ export default function AppNavigator() {
           options={{
             headerShown: true,
             title: 'Order Checkout',
-            headerStyle: { backgroundColor: colors.headerBg },
+            headerBackground: () => <HeaderGradient fill />,
+            headerStyle: { backgroundColor: 'transparent' },
             headerTintColor: colors.headerText,
             headerTitleStyle: { fontWeight: '900', color: colors.headerText },
             headerShadowVisible: false,
@@ -233,7 +235,8 @@ export default function AppNavigator() {
           options={{
             headerShown: true,
             title: 'Live Order Tracker',
-            headerStyle: { backgroundColor: colors.headerBg },
+            headerBackground: () => <HeaderGradient fill />,
+            headerStyle: { backgroundColor: 'transparent' },
             headerTintColor: colors.headerText,
             headerTitleStyle: { fontWeight: '900', color: colors.headerText },
             headerShadowVisible: false,
@@ -245,7 +248,8 @@ export default function AppNavigator() {
           options={{
             headerShown: true,
             title: 'Cancel & Refund Order',
-            headerStyle: { backgroundColor: colors.headerBg },
+            headerBackground: () => <HeaderGradient fill />,
+            headerStyle: { backgroundColor: 'transparent' },
             headerTintColor: colors.headerText,
             headerTitleStyle: { fontWeight: '900', color: colors.headerText },
             headerShadowVisible: false,

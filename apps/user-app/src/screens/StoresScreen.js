@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORES } from '../data/mockData';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 import { useAuth } from '../context/AuthContext';
 import { haversineDistanceKm } from '../services/geocoding';
 import { checkOtaUpdate } from '../utils/otaCheck';
@@ -86,9 +87,9 @@ export default function StoresScreen({ navigation }) {
   const displayStores = filterNearbyOnly ? nearbyStores : storesWithDistance;
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
       <View style={styles.container}>
-        <View style={styles.header}>
+        <HeaderGradient style={styles.header}>
           <View style={styles.headerTop}>
             <Text style={styles.headerTitle}>Pet Stores</Text>
             <TouchableOpacity style={styles.changeLocBtn} onPress={openLocationModal} activeOpacity={0.8}>
@@ -111,7 +112,7 @@ export default function StoresScreen({ navigation }) {
               onPress={() => setFilterNearbyOnly(false)}
               activeOpacity={0.85}
             >
-              <Ionicons name="storefront-outline" size={14} color={!filterNearbyOnly ? colors.headerBg : '#18242B'} />
+              <Ionicons name="storefront-outline" size={14} color={!filterNearbyOnly ? colors.primary : '#18242B'} />
               <Text style={[styles.modeTabText, !filterNearbyOnly && styles.modeTabTextActive]}>
                 All Stores ({storesWithDistance.length})
               </Text>
@@ -122,13 +123,13 @@ export default function StoresScreen({ navigation }) {
               onPress={() => setFilterNearbyOnly(true)}
               activeOpacity={0.85}
             >
-              <Ionicons name="navigate" size={13} color={filterNearbyOnly ? colors.headerBg : '#18242B'} />
+              <Ionicons name="navigate" size={13} color={filterNearbyOnly ? colors.primary : '#18242B'} />
               <Text style={[styles.modeTabText, filterNearbyOnly && styles.modeTabTextActive]}>
                 Nearby ({nearbyStores.length})
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </HeaderGradient>
 
         <FlatList
           data={displayStores}
@@ -246,9 +247,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   header: {
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 14,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

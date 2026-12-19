@@ -15,6 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 
 const API_URL = 'https://pawsnear.com/api';
 const CATEGORIES = ['Baths', 'Trims', 'Add-Ons', 'Grooming Packages', 'Body Oiling'];
@@ -258,8 +259,8 @@ export default function VendorPetVanScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
-      <View style={styles.header}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" rawTop edges={['bottom']}>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
@@ -271,7 +272,7 @@ export default function VendorPetVanScreen({ navigation }) {
             <Text style={styles.saveBtnText}>Save</Text>
           )}
         </TouchableOpacity>
-      </View>
+      </HeaderGradient>
 
       {loading ? (
         <ActivityIndicator size="large" color="#F59E0B" style={{ marginTop: 40 }} />
@@ -547,9 +548,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: '#FFB703',
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

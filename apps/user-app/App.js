@@ -65,13 +65,13 @@ function GlobalToast() {
 }
 
 export default function App() {
-  // Keep system status bar icons white & background matched to #18242B
+  // Keep system status bar transparent with crisp dark icons blending into the top gradient
   const syncStatusBarAppearance = () => {
     if (Platform.OS === 'web') return;
     try {
-      RNStatusBar.setBarStyle('light-content', true);
+      RNStatusBar.setBarStyle('dark-content', true);
       if (Platform.OS === 'android' && typeof RNStatusBar.setBackgroundColor === 'function') {
-        RNStatusBar.setBackgroundColor(colors.statusBarBg || '#18242B', true);
+        RNStatusBar.setBackgroundColor('transparent', true);
       }
     } catch (_) {}
   };
@@ -125,7 +125,7 @@ export default function App() {
                 <GlobalToast />
                 <BrandedAlertHost />
                 <RazorpayModalHost />
-                <StatusBar style="light" backgroundColor={colors.statusBarBg || '#18242B'} translucent />
+                <StatusBar style="dark" backgroundColor="transparent" translucent />
               </DeviceFrame>
             </OrderProvider>
           </CartProvider>

@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/geocoding';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
@@ -318,11 +319,11 @@ export default function VendorProfileScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-      <View style={styles.topHeaderBand}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
+      <HeaderGradient style={styles.topHeaderBand}>
         <Text style={styles.topHeaderTitle}>Store Profile</Text>
         <Text style={styles.topHeaderSubtitle}>{partnerUser?.storeName || 'Manage store details, billing & fleet'}</Text>
-      </View>
+      </HeaderGradient>
       <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         {/* Store Header */}
         <View style={styles.headerCard}>
@@ -671,9 +672,7 @@ export default function VendorProfileScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   topHeaderBand: {
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

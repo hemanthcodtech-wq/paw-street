@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useAuth } from '../context/AuthContext';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const BASE_HOST = API_URL.replace(/\/api\/?$/, '');
@@ -94,8 +95,8 @@ export default function MobilePetVanStoresScreen({ navigation }) {
   }, [fetchStores]);
 
   return (
-    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
-      <View style={styles.header}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" rawTop edges={['bottom']}>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
@@ -103,7 +104,7 @@ export default function MobilePetVanStoresScreen({ navigation }) {
           <Text style={styles.headerTitle}>🚐 Mobile Pet Van Stores</Text>
           <Text style={styles.headerSub}>Nearby verified stores offering doorstep AC Pet Van</Text>
         </View>
-      </View>
+      </HeaderGradient>
 
       {loading ? (
         <ActivityIndicator size="large" color="#F59E0B" style={{ marginTop: 48 }} />
@@ -178,9 +179,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: '#FFB703',
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

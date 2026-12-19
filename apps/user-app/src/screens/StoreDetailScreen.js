@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 
@@ -200,9 +201,9 @@ export default function StoreDetailScreen({ navigation, route }) {
   const isOpen = storeInfo?.isOnline !== false;
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg} edges={['top', 'bottom']}>
+    <SafeScreen backgroundColor={colors.background} rawTop edges={['bottom']}>
       {/* Sticky Top Header */}
-      <View style={styles.header}>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
@@ -238,7 +239,7 @@ export default function StoreDetailScreen({ navigation, route }) {
             </View>
           )}
         </TouchableOpacity>
-      </View>
+      </HeaderGradient>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -505,9 +506,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

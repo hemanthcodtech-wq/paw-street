@@ -15,6 +15,7 @@ import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import { haversineDistanceKm } from '../services/geocoding';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const SERVICES_CACHE_KEY = 'paw_services_cache';
@@ -307,14 +308,14 @@ export default function ServiceCategoryScreen({ navigation, route }) {
   const isBoarding = lowerCat.includes('board') || lowerCat.includes('hostel');
 
   return (
-    <SafeScreen style={styles.container} backgroundColor={colors.background} topColor={colors.headerBg} edges={['top', 'bottom']}>
+    <SafeScreen style={styles.container} backgroundColor={colors.background} rawTop edges={['bottom']}>
       {/* Top Header */}
-      <View style={styles.header}>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
         <View style={styles.headerIcon}>
-          <Ionicons name={theme.icon} size={18} color={colors.headerBg} />
+          <Ionicons name={theme.icon} size={18} color={colors.primary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle} numberOfLines={1}>
@@ -324,7 +325,7 @@ export default function ServiceCategoryScreen({ navigation, route }) {
             {theme.subtitle}
           </Text>
         </View>
-      </View>
+      </HeaderGradient>
 
       {/* Search Bar */}
       <View style={styles.searchWrap}>
@@ -500,9 +501,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
     gap: 10,

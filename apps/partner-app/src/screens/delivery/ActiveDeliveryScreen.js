@@ -7,6 +7,7 @@ import { io } from 'socket.io-client';
 import { useDelivery } from '../../context/DeliveryContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import BackgroundGpsDisclosureModal from '../../components/BackgroundGpsDisclosureModal';
 import {
   startBackgroundLocationTracking,
@@ -308,9 +309,9 @@ export default function ActiveDeliveryScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg} edges={['top', 'bottom']}>
+    <SafeScreen backgroundColor={colors.background} rawTop edges={['bottom']}>
       {/* Header */}
-      <View style={styles.header}>
+      <HeaderGradient style={styles.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
           <TouchableOpacity
             onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'DutyTab' }))}
@@ -326,7 +327,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
         <View style={styles.payoutBadge}>
           <Text style={styles.payoutText}>{activeTask.estimatedFee}</Text>
         </View>
-      </View>
+      </HeaderGradient>
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
 
       {(activeTask.isVanService || !!activeTask.scheduledSlot) && (
@@ -612,9 +613,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
@@ -639,7 +638,7 @@ const styles = StyleSheet.create({
   payoutText: {
     fontSize: 13,
     fontWeight: '900',
-    color: colors.headerBg,
+    color: colors.primary,
   },
   vanScheduleCard: {
     flexDirection: 'row',

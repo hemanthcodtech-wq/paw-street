@@ -22,6 +22,7 @@ import { useDelivery } from '../../context/DeliveryContext';
 import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import BackgroundGpsDisclosureModal from '../../components/BackgroundGpsDisclosureModal';
 import {
   startBackgroundLocationTracking,
@@ -209,9 +210,9 @@ export default function DeliveryDashboardScreen({ navigation }) {
   });
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
       {/* Clean Top Header (No Hamburger / No Sidebar) */}
-      <View style={styles.header}>
+      <HeaderGradient style={styles.header}>
         <View style={{ flex: 1, paddingRight: 10 }}>
           <Text style={styles.headerTitle} numberOfLines={1}>
             Assigned Deliveries
@@ -244,7 +245,7 @@ export default function DeliveryDashboardScreen({ navigation }) {
             )}
           </TouchableOpacity>
         </View>
-      </View>
+      </HeaderGradient>
 
       {activeView === 'profile' ? (
         <ScrollView contentContainerStyle={[styles.body, { paddingBottom: Math.max(insets.bottom + 90, 110) }]}>
@@ -459,9 +460,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },
@@ -484,7 +483,7 @@ const styles = StyleSheet.create({
   filterPill: { flex: 1, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.surfaceBorder, alignItems: 'center' },
   filterPillActive: { backgroundColor: '#18242B', borderColor: '#18242B' },
   filterText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
-  filterTextActive: { color: colors.headerBg },
+  filterTextActive: { color: colors.primary },
   emptyCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: colors.surfaceBorder },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginTop: 10 },
   emptySub: { fontSize: 13, color: colors.textSecondary, textAlign: 'center', marginTop: 4 },

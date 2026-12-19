@@ -21,6 +21,7 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/geocoding';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import {
   fetchPetSaleSubscriptionStatus,
   formatSubDate,
@@ -913,8 +914,8 @@ export default function VendorAddProductScreen({ navigation, route }) {
         : 'Post Product to Store';
 
   return (
-    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
-      <View style={styles.header}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" rawTop edges={['bottom']}>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={22} color="#18242B" />
         </TouchableOpacity>
@@ -928,7 +929,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
         ) : (
           <View style={{ width: 40 }} />
         )}
-      </View>
+      </HeaderGradient>
 
       <KeyboardAvoidingView
         enabled={Platform.OS === 'ios'}
@@ -2048,9 +2049,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: '#FFB703',
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

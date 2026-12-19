@@ -54,9 +54,9 @@ export default function App() {
   const syncStatusBarAppearance = () => {
     if (Platform.OS === 'web') return;
     try {
-      RNStatusBar.setBarStyle('light-content', true);
+      RNStatusBar.setBarStyle('dark-content', true);
       if (Platform.OS === 'android' && typeof RNStatusBar.setBackgroundColor === 'function') {
-        RNStatusBar.setBackgroundColor(colors.statusBarBg || '#18242B', true);
+        RNStatusBar.setBackgroundColor('transparent', true);
       }
     } catch (_) {}
   };
@@ -102,7 +102,7 @@ export default function App() {
                 <PartnerNavigator />
                 <RazorpayModalHost />
                 <BrandedAlertHost />
-                <StatusBar style="light" backgroundColor={colors.statusBarBg || '#18242B'} translucent />
+                <StatusBar style="dark" backgroundColor="transparent" translucent />
               </DeviceFrame>
             </DeliveryProvider>
           </VendorProvider>

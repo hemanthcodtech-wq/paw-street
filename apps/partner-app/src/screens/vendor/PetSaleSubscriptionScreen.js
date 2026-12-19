@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { usePartnerNotifications } from '../../context/PartnerNotificationContext';
 import {
@@ -90,8 +91,8 @@ export default function PetSaleSubscriptionScreen({ navigation, route }) {
   };
 
   return (
-    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
-      <View style={styles.header}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" rawTop edges={['bottom']}>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
           <Ionicons name="arrow-back" size={22} color="#18242B" />
         </TouchableOpacity>
@@ -101,7 +102,7 @@ export default function PetSaleSubscriptionScreen({ navigation, route }) {
             Choose an Admin plan to list & sell pets
           </Text>
         </View>
-      </View>
+      </HeaderGradient>
 
       <ScrollView
         style={{ flex: 1 }}
@@ -255,9 +256,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: '#FFB703',
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

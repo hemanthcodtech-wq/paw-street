@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 export default function CartScreen({ navigation }) {
   const {
@@ -51,14 +52,14 @@ export default function CartScreen({ navigation }) {
 
   if (cartItems.length === 0) {
     return (
-      <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-        <View style={styles.header}>
+      <SafeScreen backgroundColor={colors.background} rawTop>
+        <HeaderGradient style={styles.header}>
           <Text style={styles.headerTitle}>Your Cart (0)</Text>
           <View style={styles.deliveryBadge}>
-            <Ionicons name="flash" size={12} color={colors.headerBg} />
+            <Ionicons name="flash" size={12} color={colors.primary} />
             <Text style={styles.deliveryBadgeText}>15-20 MINS</Text>
           </View>
-        </View>
+        </HeaderGradient>
         <View style={styles.emptyContainer}>
           <View style={styles.emptyCircle}>
             <Ionicons name="bag-handle-outline" size={48} color={colors.primaryDark} />
@@ -77,15 +78,15 @@ export default function CartScreen({ navigation }) {
   }
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
       <View style={styles.container}>
-      <View style={styles.header}>
+      <HeaderGradient style={styles.header}>
         <Text style={styles.headerTitle}>Your Cart ({cartItems.length})</Text>
         <View style={styles.deliveryBadge}>
-          <Ionicons name="flash" size={12} color={colors.headerBg} />
+          <Ionicons name="flash" size={12} color={colors.primary} />
           <Text style={styles.deliveryBadgeText}>15-20 MINS</Text>
         </View>
-      </View>
+      </HeaderGradient>
 
       <FlatList
         data={cartItems}
@@ -253,9 +254,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

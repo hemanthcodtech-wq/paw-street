@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 const formatTime = () => {
   const d = new Date();
@@ -254,10 +255,10 @@ export default function ChatBotScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
+    <SafeScreen backgroundColor="#FFFFFF" rawTop edges={['bottom']}>
       <View style={styles.container}>
         {/* Header */}
-        <View style={styles.header}>
+        <HeaderGradient style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
             <Ionicons name="chevron-back" size={22} color="#18242B" />
           </TouchableOpacity>
@@ -274,7 +275,7 @@ export default function ChatBotScreen({ navigation }) {
           >
             <Text style={styles.headerActionText}>{ended ? 'Start New' : 'End Chat'}</Text>
           </TouchableOpacity>
-        </View>
+        </HeaderGradient>
 
         {/* Chat Stream */}
         <FlatList
@@ -374,9 +375,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: '#FFB703',
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
     gap: 10,

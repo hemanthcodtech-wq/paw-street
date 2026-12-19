@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 
 const INSTANT_VENDOR_FALLBACK = {
   vendor_terms: [
@@ -61,8 +62,8 @@ export default function VendorLegalScreen({ route, navigation }) {
   }, [type]);
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-      <View style={styles.header}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
@@ -73,7 +74,7 @@ export default function VendorLegalScreen({ route, navigation }) {
               ? 'Vendor Refund Policy'
               : 'Vendor Privacy Policy'}
         </Text>
-      </View>
+      </HeaderGradient>
 
       {loading ? (
         <ActivityIndicator size="large" color={colors.primaryDark} style={{ marginTop: 60 }} />
@@ -96,9 +97,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
     gap: 12,

@@ -12,6 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -56,11 +57,11 @@ export default function DeliveryHistoryScreen() {
   }, [fetchDelivered]);
 
   return (
-    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor={colors.headerBg}>
-      <View style={styles.header}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" rawTop>
+      <HeaderGradient style={styles.header}>
         <Text style={styles.headerTitle}>Delivered Orders</Text>
         <Text style={styles.headerSubtitle}>Your completed store deliveries</Text>
-      </View>
+      </HeaderGradient>
 
       {loading ? (
         <ActivityIndicator size="large" color={colors.delivery} style={{ marginTop: 48 }} />
@@ -154,9 +155,7 @@ export default function DeliveryHistoryScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 16,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

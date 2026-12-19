@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SafeScreen from '../../components/SafeScreen';
+import HeaderGradient from '../../components/HeaderGradient';
 import { useVendor } from '../../context/VendorContext';
 import { colors } from '../../theme/colors';
 
@@ -136,9 +137,9 @@ export default function AssignDeliveryFleetScreen({ route, navigation }) {
       : order?.appointment?.scheduledSlot) || '';
 
   return (
-    <SafeScreen backgroundColor="#FFFFFF" topColor={colors.headerBg} edges={['top', 'bottom']}>
+    <SafeScreen backgroundColor="#FFFFFF" rawTop edges={['bottom']}>
       {/* Full-Page Header */}
-      <View style={styles.header}>
+      <HeaderGradient style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
           <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
@@ -150,7 +151,7 @@ export default function AssignDeliveryFleetScreen({ route, navigation }) {
             Order {orderCode} • ₹{orderTotal} • {order?.customerName || 'Customer'}
           </Text>
         </View>
-      </View>
+      </HeaderGradient>
 
       {!!scheduledTiming && (
         <View style={styles.scheduleStrip}>
@@ -288,9 +289,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: colors.headerBg,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
   },

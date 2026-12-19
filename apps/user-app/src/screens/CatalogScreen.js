@@ -6,6 +6,7 @@ import { PET_CATEGORIES } from '../data/mockData';
 import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 import { checkOtaUpdate } from '../utils/otaCheck';
 import {
   getWarmSnapshot,
@@ -272,10 +273,10 @@ export default function CatalogScreen({ navigation, route }) {
         : `${selectedCategory} Products`;
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
       <View style={styles.container}>
-        {/* Brand Yellow Header Band (stops cleanly above Pet Essentials / Pets for Sale tabs) */}
-        <View style={styles.yellowHeaderBand}>
+        {/* Brand Yellow Gradient Header Band (stops cleanly above Pet Essentials / Pets for Sale tabs) */}
+        <HeaderGradient style={styles.yellowHeaderBand}>
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Pet Store & Supplies</Text>
             <TouchableOpacity
@@ -320,7 +321,7 @@ export default function CatalogScreen({ navigation, route }) {
               </TouchableOpacity>
             )}
           </View>
-        </View>
+        </HeaderGradient>
 
         {/* Active Store Filter Banner (when navigated from Stores page) */}
         {!!selectedStore && (
@@ -689,7 +690,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   yellowHeaderBand: {
-    backgroundColor: colors.headerBg,
     paddingBottom: 12,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,

@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useOrder } from '../context/OrderContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
+import HeaderGradient from '../components/HeaderGradient';
 
 export default function AccountScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -129,11 +130,11 @@ export default function AccountScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
-      <View style={styles.topHeaderBand}>
+    <SafeScreen backgroundColor={colors.background} rawTop>
+      <HeaderGradient style={styles.topHeaderBand}>
         <Text style={styles.topHeaderTitle}>My Account</Text>
         <Text style={styles.topHeaderSubtitle}>Profile, delivery PIN &amp; pet companions</Text>
-      </View>
+      </HeaderGradient>
       <ScrollView
         style={styles.container}
         contentContainerStyle={{ paddingBottom: 110 + insets.bottom }}
@@ -455,9 +456,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   topHeaderBand: {
-    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
