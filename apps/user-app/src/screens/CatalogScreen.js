@@ -568,13 +568,23 @@ export default function CatalogScreen({ navigation, route }) {
                     tintColor={colors.primaryDark}
                   />
                 }
-                renderItem={({ item }) => (
+                renderItem={({ item }) => {
+                  const discountPct =
+                    item.mrp && Number(item.mrp) > Number(item.price)
+                      ? Math.round(((Number(item.mrp) - Number(item.price)) / Number(item.mrp)) * 100)
+                      : 0;
+                  return (
                   <TouchableOpacity
                     style={styles.card}
                     activeOpacity={0.85}
                     onPress={() => navigation.navigate('ProductDetail', { product: item })}
                   >
                     <View style={styles.cardImgBox}>
+                      {discountPct > 0 && (
+                        <View style={styles.cardOfferBadge}>
+                          <Text style={styles.cardOfferBadgeText}>{discountPct}% OFF</Text>
+                        </View>
+                      )}
                       {item.image ? (
                         <Image source={{ uri: item.image }} style={styles.cardImg} fadeDuration={0} />
                       ) : (
@@ -596,13 +606,8 @@ export default function CatalogScreen({ navigation, route }) {
                     </View>
                     <View style={styles.priceLine}>
                       <Text style={styles.cardPrice}>₹{item.price}</Text>
-                      {item.mrp && Number(item.mrp) > Number(item.price) ? (
-                        <>
-                          <Text style={styles.cardMrp}>₹{item.mrp}</Text>
-                          <Text style={styles.cardDiscountPct}>
-                            {Math.round(((Number(item.mrp) - Number(item.price)) / Number(item.mrp)) * 100)}% OFF
-                          </Text>
-                        </>
+                      {discountPct > 0 ? (
+                        <Text style={styles.cardMrp}>₹{item.mrp}</Text>
                       ) : null}
                     </View>
                     {(() => {
@@ -655,7 +660,8 @@ export default function CatalogScreen({ navigation, route }) {
                       })()
                     )}
                   </TouchableOpacity>
-                )}
+                  );
+                }}
               />
             )}
           </View>
@@ -1022,6 +1028,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    position: 'relative',
+  },
+  cardOfferBadge: {
+    position: 'absolute',
+    top: 5,
+    left: 5,
+    zIndex: 3,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 5,
+  },
+  cardOfferBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#047857',
   },
   cardImg: {
     width: '100%',
@@ -1074,16 +1098,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#94A3B8',
     textDecorationLine: 'line-through',
-  },
-  cardDiscountPct: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    color: '#047857',
-    backgroundColor: '#ECFDF5',
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 5,
-    overflow: 'hidden',
   },
   fullAddBtn: {
     flexDirection: 'row',
