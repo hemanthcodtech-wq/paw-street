@@ -20,6 +20,7 @@ import {
 } from '../utils/mediaPreloader';
 
 const API_URL = 'https://pawsnear.com/api';
+const NEARBY_RADIUS_KM = 10;
 
 function getEssentialIcon(catName) {
   const c = String(catName || '').toLowerCase();
@@ -58,6 +59,7 @@ export default function CatalogScreen({ navigation, route }) {
     return cf;
   });
   const [sortBy, setSortBy] = useState(() => route?.params?.sortBy || 'popular'); // 'popular' | 'nearest' | 'price_asc' | 'price_desc'
+  const [nearbyOnly, setNearbyOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState(() => String(route?.params?.searchQuery || ''));
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
@@ -255,6 +257,11 @@ export default function CatalogScreen({ navigation, route }) {
         if (!matchCat) return false;
       }
 
+      if (nearbyOnly) {
+        const distKm = getProductDistanceKm(p, selectedLocation);
+        if (!Number.isFinite(distKm) || distKm > NEARBY_RADIUS_KM) return false;
+      }
+
       const q = searchQuery.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -264,13 +271,13 @@ export default function CatalogScreen({ navigation, route }) {
       );
     })
     .sort((a, b) => {
-      if (sortBy === 'nearest') {
+      if (sortBy === 'price_asc') return Number(a.price || 0) - Number(b.price || 0);
+      if (sortBy === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);
+      if (nearbyOnly || sortBy === 'nearest') {
         const dA = getProductDistanceKm(a, selectedLocation);
         const dB = getProductDistanceKm(b, selectedLocation);
         if (dA !== dB) return dA - dB;
       }
-      if (sortBy === 'price_asc') return Number(a.price || 0) - Number(b.price || 0);
-      if (sortBy === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);
       return 0;
     });
 
@@ -496,26 +503,51 @@ export default function CatalogScreen({ navigation, route }) {
           {/* Right Product Grid Area (2 Products per Row) */}
           <View style={styles.rightContent}>
             <View style={styles.rightHeaderRow}>
-              <View style={{ flex: 1, paddingRight: 8 }}>
+              <View style={{ flex: 1, minWidth: 0, paddingRight: 6 }}>
                 <Text style={styles.rightTitle} numberOfLines={1}>{rightHeading}</Text>
-                <Text style={styles.rightSub}>
-                  {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'}
+                <Text style={styles.rightSub} numberOfLines={1}>
+                  {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'}{nearbyOnly ? ` • within ${NEARBY_RADIUS_KM} km` : ''}
                 </Text>
               </View>
-              <TouchableOpacity style={styles.sortPill} onPress={cycleSort} activeOpacity={0.8}>
-                <Ionicons name="swap-vertical" size={13} color="#0F172A" />
-                <Text style={styles.sortPillText}>{sortLabel}</Text>
-              </TouchableOpacity>
+              <View style={styles.rightControlsRow}>
+                <TouchableOpacity
+                  style={[styles.nearbyPill, nearbyOnly && styles.nearbyPillActive]}
+                  onPress={() => setNearbyOnly((prev) => !prev)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons
+                    name={nearbyOnly ? 'location' : 'location-outline'}
+                    size={12}
+                    color={nearbyOnly ? '#0F172A' : '#475569'}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.nearbyPillText, nearbyOnly && { color: '#0F172A' }]}
+                  >
+                    Nearby
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.sortPill} onPress={cycleSort} activeOpacity={0.8}>
+                  <Ionicons name="swap-vertical" size={12} color="#0F172A" />
+                  <Text numberOfLines={1} style={styles.sortPillText}>{sortLabel}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {filtered.length === 0 ? (
               <View style={styles.emptyBox}>
                 <Ionicons name={shopTab === 'pets' ? 'paw-outline' : 'cube-outline'} size={38} color="#CBD5E1" />
                 <Text style={styles.emptyTitle}>
-                  {shopTab === 'pets' ? 'No pets listed here yet' : 'No products available yet'}
+                  {nearbyOnly
+                    ? `No nearby ${shopTab === 'pets' ? 'pets' : 'products'} within ${NEARBY_RADIUS_KM} km`
+                    : shopTab === 'pets'
+                    ? 'No pets listed here yet'
+                    : 'No products available yet'}
                 </Text>
                 <Text style={styles.emptySub}>
-                  {shopTab === 'pets'
+                  {nearbyOnly
+                    ? 'Tap Nearby again to show listings from all stores.'
+                    : shopTab === 'pets'
                     ? 'Switch pet type on the left or check back soon.'
                     : 'Try selecting another category on the left sidebar.'}
                 </Text>
@@ -913,7 +945,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   rightTitle: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: '900',
     color: '#0F172A',
   },
@@ -922,19 +954,45 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '600',
   },
-  sortPill: {
+  rightControlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
+    flexShrink: 0,
+  },
+  nearbyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
     borderRadius: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  nearbyPillActive: {
+    backgroundColor: '#FFB703',
+    borderColor: '#F59E0B',
+  },
+  nearbyPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  sortPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 8,
     paddingVertical: 6,
   },
   sortPillText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     color: '#0F172A',
   },
