@@ -1256,6 +1256,7 @@ router.post('/reset-password', async (req, res) => {
 
     // Update password (will trigger userSchema.pre('save') bcrypt hash)
     user.password = newPassword;
+    user.tempPassword = null;
     user.otp = { code: null, expiresAt: null };
     await user.save();
 

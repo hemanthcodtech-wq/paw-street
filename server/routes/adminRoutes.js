@@ -20,7 +20,10 @@ const EmailVerification = require('../models/EmailVerification');
 const PayoutRequest = require('../models/PayoutRequest');
 const bcrypt = require('bcryptjs');
 const { uploadToCloudinary } = require('../config/cloudinary');
-const { generateVendorApprovalPDFWithCredentials } = require('../utils/pdfService');
+const {
+  generateVendorApprovalPDFWithCredentials,
+  generateVendorRejectionPDF
+} = require('../utils/pdfService');
 const { sendVendorWelcomeEmail, sendVendorRejectionEmail } = require('../utils/emailService');
 
 async function getRealVendorFilter() {
@@ -584,8 +587,9 @@ router.put('/vendors/:id/reject', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Vendor not found' });
     }
 
-    // Send rejection email
-    await sendVendorRejectionEmail(vendor, vendor.rejectionReason);
+    // Generate Rejection PDF Document and send rejection email with PDF attached
+    const pdfBuffer = await generateVendorRejectionPDF(vendor, vendor.rejectionReason);
+    await sendVendorRejectionEmail(vendor, vendor.rejectionReason, pdfBuffer);
 
     res.json({
       success: true,

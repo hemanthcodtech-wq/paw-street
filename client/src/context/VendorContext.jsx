@@ -233,6 +233,8 @@ export function VendorProvider({ children }) {
       storeName: applicationData.storeName,
       fullName: applicationData.fullName,
       email: applicationData.email,
+      password: applicationData.password || '',
+      emailVerificationToken: applicationData.emailVerificationToken || '',
       phone: applicationData.phone,
       category: applicationData.businessTypes?.[0] || 'Pet Store & Services',
       businessTypes: applicationData.businessTypes || [],

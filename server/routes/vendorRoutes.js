@@ -266,7 +266,10 @@ router.post('/onboarding', async (req, res) => {
         user.avatar = onboardingAvatar;
         user.storeImage = onboardingAvatar;
       }
-      if (!user.password) {
+      if (req.body.password && String(req.body.password).trim().length >= 6) {
+        user.password = String(req.body.password);
+        user.tempPassword = String(req.body.password);
+      } else if (!user.password) {
         user.password = initialPassword;
         user.tempPassword = initialPassword;
       }

@@ -228,16 +228,17 @@ const generateVendorApprovalPDF = (vendor) => {
   });
 };
 
-const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
+const buildVendorRecordPDF = (vendor, { status = 'approved', password = '', reason = '' } = {}) => {
   return new Promise((resolve, reject) => {
     try {
+      const isRejected = String(status).toLowerCase() === 'rejected';
       const doc = new PDFDocument({
         size: 'A4',
         margin: 36,
         info: {
-          Title: `PAWS NEAR Vendor Approval - ${vendor.storeName || 'Vendor'}`,
+          Title: `PAWS NEAR Vendor ${isRejected ? 'Rejection' : 'Approval'} - ${vendor.storeName || 'Vendor'}`,
           Author: 'PAWS NEAR',
-          Subject: 'Vendor Onboarding Approval & Onboarding Form Copy'
+          Subject: `Vendor Onboarding ${isRejected ? 'Rejection Notice' : 'Approval Certificate'} & Form Copy`
         }
       });
 
@@ -275,18 +276,31 @@ const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
         doc.fontSize(10).font('Helvetica-Bold').fillColor('#0F172A').text(title, left + 14, y + 8);
       };
 
-      drawBrandHeader(doc, left, 'VENDOR APPROVAL & ONBOARDING DETAILS');
+      drawBrandHeader(
+        doc,
+        left,
+        isRejected ? 'VENDOR APPLICATION REJECTED & ONBOARDING DETAILS' : 'VENDOR APPROVAL & ONBOARDING DETAILS'
+      );
 
       doc.roundedRect(422, 17, 131, 42, 8).fill('#1E293B');
       doc.fontSize(8).font('Helvetica-Bold').fillColor('#94A3B8').text('STATUS', 436, 24);
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#22C55E').text('APPROVED', 436, 38);
+      doc.fontSize(12).font('Helvetica-Bold').fillColor(isRejected ? '#EF4444' : '#22C55E').text(
+        isRejected ? 'REJECTED' : 'APPROVED',
+        436,
+        38
+      );
 
       let y = 96;
-      section('1. Vendor IDs & Portal Credentials', y, 108);
+      section('1. Vendor IDs & Portal Account', y, 108);
       field('Vendor ID', vendorId || 'N/A', left + 16, y + 36);
       field('Application ID', applicationId, left + 274, y + 36);
       field('Registered Email', vendor.email, left + 16, y + 70);
-      field('Account Password', password || 'Set during onboarding', left + 274, y + 70);
+      field(
+        'Account Password',
+        isRejected ? 'Application Rejected (Account Inactive)' : (password || 'Set during onboarding'),
+        left + 274,
+        y + 70
+      );
 
       y += 120;
       section('2. Store & Owner Information', y, 108);
@@ -312,14 +326,25 @@ const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
       field('IFSC / UPI ID', `${vendor.bankDetails?.ifscCode || 'N/A'} / ${vendor.bankDetails?.upiId || 'N/A'}`, left + 274, y + 104);
 
       y += 158;
-      doc.roundedRect(left, y, width, 68, 8).fillAndStroke('#FFFBEB', '#FDE68A');
-      doc.fontSize(9).font('Helvetica-Bold').fillColor('#92400E').text('Approval Confirmation', left + 14, y + 12);
-      doc.fontSize(8.5).font('Helvetica').fillColor('#78350F').text(
-        `Approved on ${issueDate}. This document reflects the onboarding details submitted by the vendor for PAWS NEAR store activation.`,
-        left + 14,
-        y + 28,
-        { width: width - 28, lineGap: 2 }
-      );
+      if (isRejected) {
+        doc.roundedRect(left, y, width, 76, 8).fillAndStroke('#FFF1F2', '#FECDD3');
+        doc.fontSize(9).font('Helvetica-Bold').fillColor('#9F1239').text('APPLICATION REJECTED', left + 14, y + 12);
+        doc.fontSize(8.5).font('Helvetica').fillColor('#881337').text(
+          `Rejected on ${issueDate}. Reason: ${reason || 'Compliance documentation incomplete or invalid.'}`,
+          left + 14,
+          y + 28,
+          { width: width - 28, lineGap: 2 }
+        );
+      } else {
+        doc.roundedRect(left, y, width, 68, 8).fillAndStroke('#FFFBEB', '#FDE68A');
+        doc.fontSize(9).font('Helvetica-Bold').fillColor('#92400E').text('Approval Confirmation', left + 14, y + 12);
+        doc.fontSize(8.5).font('Helvetica').fillColor('#78350F').text(
+          `Approved on ${issueDate}. This document reflects the onboarding details submitted by the vendor for PAWS NEAR store activation.`,
+          left + 14,
+          y + 28,
+          { width: width - 28, lineGap: 2 }
+        );
+      }
 
       doc.end();
     } catch (error) {
@@ -328,7 +353,14 @@ const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
   });
 };
 
+const generateVendorApprovalPDFWithCredentials = (vendor, password) =>
+  buildVendorRecordPDF(vendor, { status: 'approved', password });
+
+const generateVendorRejectionPDF = (vendor, reason) =>
+  buildVendorRecordPDF(vendor, { status: 'rejected', reason });
+
 module.exports = {
   generateVendorApprovalPDF,
-  generateVendorApprovalPDFWithCredentials
+  generateVendorApprovalPDFWithCredentials,
+  generateVendorRejectionPDF
 };

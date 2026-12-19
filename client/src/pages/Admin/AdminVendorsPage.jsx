@@ -320,6 +320,37 @@ export default function AdminVendorsPage() {
     }
   };
 
+  const handleCardApprove = async (vendor) => {
+    const targetId = vendor?.id || vendor?._id;
+    if (!targetId) return;
+    setIsActionProcessing(true);
+    try {
+      await approveVendor(targetId, vendor.commissionRate || 12);
+    } catch (err) {
+      alert('Error approving vendor: ' + err.message);
+    } finally {
+      setIsActionProcessing(false);
+    }
+  };
+
+  const handleCardReject = async (vendor) => {
+    const targetId = vendor?.id || vendor?._id;
+    if (!targetId) return;
+    const reason = window.prompt(
+      `Enter rejection reason to email "${vendor.storeName}" (${vendor.email}):`,
+      'Compliance documentation incomplete or invalid.'
+    );
+    if (reason === null) return;
+    setIsActionProcessing(true);
+    try {
+      await rejectVendor(targetId, reason.trim() || 'Compliance documentation incomplete or invalid.');
+    } catch (err) {
+      alert('Error rejecting vendor: ' + err.message);
+    } finally {
+      setIsActionProcessing(false);
+    }
+  };
+
   const filteredVendors = vendors.filter(v => {
     const matchesSearch = 
       v.storeName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1450,11 +1481,12 @@ export default function AdminVendorsPage() {
                   {isPending ? (
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); handleOpenAudit(vendor); }}
-                      className="w-full px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-xs transition-all active:scale-95 flex items-center justify-center gap-1 whitespace-nowrap"
+                      disabled={isActionProcessing}
+                      onClick={(e) => { e.stopPropagation(); handleCardApprove(vendor); }}
+                      className="w-full px-3 py-2 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black rounded-xl shadow-xs transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1 whitespace-nowrap"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>Review</span>
+                      <span>{isActionProcessing ? 'Approving...' : 'Approve'}</span>
                     </button>
                   ) : (
                     <button
@@ -1468,27 +1500,25 @@ export default function AdminVendorsPage() {
                 </div>
 
                 {isPending ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); openEditVendor(vendor); }}
-                      className="w-full px-3 py-2 font-bold rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
-                    >
-                      <span>✏️ Edit</span>
-                    </button>
-                    {vendor.status !== 'rejected' && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         disabled={isActionProcessing}
-                        title="Revert approval back to Pending Review so you can Reject or re-Approve"
-                        onClick={(e) => { e.stopPropagation(); handleCancelApproval(vendor); }}
-                        className="w-full px-3 py-2 font-bold rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+                        onClick={(e) => { e.stopPropagation(); handleCardReject(vendor); }}
+                        className="w-full px-3 py-2 font-bold rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
                       >
-                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                        <span>Cancel Approval</span>
+                        <XCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Reject</span>
                       </button>
-                    )}
-
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openEditVendor(vendor); }}
+                        className="w-full px-3 py-2 font-bold rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
+                      >
+                        <span>✏️ Edit</span>
+                      </button>
+                    </div>
                     <button
                       type="button"
                       disabled={deletingVendorId === (vendor.id || vendor._id)}
@@ -1496,7 +1526,7 @@ export default function AdminVendorsPage() {
                       className="w-full px-3 py-2 font-bold rounded-xl border border-red-200 bg-red-50/70 text-red-700 hover:bg-red-100 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>{deletingVendorId === (vendor.id || vendor._id) ? 'Deleting...' : 'Delete'}</span>
+                      <span>{deletingVendorId === (vendor.id || vendor._id) ? 'Deleting...' : 'Delete Vendor'}</span>
                     </button>
                   </div>
                 ) : (
