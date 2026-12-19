@@ -13,7 +13,9 @@ import {
   ShoppingBag,
   KeyRound,
   Calendar,
-  HeartHandshake
+  HeartHandshake,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -25,6 +27,9 @@ export default function AdminUsersPage() {
   const [verifyFilter, setVerifyFilter] = useState('all'); // 'all' | 'verified' | 'unverified'
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedUser, setSelectedUser] = useState(null);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState(null);
+  const [deletingUserId, setDeletingUserId] = useState(null);
+  const [notice, setNotice] = useState('');
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -54,7 +59,32 @@ export default function AdminUsersPage() {
       if (verifyFilter === 'verified' && !u.isVerified) return false;
       if (verifyFilter === 'unverified' && u.isVerified) return false;
       if (!q) return true;
-      return (
+      const handleDeleteUser = async () => {
+    const target = confirmDeleteUser;
+    if (!target?._id) return;
+    setDeletingUserId(target._id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api.deleteAdminUser(target._id);
+      if (res?.success) {
+        setUsers((prev) => prev.filter((item) => item._id !== target._id));
+        if (selectedUser?._id === target._id) {
+          setSelectedUser(null);
+        }
+        setConfirmDeleteUser(null);
+        setNotice(res.message || `User "${target.name || target.email}" deleted permanently.`);
+      } else {
+        setError(res?.message || 'Unable to delete user account.');
+      }
+    } catch (e) {
+      setError(e.message || 'Failed to delete user account.');
+    } finally {
+      setDeletingUserId(null);
+    }
+  };
+
+  return (
         String(u.name || '').toLowerCase().includes(q) ||
         String(u.email || '').toLowerCase().includes(q) ||
         String(u.phone || '').toLowerCase().includes(q) ||
@@ -104,6 +134,31 @@ export default function AdminUsersPage() {
       return [defaultAddr.street, defaultAddr.city, defaultAddr.pincode].filter(Boolean).join(', ');
     }
     return [u.address, u.city].filter(Boolean).join(', ') || 'Not set';
+  };
+
+  const handleDeleteUser = async () => {
+    const target = confirmDeleteUser;
+    if (!target?._id) return;
+    setDeletingUserId(target._id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api.deleteAdminUser(target._id);
+      if (res?.success) {
+        setUsers((prev) => prev.filter((item) => item._id !== target._id));
+        if (selectedUser?._id === target._id) {
+          setSelectedUser(null);
+        }
+        setConfirmDeleteUser(null);
+        setNotice(res.message || `User "${target.name || target.email}" deleted permanently.`);
+      } else {
+        setError(res?.message || 'Unable to delete user account.');
+      }
+    } catch (e) {
+      setError(e.message || 'Failed to delete user account.');
+    } finally {
+      setDeletingUserId(null);
+    }
   };
 
   return (
@@ -220,6 +275,19 @@ export default function AdminUsersPage() {
         </div>
       </div>
 
+      {notice && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl p-4 text-xs font-bold flex items-center justify-between gap-3">
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="text-emerald-700 hover:text-emerald-950 p-1"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-4 text-xs font-bold">
           {error}
@@ -249,7 +317,7 @@ export default function AdminUsersPage() {
                   <th className="py-3.5 px-4">Delivery PIN &amp; Wallet</th>
                   <th className="py-3.5 px-4">Orders</th>
                   <th className="py-3.5 px-4">Joined</th>
-                  <th className="py-3.5 px-4 text-right">Details</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -333,14 +401,26 @@ export default function AdminUsersPage() {
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedUser(u)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#FFB703] text-slate-800 hover:text-slate-950 font-bold text-xs transition-colors"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>View</span>
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUser(u)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#FFB703] text-slate-800 hover:text-slate-950 font-bold text-xs transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteUser(u)}
+                          disabled={deletingUserId === u._id}
+                          title="Delete User Permanently"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200/80 font-bold text-xs transition-colors disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -366,13 +446,24 @@ export default function AdminUsersPage() {
                   <p className="text-xs text-slate-500">{selectedUser.email}</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedUser(null)}
-                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteUser(selectedUser)}
+                  disabled={deletingUserId === selectedUser._id}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete User</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedUser(null)}
+                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="p-6 space-y-5 text-xs">
@@ -448,6 +539,59 @@ export default function AdminUsersPage() {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Permanent Delete Confirmation Modal */}
+      {confirmDeleteUser && (
+        <div className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-rose-200 overflow-hidden">
+            <div className="p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="font-heading font-black text-base text-slate-900">
+                    Delete User Permanently?
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Are you sure you want to permanently delete{' '}
+                    <span className="font-black text-slate-900">
+                      {confirmDeleteUser.name || 'this user'}
+                    </span>{' '}
+                    ({confirmDeleteUser.email || 'no email'})?
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-rose-50/80 border border-rose-200 text-[11px] text-rose-900 font-semibold space-y-1">
+                <p>This action cannot be undone and will permanently erase:</p>
+                <p>• Login credentials, delivery PIN, addresses &amp; pet profiles</p>
+                <p>• Orders, bookings, wallet transactions, refunds &amp; notifications</p>
+                <p>• Future login attempts with this email will report Account not found.</p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteUser(null)}
+                  disabled={Boolean(deletingUserId)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteUser}
+                  disabled={Boolean(deletingUserId)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-xs disabled:opacity-60"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{deletingUserId ? 'Deleting...' : 'Delete Permanently'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

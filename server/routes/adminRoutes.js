@@ -9,6 +9,15 @@ const PlatformCMS = require('../models/PlatformCMS');
 const ServiceRequest = require('../models/ServiceRequest');
 const VendorSubscription = require('../models/VendorSubscription');
 const Notification = require('../models/Notification');
+const PetVanBooking = require('../models/PetVanBooking');
+const PetRelocation = require('../models/PetRelocation');
+const LostPet = require('../models/LostPet');
+const RefundRequest = require('../models/RefundRequest');
+const WalletTransaction = require('../models/WalletTransaction');
+const PaymentSession = require('../models/PaymentSession');
+const PawBotChat = require('../models/PawBotChat');
+const EmailVerification = require('../models/EmailVerification');
+const PayoutRequest = require('../models/PayoutRequest');
 const bcrypt = require('bcryptjs');
 const { uploadToCloudinary } = require('../config/cloudinary');
 const { generateVendorApprovalPDFWithCredentials } = require('../utils/pdfService');
@@ -785,6 +794,45 @@ router.put('/vendors/:id/edit', async (req, res) => {
   }
 });
 
+async function deleteVendorCascade(vendor) {
+  await Product.deleteMany({ vendor: vendor._id });
+
+  const linkedRiders = await DeliveryPartner.find({ vendorId: vendor._id });
+  const riderIds = linkedRiders.map((r) => r._id);
+  for (const rider of linkedRiders) {
+    if (rider.user) {
+      await User.findOneAndDelete({ _id: rider.user, role: 'delivery' }).catch(() => {});
+    }
+    if (rider.email) {
+      await User.findOneAndDelete({ email: rider.email.toLowerCase(), role: 'delivery' }).catch(() => {});
+    }
+  }
+  await DeliveryPartner.deleteMany({ vendorId: vendor._id });
+
+  await ServiceRequest.deleteMany({ vendor: vendor._id }).catch(() => {});
+  await VendorSubscription.deleteMany({ vendor: vendor._id }).catch(() => {});
+  await Notification.deleteMany({ vendor: vendor._id }).catch(() => {});
+  await PayoutRequest.deleteMany({
+    $or: [
+      ...(vendor.email ? [{ vendorEmail: vendor.email.toLowerCase() }] : []),
+      ...(riderIds.length ? [{ deliveryPartner: { $in: riderIds } }] : [])
+    ]
+  }).catch(() => {});
+  await PlatformCMS.updateOne(
+    { key: 'main' },
+    { $pull: { petVanCustomRequests: { vendorId: vendor._id } } }
+  ).catch(() => {});
+
+  if (vendor.user) {
+    await User.findOneAndDelete({ _id: vendor.user, role: { $ne: 'admin' } }).catch(() => {});
+  }
+  if (vendor.email) {
+    await User.findOneAndDelete({ email: vendor.email.toLowerCase(), role: 'vendor' }).catch(() => {});
+  }
+
+  await Vendor.findByIdAndDelete(vendor._id);
+}
+
 // Admin delete a vendor application / store cleanly (cascade cleanup across DB)
 router.delete('/vendors/:id', async (req, res) => {
   try {
@@ -793,36 +841,7 @@ router.delete('/vendors/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Vendor not found' });
     }
 
-    await Product.deleteMany({ vendor: vendor._id });
-
-    // Clean up store-scoped delivery riders & their login accounts
-    const linkedRiders = await DeliveryPartner.find({ vendorId: vendor._id });
-    for (const rider of linkedRiders) {
-      if (rider.user) {
-        await User.findOneAndDelete({ _id: rider.user, role: 'delivery' }).catch(() => {});
-      }
-      if (rider.email) {
-        await User.findOneAndDelete({ email: rider.email.toLowerCase(), role: 'delivery' }).catch(() => {});
-      }
-    }
-    await DeliveryPartner.deleteMany({ vendorId: vendor._id });
-
-    await ServiceRequest.deleteMany({ vendor: vendor._id }).catch(() => {});
-    await VendorSubscription.deleteMany({ vendor: vendor._id }).catch(() => {});
-    await Notification.deleteMany({ vendor: vendor._id }).catch(() => {});
-    await PlatformCMS.updateOne(
-      { key: 'main' },
-      { $pull: { petVanCustomRequests: { vendorId: vendor._id } } }
-    ).catch(() => {});
-
-    if (vendor.user) {
-      await User.findOneAndDelete({ _id: vendor.user, role: { $ne: 'admin' } }).catch(() => {});
-    }
-    if (vendor.email) {
-      await User.findOneAndDelete({ email: vendor.email.toLowerCase(), role: 'vendor' }).catch(() => {});
-    }
-
-    await Vendor.findByIdAndDelete(vendor._id);
+    await deleteVendorCascade(vendor);
     res.json({ success: true, message: `Vendor "${vendor.storeName}" and associated listings/fleet deleted permanently.` });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -1404,6 +1423,80 @@ router.get('/users', async (req, res) => {
       success: true,
       total: enriched.length,
       users: enriched
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   DELETE /api/admin/users/:id
+// @desc    Permanently delete a user and purge all associated records across the database
+router.delete('/users/:id', async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (user.role === 'admin') {
+      return res.status(403).json({ success: false, message: 'Admin accounts cannot be deleted.' });
+    }
+
+    const normalizedEmail = String(user.email || '').trim().toLowerCase();
+
+    // If this user owns any vendor store(s), cascade delete vendor listings & fleet first
+    const linkedVendors = await Vendor.find({
+      $or: [{ user: user._id }, ...(normalizedEmail ? [{ email: normalizedEmail }] : [])]
+    });
+    for (const vendor of linkedVendors) {
+      await deleteVendorCascade(vendor);
+    }
+
+    // Collect any delivery partner profiles belonging to this user
+    const riderDocs = await DeliveryPartner.find({
+      $or: [{ user: user._id }, ...(normalizedEmail ? [{ email: normalizedEmail }] : [])]
+    }).select('_id');
+    const riderIds = riderDocs.map((r) => r._id);
+
+    const userOrEmail = (userField, emailField) => ({
+      $or: [{ [userField]: user._id }, ...(normalizedEmail ? [{ [emailField]: normalizedEmail }] : [])]
+    });
+
+    await Promise.all([
+      Order.deleteMany(userOrEmail('user', 'customerEmail')).catch(() => {}),
+      PetVanBooking.deleteMany(userOrEmail('user', 'customerEmail')).catch(() => {}),
+      PetRelocation.deleteMany(userOrEmail('user', 'customerEmail')).catch(() => {}),
+      LostPet.deleteMany({ reporter: user._id }).catch(() => {}),
+      RefundRequest.deleteMany(userOrEmail('user', 'customerEmail')).catch(() => {}),
+      WalletTransaction.deleteMany({
+        $or: [
+          { user: user._id },
+          ...(normalizedEmail ? [{ deliveryEmail: normalizedEmail }] : []),
+          ...(riderIds.length ? [{ deliveryPartner: { $in: riderIds } }] : [])
+        ]
+      }).catch(() => {}),
+      Notification.deleteMany(userOrEmail('recipientUser', 'recipientEmail')).catch(() => {}),
+      PaymentSession.deleteMany({ user: user._id }).catch(() => {}),
+      PawBotChat.deleteMany({ userId: user._id }).catch(() => {}),
+      normalizedEmail ? EmailVerification.deleteMany({ email: normalizedEmail }).catch(() => {}) : Promise.resolve(),
+      DeliveryPartner.deleteMany(userOrEmail('user', 'email')).catch(() => {}),
+      PayoutRequest.deleteMany({
+        $or: [
+          ...(normalizedEmail ? [{ vendorEmail: normalizedEmail }] : []),
+          ...(riderIds.length ? [{ deliveryPartner: { $in: riderIds } }] : [])
+        ]
+      }).catch(() => {}),
+      Vendor.updateMany({}, { $pull: { deliveryTeam: { userId: user._id } } }).catch(() => {}),
+      normalizedEmail
+        ? Vendor.updateMany({}, { $pull: { deliveryTeam: { email: normalizedEmail } } }).catch(() => {})
+        : Promise.resolve()
+    ]);
+
+    await User.findByIdAndDelete(user._id);
+
+    res.json({
+      success: true,
+      message: `User "${user.name || normalizedEmail || 'Account'}" and all associated data deleted permanently.`
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

@@ -315,7 +315,11 @@ router.post('/login', async (req, res) => {
     let user = await ensurePlatformAccount(email, password, requestedRole || 'customer');
 
     if (!user) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials.' });
+      return res.status(404).json({
+        success: false,
+        notRegistered: true,
+        message: 'Account not found. Please sign up first.'
+      });
     }
 
     let isMatch = await user.matchPassword(password);
