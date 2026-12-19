@@ -7,7 +7,7 @@ import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
 import { useAuth } from '../context/AuthContext';
-import { haversineDistanceKm } from '../services/geocoding';
+import { getAccurateDistanceKm, useRoadDistances } from '../services/geocoding';
 import { checkOtaUpdate } from '../utils/otaCheck';
 import {
   getWarmSnapshot,
@@ -24,6 +24,7 @@ export default function StoresScreen({ navigation }) {
   const [filterNearbyOnly, setFilterNearbyOnly] = useState(false);
   const [liveStores, setLiveStores] = useState(() => getWarmSnapshot().stores || STORES);
   const [refreshing, setRefreshing] = useState(false);
+  useRoadDistances(selectedLocation, liveStores);
 
   const loadStores = useCallback(() => {
     return fetch(`${API_URL}/stores`, { headers: { 'Cache-Control': 'no-cache' } })
@@ -67,9 +68,8 @@ export default function StoresScreen({ navigation }) {
   // Compute dynamic distance from user's current pinned location
   const storesWithDistance = liveStores
     .map((item) => {
-      const dist = haversineDistanceKm(
-        selectedLocation?.lat || 17.4156,
-        selectedLocation?.lng || 78.4350,
+      const dist = getAccurateDistanceKm(
+        selectedLocation || { lat: 17.4156, lng: 78.4350 },
         item.lat || 17.4156,
         item.lng || 78.4350
       );

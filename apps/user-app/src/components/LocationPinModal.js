@@ -127,25 +127,23 @@ export default function LocationPinModal({ visible, onClose }) {
       // Pattern 3: https://www.google.com/maps?q=17.1234,78.5678
       // Pattern 4: https://maps.google.com/?q=17.1234,78.5678
       
-      // Check for @lat,lng pattern
-      const atPattern = /@(-?\d+\.\d+),(-?\d+\.\d+)/;
-      const atMatch = url.match(atPattern);
-      if (atMatch) {
-        return { lat: parseFloat(atMatch[1]), lng: parseFloat(atMatch[2]) };
+      // Prioritize exact place pin (!3d...!4d... or ?q=) over viewport center (@lat,lng)
+      const pinMatch = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+      if (pinMatch) {
+        return { lat: parseFloat(pinMatch[1]), lng: parseFloat(pinMatch[2]) };
       }
 
-      // Check for q=lat,lng pattern
-      const qPattern = /[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/;
+      const qPattern = /[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i;
       const qMatch = url.match(qPattern);
       if (qMatch) {
         return { lat: parseFloat(qMatch[1]), lng: parseFloat(qMatch[2]) };
       }
 
-      // Check for /place/name/@lat,lng pattern
-      const placePattern = /place\/[^@]+@(-?\d+\.\d+),(-?\d+\.\d+)/;
-      const placeMatch = url.match(placePattern);
-      if (placeMatch) {
-        return { lat: parseFloat(placeMatch[1]), lng: parseFloat(placeMatch[2]) };
+      // Check for @lat,lng pattern
+      const atPattern = /@(-?\d+\.\d+),(-?\d+\.\d+)/;
+      const atMatch = url.match(atPattern);
+      if (atMatch) {
+        return { lat: parseFloat(atMatch[1]), lng: parseFloat(atMatch[2]) };
       }
 
       return null;

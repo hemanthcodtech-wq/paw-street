@@ -1308,9 +1308,9 @@ router.post('/resolve-maps-link', async (req, res) => {
     const extractStrictCoords = (text) => {
       if (!text) return null;
       const patterns = [
-        /@(-?\d+\.\d+),(-?\d+\.\d+)/,
         /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
-        /[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i
+        /[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i,
+        /@(-?\d+\.\d+),(-?\d+\.\d+)/
       ];
       for (const p of patterns) {
         const m = text.match(p);

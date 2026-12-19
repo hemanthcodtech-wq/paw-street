@@ -13,7 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
-import { haversineDistanceKm } from '../services/geocoding';
+import { getAccurateDistanceKm, useRoadDistances } from '../services/geocoding';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
 
@@ -98,7 +98,7 @@ function normalizeServiceList(rawList, userLat, userLng, fallbackCategory, filte
 
       const distKm =
         loc?.lat && loc?.lng
-          ? haversineDistanceKm(userLat, userLng, Number(loc.lat), Number(loc.lng))
+          ? getAccurateDistanceKm({ lat: userLat, lng: userLng }, Number(loc.lat), Number(loc.lng))
           : null;
 
       const rawImg = p.image || p.primaryImage || (Array.isArray(p.images) ? p.images[0] : '') || vendorObj?.photos?.storeFront || '';
@@ -162,6 +162,7 @@ export default function ServiceCategoryScreen({ navigation, route }) {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const roadRev = useRoadDistances(selectedLocation, services);
 
   // Instant hydration from AsyncStorage cache if preloadedServices wasn't passed
   useEffect(() => {
@@ -200,13 +201,26 @@ export default function ServiceCategoryScreen({ navigation, route }) {
 
   const filteredServices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return services;
-    return services.filter((s) =>
+    const list = services
+      .map((s) => {
+        const loc = s.serviceLocation?.lat ? s.serviceLocation : s.vendorLocation;
+        const distKm =
+          loc?.lat && loc?.lng
+            ? getAccurateDistanceKm({ lat: userLat, lng: userLng }, Number(loc.lat), Number(loc.lng))
+            : s.distanceKm;
+        return { ...s, distanceKm: distKm };
+      })
+      .sort((a, b) => {
+        if (a.distanceKm != null && b.distanceKm != null) return a.distanceKm - b.distanceKm;
+        return 0;
+      });
+    if (!q) return list;
+    return list.filter((s) =>
       `${s.title} ${s.provider} ${s.category} ${s.vendorLocation?.address || ''} ${s.vendorLocation?.city || ''}`
         .toLowerCase()
         .includes(q)
     );
-  }, [services, searchQuery]);
+  }, [services, searchQuery, userLat, userLng, roadRev]);
 
   const renderBoardingRates = (item) => {
     const pricing = item.boardingConfig?.pricing;

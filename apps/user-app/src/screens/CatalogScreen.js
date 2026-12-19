@@ -11,6 +11,7 @@ import HeaderGradient from '../components/HeaderGradient';
 import AnimatedAddButton from '../components/AnimatedAddButton';
 import AnimatedStickyCartBar from '../components/AnimatedStickyCartBar';
 import { checkOtaUpdate } from '../utils/otaCheck';
+import { useRoadDistances } from '../services/geocoding';
 import {
   getWarmSnapshot,
   saveWarmCatalog,
@@ -64,6 +65,7 @@ export default function CatalogScreen({ navigation, route }) {
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
   const [liveProducts, setLiveProducts] = useState(() => getWarmSnapshot().catalog || []);
+  useRoadDistances(selectedLocation, liveProducts);
   const [refreshing, setRefreshing] = useState(false);
   const mountedRef = useRef(true);
   const [variantProduct, setVariantProduct] = useState(null);

@@ -1,5 +1,6 @@
 import { Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getCachedRoadDistanceKm } from '../services/geocoding';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 export const HOME_CACHE_KEY = 'paw_home_cache_v2';
@@ -126,6 +127,8 @@ export function getDistanceKm(lat1, lng1, lat2, lng2) {
 export function getProductDistanceKm(product, userLocation) {
   const loc = product?.vendorLocation || product?.vendor?.location || null;
   if (!loc || !userLocation) return Infinity;
+  const cachedRoad = getCachedRoadDistanceKm(userLocation, loc.lat, loc.lng);
+  if (cachedRoad !== null) return cachedRoad;
   return getDistanceKm(userLocation.lat, userLocation.lng, loc.lat, loc.lng);
 }
 

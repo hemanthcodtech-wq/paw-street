@@ -13,6 +13,7 @@ import PetVanModal from '../components/PetVanModal';
 import LostPetSOSModal from '../components/LostPetSOSModal';
 import PetRelocationModal from '../components/PetRelocationModal';
 import { checkOtaUpdate } from '../utils/otaCheck';
+import { useRoadDistances } from '../services/geocoding';
 import {
   getWarmSnapshot,
   hydrateWarmCachesFromStorage,
@@ -46,6 +47,7 @@ export default function HomeScreen({ navigation }) {
   );
   const [banners, setBanners] = useState(() => warmHome?.banners || []);
   const [liveProducts, setLiveProducts] = useState(() => warmHome?.liveProducts || []);
+  useRoadDistances(selectedLocation, liveProducts);
   const [liveServices, setLiveServices] = useState(() => warmHome?.liveServices || []);
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const [refreshing, setRefreshing] = useState(false);

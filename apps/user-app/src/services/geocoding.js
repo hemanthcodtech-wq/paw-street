@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || '';
 
@@ -400,3 +402,162 @@ export const buildFullColonyAddress = async (lat, lng, deviceGeo = null) => {
     lng: pLng,
   };
 };
+
+// =========================================================================
+// Road Driving Distance Helper (OSRM Table API + cached Haversine fallback)
+// =========================================================================
+const ROAD_CACHE_TTL_MS = 5 * 60 * 1000;
+const roadDistanceCache = new Map(); // `${originKey}|${destKey}` -> { km, ts }
+const inFlightRoadRequests = new Map();
+
+function isValidCoordPair(lat, lng) {
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  return (
+    lat !== null && lat !== undefined && lng !== null && lng !== undefined &&
+    Number.isFinite(nLat) && Number.isFinite(nLng) &&
+    !(nLat === 0 && nLng === 0) &&
+    nLat >= -90 && nLat <= 90 && nLng >= -180 && nLng <= 180
+  );
+}
+
+function getOriginGridKey(userLocation) {
+  if (!userLocation || !isValidCoordPair(userLocation.lat, userLocation.lng)) return '';
+  return `${Number(userLocation.lat).toFixed(3)},${Number(userLocation.lng).toFixed(3)}`;
+}
+
+function getDestCoordKey(lat, lng) {
+  if (!isValidCoordPair(lat, lng)) return '';
+  return `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+}
+
+function extractTargetCoords(item) {
+  if (!item) return null;
+  const candidate =
+    (item.serviceLocation && isValidCoordPair(item.serviceLocation.lat, item.serviceLocation.lng) && item.serviceLocation) ||
+    (item.effectiveLocation && isValidCoordPair(item.effectiveLocation.lat, item.effectiveLocation.lng) && item.effectiveLocation) ||
+    (item.vendorLocation && isValidCoordPair(item.vendorLocation.lat, item.vendorLocation.lng) && item.vendorLocation) ||
+    (item.vendor?.location && isValidCoordPair(item.vendor.location.lat, item.vendor.location.lng) && item.vendor.location) ||
+    (item.location && isValidCoordPair(item.location.lat, item.location.lng) && item.location) ||
+    (isValidCoordPair(item.lat, item.lng) ? { lat: item.lat, lng: item.lng } : null);
+  if (!candidate) return null;
+  return { lat: Number(candidate.lat), lng: Number(candidate.lng) };
+}
+
+export function getCachedRoadDistanceKm(userLocation, destLat, destLng) {
+  const oKey = getOriginGridKey(userLocation);
+  const dKey = getDestCoordKey(destLat, destLng);
+  if (!oKey || !dKey) return null;
+  const entry = roadDistanceCache.get(`${oKey}|${dKey}`);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > ROAD_CACHE_TTL_MS) {
+    roadDistanceCache.delete(`${oKey}|${dKey}`);
+    return null;
+  }
+  return entry.km;
+}
+
+export function getAccurateDistanceKm(userLocation, destLat, destLng) {
+  const cachedRoad = getCachedRoadDistanceKm(userLocation, destLat, destLng);
+  if (cachedRoad !== null) return cachedRoad;
+  if (!userLocation || !isValidCoordPair(userLocation.lat, userLocation.lng) || !isValidCoordPair(destLat, destLng)) {
+    return 3.2;
+  }
+  return haversineDistanceKm(userLocation.lat, userLocation.lng, destLat, destLng);
+}
+
+export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
+  const oKey = getOriginGridKey(userLocation);
+  if (!oKey || !Array.isArray(targets) || targets.length === 0) return false;
+
+  const uLat = Number(userLocation.lat);
+  const uLng = Number(userLocation.lng);
+
+  const uniqueMissing = new Map();
+  for (const item of targets) {
+    const coords = extractTargetCoords(item);
+    if (!coords) continue;
+    const dKey = getDestCoordKey(coords.lat, coords.lng);
+    if (!dKey || uniqueMissing.has(dKey)) continue;
+    if (getCachedRoadDistanceKm(userLocation, coords.lat, coords.lng) === null) {
+      uniqueMissing.set(dKey, coords);
+    }
+  }
+
+  if (uniqueMissing.size === 0) return false;
+
+  const batchList = Array.from(uniqueMissing.entries());
+  const sig = `${oKey}::${batchList.map(([k]) => k).sort().join(';')}`;
+  if (inFlightRoadRequests.has(sig)) {
+    return inFlightRoadRequests.get(sig);
+  }
+
+  const job = (async () => {
+    let updatedAny = false;
+    const chunkSize = 40;
+    for (let i = 0; i < batchList.length; i += chunkSize) {
+      const chunk = batchList.slice(i, i + chunkSize);
+      const coordStrings = [`${uLng},${uLat}`, ...chunk.map(([, c]) => `${c.lng},${c.lat}`)];
+      const destIndices = chunk.map((_, idx) => idx + 1).join(';');
+      const url = `https://router.project-osrm.org/table/v1/driving/${coordStrings.join(';')}?sources=0&destinations=${destIndices}&annotations=distance`;
+      const data = await fetchJsonWithTimeout(url, {}, 5000);
+      const row = data?.code === 'Ok' && Array.isArray(data?.distances?.[0]) ? data.distances[0] : null;
+      if (!row) continue;
+
+      const now = Date.now();
+      chunk.forEach(([dKey], idx) => {
+        const meters = row[idx];
+        if (meters !== null && meters !== undefined && Number.isFinite(Number(meters))) {
+          const km = Math.round((Number(meters) / 1000) * 10) / 10;
+          roadDistanceCache.set(`${oKey}|${dKey}`, { km, ts: now });
+          updatedAny = true;
+        }
+      });
+    }
+    return updatedAny;
+  })();
+
+  inFlightRoadRequests.set(sig, job);
+  try {
+    return await job;
+  } finally {
+    inFlightRoadRequests.delete(sig);
+  }
+}
+
+export function useRoadDistances(userLocation, targets = []) {
+  const [version, setVersion] = useState(0);
+  const originKey = getOriginGridKey(userLocation);
+
+  const uniqueDestKeys = [];
+  const seen = new Set();
+  if (Array.isArray(targets)) {
+    for (const item of targets) {
+      const coords = extractTargetCoords(item);
+      if (!coords) continue;
+      const k = getDestCoordKey(coords.lat, coords.lng);
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        uniqueDestKeys.push(k);
+      }
+    }
+  }
+  const destSig = uniqueDestKeys.sort().join(';');
+
+  useEffect(() => {
+    if (!originKey || !destSig) return;
+    let active = true;
+    fetchRoadDistancesForTargets(userLocation, targets)
+      .then((updated) => {
+        if (active && updated) {
+          setVersion((v) => v + 1);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [originKey, destSig]);
+
+  return version;
+}
