@@ -18,6 +18,7 @@ export default function VendorAuthScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Vendor Onboarding Form State (from website VendorOnboardingPage.jsx)
@@ -296,12 +297,6 @@ export default function VendorAuthScreen({ navigation }) {
     };
   };
 
-  const showDeliveryChannels = (formData.businessTypes || []).some((selectedId) => {
-    const matched = businessTypes.find((b) => b.id === selectedId);
-    if (matched) return Boolean(matched.supportsDeliveryChannels);
-    return String(selectedId).includes('Veterinary') || String(selectedId).includes('Grooming');
-  });
-
   const pickCustomOnboardingPhoto = async (cfId) => {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -401,7 +396,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={[styles.inputSimple, cf.fieldType === 'textarea' && styles.addressTextArea]}
-              placeholder={cf.placeholder || ''}
+              placeholder=""
               placeholderTextColor="#4B5563"
               keyboardType={cf.fieldType === 'number' ? 'numeric' : 'default'}
               multiline={cf.fieldType === 'textarea'}
@@ -948,7 +943,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={styles.inputSimple}
-              placeholder="e.g. Rajesh Kumar Sharma"
+              placeholder=""
               placeholderTextColor="#4B5563"
               value={formData.fullName}
               onChangeText={(val) => setFormData({ ...formData, fullName: val })}
@@ -959,7 +954,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={styles.inputSimple}
-              placeholder="e.g. rajesh@pawstreet.com"
+              placeholder=""
               placeholderTextColor="#4B5563"
               keyboardType="email-address"
               autoCapitalize="none"
@@ -972,7 +967,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={styles.inputSimple}
-              placeholder="e.g. +91 98765 43210"
+              placeholder=""
               placeholderTextColor="#4B5563"
               keyboardType="phone-pad"
               value={formData.phone}
@@ -980,16 +975,24 @@ export default function VendorAuthScreen({ navigation }) {
             />
 
             <Text style={styles.label}>Account Password *</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder="••••••••"
-              placeholderTextColor="#4B5563"
-              secureTextEntry
-              value={formData.password}
-              onChangeText={(val) => setFormData({ ...formData, password: val })}
-            />
+            <View style={styles.inputBox}>
+              <TextInput
+                autoComplete="off"
+                importantForAutofill="no"
+                style={styles.input}
+                placeholder=""
+                placeholderTextColor="#4B5563"
+                secureTextEntry={!showSignupPassword}
+                value={formData.password}
+                onChangeText={(val) => setFormData({ ...formData, password: val })}
+              />
+              <TouchableOpacity
+                onPress={() => setShowSignupPassword((prev) => !prev)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name={showSignupPassword ? 'eye-off' : 'eye'} size={18} color="#64748B" />
+              </TouchableOpacity>
+            </View>
 
             {/* Section 2 */}
             <View style={styles.sectionBadge}>
@@ -1001,7 +1004,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={styles.inputSimple}
-              placeholder="e.g. Paw Street Central Superstore"
+              placeholder=""
               placeholderTextColor="#4B5563"
               value={formData.storeName}
               onChangeText={(val) => setFormData({ ...formData, storeName: val })}
@@ -1033,76 +1036,6 @@ export default function VendorAuthScreen({ navigation }) {
               })}
             </View>
 
-            {showDeliveryChannels && (
-              <View style={{ backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: '#FDE68A' }}>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', marginBottom: 8 }}>
-                  Service Delivery Channels (Home Service vs In-Clinic)
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: formData.atHomeService ? 10 : 0 }}>
-                  <TouchableOpacity
-                    onPress={() => setFormData({ ...formData, atHomeService: !formData.atHomeService })}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 8,
-                      paddingHorizontal: 10,
-                      borderRadius: 10,
-                      backgroundColor: formData.atHomeService ? '#F59E0B' : '#FFF',
-                      borderWidth: 1,
-                      borderColor: '#F59E0B',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: formData.atHomeService ? '#FFF' : '#92400E' }}>
-                      At-Home Service
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => setFormData({ ...formData, inClinicService: !formData.inClinicService })}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 8,
-                      paddingHorizontal: 10,
-                      borderRadius: 10,
-                      backgroundColor: formData.inClinicService ? '#F59E0B' : '#FFF',
-                      borderWidth: 1,
-                      borderColor: '#F59E0B',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: formData.inClinicService ? '#FFF' : '#92400E' }}>
-                      In-Clinic / Store
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-                {formData.atHomeService && (
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F', marginBottom: 4 }}>Home Visit Charge (₹)</Text>
-                      <TextInput
-                        style={[styles.input, { marginBottom: 0 }]}
-                        placeholder="e.g. 99"
-                        placeholderTextColor="#4B5563"
-                        keyboardType="numeric"
-                        value={String(formData.homeVisitCharge || '')}
-                        onChangeText={(v) => setFormData({ ...formData, homeVisitCharge: v })}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F', marginBottom: 4 }}>Max Radius (km)</Text>
-                      <TextInput
-                        style={[styles.input, { marginBottom: 0 }]}
-                        placeholder="e.g. 5"
-                        placeholderTextColor="#4B5563"
-                        keyboardType="numeric"
-                        value={String(formData.maxServiceRadiusKm || '')}
-                        onChangeText={(v) => setFormData({ ...formData, maxServiceRadiusKm: v })}
-                      />
-                    </View>
-                  </View>
-                )}
-              </View>
-            )}
-
             {renderMobileCustomFields('basic')}
 
             {/* Section 3 */}
@@ -1115,7 +1048,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={styles.inputSimple}
-              placeholder="e.g. TL-HYD-2024-8921"
+              placeholder=""
               placeholderTextColor="#4B5563"
               value={formData.tradeLicenceNumber}
               onChangeText={(val) => setFormData({ ...formData, tradeLicenceNumber: val })}
@@ -1126,7 +1059,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={styles.inputSimple}
-              placeholder="e.g. 36AAECP1245K1Z9"
+              placeholder=""
               placeholderTextColor="#4B5563"
               autoCapitalize="characters"
               value={formData.gstin}
@@ -1137,10 +1070,10 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginRight: 6 }}>
                 <Text style={styles.label}>Business PAN</Text>
                 <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
+                  autoComplete="off"
+                  importantForAutofill="no"
                   style={styles.inputSimple}
-                  placeholder="ABCDE1234F"
+                  placeholder=""
                   placeholderTextColor="#4B5563"
                   autoCapitalize="characters"
                   value={formData.panNumber}
@@ -1150,10 +1083,10 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginLeft: 6 }}>
                 <Text style={styles.label}>Aadhaar No</Text>
                 <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
+                  autoComplete="off"
+                  importantForAutofill="no"
                   style={styles.inputSimple}
-                  placeholder="XXXX XXXX XXXX"
+                  placeholder=""
                   placeholderTextColor="#4B5563"
                   keyboardType="numeric"
                   value={formData.aadhaarNumber}
@@ -1221,7 +1154,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={styles.inputSimple}
-              placeholder="HDFC Bank - Rajesh Sharma"
+              placeholder=""
               placeholderTextColor="#4B5563"
               value={formData.bankName}
               onChangeText={(val) => setFormData({ ...formData, bankName: val })}
@@ -1231,10 +1164,10 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginRight: 6 }}>
                 <Text style={styles.label}>Account Number</Text>
                 <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
+                  autoComplete="off"
+                  importantForAutofill="no"
                   style={styles.inputSimple}
-                  placeholder="50200034821901"
+                  placeholder=""
                   placeholderTextColor="#4B5563"
                   keyboardType="numeric"
                   value={formData.accountNumber}
@@ -1244,10 +1177,10 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginLeft: 6 }}>
                 <Text style={styles.label}>IFSC Code</Text>
                 <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
+                  autoComplete="off"
+                  importantForAutofill="no"
                   style={styles.inputSimple}
-                  placeholder="HDFC0001244"
+                  placeholder=""
                   placeholderTextColor="#4B5563"
                   autoCapitalize="characters"
                   value={formData.ifscCode}
@@ -1261,7 +1194,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={styles.inputSimple}
-              placeholder="storename@okhdfcbank"
+              placeholder=""
               placeholderTextColor="#4B5563"
               autoCapitalize="none"
               value={formData.upiId}
@@ -1292,10 +1225,10 @@ export default function VendorAuthScreen({ navigation }) {
             <Text style={styles.label}>Or Paste Google Maps Link 🔗</Text>
             <View style={styles.mapsLinkContainer}>
               <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
+                autoComplete="off"
+                importantForAutofill="no"
                 style={styles.mapsLinkInput}
-                placeholder="e.g. https://maps.app.goo.gl/xyz or https://goo.gl/maps/abc"
+                placeholder=""
                 placeholderTextColor="#4B5563"
                 value={mapsLinkInput}
                 onChangeText={setMapsLinkInput}
@@ -1318,7 +1251,7 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={[styles.inputSimple, styles.addressTextArea]}
-              placeholder="Fill address"
+              placeholder=""
               placeholderTextColor="#4B5563"
               value={formData.address}
               onChangeText={(val) => setFormData({ ...formData, address: val })}
@@ -1331,24 +1264,24 @@ export default function VendorAuthScreen({ navigation }) {
               <View style={{ flex: 1, marginRight: 6 }}>
                 <Text style={styles.label}>GPS Latitude</Text>
                 <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
+                  autoComplete="off"
+                  importantForAutofill="no"
                   style={[styles.inputSimple, styles.monoInput]}
                   value={formData.lat}
                   onChangeText={(val) => setFormData({ ...formData, lat: val })}
-                  placeholder="17.4156"
+                  placeholder=""
                   keyboardType="numeric"
                 />
               </View>
               <View style={{ flex: 1, marginLeft: 6 }}>
                 <Text style={styles.label}>GPS Longitude</Text>
                 <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
+                  autoComplete="off"
+                  importantForAutofill="no"
                   style={[styles.inputSimple, styles.monoInput]}
                   value={formData.lng}
                   onChangeText={(val) => setFormData({ ...formData, lng: val })}
-                  placeholder="78.4350"
+                  placeholder=""
                   keyboardType="numeric"
                 />
               </View>
