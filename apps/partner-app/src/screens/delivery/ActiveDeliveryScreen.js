@@ -308,16 +308,15 @@ export default function ActiveDeliveryScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} edges={['top', 'bottom']}>
-    <ScrollView style={styles.container}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg} edges={['top', 'bottom']}>
       {/* Header */}
       <View style={styles.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
           <TouchableOpacity
             onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'DutyTab' }))}
-            style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.surfaceBorder, alignItems: 'center', justifyContent: 'center' }}
+            style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(24,36,43,0.12)', alignItems: 'center', justifyContent: 'center' }}
           >
-            <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+            <Ionicons name="arrow-back" size={20} color="#18242B" />
           </TouchableOpacity>
           <View>
             <Text style={styles.headerTitle}>Active Delivery Trip</Text>
@@ -328,6 +327,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
           <Text style={styles.payoutText}>{activeTask.estimatedFee}</Text>
         </View>
       </View>
+    <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
 
       {(activeTask.isVanService || !!activeTask.scheduledSlot) && (
         <View style={styles.vanScheduleCard}>
@@ -607,35 +607,39 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    padding: 16,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 12,
-    marginBottom: 14,
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 2,
   },
   payoutBadge: {
-    backgroundColor: 'rgba(34, 197, 94, 0.2)',
+    backgroundColor: '#18242B',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 10,
   },
   payoutText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '900',
-    color: '#22C55E',
+    color: colors.headerBg,
   },
   vanScheduleCard: {
     flexDirection: 'row',

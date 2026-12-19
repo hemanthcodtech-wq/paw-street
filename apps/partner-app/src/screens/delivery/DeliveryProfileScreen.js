@@ -105,7 +105,11 @@ export default function DeliveryProfileScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen style={styles.container} edges={['top']}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor={colors.headerBg}>
+      <View style={styles.topHeaderBand}>
+        <Text style={styles.topHeaderTitle}>Captain Profile</Text>
+        <Text style={styles.topHeaderSubtitle}>Account details, store &amp; tip wallet</Text>
+      </View>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Profile Header with Photo Upload */}
         <View style={styles.profileCard}>
@@ -143,10 +147,10 @@ export default function DeliveryProfileScreen({ navigation }) {
 
           {!!partnerUser?.storeName && (
             <View style={styles.detailRow}>
-              <Ionicons name="storefront-outline" size={18} color="#059669" />
+              <Ionicons name="storefront-outline" size={18} color={colors.delivery} />
               <View style={styles.detailTextBox}>
                 <Text style={styles.detailLabel}>Assigned Vendor Store</Text>
-                <Text style={[styles.detailValue, { color: '#047857' }]}>{partnerUser.storeName}</Text>
+                <Text style={[styles.detailValue, { color: '#B45309' }]}>{partnerUser.storeName}</Text>
               </View>
             </View>
           )}
@@ -207,7 +211,7 @@ export default function DeliveryProfileScreen({ navigation }) {
                 : 'View tip credits by Order ID, withdraw & check proof'}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#059669" />
+          <Ionicons name="chevron-forward" size={20} color={colors.delivery} />
         </TouchableOpacity>
 
         {/* Sign Out */}
@@ -236,6 +240,16 @@ export default function DeliveryProfileScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
+  topHeaderBand: {
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  topHeaderTitle: { fontSize: 22, fontWeight: '900', color: colors.headerText },
+  topHeaderSubtitle: { fontSize: 12, fontWeight: '600', color: '#1F2937', marginTop: 2 },
   scrollContent: { padding: 16, paddingBottom: 110 },
   profileCard: {
     flexDirection: 'row',
@@ -253,7 +267,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: colors.delivery || '#10B981',
+    backgroundColor: colors.delivery || '#FB8500',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -273,7 +287,7 @@ const styles = StyleSheet.create({
   },
   profileText: { flex: 1 },
   name: { fontSize: 18, fontWeight: '900', color: '#0F172A' },
-  role: { fontSize: 13, fontWeight: '700', color: '#059669', marginTop: 2 },
+  role: { fontSize: 13, fontWeight: '700', color: colors.delivery, marginTop: 2 },
   tapHint: { fontSize: 11, color: '#64748B', marginTop: 3 },
   detailsCard: {
     backgroundColor: '#FFFFFF',
@@ -299,9 +313,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: '#FFF9E6',
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: '#FDE68A',
     borderRadius: 18,
     padding: 14,
     marginBottom: 16,
@@ -310,12 +324,12 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#059669',
+    backgroundColor: '#18242B',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  walletTitle: { fontSize: 14.5, fontWeight: '900', color: '#064E3B' },
-  walletSub: { fontSize: 11.5, fontWeight: '600', color: '#047857', marginTop: 2 },
+  walletTitle: { fontSize: 14.5, fontWeight: '900', color: '#18242B' },
+  walletSub: { fontSize: 11.5, fontWeight: '600', color: '#92400E', marginTop: 2 },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',

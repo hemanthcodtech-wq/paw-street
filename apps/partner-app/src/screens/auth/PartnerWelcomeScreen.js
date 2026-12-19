@@ -45,13 +45,13 @@ export default function PartnerWelcomeScreen({ navigation }) {
           onPress={() => navigation.navigate('DeliveryAuth')}
         >
           <View style={styles.cardIconBoxDelivery}>
-            <Ionicons name="bicycle" size={28} color="#FFFFFF" />
+            <Ionicons name="bicycle" size={28} color="#FFB703" />
           </View>
           <View style={styles.cardContent}>
             <Text style={styles.cardTitle}>Login as Delivery Partner</Text>
             <Text style={styles.cardDesc}>Duty toggle, order pool pickup & rider earnings wallet</Text>
           </View>
-          <Ionicons name="chevron-forward" size={22} color="#059669" />
+          <Ionicons name="chevron-forward" size={22} color="#18242B" />
         </TouchableOpacity>
       </View>
 
@@ -140,10 +140,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#A7F3D0',
-    shadowColor: '#059669',
+    borderColor: '#FDE68A',
+    shadowColor: '#FFB703',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.14,
     shadowRadius: 10,
     elevation: 3,
   },
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: '#059669',
+    backgroundColor: '#18242B',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,

@@ -56,7 +56,7 @@ export default function DeliveryHistoryScreen() {
   }, [fetchDelivered]);
 
   return (
-    <SafeScreen style={styles.container} edges={['top']}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor={colors.headerBg}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Delivered Orders</Text>
         <Text style={styles.headerSubtitle}>Your completed store deliveries</Text>
@@ -153,9 +153,16 @@ export default function DeliveryHistoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
-  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
-  headerTitle: { fontSize: 22, fontWeight: '900', color: '#0F172A' },
-  headerSubtitle: { fontSize: 13, color: '#64748B', marginTop: 2 },
+  header: {
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: colors.headerText },
+  headerSubtitle: { fontSize: 12, fontWeight: '600', color: '#1F2937', marginTop: 2 },
   listContent: { padding: 16, paddingBottom: 110 },
   emptyBox: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 10 },

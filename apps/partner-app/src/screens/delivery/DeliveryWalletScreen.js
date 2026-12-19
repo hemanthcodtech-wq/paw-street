@@ -223,10 +223,25 @@ export default function DeliveryWalletScreen({ navigation }) {
   );
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+      <View style={styles.headerRow}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="arrow-back" size={20} color="#18242B" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle}>Tip Wallet &amp; Payouts</Text>
+          <Text style={styles.headerSubtitle}>
+            Customer tips per Order ID &amp; Admin withdrawals
+          </Text>
+        </View>
+      </View>
       <ScrollView
         style={styles.container}
-        contentContainerStyle={{ paddingBottom: 110 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -238,21 +253,6 @@ export default function DeliveryWalletScreen({ navigation }) {
           />
         }
       >
-        <View style={styles.headerRow}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.backBtn}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="arrow-back" size={20} color="#0F172A" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Tip Wallet &amp; Payouts</Text>
-            <Text style={styles.headerSubtitle}>
-              Customer tips per Order ID &amp; Admin withdrawals
-            </Text>
-          </View>
-        </View>
 
         {/* Main Tip Wallet Balance Card */}
         <View style={styles.balanceCard}>
@@ -542,7 +542,7 @@ export default function DeliveryWalletScreen({ navigation }) {
             </View>
             {!!proofModalTx && (
               <View style={{ gap: 10 }}>
-                <Text style={{ fontSize: 15, fontWeight: '900', color: '#059669' }}>
+                <Text style={{ fontSize: 15, fontWeight: '900', color: colors.delivery }}>
                   Paid Amount: ₹{proofModalTx.amount}
                 </Text>
                 {!!proofModalTx.adminNote && (
@@ -571,20 +571,30 @@ export default function DeliveryWalletScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, padding: 16 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  container: { flex: 1, backgroundColor: colors.background },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: colors.surfaceBorder,
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 21, fontWeight: '900', color: colors.textPrimary },
-  headerSubtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
+  headerTitle: { fontSize: 21, fontWeight: '900', color: colors.headerText },
+  headerSubtitle: { fontSize: 12, fontWeight: '600', color: '#1F2937', marginTop: 1 },
   balanceCard: {
     backgroundColor: colors.surface,
     borderRadius: 20,
@@ -594,7 +604,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   balanceLabel: { fontSize: 11, fontWeight: '800', color: colors.textSecondary, letterSpacing: 0.5 },
-  balanceVal: { fontSize: 32, fontWeight: '900', color: '#059669', marginTop: 4 },
+  balanceVal: { fontSize: 32, fontWeight: '900', color: '#18242B', marginTop: 4 },
   balanceStats: { fontSize: 11.5, color: colors.textSecondary, fontWeight: '600', marginTop: 4 },
   pendingWarn: { fontSize: 11.5, color: '#D97706', fontWeight: '800', marginTop: 4 },
   limitNote: { fontSize: 11, color: colors.textMuted, marginTop: 4, marginBottom: 14 },
@@ -664,14 +674,14 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 5,
     marginTop: 6,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: '#FEF3C7',
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: '#FDE68A',
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
-  viewProofBtnText: { fontSize: 11, fontWeight: '800', color: '#047857' },
+  viewProofBtnText: { fontSize: 11, fontWeight: '800', color: '#B45309' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', paddingHorizontal: 16 },
   modalCard: { backgroundColor: colors.surface, borderRadius: 24, padding: 20, maxHeight: '88%' },
   modalTitle: { fontSize: 18, fontWeight: '900', color: colors.textPrimary },
@@ -703,6 +713,6 @@ const styles = StyleSheet.create({
     padding: 16,
     alignItems: 'center',
     marginTop: 4,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: '#FFF9E6',
   },
 });

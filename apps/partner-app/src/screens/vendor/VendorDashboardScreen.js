@@ -65,13 +65,7 @@ export default function VendorDashboardScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={{ paddingBottom: 110 }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.vendor} />}
-      >
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.storeInfo}>
@@ -93,7 +87,7 @@ export default function VendorDashboardScreen({ navigation }) {
             onPress={() => navigation.navigate('PartnerNotifications')}
             activeOpacity={0.85}
           >
-            <Ionicons name="notifications-outline" size={20} color={colors.textPrimary} />
+            <Ionicons name="notifications-outline" size={20} color="#18242B" />
             {unreadCount > 0 && (
               <View style={styles.notifBadge}>
                 <Text style={styles.notifBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
@@ -102,6 +96,13 @@ export default function VendorDashboardScreen({ navigation }) {
           </TouchableOpacity>
         </View>
       </View>
+
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.vendor} />}
+      >
 
 
       {/* 2 Boxes Per Row Dashboard Grid */}
@@ -185,13 +186,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    padding: 16,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     gap: 8,
   },
   storeInfo: {
@@ -206,9 +211,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: colors.surfaceBorder,
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -234,11 +239,12 @@ const styles = StyleSheet.create({
   storeName: {
     fontSize: 20,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   ownerSubtitle: {
     fontSize: 12,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 2,
   },
   statusToggle: {
@@ -251,11 +257,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statusOpen: {
-    backgroundColor: 'rgba(34, 197, 94, 0.1)',
-    borderColor: '#22C55E',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#16A34A',
   },
   statusClosed: {
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    backgroundColor: '#FEF2F2',
     borderColor: '#EF4444',
   },
   statusDot: {

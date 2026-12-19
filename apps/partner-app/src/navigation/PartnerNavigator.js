@@ -105,7 +105,7 @@ function VendorTabNavigator() {
     <Tab.Navigator
       tabBar={(props) => <CustomPartnerTabBar {...props} activeThemeColor={colors.tabBarActive} />}
       screenOptions={{ headerShown: false }}
-      sceneContainerStyle={{ paddingTop: topInset, backgroundColor: '#FFFFFF' }}
+      sceneContainerStyle={{ backgroundColor: '#FFFFFF' }}
       backBehavior="history"
     >
       <Tab.Screen name="VendorHomeTab" component={VendorDashboardScreen} options={{ tabBarLabel: 'Dashboard' }} />
@@ -125,7 +125,7 @@ function DeliveryTabNavigator() {
     <Tab.Navigator
       tabBar={(props) => <CustomPartnerTabBar {...props} activeThemeColor={colors.tabBarActiveDelivery} />}
       screenOptions={{ headerShown: false }}
-      sceneContainerStyle={{ paddingTop: topInset, backgroundColor: '#FFFFFF' }}
+      sceneContainerStyle={{ backgroundColor: '#FFFFFF' }}
       backBehavior="history"
     >
       <Tab.Screen name="DutyTab" component={DeliveryDashboardScreen} options={{ tabBarLabel: 'Assigned Deliveries' }} />

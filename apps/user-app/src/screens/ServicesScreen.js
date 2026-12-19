@@ -169,18 +169,18 @@ export default function ServicesScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Our Services</Text>
+        <Text style={styles.headerSubtitle}>
+          Choose a service to browse verified vendors, packages & booking slots
+        </Text>
+      </View>
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Our Services</Text>
-          <Text style={styles.headerSubtitle}>
-            Choose a service to browse verified vendors, packages & booking slots
-          </Text>
-        </View>
 
         <View style={styles.gridWrap}>
           {platformServices.map((tile) => (
@@ -219,21 +219,26 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   scrollContent: {
+    paddingTop: 14,
     paddingBottom: 110,
   },
   header: {
+    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
+    paddingTop: 10,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 3,
   },
   gridWrap: {

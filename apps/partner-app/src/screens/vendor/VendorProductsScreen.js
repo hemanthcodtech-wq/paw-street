@@ -457,7 +457,7 @@ export default function VendorProductsScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
@@ -469,7 +469,7 @@ export default function VendorProductsScreen({ navigation }) {
           style={styles.addBtn}
           onPress={openAddModal}
         >
-          <Ionicons name="add" size={15} color={colors.white} />
+          <Ionicons name="add" size={15} color={colors.headerBg} />
           <Text style={styles.addBtnText}>{addBtnLabel}</Text>
         </TouchableOpacity>
       </View>
@@ -978,28 +978,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    marginBottom: 10,
   },
   headerTitle: {
     fontSize: 19,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 2,
   },
   addBtn: {
-    backgroundColor: colors.vendor,
+    backgroundColor: '#18242B',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: 10,
-    gap: 3,
+    gap: 4,
   },
   addBtnText: {
     color: colors.white,

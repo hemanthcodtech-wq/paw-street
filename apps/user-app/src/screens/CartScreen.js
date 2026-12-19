@@ -51,7 +51,14 @@ export default function CartScreen({ navigation }) {
 
   if (cartItems.length === 0) {
     return (
-      <SafeScreen backgroundColor={colors.background}>
+      <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Your Cart (0)</Text>
+          <View style={styles.deliveryBadge}>
+            <Ionicons name="flash" size={12} color={colors.headerBg} />
+            <Text style={styles.deliveryBadgeText}>15-20 MINS</Text>
+          </View>
+        </View>
         <View style={styles.emptyContainer}>
           <View style={styles.emptyCircle}>
             <Ionicons name="bag-handle-outline" size={48} color={colors.primaryDark} />
@@ -70,12 +77,12 @@ export default function CartScreen({ navigation }) {
   }
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Your Cart ({cartItems.length})</Text>
         <View style={styles.deliveryBadge}>
-          <Ionicons name="flash" size={12} color="#FFF" />
+          <Ionicons name="flash" size={12} color={colors.headerBg} />
           <Text style={styles.deliveryBadgeText}>15-20 MINS</Text>
         </View>
       </View>
@@ -246,22 +253,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   deliveryBadge: {
-    backgroundColor: colors.primaryDark,
+    backgroundColor: '#18242B',
     borderRadius: 8,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
     gap: 4,
   },
   deliveryBadgeText: {

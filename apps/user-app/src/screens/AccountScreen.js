@@ -129,7 +129,11 @@ export default function AccountScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+      <View style={styles.topHeaderBand}>
+        <Text style={styles.topHeaderTitle}>My Account</Text>
+        <Text style={styles.topHeaderSubtitle}>Profile, delivery PIN &amp; pet companions</Text>
+      </View>
       <ScrollView
         style={styles.container}
         contentContainerStyle={{ paddingBottom: 110 + insets.bottom }}
@@ -449,6 +453,25 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
     padding: 16,
+  },
+  topHeaderBand: {
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  topHeaderTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: colors.headerText,
+  },
+  topHeaderSubtitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1F2937',
+    marginTop: 2,
   },
   profileHeader: {
     backgroundColor: colors.surface,

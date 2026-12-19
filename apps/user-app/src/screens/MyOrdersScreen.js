@@ -201,7 +201,7 @@ export default function MyOrdersScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -228,7 +228,7 @@ export default function MyOrdersScreen({ navigation }) {
             <Ionicons
               name={activeFilter === 'orders' ? 'receipt' : 'receipt-outline'}
               size={14}
-              color={activeFilter === 'orders' ? '#0F172A' : '#64748B'}
+              color={activeFilter === 'orders' ? colors.headerBg : '#18242B'}
             />
             <Text style={[styles.filterPillText, activeFilter === 'orders' && styles.filterPillTextActive]}>
               Orders
@@ -243,7 +243,7 @@ export default function MyOrdersScreen({ navigation }) {
             <Ionicons
               name={activeFilter === 'appointments' ? 'medkit' : 'medkit-outline'}
               size={14}
-              color={activeFilter === 'appointments' ? '#0F172A' : '#64748B'}
+              color={activeFilter === 'appointments' ? colors.headerBg : '#18242B'}
             />
             <Text style={[styles.filterPillText, activeFilter === 'appointments' && styles.filterPillTextActive]}>
               Appointments
@@ -502,9 +502,12 @@ export default function MyOrdersScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   header: {
+    backgroundColor: colors.headerBg,
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -515,11 +518,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 22,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   headerSub: {
     fontSize: 12,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 2,
   },
   headerActions: {
@@ -532,9 +536,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: 'rgba(24,36,43,0.12)',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -542,10 +546,10 @@ const styles = StyleSheet.create({
   headerPillText: {
     fontSize: 12,
     fontWeight: '900',
-    color: '#0F172A',
+    color: '#18242B',
   },
   refundOrdersPill: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#18242B',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -570,21 +574,21 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 999,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: 'rgba(255,255,255,0.88)',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(24,36,43,0.12)',
   },
   filterPillActive: {
-    backgroundColor: '#FFB703',
-    borderColor: '#FB8500',
+    backgroundColor: '#18242B',
+    borderColor: '#18242B',
   },
   filterPillText: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#64748B',
+    color: '#18242B',
   },
   filterPillTextActive: {
-    color: '#0F172A',
+    color: '#FFFFFF',
   },
   vanServiceTypePill: {
     flexDirection: 'row',

@@ -86,13 +86,13 @@ export default function StoresScreen({ navigation }) {
   const displayStores = filterNearbyOnly ? nearbyStores : storesWithDistance;
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       <View style={styles.container}>
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <Text style={styles.headerTitle}>Pet Stores</Text>
             <TouchableOpacity style={styles.changeLocBtn} onPress={openLocationModal} activeOpacity={0.8}>
-              <Ionicons name="location" size={13} color="#D97706" style={{ flexShrink: 0 }} />
+              <Ionicons name="location" size={13} color="#18242B" style={{ flexShrink: 0 }} />
               <Text style={styles.changeLocBtnText} numberOfLines={1} ellipsizeMode="tail">
                 {selectedLocation?.area || 'Change Pin'}
               </Text>
@@ -111,7 +111,7 @@ export default function StoresScreen({ navigation }) {
               onPress={() => setFilterNearbyOnly(false)}
               activeOpacity={0.85}
             >
-              <Ionicons name="storefront-outline" size={14} color={!filterNearbyOnly ? '#FFF' : '#475569'} />
+              <Ionicons name="storefront-outline" size={14} color={!filterNearbyOnly ? colors.headerBg : '#18242B'} />
               <Text style={[styles.modeTabText, !filterNearbyOnly && styles.modeTabTextActive]}>
                 All Stores ({storesWithDistance.length})
               </Text>
@@ -122,7 +122,7 @@ export default function StoresScreen({ navigation }) {
               onPress={() => setFilterNearbyOnly(true)}
               activeOpacity={0.85}
             >
-              <Ionicons name="navigate" size={13} color={filterNearbyOnly ? '#FFF' : '#D97706'} />
+              <Ionicons name="navigate" size={13} color={filterNearbyOnly ? colors.headerBg : '#18242B'} />
               <Text style={[styles.modeTabText, filterNearbyOnly && styles.modeTabTextActive]}>
                 Nearby ({nearbyStores.length})
               </Text>
@@ -246,9 +246,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   header: {
+    backgroundColor: colors.headerBg,
     paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    marginBottom: 8,
   },
   headerTop: {
     flexDirection: 'row',
@@ -259,12 +263,13 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 22,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
     flexShrink: 0,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 4,
     lineHeight: 16,
   },
@@ -272,9 +277,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: 'rgba(24,36,43,0.12)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
@@ -285,7 +290,7 @@ const styles = StyleSheet.create({
   changeLocBtnText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#D97706',
+    color: '#18242B',
     flexShrink: 1,
   },
   filterTabsRow: {
@@ -300,24 +305,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255,255,255,0.88)',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(24,36,43,0.12)',
     paddingVertical: 9,
     borderRadius: 12,
   },
   modeTabActive: {
-    backgroundColor: '#023047',
-    borderColor: '#023047',
+    backgroundColor: '#18242B',
+    borderColor: '#18242B',
   },
   modeTabActiveNearby: {
-    backgroundColor: '#D97706',
-    borderColor: '#B45309',
+    backgroundColor: '#18242B',
+    borderColor: '#18242B',
   },
   modeTabText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#475569',
+    color: '#18242B',
   },
   modeTabTextActive: {
     color: '#FFFFFF',

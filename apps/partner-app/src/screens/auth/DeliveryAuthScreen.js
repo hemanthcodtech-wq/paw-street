@@ -214,7 +214,7 @@ export default function DeliveryAuthScreen({ navigation }) {
           <Text style={styles.backBtnText}>Choose Role</Text>
         </TouchableOpacity>
         <View style={styles.roleBadgeDelivery}>
-          <Ionicons name="bicycle" size={14} color="#059669" />
+          <Ionicons name="bicycle" size={14} color="#B45309" />
           <Text style={styles.roleBadgeText}>DELIVERY FLEET</Text>
         </View>
       </View>
@@ -265,7 +265,7 @@ export default function DeliveryAuthScreen({ navigation }) {
               setForgotVisible(true);
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: '700', color: '#059669' }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#FB8500' }}>
               Forgot Password?
             </Text>
           </TouchableOpacity>
@@ -318,7 +318,7 @@ export default function DeliveryAuthScreen({ navigation }) {
               />
               {!forgotStep2 ? (
                 <TouchableOpacity
-                  style={{ backgroundColor: '#059669', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginBottom: 10 }}
+                  style={{ backgroundColor: '#FB8500', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginBottom: 10 }}
                   onPress={handleSendResetOtp}
                   disabled={forgotLoading}
                 >
@@ -343,7 +343,7 @@ export default function DeliveryAuthScreen({ navigation }) {
                     onChangeText={setNewPassword}
                   />
                   <TouchableOpacity
-                    style={{ backgroundColor: '#059669', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginBottom: 10 }}
+                    style={{ backgroundColor: '#FB8500', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginBottom: 10 }}
                     onPress={handleResetPassword}
                     disabled={forgotLoading}
                   >
@@ -389,18 +389,18 @@ const styles = StyleSheet.create({
   roleBadgeDelivery: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#FEF3C7',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: '#FDE68A',
     gap: 4,
   },
   roleBadgeText: {
     fontSize: 10,
     fontWeight: '900',
-    color: '#059669',
+    color: '#B45309',
     letterSpacing: 0.5,
   },
   brandHeader: {
@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#059669',
+    shadowColor: '#FB8500',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 16,
@@ -500,13 +500,13 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   submitBtnDelivery: {
-    backgroundColor: '#059669',
+    backgroundColor: '#FB8500',
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 20,
-    shadowColor: '#059669',
+    shadowColor: '#FB8500',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 10,
@@ -532,18 +532,18 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   sectionBadge: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#FEF3C7',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
     marginVertical: 10,
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: '#FDE68A',
   },
   sectionBadgeText: {
     fontSize: 10,
     fontWeight: '900',
-    color: '#15803D',
+    color: '#B45309',
     letterSpacing: 0.5,
   },
   typeSelectorRow: {
@@ -561,8 +561,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   typeChipActive: {
-    backgroundColor: '#059669',
-    borderColor: '#059669',
+    backgroundColor: '#FB8500',
+    borderColor: '#FB8500',
   },
   typeChipText: {
     fontSize: 11,

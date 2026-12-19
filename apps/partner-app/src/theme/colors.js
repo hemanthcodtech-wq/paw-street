@@ -3,8 +3,8 @@ export const colors = {
   primaryLight: '#FFF9E6',    // Soft Gold Wash
   primaryDark: '#FB8500',     // Brand Logo Warm Orange
   vendor: '#FB8500',          // Vendor Accent matching Logo Amber
-  delivery: '#059669',        // Emerald Green (Duty / Fleet)
-  deliveryDark: '#047857',
+  delivery: '#FB8500',        // Unified Delivery Captain Accent matching Logo Amber
+  deliveryDark: '#D97706',
   accent: '#FFB703',          // Brand Golden Paw color
   danger: '#EF4444',          // Alert Red
   background: '#FFFFFF',      // Pure White Background (matches logo)
@@ -17,9 +17,12 @@ export const colors = {
   tabBarBg: '#18242B',        // Brand Logo "NEAR" exact text color
   tabBarBorder: '#253640',    // Subtle dark edge above white screen
   tabBarActive: '#FFB703',    // Brand Logo "PAWS/PARTNER" bright amber
-  tabBarActiveDelivery: '#34D399', // High-contrast mint green for Rider on #18242B
+  tabBarActiveDelivery: '#FFB703', // Unified Brand Logo amber for Delivery Captain on #18242B
   tabBarInactive: '#CBD5E1',  // High-contrast light slate on #18242B
   statusBarBg: '#18242B',     // Matches Brand Logo "NEAR" & Bottom Tab Bar
+  headerBg: '#FFB703',        // Brand Logo Yellow top header
+  headerText: '#18242B',      // Brand Logo Charcoal ink on yellow header
+  headerSubtext: '#334155',   // Crisp dark slate subtitle on yellow header
   white: '#FFFFFF',
   black: '#000000',
   onlineGreen: '#16A34A',

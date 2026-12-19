@@ -139,12 +139,12 @@ export default function VendorEarningsScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Wallet & Payouts</Text>
-          <Text style={styles.headerSubtitle}>Real-time earnings & withdrawal history</Text>
-        </View>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Wallet & Payouts</Text>
+        <Text style={styles.headerSubtitle}>Real-time earnings & withdrawal history</Text>
+      </View>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
 
         {/* Wallet Card */}
         <View style={styles.balanceCard}>
@@ -254,10 +254,17 @@ export default function VendorEarningsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, padding: 16 },
-  header: { marginBottom: 14 },
-  headerTitle: { fontSize: 22, fontWeight: '900', color: colors.textPrimary },
-  headerSubtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  container: { flex: 1, backgroundColor: colors.background },
+  header: {
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: colors.headerText },
+  headerSubtitle: { fontSize: 12, fontWeight: '600', color: '#1F2937', marginTop: 2 },
   balanceCard: { backgroundColor: colors.surface, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: colors.surfaceBorder, marginBottom: 14 },
   balanceLabel: { fontSize: 11, fontWeight: '800', color: colors.textSecondary, letterSpacing: 0.5 },
   balanceVal: { fontSize: 32, fontWeight: '900', color: colors.textPrimary, marginTop: 4 },

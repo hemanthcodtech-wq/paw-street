@@ -318,8 +318,12 @@ export default function VendorProfileScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+      <View style={styles.topHeaderBand}>
+        <Text style={styles.topHeaderTitle}>Store Profile</Text>
+        <Text style={styles.topHeaderSubtitle}>{partnerUser?.storeName || 'Manage store details, billing & fleet'}</Text>
+      </View>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         {/* Store Header */}
         <View style={styles.headerCard}>
           <TouchableOpacity onPress={handlePickStoreImage} activeOpacity={0.8} style={{ position: 'relative' }}>
@@ -665,7 +669,17 @@ export default function VendorProfileScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.background },
+  topHeaderBand: {
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  topHeaderTitle: { fontSize: 22, fontWeight: '900', color: colors.headerText },
+  topHeaderSubtitle: { fontSize: 12, fontWeight: '600', color: '#1F2937', marginTop: 2 },
   headerCard: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.surfaceBorder, marginBottom: 14 },
   storeImg: { width: 64, height: 64, borderRadius: 18 },
   storeIconBox: { width: 64, height: 64, borderRadius: 18, backgroundColor: colors.primaryDark, alignItems: 'center', justifyContent: 'center' },

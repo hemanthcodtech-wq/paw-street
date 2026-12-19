@@ -20,6 +20,9 @@ export const colors = {
   tabBarActive: '#FFB703',   // Brand Logo "PAWS" bright amber/gold
   tabBarInactive: '#CBD5E1', // High-contrast light slate for visibility on #18242B
   statusBarBg: '#18242B',    // Matches Brand Logo "NEAR" & Bottom Tab Bar
+  headerBg: '#FFB703',       // Brand Logo Yellow top header
+  headerText: '#18242B',     // Brand Logo Charcoal ink on yellow header
+  headerSubtext: '#334155',  // Crisp dark slate subtitle on yellow header
   badge: '#DC2626',
   star: '#F59E0B'
 };

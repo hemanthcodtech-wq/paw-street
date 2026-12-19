@@ -10,8 +10,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../theme/colors';
+import SafeScreen from '../../components/SafeScreen';
 import { useVendor } from '../../context/VendorContext';
 import { checkOtaUpdate } from '../../utils/otaCheck';
 
@@ -422,7 +422,7 @@ export default function VendorOrdersScreen({ navigation, route }) {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor={colors.headerBg}>
       <View style={styles.headerBlock}>
         <Text style={styles.screenTitle}>Order Fulfillment</Text>
         <Text style={styles.screenSubtitle}>
@@ -488,7 +488,7 @@ export default function VendorOrdersScreen({ navigation, route }) {
           </View>
         }
       />
-    </SafeAreaView>
+    </SafeScreen>
   );
 }
 
@@ -500,17 +500,21 @@ const styles = StyleSheet.create({
   headerBlock: {
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    marginBottom: 8,
   },
   screenTitle: {
     fontSize: 22,
-    fontWeight: '800',
-    color: colors.textPrimary,
+    fontWeight: '900',
+    color: colors.headerText,
   },
   screenSubtitle: {
     fontSize: 12,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 2,
     marginBottom: 12,
   },
@@ -524,23 +528,23 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 14,
     borderRadius: 999,
-    backgroundColor: colors.white,
+    backgroundColor: 'rgba(255,255,255,0.88)',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterPillActive: {
-    backgroundColor: colors.vendor,
-    borderColor: colors.vendor,
+    backgroundColor: '#18242B',
+    borderColor: '#18242B',
   },
   filterPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.textPrimary,
+    color: '#18242B',
   },
   filterPillTextActive: {
-    color: colors.white,
+    color: colors.headerBg,
     fontWeight: '800',
   },
   listContent: {

@@ -60,12 +60,26 @@ export function useKeyboardInset(enabled = true) {
   return { kbBottom, onContainerLayout };
 }
 
-export default function SafeScreen({ children, style, backgroundColor, keyboardAware = true }) {
+export default function SafeScreen({ children, style, backgroundColor, topColor, keyboardAware = true }) {
   const insets = useSafeAreaInsets();
   const { kbBottom, onContainerLayout } = useKeyboardInset(keyboardAware);
   const top = Platform.OS === 'web'
     ? 0
     : Math.max(insets.top, Platform.OS === 'android' ? ((RNStatusBar.currentHeight || 28) + 6) : 0);
+
+  if (topColor) {
+    return (
+      <View
+        onLayout={onContainerLayout}
+        style={[{ flex: 1, paddingBottom: kbBottom }, backgroundColor ? { backgroundColor } : null, style]}
+      >
+        {top > 0 && <View style={{ height: top, backgroundColor: topColor }} />}
+        <View style={{ flex: 1 }}>
+          {children}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View

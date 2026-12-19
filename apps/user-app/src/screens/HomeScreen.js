@@ -218,7 +218,7 @@ export default function HomeScreen({ navigation }) {
   })();
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       {/* Fresh Launch / On-Demand Location Pin Popup (only pops up automatically once if never saved) */}
       <LocationPinModal
         visible={(!authLoading && !hasPinnedLocation) || isLocationModalOpen}
@@ -241,8 +241,64 @@ export default function HomeScreen({ navigation }) {
         onClose={() => setIsRelocationModalOpen(false)}
       />
 
+      {/* Brand Yellow Top Header Band (Location + PawBot + Search Box) */}
+      <View style={styles.yellowHeaderBand}>
+        <View style={styles.topHeader}>
+          <TouchableOpacity
+            style={styles.locationWrapper}
+            onPress={openLocationModal}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="location" size={22} color={colors.headerText} />
+            <View style={styles.locationTextGroup}>
+              <View style={styles.locationRow}>
+                <Text style={styles.locationTitle} numberOfLines={1}>
+                  {selectedLocation?.area || 'Select Location'}
+                </Text>
+                <Ionicons name="chevron-down" size={14} color={colors.headerText} />
+              </View>
+              <Text style={styles.locationSubtitle} numberOfLines={1}>
+                {selectedLocation?.formattedAddress || selectedLocation?.city || 'Tap to pin delivery location'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.aiChatButton}
+            onPress={() => navigation.navigate('ChatBot')}
+          >
+            <Ionicons name="sparkles" size={18} color={colors.headerBg} />
+            <Text style={styles.aiChatButtonText}>PawBot</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Search Bar */}
+        <View style={styles.searchBarContainer}>
+          <Ionicons name="search" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search food, treats, toys, meds..."
+            placeholderTextColor={colors.textMuted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            returnKeyType="search"
+            onSubmitEditing={() => {
+              const q = searchQuery.trim();
+              if (!q) return;
+              navigation.navigate('CatalogTab', { searchQuery: q, navTs: Date.now() });
+            }}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
       <ScrollView
         style={styles.container}
+        contentContainerStyle={{ paddingTop: 10 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -254,58 +310,6 @@ export default function HomeScreen({ navigation }) {
           />
         }
       >
-      {/* Top Address & Location Header */}
-      <View style={styles.topHeader}>
-        <TouchableOpacity
-          style={styles.locationWrapper}
-          onPress={openLocationModal}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="location" size={22} color={colors.primaryDark} />
-          <View style={styles.locationTextGroup}>
-            <View style={styles.locationRow}>
-              <Text style={styles.locationTitle} numberOfLines={1}>
-                {selectedLocation?.area || 'Select Location'}
-              </Text>
-              <Ionicons name="chevron-down" size={14} color={colors.textPrimary} />
-            </View>
-            <Text style={styles.locationSubtitle} numberOfLines={1}>
-              {selectedLocation?.formattedAddress || selectedLocation?.city || 'Tap to pin delivery location'}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.aiChatButton}
-          onPress={() => navigation.navigate('ChatBot')}
-        >
-          <Ionicons name="sparkles" size={18} color="#FFF" />
-          <Text style={styles.aiChatButtonText}>PawBot</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Search Bar */}
-      <View style={styles.searchBarContainer}>
-        <Ionicons name="search" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search food, treats, toys, meds..."
-          placeholderTextColor={colors.textMuted}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          returnKeyType="search"
-          onSubmitEditing={() => {
-            const q = searchQuery.trim();
-            if (!q) return;
-            navigation.navigate('CatalogTab', { searchQuery: q, navTs: Date.now() });
-          }}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-          </TouchableOpacity>
-        )}
-      </View>
 
       {/* Live Search Results */}
       {searchQuery.trim().length > 0 && (() => {
@@ -811,12 +815,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  yellowHeaderBand: {
+    backgroundColor: colors.headerBg,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
   topHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 8,
     paddingBottom: 8,
   },
   locationWrapper: {
@@ -849,15 +859,16 @@ const styles = StyleSheet.create({
   },
   locationTitle: {
     fontSize: 14,
-    fontWeight: '800',
-    color: colors.textPrimary,
+    fontWeight: '900',
+    color: colors.headerText,
   },
   locationSubtitle: {
     fontSize: 11,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
   },
   aiChatButton: {
-    backgroundColor: colors.secondary,
+    backgroundColor: '#18242B',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
@@ -875,14 +886,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     marginHorizontal: 16,
-    marginTop: 6,
-    marginBottom: 12,
+    marginTop: 4,
+    marginBottom: 0,
     paddingHorizontal: 12,
     paddingVertical: 4,
-    minHeight: 40,
+    minHeight: 42,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.borderLight,
+    borderColor: 'rgba(24,36,43,0.12)',
   },
   searchInput: {
     flex: 1,

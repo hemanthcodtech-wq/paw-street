@@ -209,7 +209,7 @@ export default function DeliveryDashboardScreen({ navigation }) {
   });
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       {/* Clean Top Header (No Hamburger / No Sidebar) */}
       <View style={styles.header}>
         <View style={{ flex: 1, paddingRight: 10 }}>
@@ -217,7 +217,7 @@ export default function DeliveryDashboardScreen({ navigation }) {
             Assigned Deliveries
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-            <Ionicons name="storefront-outline" size={13} color={colors.delivery} />
+            <Ionicons name="storefront-outline" size={13} color={colors.headerText} />
             <Text style={styles.headerSub} numberOfLines={1}>
               {partnerUser?.storeName || 'Assigned Vendor Store'}
             </Text>
@@ -236,7 +236,7 @@ export default function DeliveryDashboardScreen({ navigation }) {
             style={styles.iconBtn}
             onPress={() => navigation.navigate('PartnerNotifications')}
           >
-            <Ionicons name="notifications-outline" size={21} color={colors.textPrimary} />
+            <Ionicons name="notifications-outline" size={21} color="#18242B" />
             {unreadCount > 0 && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{unreadCount}</Text>
@@ -455,32 +455,50 @@ export default function DeliveryDashboardScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.surfaceBorder },
-  iconBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 18, fontWeight: '900', color: colors.textPrimary },
-  headerSub: { fontSize: 12, color: colors.textSecondary },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(24,36,43,0.12)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerTitle: { fontSize: 18, fontWeight: '900', color: colors.headerText },
+  headerSub: { fontSize: 12, fontWeight: '600', color: '#1F2937' },
   badge: { position: 'absolute', top: 4, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#DC2626', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
   badgeText: { color: '#FFF', fontSize: 10, fontWeight: '800' },
   body: { padding: 16 },
   filterRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   filterPill: { flex: 1, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.surfaceBorder, alignItems: 'center' },
-  filterPillActive: { backgroundColor: colors.delivery, borderColor: colors.delivery },
+  filterPillActive: { backgroundColor: '#18242B', borderColor: '#18242B' },
   filterText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
-  filterTextActive: { color: '#FFF' },
+  filterTextActive: { color: colors.headerBg },
   emptyCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: colors.surfaceBorder },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginTop: 10 },
   emptySub: { fontSize: 13, color: colors.textSecondary, textAlign: 'center', marginTop: 4 },
   orderCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.surfaceBorder },
   orderTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   orderId: { fontSize: 15, fontWeight: '800', color: colors.textPrimary },
-  statusChip: { backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  statusChipText: { fontSize: 11, fontWeight: '800', color: colors.delivery },
+  statusChip: { backgroundColor: '#FFF9E6', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  statusChipText: { fontSize: 11, fontWeight: '800', color: '#B45309' },
   orderAddr: { fontSize: 13, color: colors.textSecondary, marginBottom: 6 },
   orderTotal: { fontSize: 13, fontWeight: '800', color: colors.textPrimary },
   profileCard: { backgroundColor: colors.surface, borderRadius: 20, padding: 20, alignItems: 'center', borderWidth: 1, borderColor: colors.surfaceBorder, marginBottom: 14 },
   avatarWrap: { position: 'relative', marginBottom: 12 },
   avatarImg: { width: 88, height: 88, borderRadius: 44 },
-  avatarPlaceholder: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#EFF6FF', justifyContent: 'center', alignItems: 'center' },
+  avatarPlaceholder: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#FFF9E6', justifyContent: 'center', alignItems: 'center' },
   camBadge: { position: 'absolute', bottom: 0, right: 0, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.delivery, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#FFF' },
   profileName: { fontSize: 18, fontWeight: '900', color: colors.textPrimary },
   profileMeta: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },

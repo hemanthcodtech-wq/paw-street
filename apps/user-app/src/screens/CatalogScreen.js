@@ -272,52 +272,54 @@ export default function CatalogScreen({ navigation, route }) {
         : `${selectedCategory} Products`;
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       <View style={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Pet Store & Supplies</Text>
-          <TouchableOpacity
-            style={styles.cartIconWrapper}
-            onPress={() => navigation.navigate('MainTabs', { screen: 'CartTab' })}
-          >
-            <Ionicons name="bag-handle-outline" size={20} color={colors.textPrimary} />
-            {totalItemCount > 0 && (
-              <View style={{
-                position: 'absolute',
-                top: -4,
-                right: -4,
-                minWidth: 17,
-                height: 17,
-                borderRadius: 9,
-                paddingHorizontal: 4,
-                backgroundColor: '#EF4444',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>
-                  {totalItemCount > 99 ? '99+' : totalItemCount}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* Search Input */}
-        <View style={styles.searchContainer}>
-          <Ionicons name="search" size={18} color={colors.textSecondary} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder={shopTab === 'pets' ? 'Search pets, breeds...' : 'Search food, treats, meds, toys...'}
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+        {/* Brand Yellow Header Band (stops cleanly above Pet Essentials / Pets for Sale tabs) */}
+        <View style={styles.yellowHeaderBand}>
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Pet Store & Supplies</Text>
+            <TouchableOpacity
+              style={styles.cartIconWrapper}
+              onPress={() => navigation.navigate('MainTabs', { screen: 'CartTab' })}
+            >
+              <Ionicons name="bag-handle-outline" size={20} color={colors.headerText} />
+              {totalItemCount > 0 && (
+                <View style={{
+                  position: 'absolute',
+                  top: -4,
+                  right: -4,
+                  minWidth: 17,
+                  height: 17,
+                  borderRadius: 9,
+                  paddingHorizontal: 4,
+                  backgroundColor: '#EF4444',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                  <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>
+                    {totalItemCount > 99 ? '99+' : totalItemCount}
+                  </Text>
+                </View>
+              )}
             </TouchableOpacity>
-          )}
+          </View>
+
+          {/* Search Input */}
+          <View style={styles.searchContainer}>
+            <Ionicons name="search" size={18} color={colors.textSecondary} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={shopTab === 'pets' ? 'Search pets, breeds...' : 'Search food, treats, meds, toys...'}
+              placeholderTextColor={colors.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         {/* Active Store Filter Banner (when navigated from Stores page) */}
@@ -686,18 +688,25 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  yellowHeaderBand: {
+    backgroundColor: colors.headerBg,
+    paddingBottom: 12,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    marginBottom: 10,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 6,
+    paddingTop: 8,
+    paddingBottom: 8,
   },
   headerTitle: {
     fontSize: 19,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   stickyCheckoutBar: {
     flexDirection: 'row',
@@ -750,13 +759,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     marginHorizontal: 14,
-    marginBottom: 8,
+    marginBottom: 0,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
     gap: 8,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(24,36,43,0.12)',
   },
   searchInput: {
     flex: 1,
