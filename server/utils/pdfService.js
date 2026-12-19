@@ -13,8 +13,8 @@ const generateVendorApprovalPDF = (vendor) => {
         size: 'A4', 
         margin: 36, 
         info: { 
-          Title: `PAW NEAR Approval - ${vendor.storeName || 'Vendor'}`,
-          Author: 'PAW NEAR Technologies India',
+          Title: `PAWS NEAR Approval - ${vendor.storeName || 'Vendor'}`,
+          Author: 'PAWS NEAR Technologies India',
           Subject: 'Official Vendor Application Record & Approval Certificate'
         } 
       });
@@ -80,7 +80,7 @@ const generateVendorApprovalPDF = (vendor) => {
       doc.rect(0, 70, W, 4).fill('#FFB703');
 
       // Brand Title & Tagline
-      doc.fontSize(22).font('Helvetica-Bold').fillColor('#FFB703').text('PAW NEAR', left, 16);
+      doc.fontSize(22).font('Helvetica-Bold').fillColor('#FFB703').text('PAWS NEAR', left, 16);
       doc.fontSize(9.5).font('Helvetica').fillColor('#CBD5E1').text('OFFICIAL VENDOR APPROVAL CERTIFICATE & APPLICATION RECORD', left, 44);
 
       // Top-right verified chip
@@ -177,19 +177,19 @@ const generateVendorApprovalPDF = (vendor) => {
       doc.roundedRect(left, sealY, contentW - 170, 95, 6).fillAndStroke('#F8FAFC', '#E2E8F0');
       doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#0F172A').text('OFFICIAL CERTIFICATION & VERIFICATION STATEMENT', left + 12, sealY + 12);
       doc.fontSize(8).font('Helvetica').fillColor('#475569').text(
-        'This document is an authentic electronic record issued under the PAW NEAR Merchant Services Agreement. The merchant entity detailed herein has satisfied KYC verification and is legally authorized to offer retail and pet care services on the PAW NEAR network.',
+        'This document is an authentic electronic record issued under the PAWS NEAR Merchant Services Agreement. The merchant entity detailed herein has satisfied KYC verification and is legally authorized to offer retail and pet care services on the PAWS NEAR network.',
         left + 12, sealY + 28, { width: contentW - 195, lineGap: 2.5 }
       );
       doc.fontSize(7.5).font('Helvetica-Oblique').fillColor('#64748B').text(
-        'Digitally signed and cryptographically validated by PAW NEAR Central Verification Desk.',
+        'Digitally signed and cryptographically validated by PAWS NEAR Central Verification Desk.',
         left + 12, sealY + 76
       );
 
       // Official Seal Stamp Box
       doc.roundedRect(W - 196, sealY, 160, 95, 6).fillAndStroke('#FEF3C7', '#F59E0B');
-      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#92400E').text('PAW NEAR SEAL', W - 186, sealY + 10, { align: 'center', width: 140 });
+      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#92400E').text('PAWS NEAR SEAL', W - 186, sealY + 10, { align: 'center', width: 140 });
       doc.circle(W - 116, sealY + 44, 18).fillAndStroke('#FDE68A', '#D97706');
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#78350F').text('PAW', W - 128, sealY + 39);
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#78350F').text('PAWS', W - 130, sealY + 39);
       doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#92400E').text('COMPLIANCE VERIFIED', W - 186, sealY + 68, { align: 'center', width: 140 });
       doc.fontSize(7).font('Helvetica').fillColor('#B45309').text('HYDERABAD • INDIA', W - 186, sealY + 80, { align: 'center', width: 140 });
 
@@ -198,7 +198,7 @@ const generateVendorApprovalPDF = (vendor) => {
       // ----------------------------------------------------
       doc.rect(0, 715, W, 25).fill('#0F172A');
       doc.fontSize(8).font('Helvetica').fillColor('#94A3B8').text(
-        'PAW NEAR TECHNOLOGIES INDIA • Support: support@pawnear.com • Merchant Portal: https://pawnear.com/vendor',
+        'PAWS NEAR • Support: support@pawsnear.com • Portal: https://pawsnear.com',
         left, 723, { align: 'center', width: contentW }
       );
 
@@ -216,9 +216,9 @@ const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
         size: 'A4',
         margin: 36,
         info: {
-          Title: `PAW NEAR Vendor Approval - ${vendor.storeName || 'Vendor'}`,
-          Author: 'PAW NEAR Technologies India',
-          Subject: 'Vendor Onboarding Approval, Credentials and Application Copy'
+          Title: `PAWS NEAR Vendor Approval - ${vendor.storeName || 'Vendor'}`,
+          Author: 'PAWS NEAR',
+          Subject: 'Vendor Onboarding Approval & Onboarding Form Copy'
         }
       });
 
@@ -234,11 +234,16 @@ const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
       const issueDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
       const businessTypes = Array.isArray(vendor.businessTypes) && vendor.businessTypes.length
         ? vendor.businessTypes.join(', ')
-        : 'Pet Store & Retail Services';
+        : 'N/A';
+
+      const rawAcc = String(vendor.bankDetails?.accountNumber || '').trim();
+      const maskedAcc = rawAcc.length >= 4
+        ? `•••• •••• ${rawAcc.slice(-4)}`
+        : (rawAcc || 'N/A');
 
       const field = (label, value, x, y, fieldWidth = 230) => {
         doc.fontSize(8).font('Helvetica-Bold').fillColor('#64748B').text(label.toUpperCase(), x, y);
-        doc.fontSize(10).font('Helvetica').fillColor('#0F172A').text(String(value || 'N/A'), x, y + 12, {
+        doc.fontSize(9.5).font('Helvetica').fillColor('#0F172A').text(String(value || 'N/A'), x, y + 11, {
           width: fieldWidth,
           ellipsis: true
         });
@@ -246,60 +251,57 @@ const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
 
       const section = (title, y, height) => {
         doc.roundedRect(left, y, width, height, 8).fillAndStroke('#FFFFFF', '#E2E8F0');
-        doc.roundedRect(left, y, width, 28, 8).fill('#F8FAFC');
-        doc.rect(left, y + 18, width, 10).fill('#F8FAFC');
-        doc.fontSize(10).font('Helvetica-Bold').fillColor('#0F172A').text(title, left + 14, y + 9);
+        doc.roundedRect(left, y, width, 26, 8).fill('#F8FAFC');
+        doc.rect(left, y + 16, width, 10).fill('#F8FAFC');
+        doc.fontSize(10).font('Helvetica-Bold').fillColor('#0F172A').text(title, left + 14, y + 8);
       };
 
-      doc.rect(0, 0, 595.28, 78).fill('#0F172A');
-      doc.rect(0, 78, 595.28, 5).fill('#FFB703');
-      doc.fontSize(24).font('Helvetica-Bold').fillColor('#FFB703').text('PAW NEAR', left, 18);
-      doc.fontSize(10).font('Helvetica').fillColor('#CBD5E1').text('VENDOR APPROVAL, LOGIN CREDENTIALS & ONBOARDING FORM COPY', left, 49);
+      doc.rect(0, 0, 595.28, 76).fill('#0F172A');
+      doc.rect(0, 76, 595.28, 4).fill('#FFB703');
+      doc.fontSize(24).font('Helvetica-Bold').fillColor('#FFB703').text('PAWS NEAR', left, 17);
+      doc.fontSize(10).font('Helvetica').fillColor('#CBD5E1').text('VENDOR APPROVAL & ONBOARDING DETAILS', left, 48);
 
-      doc.roundedRect(396, 18, 157, 42, 8).fill('#1E293B');
-      doc.fontSize(8).font('Helvetica-Bold').fillColor('#94A3B8').text('STATUS', 410, 25);
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#22C55E').text('APPROVED', 410, 39);
+      doc.roundedRect(396, 17, 157, 42, 8).fill('#1E293B');
+      doc.fontSize(8).font('Helvetica-Bold').fillColor('#94A3B8').text('STATUS', 410, 24);
+      doc.fontSize(12).font('Helvetica-Bold').fillColor('#22C55E').text('APPROVED', 410, 38);
 
-      let y = 100;
-      section('1. Vendor Activation IDs & Portal Credentials', y, 118);
-      field('Vendor ID', vendorId, left + 16, y + 40);
-      field('Application ID', applicationId, left + 274, y + 40);
-      field('Registered Email', vendor.email, left + 16, y + 72);
-      field('Temporary Password', password || 'Sent separately', left + 274, y + 72);
+      let y = 96;
+      section('1. Vendor IDs & Portal Credentials', y, 108);
+      field('Vendor ID', vendorId || 'N/A', left + 16, y + 36);
+      field('Application ID', applicationId, left + 274, y + 36);
+      field('Registered Email', vendor.email, left + 16, y + 70);
+      field('Temporary Password', password || 'Sent separately', left + 274, y + 70);
 
-      y += 132;
-      section('2. Store & Manager Information', y, 118);
-      field('Store Name', vendor.storeName, left + 16, y + 40);
-      field('Authorized Manager', vendor.fullName, left + 274, y + 40);
-      field('Business Category', vendor.category || 'Pet Store & Services', left + 16, y + 72);
-      field('Business Types', businessTypes, left + 274, y + 72);
+      y += 120;
+      section('2. Store & Owner Information', y, 108);
+      field('Store Name', vendor.storeName, left + 16, y + 36);
+      field('Owner / Authorized Manager', vendor.fullName, left + 274, y + 36);
+      field('Mobile Number', vendor.phone || 'N/A', left + 16, y + 70);
+      field('Business Services', businessTypes, left + 274, y + 70);
 
-      y += 132;
-      section('3. KYC Documents Reviewed by Admin', y, 118);
-      field('Trade Licence Number', vendor.storeLicenceNumber || 'N/A', left + 16, y + 40);
-      field('PAN Number', vendor.panNumber || 'N/A', left + 274, y + 40);
-      field('Aadhaar Number', vendor.aadhaarNumber || 'N/A', left + 16, y + 72);
-      field('Review Status', 'KYC documents checked and approved by admin', left + 274, y + 72);
+      y += 120;
+      section('3. Submitted KYC Details', y, 108);
+      field('Trade Licence Number', vendor.storeLicenceNumber || 'N/A', left + 16, y + 36);
+      field('PAN Number', vendor.panNumber || 'N/A', left + 274, y + 36);
+      field('Aadhaar Number', vendor.aadhaarNumber || 'N/A', left + 16, y + 70);
+      field('GSTIN', vendor.gstin || 'N/A', left + 274, y + 70);
 
-      y += 132;
-      section('4. Store Location & Payout Details', y, 146);
-      field('Address', vendor.location?.address || 'N/A', left + 16, y + 40);
-      field('City / State / PIN', `${vendor.location?.city || 'Hyderabad'}, ${vendor.location?.state || 'Telangana'} - ${vendor.location?.pincode || '500034'}`, left + 274, y + 40);
-      field('Bank Name', vendor.bankDetails?.bankName || 'N/A', left + 16, y + 72);
-      field('Account Holder', vendor.bankDetails?.accountHolderName || vendor.fullName, left + 274, y + 72);
-      field('IFSC / UPI', `${vendor.bankDetails?.ifscCode || 'N/A'} / ${vendor.bankDetails?.upiId || 'N/A'}`, left + 16, y + 104, 480);
+      y += 120;
+      section('4. Store Location & Bank Details', y, 144);
+      field('Store Address', vendor.location?.address || 'N/A', left + 16, y + 36);
+      field('City / State / PIN', `${vendor.location?.city || 'N/A'}, ${vendor.location?.state || 'N/A'} - ${vendor.location?.pincode || 'N/A'}`, left + 274, y + 36);
+      field('Bank Name', vendor.bankDetails?.bankName || 'N/A', left + 16, y + 70);
+      field('Account Holder', vendor.bankDetails?.accountHolderName || vendor.fullName || 'N/A', left + 274, y + 70);
+      field('Account Number', maskedAcc, left + 16, y + 104);
+      field('IFSC / UPI ID', `${vendor.bankDetails?.ifscCode || 'N/A'} / ${vendor.bankDetails?.upiId || 'N/A'}`, left + 274, y + 104);
 
-      y += 160;
-      section('5. Commercial Terms', y, 90);
-      field('Platform Commission', `${vendor.commissionRate || 12}%`, left + 16, y + 40);
-      field('Onboarding Credits / Fee', `Paid: ${vendor.onboardingFeePaid !== false ? 'Yes' : 'No'} | Amount: INR ${vendor.onboardingFeeAmount || 2499}`, left + 274, y + 40);
-
-      doc.roundedRect(left, 715, width, 72, 8).fillAndStroke('#FFFBEB', '#FDE68A');
-      doc.fontSize(9).font('Helvetica-Bold').fillColor('#92400E').text('Approval Statement', left + 14, 728);
+      y += 158;
+      doc.roundedRect(left, y, width, 68, 8).fillAndStroke('#FFFBEB', '#FDE68A');
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#92400E').text('Approval Confirmation', left + 14, y + 12);
       doc.fontSize(8.5).font('Helvetica').fillColor('#78350F').text(
-        `Issued on ${issueDate}. This PDF is the official copy of the vendor onboarding form and approval record. The vendor may use the Vendor ID above for support, settlement, and compliance queries.`,
+        `Approved on ${issueDate}. This document reflects the onboarding details submitted by the vendor for PAWS NEAR store activation.`,
         left + 14,
-        744,
+        y + 28,
         { width: width - 28, lineGap: 2 }
       );
 
