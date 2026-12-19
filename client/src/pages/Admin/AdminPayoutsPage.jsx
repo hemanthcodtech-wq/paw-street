@@ -1,13 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Wallet, CheckCircle2, XCircle, RefreshCw, Save } from 'lucide-react';
+import { Wallet, CheckCircle2, XCircle, RefreshCw, Save, Upload, ExternalLink, Bike, Store } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 export default function AdminPayoutsPage() {
   const [payouts, setPayouts] = useState([]);
   const [minAmount, setMinAmount] = useState(100);
+  const [deliveryMinAmount, setDeliveryMinAmount] = useState(10);
   const [maxAmount, setMaxAmount] = useState(50000);
   const [proofUrls, setProofUrls] = useState({});
+  const [adminNotes, setAdminNotes] = useState({});
+  const [uploadingId, setUploadingId] = useState(null);
+  const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'delivery' | 'vendor'
   const [loading, setLoading] = useState(true);
 
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
@@ -22,8 +26,9 @@ export default function AdminPayoutsPage() {
       if (data.success) {
         setPayouts(data.payouts || []);
         if (data.limits) {
-          setMinAmount(data.limits.minAmount);
-          setMaxAmount(data.limits.maxAmount);
+          setMinAmount(data.limits.minAmount ?? 100);
+          setDeliveryMinAmount(data.limits.deliveryMinAmount ?? 10);
+          setMaxAmount(data.limits.maxAmount ?? 50000);
         }
       }
     } finally {
@@ -40,21 +45,65 @@ export default function AdminPayoutsPage() {
     const res = await fetch(`${API_BASE_URL}/payouts/limits`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-      body: JSON.stringify({ minAmount: Number(minAmount), maxAmount: Number(maxAmount) })
+      body: JSON.stringify({
+        minAmount: Number(minAmount),
+        deliveryMinAmount: Number(deliveryMinAmount),
+        maxAmount: Number(maxAmount)
+      })
     });
     const data = await res.json();
     if (data.success) alert('Withdrawal limits updated!');
+  };
+
+  const handleUploadProofImage = async (payoutId, file) => {
+    if (!file) return;
+    setUploadingId(payoutId);
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+      formData.append('folder', 'pawnear/payout-proofs');
+      const res = await fetch(`${API_BASE_URL}/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.success && (data.url || data.imageUrl)) {
+        setProofUrls((prev) => ({ ...prev, [payoutId]: data.url || data.imageUrl }));
+        return;
+      }
+      // Fallback to compressed Data URI
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setProofUrls((prev) => ({ ...prev, [payoutId]: reader.result }));
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch (_) {
+      alert('Could not upload proof image.');
+    } finally {
+      setUploadingId(null);
+    }
   };
 
   const handleAction = async (id, action) => {
     const res = await fetch(`${API_BASE_URL}/payouts/${id}/${action}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-      body: JSON.stringify({ proofReceipt: proofUrls[id] || '' })
+      body: JSON.stringify({
+        proofReceipt: proofUrls[id] || '',
+        adminNote: adminNotes[id] || (action === 'approve' ? 'Approved & Paid by Admin' : 'Rejected by Admin')
+      })
     });
     const data = await res.json();
     if (data.success) fetchPayouts();
   };
+
+  const filteredPayouts = payouts.filter((p) =>
+    roleFilter === 'all' ? true : (p.ownerRole || 'vendor') === roleFilter
+  );
+  const deliveryPendingCount = payouts.filter((p) => p.ownerRole === 'delivery' && p.status === 'pending').length;
+  const vendorPendingCount = payouts.filter((p) => (p.ownerRole || 'vendor') !== 'delivery' && p.status === 'pending').length;
 
   return (
     <div className="space-y-6">
@@ -64,8 +113,8 @@ export default function AdminPayoutsPage() {
             <Wallet className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="font-heading font-black text-xl sm:text-2xl">Vendor Payout Requests</h1>
-            <p className="text-xs text-slate-300">Verify QR/UPI/Bank details, upload proof receipt, and approve or reject</p>
+            <h1 className="font-heading font-black text-xl sm:text-2xl">Vendor &amp; Delivery Captain Payouts</h1>
+            <p className="text-xs text-slate-300">Verify Bank/UPI/QR details, upload payment proof screenshot, and approve or reject</p>
           </div>
         </div>
         <button onClick={fetchPayouts} className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5">
@@ -73,11 +122,37 @@ export default function AdminPayoutsPage() {
         </button>
       </div>
 
+      {/* Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { key: 'all', label: `All Requests (${payouts.length})` },
+          { key: 'delivery', label: `Captain Tip Payouts${deliveryPendingCount ? ` (${deliveryPendingCount} Pending)` : ''}` },
+          { key: 'vendor', label: `Vendor Payouts${vendorPendingCount ? ` (${vendorPendingCount} Pending)` : ''}` },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setRoleFilter(tab.key)}
+            className={`px-4 py-2 rounded-full text-xs font-black border transition-all ${
+              roleFilter === tab.key
+                ? 'bg-[#FFB703] text-slate-950 border-amber-500 shadow-xs'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Withdraw Limits */}
       <form onSubmit={handleUpdateLimits} className="bg-white rounded-2xl p-5 border border-slate-200 flex flex-wrap items-end gap-4">
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Min Withdraw (₹)</label>
+          <label className="block text-xs font-bold text-slate-600 mb-1">Vendor Min Withdraw (₹)</label>
           <input type="number" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm w-36" />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">Captain Min Withdraw (₹)</label>
+          <input type="number" value={deliveryMinAmount} onChange={(e) => setDeliveryMinAmount(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm w-36" />
         </div>
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">Max Withdraw (₹)</label>
@@ -90,59 +165,121 @@ export default function AdminPayoutsPage() {
 
       {/* Payout Requests */}
       <div className="space-y-3">
-        {payouts.length === 0 ? (
+        {filteredPayouts.length === 0 ? (
           <div className="bg-white rounded-2xl p-8 text-center text-slate-500 text-sm">No payout requests yet.</div>
-        ) : payouts.map((p) => (
-          <div key={p._id} className="bg-white rounded-2xl p-5 border border-slate-200 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">{p.vendorName} ({p.vendorEmail})</h3>
-                <p className="text-xs text-slate-500">Method: {p.method?.toUpperCase()} • {new Date(p.createdAt).toLocaleString()}</p>
-                {p.verifiedWalletBalance != null && (
-                  <p className={`text-xs font-black mt-1 ${p.amount > p.verifiedWalletBalance ? 'text-red-600' : 'text-emerald-700'}`}>
-                    Verified Available Vendor Wallet: ₹{Number(p.verifiedWalletBalance || 0).toLocaleString('en-IN')}
-                    {p.commissionRate != null ? ` (Commission: ${p.commissionRate}%)` : ''}
-                    {p.amount > p.verifiedWalletBalance ? ' — EXCEEDS WALLET BALANCE!' : ' — Sufficient Balance ✓'}
+        ) : filteredPayouts.map((p) => {
+          const isDelivery = p.ownerRole === 'delivery';
+          const proofVal = proofUrls[p._id] || p.proofReceipt || '';
+          const hasBank = Boolean(p.bankDetails?.accountNumber || p.bankDetails?.bankName || p.bankDetails?.ifscCode);
+          return (
+            <div key={p._id} className="bg-white rounded-2xl p-5 border border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${isDelivery ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                      {isDelivery ? <Bike className="w-3 h-3" /> : <Store className="w-3 h-3" />}
+                      {isDelivery ? 'Delivery Captain Tip' : 'Vendor Payout'}
+                    </span>
+                    {!!p.storeName && <span className="text-[11px] font-bold text-slate-500">• {p.storeName}</span>}
+                  </div>
+                  <h3 className="font-bold text-slate-900 text-sm">{p.vendorName} ({p.vendorEmail})</h3>
+                  <p className="text-xs text-slate-500">Method: {p.method?.toUpperCase()} • {new Date(p.createdAt).toLocaleString()}</p>
+                  {p.verifiedWalletBalance != null && (
+                    <p className={`text-xs font-black mt-1 ${p.amount > p.verifiedWalletBalance ? 'text-red-600' : 'text-emerald-700'}`}>
+                      Verified Available {isDelivery ? 'Tip Wallet' : 'Vendor Wallet'}: ₹{Number(p.verifiedWalletBalance || 0).toLocaleString('en-IN')}
+                      {!isDelivery && p.commissionRate != null ? ` (Commission: ${p.commissionRate}%)` : ''}
+                      {p.amount > p.verifiedWalletBalance ? ' — EXCEEDS WALLET BALANCE!' : ' — Sufficient Balance ✓'}
+                    </p>
+                  )}
+                </div>
+                <div className="text-right">
+                  <span className="text-lg font-black text-slate-900">₹{p.amount}</span>
+                  <span className={`ml-2 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${p.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : p.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
+                    {p.status}
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-1.5">
+                {!!p.upiId && (
+                  <p className="text-xs text-slate-700">UPI ID: <strong>{p.upiId}</strong></p>
+                )}
+                {hasBank && (
+                  <p className="text-xs text-slate-700">
+                    Bank: <strong>{p.bankDetails?.bankName}</strong> • A/C: <strong>{p.bankDetails?.accountNumber}</strong> • IFSC: <strong>{p.bankDetails?.ifscCode}</strong> ({p.bankDetails?.accountHolder})
                   </p>
                 )}
+                {!!p.qrImage && (
+                  <div className="pt-1">
+                    <span className="text-[11px] font-bold text-slate-500 block mb-1">Uploaded QR Code:</span>
+                    <a href={p.qrImage} target="_blank" rel="noreferrer" className="inline-block">
+                      <img src={p.qrImage} alt="Payout QR" className="w-32 h-32 rounded-xl border border-slate-200 object-cover bg-white" />
+                    </a>
+                  </div>
+                )}
               </div>
-              <div className="text-right">
-                <span className="text-lg font-black text-slate-900">₹{p.amount}</span>
-                <span className={`ml-2 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${p.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : p.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
-                  {p.status}
-                </span>
-              </div>
+
+              {p.status !== 'pending' && (p.proofReceipt || p.adminNote) && (
+                <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
+                  {p.proofReceipt && (
+                    <a href={p.proofReceipt} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                      <img src={p.proofReceipt} alt="Proof" className="w-8 h-8 rounded object-cover" />
+                      <span>View Payment Proof</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                  {!!p.adminNote && <span className="text-xs font-semibold text-slate-600">Note/UTR: {p.adminNote}</span>}
+                </div>
+              )}
+
+              {p.status === 'pending' && (
+                <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 border border-slate-200">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{uploadingId === p._id ? 'Uploading Proof...' : 'Upload Payment Proof Image'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={uploadingId === p._id}
+                        onChange={(e) => handleUploadProofImage(p._id, e.target.files?.[0])}
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Proof Image URL (auto-filled on upload)"
+                      value={proofVal}
+                      onChange={(e) => setProofUrls({ ...proofUrls, [p._id]: e.target.value })}
+                      className="flex-1 min-w-[190px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="UTR / Payment Reference Note"
+                      value={adminNotes[p._id] || ''}
+                      onChange={(e) => setAdminNotes({ ...adminNotes, [p._id]: e.target.value })}
+                      className="flex-1 min-w-[170px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    />
+                  </div>
+                  {proofVal && (
+                    <div className="flex items-center gap-2">
+                      <img src={proofVal} alt="Uploaded Proof Preview" className="w-16 h-16 rounded-xl border border-slate-200 object-cover" />
+                      <span className="text-[11px] font-bold text-emerald-700">Payment Proof Ready ✓</span>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button onClick={() => handleAction(p._id, 'approve')} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve &amp; Mark Paid
+                    </button>
+                    <button onClick={() => handleAction(p._id, 'reject')} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5">
+                      <XCircle className="w-3.5 h-3.5" /> Reject
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-
-            {p.method === 'upi' && <p className="text-xs text-slate-700">UPI ID: <strong>{p.upiId}</strong></p>}
-            {p.method === 'bank' && (
-              <p className="text-xs text-slate-700">
-                Bank: <strong>{p.bankDetails?.bankName}</strong> • A/C: <strong>{p.bankDetails?.accountNumber}</strong> • IFSC: <strong>{p.bankDetails?.ifscCode}</strong> ({p.bankDetails?.accountHolder})
-              </p>
-            )}
-            {p.method === 'qr' && p.qrImage && (
-              <img src={p.qrImage} alt="Vendor QR" className="w-28 h-28 rounded-xl border border-slate-200 object-cover" />
-            )}
-
-            {p.status === 'pending' && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                <input
-                  type="text"
-                  placeholder="Proof Receipt URL / UTR Reference"
-                  value={proofUrls[p._id] || ''}
-                  onChange={(e) => setProofUrls({ ...proofUrls, [p._id]: e.target.value })}
-                  className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-                <button onClick={() => handleAction(p._id, 'approve')} className="px-3.5 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                </button>
-                <button onClick={() => handleAction(p._id, 'reject')} className="px-3.5 py-2 bg-red-600 text-white text-xs font-bold rounded-xl flex items-center gap-1">
-                  <XCircle className="w-3.5 h-3.5" /> Reject
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -41,6 +41,42 @@ export default function AdminLayout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [showDemoBar, setShowDemoBar] = useState(true);
+  const [pendingPayoutsCount, setPendingPayoutsCount] = useState(0);
+  const [payoutNotifs, setPayoutNotifs] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    const apiBase = import.meta.env.VITE_API_URL || '/api';
+    const loadAlerts = async () => {
+      try {
+        const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
+        if (!tok) return;
+        const [payRes, notifRes] = await Promise.all([
+          fetch(`${apiBase}/payouts/admin`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
+          fetch(`${apiBase}/notifications?role=admin`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
+        ]);
+        if (!active) return;
+        if (payRes) {
+          const pData = await payRes.json().catch(() => null);
+          if (pData?.success && Array.isArray(pData.payouts)) {
+            setPendingPayoutsCount(pData.payouts.filter((p) => p.status === 'pending').length);
+          }
+        }
+        if (notifRes) {
+          const nData = await notifRes.json().catch(() => null);
+          if (nData?.success && Array.isArray(nData.notifications)) {
+            setPayoutNotifs(nData.notifications.filter((n) => !n.read && n.type === 'payout_request'));
+          }
+        }
+      } catch (_) {}
+    };
+    loadAlerts();
+    const t = setInterval(loadAlerts, 30000);
+    return () => {
+      active = false;
+      clearInterval(t);
+    };
+  }, [location.pathname]);
 
   const navItems = [
     {
@@ -144,11 +180,12 @@ export default function AdminLayout({ children }) {
       section: '3.2 Finance'
     },
     {
-      name: 'Vendor Payouts',
+      name: 'Vendor & Captain Payouts',
       shortName: 'Payouts',
       path: '/admin/payouts',
       icon: DollarSign,
-      badge: null,
+      badge: pendingPayoutsCount > 0 ? `${pendingPayoutsCount} New` : null,
+      badgeColor: 'bg-emerald-500 text-white font-black',
       section: '3.2 Finance'
     },
     {
@@ -209,7 +246,7 @@ export default function AdminLayout({ children }) {
     },
   ];
 
-  const totalAlertsCount = pendingVendorsCount + pendingProductsCount;
+  const totalAlertsCount = pendingVendorsCount + pendingProductsCount + pendingPayoutsCount + payoutNotifs.length;
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-slate-900 flex flex-col font-sans selection:bg-[#FFB703] selection:text-slate-950">
@@ -318,6 +355,44 @@ export default function AdminLayout({ children }) {
                         <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                       </Link>
                     )}
+                    {pendingPayoutsCount > 0 && (
+                      <Link
+                        to="/admin/payouts"
+                        onClick={() => setNotificationsOpen(false)}
+                        className="flex items-center justify-between p-2 rounded-xl hover:bg-emerald-50 text-slate-800 group"
+                      >
+                        <div className="flex items-center gap-2">
+                          <DollarSign className="w-4 h-4 text-emerald-600" />
+                          <span><strong>{pendingPayoutsCount}</strong> Pending Payout Request(s)</span>
+                        </div>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                      </Link>
+                    )}
+                    {payoutNotifs.slice(0, 4).map((n) => (
+                      <Link
+                        key={n._id}
+                        to="/admin/payouts"
+                        onClick={() => {
+                          setNotificationsOpen(false);
+                          const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
+                          const apiBase = import.meta.env.VITE_API_URL || '/api';
+                          if (tok) {
+                            fetch(`${apiBase}/notifications/${n._id}/read?role=admin`, {
+                              method: 'PUT',
+                              headers: { Authorization: `Bearer ${tok}` },
+                            }).catch(() => {});
+                          }
+                          setPayoutNotifs((prev) => prev.filter((item) => item._id !== n._id));
+                        }}
+                        className="flex items-center justify-between p-2 rounded-xl hover:bg-amber-50 text-slate-800 group"
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="font-bold text-xs truncate">{n.title}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{n.body}</p>
+                        </div>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </Link>
+                    ))}
                     {totalAlertsCount === 0 && (
                       <p className="text-center py-4 text-slate-400 text-xs">
                         🎉 All vendor applications, products & tickets are up to date!

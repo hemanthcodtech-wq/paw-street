@@ -214,6 +214,7 @@ export default function PartnerNavigator() {
         <Stack.Screen name="VendorPetVan" component={VendorPetVanScreen} />
         <Stack.Screen name="PetSaleSubscription" component={PetSaleSubscriptionScreen} />
         <Stack.Screen name="ActiveDelivery" component={ActiveDeliveryScreen} />
+        <Stack.Screen name="DeliveryWallet" component={DeliveryWalletScreen} />
         <Stack.Screen name="PartnerNotifications" component={PartnerNotificationsScreen} />
       </Stack.Navigator>
     </NavigationContainer>

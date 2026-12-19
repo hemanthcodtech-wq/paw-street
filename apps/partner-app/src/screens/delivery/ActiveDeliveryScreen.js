@@ -403,7 +403,9 @@ export default function ActiveDeliveryScreen({ navigation }) {
         ) : (
           <View style={styles.completedTag}>
             <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
-            <Text style={styles.completedTagText}>Picked Up • Live GPS Active</Text>
+            <Text style={styles.completedTagText}>
+              {isVanService ? 'Van Ready • Live GPS Active' : 'Picked Up • Live GPS Active'}
+            </Text>
           </View>
         )}
       </View>
@@ -434,14 +436,38 @@ export default function ActiveDeliveryScreen({ navigation }) {
           )}
         </View>
 
-        <TouchableOpacity
-          style={[styles.actionBtn, { backgroundColor: '#0284C7', marginBottom: 12 }]}
-          onPress={handleNavigatePress}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="navigate" size={16} color={colors.white} />
-          <Text style={styles.actionBtnText}>Navigate in Google Maps (Live GPS)</Text>
-        </TouchableOpacity>
+        {activeTask.status !== 'assigned' ? (
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: '#0284C7', marginBottom: 12 }]}
+            onPress={handleNavigatePress}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="navigate" size={16} color={colors.white} />
+            <Text style={styles.actionBtnText}>Navigate in Google Maps (Live GPS)</Text>
+          </TouchableOpacity>
+        ) : (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: '#F8FAFC',
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              borderRadius: 10,
+              paddingHorizontal: 11,
+              paddingVertical: 9,
+              marginBottom: 12,
+            }}
+          >
+            <Ionicons name="lock-closed-outline" size={15} color="#64748B" />
+            <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: '#475569' }}>
+              {isVanService
+                ? 'Tap "Van Ready • Start to Customer Location" in Step 1 first to unlock Google Maps navigation & notify customer.'
+                : 'Tap "Picked Up & Start to Deliver Location" in Step 1 first to unlock Google Maps navigation & notify customer.'}
+            </Text>
+          </View>
+        )}
 
         {/* Payment Status Banner */}
         <View

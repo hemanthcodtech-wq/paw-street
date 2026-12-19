@@ -5,6 +5,7 @@ const Product = require('../models/Product');
 const PayoutRequest = require('../models/PayoutRequest');
 const RefundRequest = require('../models/RefundRequest');
 const WalletTransaction = require('../models/WalletTransaction');
+const DeliveryPartner = require('../models/DeliveryPartner');
 
 const isObjId = (v) => Boolean(v && mongoose.Types.ObjectId.isValid(String(v)));
 
@@ -100,6 +101,45 @@ async function recordPaidOrderWalletCredits(order) {
         title: `Commission (${split.commissionRate}%) - ${order.orderId}`,
         description: `${vendor?.storeName || 'Store'} • Gross ₹${split.grossAmount}`,
       }).catch(() => {});
+    }
+  }
+
+  // Record Delivery Captain Rider Tip Credit ONLY when trip/service is completed ('delivered' / 'completed')
+  const normStatus = String(order.status || '').toLowerCase();
+  const tipAmt = Math.max(0, Number(order?.pricing?.tip ?? order?.settlement?.riderTipAmount ?? 0));
+  if (tipAmt > 0 && ['delivered', 'completed'].includes(normStatus)) {
+    let riderDoc = null;
+    if (order.assignedRider && isObjId(order.assignedRider)) {
+      riderDoc = await DeliveryPartner.findById(order.assignedRider).catch(() => null);
+    }
+    if (!riderDoc && order.assignedDeliveryBoyId) {
+      riderDoc = await DeliveryPartner.findOne({ vendorTeamMemberId: String(order.assignedDeliveryBoyId) }).catch(() => null);
+    }
+    if (riderDoc) {
+      const existingTipTx = await WalletTransaction.findOne({
+        ownerRole: 'delivery',
+        orderCode: order.orderId,
+        category: 'tip_credit',
+      }).lean();
+      if (!existingTipTx) {
+        const isVan =
+          /^VAN-/i.test(String(order.orderId || '')) ||
+          String(order.orderType || '').toLowerCase() === 'pet_van' ||
+          /pet van/i.test(String(order.appointment?.serviceCategory || ''));
+        await WalletTransaction.create({
+          ownerRole: 'delivery',
+          deliveryPartner: riderDoc._id,
+          deliveryEmail: String(riderDoc.email || '').toLowerCase(),
+          user: riderDoc.user || undefined,
+          order: order._id,
+          orderCode: order.orderId,
+          type: 'credit',
+          amount: tipAmt,
+          category: 'tip_credit',
+          title: `Customer Tip • Order ${order.orderId}`,
+          description: `${order.customerName || 'Pet Parent'} • ${isVan ? 'PetVan Service' : vendor?.storeName || 'Store Delivery'}`,
+        }).catch(() => {});
+      }
     }
   }
 }
@@ -446,10 +486,182 @@ async function computeAdminWalletData() {
   };
 }
 
+async function resolveDeliveryPartnerForUser(reqUser) {
+  if (!reqUser) return null;
+  const orQ = [];
+  if (reqUser._id && isObjId(String(reqUser._id))) {
+    orQ.push({ user: reqUser._id });
+  }
+  const em = String(reqUser.email || '').toLowerCase().trim();
+  if (em) orQ.push({ email: em });
+  const ph = String(reqUser.phone || '').trim();
+  if (ph) orQ.push({ phone: ph });
+  if (orQ.length === 0) return null;
+  return DeliveryPartner.findOne({ $or: orQ });
+}
+
+async function computeDeliveryWalletData(rider) {
+  if (!rider) {
+    return {
+      availableBalance: 0,
+      withdrawableBalance: 0,
+      totalTipsCredited: 0,
+      withdrawnAmount: 0,
+      pendingWithdrawals: 0,
+      totalTipsOrdersCount: 0,
+      transactions: [],
+      payouts: [],
+    };
+  }
+
+  const riderEmail = String(rider.email || '').toLowerCase().trim();
+  const orderOr = [{ assignedRider: rider._id }];
+  if (rider.vendorTeamMemberId) {
+    orderOr.push({ assignedDeliveryBoyId: String(rider.vendorTeamMemberId) });
+  }
+
+  const payoutOr = [{ ownerRole: 'delivery', deliveryPartner: rider._id }];
+  if (riderEmail) {
+    payoutOr.push({ ownerRole: 'delivery', vendorEmail: riderEmail });
+  }
+
+  const [completedTipOrders, payouts, extraTx] = await Promise.all([
+    Order.find({
+      $and: [
+        { $or: orderOr },
+        { status: { $in: ['delivered', 'completed'] } },
+        { $or: [{ 'pricing.tip': { $gt: 0 } }, { 'settlement.riderTipAmount': { $gt: 0 } }] },
+      ],
+    })
+      .populate('vendor', 'storeName')
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean(),
+    PayoutRequest.find({ $or: payoutOr }).sort({ createdAt: -1 }).lean(),
+    WalletTransaction.find({
+      ownerRole: 'delivery',
+      $or: [
+        { deliveryPartner: rider._id },
+        ...(riderEmail ? [{ deliveryEmail: riderEmail }] : []),
+      ],
+      category: { $ne: 'withdrawal_debit' },
+    })
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+
+  const txMap = new Map();
+  let totalTipsCredited = 0;
+  let totalTipsOrdersCount = 0;
+
+  for (const ord of completedTipOrders) {
+    const tipAmt = Math.max(0, Number(ord?.pricing?.tip ?? ord?.settlement?.riderTipAmount ?? 0));
+    if (tipAmt <= 0) continue;
+    totalTipsCredited += tipAmt;
+    totalTipsOrdersCount += 1;
+
+    const isVan =
+      /^VAN-/i.test(String(ord.orderId || '')) ||
+      String(ord.orderType || '').toLowerCase() === 'pet_van' ||
+      /pet van/i.test(String(ord.appointment?.serviceCategory || ''));
+    const storeLabel = ord.vendor?.storeName || ord.items?.[0]?.vendorName || (isVan ? 'PetVan Service' : 'Store Delivery');
+
+    txMap.set(String(ord.orderId), {
+      id: `tip-${ord._id}`,
+      orderCode: ord.orderId,
+      type: 'credit',
+      category: 'tip_credit',
+      amount: tipAmt,
+      status: 'credited',
+      title: `Customer Tip • Order ${ord.orderId}`,
+      subtitle: `${ord.customerName || 'Pet Parent'} • ${storeLabel}`,
+      proofReceipt: '',
+      adminNote: '',
+      createdAt: ord.updatedAt || ord.createdAt,
+    });
+  }
+
+  for (const wt of extraTx) {
+    if (wt.category === 'tip_credit' && wt.orderCode && txMap.has(String(wt.orderCode))) {
+      continue;
+    }
+    if (wt.type === 'credit') {
+      totalTipsCredited += Number(wt.amount || 0);
+    }
+    txMap.set(`wt-${wt._id}`, {
+      id: `wt-${wt._id}`,
+      orderCode: wt.orderCode || '',
+      type: wt.type,
+      category: wt.category || 'tip_credit',
+      amount: Number(wt.amount || 0),
+      status: wt.type === 'credit' ? 'credited' : 'debited',
+      title: wt.title || 'Wallet Transaction',
+      subtitle: wt.description || '',
+      proofReceipt: wt.proofReceipt || '',
+      adminNote: '',
+      createdAt: wt.createdAt,
+    });
+  }
+
+  const transactions = Array.from(txMap.values());
+  let withdrawnAmount = 0;
+  let pendingWithdrawals = 0;
+
+  for (const p of payouts) {
+    const amt = Number(p.amount || 0);
+    if (p.status === 'approved') {
+      withdrawnAmount += amt;
+    } else if (p.status === 'pending') {
+      pendingWithdrawals += amt;
+    }
+    const methodLabel = String(p.method || 'UPI').toUpperCase();
+    transactions.push({
+      id: `payout-${p._id}`,
+      payoutId: String(p._id),
+      orderCode: '',
+      type: 'debit',
+      category: 'withdrawal_debit',
+      amount: amt,
+      status: p.status,
+      method: p.method,
+      upiId: p.upiId || '',
+      qrImage: p.qrImage || '',
+      bankDetails: p.bankDetails || {},
+      proofReceipt: p.proofReceipt || '',
+      adminNote: p.adminNote || '',
+      title: `Tip Withdrawal (${methodLabel})`,
+      subtitle:
+        p.status === 'approved'
+          ? `Approved & Debited${p.adminNote ? ` • ${p.adminNote}` : ''}`
+          : p.status === 'rejected'
+          ? `Rejected${p.adminNote ? ` • ${p.adminNote}` : ''}`
+          : 'Pending Admin Approval',
+      createdAt: p.createdAt,
+    });
+  }
+
+  transactions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const availableBalance = Math.max(0, totalTipsCredited - withdrawnAmount);
+  const withdrawableBalance = Math.max(0, availableBalance - pendingWithdrawals);
+
+  return {
+    availableBalance,
+    withdrawableBalance,
+    totalTipsCredited,
+    withdrawnAmount,
+    pendingWithdrawals,
+    totalTipsOrdersCount,
+    transactions,
+    payouts,
+  };
+}
+
 module.exports = {
   computeOrderVendorSplit,
   resolveVendorForOrder,
   recordPaidOrderWalletCredits,
   computeVendorWalletData,
   computeAdminWalletData,
+  resolveDeliveryPartnerForUser,
+  computeDeliveryWalletData,
 };

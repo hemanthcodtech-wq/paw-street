@@ -12,6 +12,10 @@ async function buildRecipientFilter(req) {
   const email = req.user?.email ? String(req.user.email).toLowerCase().trim() : '';
   const role = String(req.query.role || req.user?.role || '').toLowerCase();
 
+  if (role === 'admin' || req.user?.role === 'admin') {
+    return { recipientRole: 'admin' };
+  }
+
   const orConds = [];
   if (isObjId(userId)) {
     orConds.push({ recipientUser: userId });

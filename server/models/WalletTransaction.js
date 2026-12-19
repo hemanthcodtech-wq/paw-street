@@ -4,7 +4,7 @@ const walletTransactionSchema = new mongoose.Schema(
   {
     ownerRole: {
       type: String,
-      enum: ['customer', 'vendor', 'admin'],
+      enum: ['customer', 'vendor', 'delivery', 'admin'],
       required: true,
       index: true,
     },
@@ -18,6 +18,19 @@ const walletTransactionSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Vendor',
       required: false,
+      index: true,
+    },
+    deliveryPartner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'DeliveryPartner',
+      required: false,
+      index: true,
+    },
+    deliveryEmail: {
+      type: String,
+      default: '',
+      lowercase: true,
+      trim: true,
       index: true,
     },
     order: {
@@ -56,6 +69,7 @@ const walletTransactionSchema = new mongoose.Schema(
       type: String,
       enum: [
         'order_credit',
+        'tip_credit',
         'platform_commission',
         'refund_credit',
         'refund_debit',
@@ -65,6 +79,10 @@ const walletTransactionSchema = new mongoose.Schema(
         'adjustment',
       ],
       default: 'adjustment',
+    },
+    proofReceipt: {
+      type: String,
+      default: '',
     },
     title: {
       type: String,
@@ -84,5 +102,6 @@ const walletTransactionSchema = new mongoose.Schema(
 
 walletTransactionSchema.index({ ownerRole: 1, user: 1, createdAt: -1 });
 walletTransactionSchema.index({ ownerRole: 1, vendor: 1, createdAt: -1 });
+walletTransactionSchema.index({ ownerRole: 1, deliveryPartner: 1, createdAt: -1 });
 
 module.exports = mongoose.model('WalletTransaction', walletTransactionSchema);

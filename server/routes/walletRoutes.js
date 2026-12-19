@@ -4,7 +4,12 @@ const User = require('../models/User');
 const Vendor = require('../models/Vendor');
 const WalletTransaction = require('../models/WalletTransaction');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
-const { computeVendorWalletData, computeAdminWalletData } = require('../utils/walletHelpers');
+const {
+  computeVendorWalletData,
+  computeAdminWalletData,
+  resolveDeliveryPartnerForUser,
+  computeDeliveryWalletData,
+} = require('../utils/walletHelpers');
 
 const isObjId = (id) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id);
 
@@ -47,6 +52,36 @@ router.get('/vendor', protect, authorizeRoles('vendor', 'admin'), async (req, re
     }
     const wallet = await computeVendorWalletData(vendor);
     res.json({ success: true, ...wallet });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   GET /api/wallets/delivery
+// @desc    Get logged-in Delivery Captain's tip wallet summary, withdrawable balance & transactions
+router.get('/delivery', protect, authorizeRoles('delivery', 'admin'), async (req, res) => {
+  try {
+    const rider = await resolveDeliveryPartnerForUser(req.user);
+    if (!rider) {
+      return res.json({
+        success: true,
+        availableBalance: 0,
+        withdrawableBalance: 0,
+        totalTipsCredited: 0,
+        withdrawnAmount: 0,
+        pendingWithdrawals: 0,
+        totalTipsOrdersCount: 0,
+        transactions: [],
+        payouts: [],
+      });
+    }
+    const wallet = await computeDeliveryWalletData(rider);
+    res.json({
+      success: true,
+      riderName: rider.name || req.user.name || 'Delivery Captain',
+      riderEmail: rider.email || req.user.email || '',
+      ...wallet,
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

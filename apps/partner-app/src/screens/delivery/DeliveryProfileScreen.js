@@ -24,10 +24,37 @@ export default function DeliveryProfileScreen({ navigation }) {
 
   const [avatar, setAvatar] = useState(partnerUser?.avatar || '');
   const [uploading, setUploading] = useState(false);
+  const [tipBalance, setTipBalance] = useState(null);
 
   React.useEffect(() => {
     if (partnerUser?.avatar) setAvatar(partnerUser.avatar);
   }, [partnerUser?.avatar]);
+
+  const fetchTipWalletPreview = React.useCallback(async () => {
+    try {
+      let tok = partnerToken;
+      if (!tok) {
+        for (const k of ['partnerToken', 'paw_partner_token', 'token']) {
+          tok = await AsyncStorage.getItem(k);
+          if (tok) break;
+        }
+      }
+      if (!tok) return;
+      const res = await fetch(`${API_URL}/wallets/delivery`, {
+        headers: { Authorization: `Bearer ${tok}` },
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.success) {
+        setTipBalance(Number(data.availableBalance || 0));
+      }
+    } catch (_) {}
+  }, [partnerToken]);
+
+  React.useEffect(() => {
+    fetchTipWalletPreview();
+    const unsub = navigation?.addListener?.('focus', fetchTipWalletPreview);
+    return unsub;
+  }, [navigation, fetchTipWalletPreview]);
 
   const handleUploadAvatar = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -163,6 +190,26 @@ export default function DeliveryProfileScreen({ navigation }) {
           )}
         </View>
 
+        {/* My Tip Wallet & Payouts Entry */}
+        <TouchableOpacity
+          style={styles.walletEntryCard}
+          onPress={() => navigation.navigate('DeliveryWallet')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.walletIconBox}>
+            <Ionicons name="wallet" size={22} color="#FFFFFF" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.walletTitle}>My Tip Wallet &amp; Payouts</Text>
+            <Text style={styles.walletSub}>
+              {tipBalance !== null
+                ? `Available Tip Balance: ₹${tipBalance.toLocaleString('en-IN')} • Tap to withdraw`
+                : 'View tip credits by Order ID, withdraw & check proof'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#059669" />
+        </TouchableOpacity>
+
         {/* Sign Out */}
         <TouchableOpacity
           style={styles.logoutBtn}
@@ -248,6 +295,27 @@ const styles = StyleSheet.create({
   detailTextBox: { flex: 1 },
   detailLabel: { fontSize: 11.5, fontWeight: '600', color: '#64748B' },
   detailValue: { fontSize: 14.5, fontWeight: '800', color: '#0F172A', marginTop: 2 },
+  walletEntryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 16,
+  },
+  walletIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  walletTitle: { fontSize: 14.5, fontWeight: '900', color: '#064E3B' },
+  walletSub: { fontSize: 11.5, fontWeight: '600', color: '#047857', marginTop: 2 },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
