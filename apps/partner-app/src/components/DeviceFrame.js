@@ -1,10 +1,28 @@
 import React from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors } from '../theme/colors';
 
 export default function DeviceFrame({ children, isDark = true }) {
+  const insets = useSafeAreaInsets();
+  const statusBarBg = colors.statusBarBg || '#18242B';
+
   if (Platform.OS !== 'web') {
-    return <View style={styles.nativeRoot}>{children}</View>;
+    return (
+      <View style={styles.nativeRoot}>
+        {children}
+        {insets.top > 0 && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.nativeStatusBarBackdrop,
+              { height: insets.top, backgroundColor: statusBarBg },
+            ]}
+          />
+        )}
+      </View>
+    );
   }
 
   const now = new Date();
@@ -24,8 +42,8 @@ export default function DeviceFrame({ children, isDark = true }) {
           <View style={[styles.innerScreen, { backgroundColor: isDark ? '#0B0F19' : '#FFFFFF' }]}>
             
             {/* Top Phone Status Bar & Dynamic Island */}
-            <View style={styles.statusBarContainer}>
-              <Text style={[styles.statusTime, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
+            <View style={[styles.statusBarContainer, { backgroundColor: statusBarBg }]}>
+              <Text style={[styles.statusTime, { color: '#FFFFFF' }]}>
                 {timeString || '9:41'}
               </Text>
 
@@ -37,10 +55,10 @@ export default function DeviceFrame({ children, isDark = true }) {
 
               {/* Status Icons */}
               <View style={styles.statusIcons}>
-                <Ionicons name="cellular" size={13} color={isDark ? '#F8FAFC' : '#0F172A'} />
-                <Ionicons name="wifi" size={13} color={isDark ? '#F8FAFC' : '#0F172A'} />
-                <View style={[styles.batteryIcon, { borderColor: isDark ? '#F8FAFC' : '#0F172A' }]}>
-                  <View style={[styles.batteryFill, { backgroundColor: isDark ? '#F8FAFC' : '#0F172A' }]} />
+                <Ionicons name="cellular" size={13} color="#FFFFFF" />
+                <Ionicons name="wifi" size={13} color="#FFFFFF" />
+                <View style={[styles.batteryIcon, { borderColor: '#FFFFFF' }]}>
+                  <View style={[styles.batteryFill, { backgroundColor: '#FFFFFF' }]} />
                 </View>
               </View>
             </View>
@@ -65,6 +83,14 @@ export default function DeviceFrame({ children, isDark = true }) {
 const styles = StyleSheet.create({
   nativeRoot: {
     flex: 1,
+    position: 'relative',
+  },
+  nativeStatusBarBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 9999,
   },
   desktopBackdrop: {
     flex: 1,

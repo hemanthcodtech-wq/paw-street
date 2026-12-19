@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View, Text, Platform, AppState } from 'react-native';
+import { StyleSheet, View, Text, Platform, AppState, StatusBar as RNStatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { AuthProvider } from './src/context/AuthContext';
@@ -65,14 +65,29 @@ function GlobalToast() {
 }
 
 export default function App() {
+  // Keep system status bar icons white & background matched to #18242B
+  const syncStatusBarAppearance = () => {
+    if (Platform.OS === 'web') return;
+    try {
+      RNStatusBar.setBarStyle('light-content', true);
+      if (Platform.OS === 'android' && typeof RNStatusBar.setBackgroundColor === 'function') {
+        RNStatusBar.setBackgroundColor(colors.statusBarBg || '#18242B', true);
+      }
+    } catch (_) {}
+  };
+
   // Warm cached storefront data + prefetch banner & product images immediately on app start
   useEffect(() => {
+    syncStatusBarAppearance();
     hydrateWarmCachesFromStorage().finally(() => {
       preloadAllStorefrontData();
     });
     checkOtaUpdate();
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') checkOtaUpdate();
+      if (state === 'active') {
+        syncStatusBarAppearance();
+        checkOtaUpdate();
+      }
     });
     return () => {
       if (sub && typeof sub.remove === 'function') sub.remove();
@@ -110,7 +125,7 @@ export default function App() {
                 <GlobalToast />
                 <BrandedAlertHost />
                 <RazorpayModalHost />
-                <StatusBar style="dark" />
+                <StatusBar style="light" backgroundColor={colors.statusBarBg || '#18242B'} translucent />
               </DeviceFrame>
             </OrderProvider>
           </CartProvider>

@@ -19,6 +19,7 @@ export const colors = {
   tabBarBorder: '#253640',   // Subtle dark edge above white screen
   tabBarActive: '#FFB703',   // Brand Logo "PAWS" bright amber/gold
   tabBarInactive: '#CBD5E1', // High-contrast light slate for visibility on #18242B
+  statusBarBg: '#18242B',    // Matches Brand Logo "NEAR" & Bottom Tab Bar
   badge: '#DC2626',
   star: '#F59E0B'
 };

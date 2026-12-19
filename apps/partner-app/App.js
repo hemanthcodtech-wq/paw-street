@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import './src/services/backgroundLocationService';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View, Text, Platform, AppState } from 'react-native';
+import { StyleSheet, View, Text, Platform, AppState, StatusBar as RNStatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { PartnerAuthProvider } from './src/context/PartnerAuthContext';
@@ -51,10 +51,24 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 }
 
 export default function App() {
+  const syncStatusBarAppearance = () => {
+    if (Platform.OS === 'web') return;
+    try {
+      RNStatusBar.setBarStyle('light-content', true);
+      if (Platform.OS === 'android' && typeof RNStatusBar.setBackgroundColor === 'function') {
+        RNStatusBar.setBackgroundColor(colors.statusBarBg || '#18242B', true);
+      }
+    } catch (_) {}
+  };
+
   useEffect(() => {
+    syncStatusBarAppearance();
     checkOtaUpdate({ reloadImmediately: true });
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') checkOtaUpdate({ reloadImmediately: true });
+      if (state === 'active') {
+        syncStatusBarAppearance();
+        checkOtaUpdate({ reloadImmediately: true });
+      }
     });
     return () => {
       if (sub && typeof sub.remove === 'function') sub.remove();
@@ -88,7 +102,7 @@ export default function App() {
                 <PartnerNavigator />
                 <RazorpayModalHost />
                 <BrandedAlertHost />
-                <StatusBar style="dark" />
+                <StatusBar style="light" backgroundColor={colors.statusBarBg || '#18242B'} translucent />
               </DeviceFrame>
             </DeliveryProvider>
           </VendorProvider>

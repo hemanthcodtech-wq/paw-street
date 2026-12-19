@@ -19,6 +19,7 @@ export const colors = {
   tabBarActive: '#FFB703',    // Brand Logo "PAWS/PARTNER" bright amber
   tabBarActiveDelivery: '#34D399', // High-contrast mint green for Rider on #18242B
   tabBarInactive: '#CBD5E1',  // High-contrast light slate on #18242B
+  statusBarBg: '#18242B',     // Matches Brand Logo "NEAR" & Bottom Tab Bar
   white: '#FFFFFF',
   black: '#000000',
   onlineGreen: '#16A34A',
