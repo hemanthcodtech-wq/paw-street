@@ -145,6 +145,8 @@ const vendorSchema = new mongoose.Schema({
     name: { type: String },
     category: { type: String, default: 'Baths' },
     description: { type: String, default: '' },
+    pricingType: { type: String, enum: ['breed_tiers', 'flat'], default: 'breed_tiers' },
+    isCustom: { type: Boolean, default: false },
     enabled: { type: Boolean, default: true },
     prices: {
       small: { type: Number, default: 0 },

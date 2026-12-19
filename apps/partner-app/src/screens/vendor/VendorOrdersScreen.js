@@ -40,6 +40,25 @@ const isOrderAssigned = (order, raw) => {
   return Boolean(order?.riderId || order?.assignedDeliveryBoyId);
 };
 
+const isVanBooking = (order) =>
+  Boolean(
+    order?.isVanOrder ||
+      /^VAN-/i.test(String(order?.orderNumber || order?.id || '')) ||
+      /pet van/i.test(String(order?.serviceCategory || ''))
+  );
+
+const isVetClinicBooking = (order) => {
+  if (isVanBooking(order)) return false;
+  const typeStr = String(order?.orderType || '').toLowerCase();
+  const catStr = String(order?.serviceCategory || '').toLowerCase();
+  if (typeStr === 'vet_consultation' || typeStr === 'clinic_visit') return true;
+  if (/vet|clinic|doctor|vaccin|consult/i.test(catStr)) return true;
+  return (
+    Array.isArray(order?.items) &&
+    order.items.some((it) => /vet|clinic|doctor|vaccin/i.test(String(it?.name || it?.title || '')))
+  );
+};
+
 export default function VendorOrdersScreen({ navigation, route }) {
   const {
     vendorOrders,
@@ -59,6 +78,7 @@ export default function VendorOrdersScreen({ navigation, route }) {
   const pendingOrders = useMemo(
     () =>
       (vendorOrders || []).filter((o) => {
+        if (isVanBooking(o) || isVetClinicBooking(o)) return false;
         const raw = getRawStatus(o);
         return (
           !CANCELLED_STATUSES.includes(raw) &&
@@ -73,6 +93,7 @@ export default function VendorOrdersScreen({ navigation, route }) {
   const confirmedOrders = useMemo(
     () =>
       (vendorOrders || []).filter((o) => {
+        if (isVanBooking(o) || isVetClinicBooking(o)) return false;
         const raw = getRawStatus(o);
         return (
           !CANCELLED_STATUSES.includes(raw) &&
@@ -87,6 +108,7 @@ export default function VendorOrdersScreen({ navigation, route }) {
   const assignedOrders = useMemo(
     () =>
       (vendorOrders || []).filter((o) => {
+        if (isVanBooking(o) || isVetClinicBooking(o)) return false;
         const raw = getRawStatus(o);
         return isOrderAssigned(o, raw);
       }),
@@ -96,6 +118,7 @@ export default function VendorOrdersScreen({ navigation, route }) {
   const completedOrders = useMemo(
     () =>
       (vendorOrders || []).filter((o) => {
+        if (isVanBooking(o) || isVetClinicBooking(o)) return false;
         const raw = getRawStatus(o);
         return DELIVERED_STATUSES.includes(raw);
       }),
@@ -105,9 +128,20 @@ export default function VendorOrdersScreen({ navigation, route }) {
   const cancelledOrders = useMemo(
     () =>
       (vendorOrders || []).filter((o) => {
+        if (isVanBooking(o) || isVetClinicBooking(o)) return false;
         const raw = getRawStatus(o);
         return CANCELLED_STATUSES.includes(raw);
       }),
+    [vendorOrders]
+  );
+
+  const petVanOrders = useMemo(
+    () => (vendorOrders || []).filter((o) => isVanBooking(o)),
+    [vendorOrders]
+  );
+
+  const vetClinicOrders = useMemo(
+    () => (vendorOrders || []).filter((o) => isVetClinicBooking(o)),
     [vendorOrders]
   );
 
@@ -120,7 +154,11 @@ export default function VendorOrdersScreen({ navigation, route }) {
       ? assignedOrders
       : selectedFilter === 'Completed Orders'
       ? completedOrders
-      : cancelledOrders;
+      : selectedFilter === 'Cancelled Orders'
+      ? cancelledOrders
+      : selectedFilter === 'Pet Van Bookings'
+      ? petVanOrders
+      : vetClinicOrders;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -134,6 +172,9 @@ export default function VendorOrdersScreen({ navigation, route }) {
 
   const handleStatusChange = async (orderId, nextStatus) => {
     await updateOrderStatus(orderId, nextStatus);
+    if (selectedFilter === 'Pet Van Bookings' || selectedFilter === 'Vet Clinic Bookings') {
+      return;
+    }
     const low = String(nextStatus || '').toLowerCase();
     if (low === 'confirmed') setSelectedFilter('Confirmed Orders');
     else if (low === 'cancelled') setSelectedFilter('Cancelled Orders');
@@ -174,11 +215,8 @@ export default function VendorOrdersScreen({ navigation, route }) {
       item.riderName || item.deliveryPartnerAssigned || 'Not Assigned';
     const addressLabel =
       item.customerAddress || item.deliveryAddress || 'Store Pickup / Local Address';
-    const isVanOrder = Boolean(
-      item.isVanOrder ||
-        /^VAN-/i.test(String(item.orderNumber || item.id || '')) ||
-        /pet van/i.test(String(item.serviceCategory || ''))
-    );
+    const isVanOrder = isVanBooking(item);
+    const isVetClinic = isVetClinicBooking(item);
     const hasScheduledTiming = Boolean(
       item.scheduledSlot && item.scheduledSlot !== 'Instant 15-Min Delivery'
     );
@@ -220,18 +258,22 @@ export default function VendorOrdersScreen({ navigation, route }) {
           </Text>
         </View>
 
-        {(isVanOrder || hasScheduledTiming) && (
-          <View style={styles.scheduleBanner}>
+        {(isVanOrder || isVetClinic || hasScheduledTiming) && (
+          <View style={[styles.scheduleBanner, isVetClinic && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
             <Ionicons
-              name={isVanOrder ? 'car-sport-outline' : 'time-outline'}
+              name={isVanOrder ? 'car-sport-outline' : isVetClinic ? 'medkit-outline' : 'time-outline'}
               size={15}
-              color="#92400E"
+              color={isVetClinic ? '#1D4ED8' : '#92400E'}
             />
             <View style={{ flex: 1 }}>
-              <Text style={styles.scheduleBannerTitle}>
-                {isVanOrder ? '🚐 Mobile Pet Van • Scheduled Timing' : '📅 Scheduled Timing'}
+              <Text style={[styles.scheduleBannerTitle, isVetClinic && { color: '#1E40AF' }]}>
+                {isVanOrder
+                  ? '🚐 Mobile Pet Van • Scheduled Timing'
+                  : isVetClinic
+                  ? '🏥 Veterinary Clinic • Booked Appointment'
+                  : '📅 Scheduled Timing'}
               </Text>
-              <Text style={styles.scheduleBannerValue}>
+              <Text style={[styles.scheduleBannerValue, isVetClinic && { color: '#0F172A' }]}>
                 {item.scheduledSlot || 'Scheduled Slot'}
               </Text>
             </View>
@@ -262,10 +304,12 @@ export default function VendorOrdersScreen({ navigation, route }) {
           <Text style={styles.totalText}>
             Total: ₹{orderTotal} ({item.paymentMethod || 'ONLINE'})
           </Text>
-          <Text style={styles.assignedRider}>
-            Rider: {riderLabel}
-            {item.riderPhone ? ` (${item.riderPhone})` : ''}
-          </Text>
+          {!isVetClinic && (
+            <Text style={styles.assignedRider}>
+              Rider: {riderLabel}
+              {item.riderPhone ? ` (${item.riderPhone})` : ''}
+            </Text>
+          )}
         </View>
 
         <View style={styles.actionsColumn}>
@@ -276,11 +320,13 @@ export default function VendorOrdersScreen({ navigation, route }) {
               activeOpacity={0.85}
             >
               <Ionicons name="checkmark-circle" size={16} color={colors.white} />
-              <Text style={styles.actionBtnText}>Confirm Order</Text>
+              <Text style={styles.actionBtnText}>
+                {isVetClinic ? 'Confirm Appointment' : 'Confirm Order'}
+              </Text>
             </TouchableOpacity>
           )}
 
-          {!isPending && !isAssigned && !isDelivered && !isCancelled && (
+          {!isPending && !isAssigned && !isDelivered && !isCancelled && !isVetClinic && (
             <TouchableOpacity
               style={styles.actionBtnDispatch}
               onPress={() => navigation.navigate('AssignDeliveryFleet', { order: item })}
@@ -290,6 +336,17 @@ export default function VendorOrdersScreen({ navigation, route }) {
               <Text style={styles.actionBtnText}>
                 {isVanOrder ? 'Assign Delivery Fleet (Mobile Pet Van)' : 'Assign Order to Delivery Fleet'}
               </Text>
+            </TouchableOpacity>
+          )}
+
+          {isVetClinic && !isPending && !isDelivered && !isCancelled && (
+            <TouchableOpacity
+              style={styles.actionBtnCheckout}
+              onPress={() => handleStatusChange(item.id, 'Delivered')}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="checkmark-done" size={16} color={colors.white} />
+              <Text style={styles.actionBtnText}>Mark Visit Completed</Text>
             </TouchableOpacity>
           )}
 
@@ -365,6 +422,8 @@ export default function VendorOrdersScreen({ navigation, route }) {
             'Assigned Orders',
             'Completed Orders',
             'Cancelled Orders',
+            'Pet Van Bookings',
+            'Vet Clinic Bookings',
           ].map((title) => {
             const active = selectedFilter === title;
             return (

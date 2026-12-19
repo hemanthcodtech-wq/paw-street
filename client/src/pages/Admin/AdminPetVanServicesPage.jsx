@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Truck, Plus, Pencil, Trash2, X, Check } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, X, Check, Clock, XCircle } from 'lucide-react';
 import api from '../../services/api';
 
 const CATEGORIES = ['Baths', 'Trims', 'Add-Ons', 'Grooming Packages', 'Body Oiling'];
@@ -18,28 +18,73 @@ const EMPTY_FORM = {
 
 export default function AdminPetVanServicesPage() {
   const [subServices, setSubServices] = useState([]);
+  const [customRequests, setCustomRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [actingReqId, setActingReqId] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const loadServices = async () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await api.request('/van-services/sub-services');
+      const [res, reqRes] = await Promise.all([
+        api.request('/van-services/sub-services'),
+        api.request('/van-services/admin/custom-requests').catch(() => null),
+      ]);
       if (res?.success) {
         setSubServices(res.subServices || []);
       } else {
         setErrorMsg(res?.message || 'Could not load Mobile Pet Van sub-services.');
+      }
+      if (reqRes?.success && Array.isArray(reqRes.requests)) {
+        setCustomRequests(reqRes.requests);
       }
     } catch (err) {
       console.error(err);
       setErrorMsg(err.message || 'Could not load Mobile Pet Van sub-services.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleApproveRequest = async (reqId) => {
+    setActingReqId(reqId);
+    try {
+      const res = await api.request(`/van-services/admin/custom-requests/${reqId}/approve`, { method: 'PUT' });
+      if (res?.success) {
+        setCustomRequests(res.requests || []);
+      } else {
+        alert(res?.message || 'Could not approve request');
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to approve');
+    } finally {
+      setActingReqId('');
+    }
+  };
+
+  const handleRejectRequest = async (reqId) => {
+    const reason = window.prompt('Optional decline reason for vendor:', '') ?? null;
+    if (reason === null) return;
+    setActingReqId(reqId);
+    try {
+      const res = await api.request(`/van-services/admin/custom-requests/${reqId}/reject`, {
+        method: 'PUT',
+        body: JSON.stringify({ reason }),
+      });
+      if (res?.success) {
+        setCustomRequests(res.requests || []);
+      } else {
+        alert(res?.message || 'Could not decline request');
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to decline');
+    } finally {
+      setActingReqId('');
     }
   };
 
@@ -119,10 +164,12 @@ export default function AdminPetVanServicesPage() {
     }
   };
 
-  const grouped = CATEGORIES.map((cat) => ({
+  const allCats = [...new Set([...CATEGORIES, ...subServices.map((s) => s.category || 'Baths')])];
+  const grouped = allCats.map((cat) => ({
     category: cat,
     items: subServices.filter((s) => (s.category || 'Baths') === cat),
   })).filter((g) => g.items.length > 0);
+  const pendingReqCount = customRequests.filter((r) => r.status === 'pending').length;
 
   return (
     <div className="space-y-6">
@@ -150,6 +197,79 @@ export default function AdminPetVanServicesPage() {
       {!!errorMsg && (
         <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-bold rounded-2xl p-4">
           {errorMsg}
+        </div>
+      )}
+
+      {customRequests.length > 0 && (
+        <div className="bg-white rounded-3xl border border-amber-200 p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <Clock className="w-5 h-5 text-amber-500" />
+              Vendor Custom Service Requests
+              {pendingReqCount > 0 && (
+                <span className="text-xs font-extrabold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">
+                  {pendingReqCount} Pending Approval
+                </span>
+              )}
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {customRequests.map((reqItem) => {
+              const isPending = reqItem.status === 'pending';
+              const isBusy = actingReqId === reqItem._id;
+              return (
+                <div key={reqItem._id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-extrabold text-slate-900 text-sm">{reqItem.name}</h3>
+                        <p className="text-xs font-bold text-amber-700 mt-0.5">
+                          From: {reqItem.vendorName || 'Vendor'} ({reqItem.category})
+                        </p>
+                      </div>
+                      <span className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full shrink-0 ${
+                        reqItem.status === 'approved'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : reqItem.status === 'rejected'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {reqItem.status === 'approved' ? 'Approved' : reqItem.status === 'rejected' ? 'Declined' : 'Pending'}
+                      </span>
+                    </div>
+                    {reqItem.description && (
+                      <p className="text-xs text-slate-600 mt-1.5">{reqItem.description}</p>
+                    )}
+                    <p className="text-[11px] font-bold text-slate-600 mt-2">
+                      {reqItem.pricingType === 'flat'
+                        ? `Flat Price: ₹${reqItem.requestedPrices?.flat || 0}`
+                        : `Prices: S ₹${reqItem.requestedPrices?.small || 0} · M ₹${reqItem.requestedPrices?.medium || 0} · L ₹${reqItem.requestedPrices?.large || 0} · XL ₹${reqItem.requestedPrices?.extraLarge || 0}`}
+                    </p>
+                  </div>
+                  {isPending && (
+                    <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+                      <button
+                        onClick={() => handleApproveRequest(reqItem._id)}
+                        disabled={isBusy}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Approve &amp; Grant to Vendor
+                      </button>
+                      <button
+                        onClick={() => handleRejectRequest(reqItem._id)}
+                        disabled={isBusy}
+                        className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold disabled:opacity-50"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        Decline
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

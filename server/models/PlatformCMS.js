@@ -79,6 +79,26 @@ const platformCmsSchema = new mongoose.Schema({
       flat: { type: Number, default: 0 }
     }
   }],
+  petVanCustomRequests: [{
+    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', required: true },
+    vendorName: { type: String, default: '' },
+    vendorEmail: { type: String, default: '' },
+    name: { type: String, required: true, trim: true },
+    category: { type: String, default: 'Baths' },
+    description: { type: String, default: '' },
+    pricingType: { type: String, enum: ['breed_tiers', 'flat'], default: 'breed_tiers' },
+    requestedPrices: {
+      small: { type: Number, default: 0 },
+      medium: { type: Number, default: 0 },
+      large: { type: Number, default: 0 },
+      extraLarge: { type: Number, default: 0 },
+      flat: { type: Number, default: 0 }
+    },
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    rejectionReason: { type: String, default: '' },
+    createdAt: { type: Date, default: Date.now },
+    reviewedAt: { type: Date, default: null }
+  }],
   businessServices: {
     type: [String],
     default: [

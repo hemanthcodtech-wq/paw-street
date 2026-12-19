@@ -59,22 +59,19 @@ export default function VendorOrdersPage() {
     }
   };
 
-  // Filter available staff by order type — role-scoped assignment
-  const getEligibleStaff = (order) => {
-    if (!order) return deliveryBoys;
-    if (order.orderType === 'product_delivery') {
-      // Only delivery riders handle product deliveries + COD
-      return deliveryBoys.filter(b => b.role === 'delivery_rider' || !b.role);
-    }
-    if (order.orderType === 'home_service') {
-      // Home groomers and mobile vets handle at-home service bookings
-      return deliveryBoys.filter(b => b.role === 'home_groomer' || b.role === 'mobile_vet');
-    }
-    // Clinic visits — any available staff
-    return deliveryBoys;
-  };
+  // Allow all available Delivery Fleet staff to handle store deliveries & Mobile Pet Van trips
+  const getEligibleStaff = () => deliveryBoys;
 
   const [orderTypeFilter, setOrderTypeFilter] = useState('all'); // 'all' | 'product_delivery' | 'home_service' | 'clinic_visit'
+
+  const isVanOrderWeb = (o) =>
+    Boolean(o?.isVanOrder || /^VAN-/i.test(String(o?.id || o?.orderNumber || '')) || /pet van/i.test(String(o?.serviceCategory || '')));
+
+  const isVetOrderWeb = (o) =>
+    !isVanOrderWeb(o) &&
+    (o?.orderType === 'vet_consultation' ||
+      o?.orderType === 'clinic_visit' ||
+      /vet|clinic|doctor|vaccin|consult/i.test(String(o?.serviceCategory || '')));
 
   const getOrderGroup = (o) => {
     const raw = String(o.rawStatus || o.orderStatus || o.status || '').toLowerCase();
@@ -90,8 +87,18 @@ export default function VendorOrdersPage() {
   };
 
   const filteredOrders = orders.filter(o => {
-    const group = getOrderGroup(o);
-    const matchesTab = activeTab === 'all' || group === activeTab;
+    const isVan = isVanOrderWeb(o);
+    const isVet = isVetOrderWeb(o);
+    let matchesTab = false;
+    if (activeTab === 'all') {
+      matchesTab = true;
+    } else if (activeTab === 'pet_van') {
+      matchesTab = isVan;
+    } else if (activeTab === 'vet_clinic') {
+      matchesTab = isVet;
+    } else {
+      matchesTab = !isVan && !isVet && getOrderGroup(o) === activeTab;
+    }
     const matchesType = orderTypeFilter === 'all' || (o.orderType || 'product_delivery') === orderTypeFilter;
     const matchesSearch = o.id.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -164,7 +171,9 @@ export default function VendorOrdersPage() {
             { id: 'confirmed', label: 'Confirmed Orders' },
             { id: 'assigned', label: 'Assigned Orders' },
             { id: 'completed', label: 'Completed Orders' },
-            { id: 'cancelled', label: 'Cancelled Orders' }
+            { id: 'cancelled', label: 'Cancelled Orders' },
+            { id: 'pet_van', label: 'Pet Van Bookings' },
+            { id: 'vet_clinic', label: 'Vet Clinic Bookings' }
           ].map(tab => (
             <button
               key={tab.id}

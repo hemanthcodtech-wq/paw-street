@@ -100,13 +100,18 @@ export default function AssignDeliveryFleetScreen({ route, navigation }) {
     try {
       const ok = await assignOrderToRider(targetOrderId, memberId);
       if (ok) {
+        const vanFlag = Boolean(
+          order?.isVanOrder ||
+            /^VAN-/i.test(String(order?.orderNumber || order?.id || '')) ||
+            /pet van/i.test(String(order?.serviceCategory || order?.appointment?.serviceCategory || ''))
+        );
         navigation.navigate('MainTabs', {
           screen: 'OrdersTab',
-          params: { focusTab: 'Assigned Orders', assignedAt: Date.now() },
+          params: { focusTab: vanFlag ? 'Pet Van Bookings' : 'Assigned Orders', assignedAt: Date.now() },
         });
         Alert.alert(
           'Rider Assigned',
-          `${member.name || 'Delivery partner'} assigned to order ${order.orderNumber || order.id}.`
+          `${member.name || 'Delivery partner'} assigned${vanFlag ? ' (Mobile Pet Van)' : ''} to order ${order.orderNumber || order.id}.`
         );
       } else {
         Alert.alert('Assignment Failed', 'Could not assign this rider. Please try again.');

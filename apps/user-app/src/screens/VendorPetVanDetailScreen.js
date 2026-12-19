@@ -24,25 +24,28 @@ const MONTH_NAMES = [
 ];
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const VAN_SLOTS = [
-  '09:00 AM - 10:30 AM',
-  '11:00 AM - 12:30 PM',
-  '02:00 PM - 03:30 PM',
-  '04:30 PM - 06:00 PM',
-  '06:30 PM - 08:00 PM',
-];
+const CLOCK_NUMBERS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 const toStartOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const toLocalIso = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const formatDisplayDate = (d) =>
   `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-const normalizeSlotKey = (s) =>
-  String(s || '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/\s*(?:to|→|–|-)\s*/gi, ' - ')
-    .toLowerCase();
+const toMinutes24 = ({ hour12, minute, period }) => {
+  let h = Number(hour12) % 12;
+  if (period === 'PM') h += 12;
+  return h * 60 + Number(minute);
+};
+const fromMinutes24 = (totalMins) => {
+  const clamped = Math.max(0, Math.min(23 * 60 + 55, totalMins));
+  const h24 = Math.floor(clamped / 60);
+  const minute = Math.round((clamped % 60) / 5) * 5;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return { hour12, minute: minute >= 60 ? 55 : minute, period };
+};
+const formatTime12 = ({ hour12, minute, period }) =>
+  `${String(hour12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${period}`;
 
 const resolveLogoUri = (store) => {
   const raw =
@@ -112,48 +115,39 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
   const [selectedDateObj, setSelectedDateObj] = useState(today);
   const [calendarModalVisible, setCalendarModalVisible] = useState(false);
   const [calendarMonthDate, setCalendarMonthDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
-  const [bookedSlots, setBookedSlots] = useState([]);
-  const [loadingSlots, setLoadingSlots] = useState(false);
-  const [selectedSlot, setSelectedSlot] = useState(VAN_SLOTS[0]);
+  const [fromTime, setFromTime] = useState({ hour12: 10, minute: 0, period: 'AM' });
+  const [toTime, setToTime] = useState({ hour12: 11, minute: 30, period: 'AM' });
+  const [clockTarget, setClockTarget] = useState(null); // null | 'from' | 'to'
+  const [clockMode, setClockMode] = useState('hour'); // 'hour' | 'minute'
+  const [tempTime, setTempTime] = useState({ hour12: 10, minute: 0, period: 'AM' });
   const [booking, setBooking] = useState(false);
 
   const selectedIsoDate = useMemo(() => toLocalIso(selectedDateObj), [selectedDateObj]);
-  const storeVendorId = String(store?.id || store?._id || '');
+  const timeWindowLabel = `${formatTime12(fromTime)} - ${formatTime12(toTime)}`;
 
-  const loadBookedSlots = useCallback(async (isoDate) => {
-    if (!storeVendorId) {
-      setBookedSlots([]);
-      return;
-    }
-    setLoadingSlots(true);
-    try {
-      const res = await fetch(
-        `${API_URL}/van-services/booked-slots?vendorId=${encodeURIComponent(storeVendorId)}&date=${encodeURIComponent(isoDate)}&t=${Date.now()}`,
-        { cache: 'no-store' }
-      );
-      const data = await res.json().catch(() => null);
-      if (data?.success && Array.isArray(data.bookedSlots)) {
-        setBookedSlots(data.bookedSlots);
-      } else {
-        setBookedSlots([]);
+  const openClockPicker = (target) => {
+    setClockTarget(target);
+    setClockMode('hour');
+    setTempTime(target === 'from' ? { ...fromTime } : { ...toTime });
+  };
+
+  const confirmClockTime = () => {
+    if (clockTarget === 'from') {
+      setFromTime(tempTime);
+      const fMins = toMinutes24(tempTime);
+      const tMins = toMinutes24(toTime);
+      if (tMins <= fMins) {
+        setToTime(fromMinutes24(fMins + 90));
       }
-    } catch (_) {
-      setBookedSlots([]);
-    } finally {
-      setLoadingSlots(false);
+    } else if (clockTarget === 'to') {
+      if (toMinutes24(tempTime) <= toMinutes24(fromTime)) {
+        Alert.alert('Invalid Time Window', 'End Time must be later than From Time.');
+        return;
+      }
+      setToTime(tempTime);
     }
-  }, [storeVendorId]);
-
-  useEffect(() => {
-    loadBookedSlots(selectedIsoDate);
-  }, [loadBookedSlots, selectedIsoDate]);
-
-  const bookedNormSet = useMemo(() => new Set(bookedSlots.map(normalizeSlotKey)), [bookedSlots]);
-  const availableSlots = useMemo(
-    () => VAN_SLOTS.filter((s) => !bookedNormSet.has(normalizeSlotKey(s))),
-    [bookedNormSet]
-  );
-  const effectiveSlot = availableSlots.includes(selectedSlot) ? selectedSlot : (availableSlots[0] || '');
+    setClockTarget(null);
+  };
 
   const calendarDays = useMemo(() => {
     const year = calendarMonthDate.getFullYear();
@@ -208,8 +202,8 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
 
   const handleBook = async () => {
     if (booking || selectedItems.length === 0) return;
-    if (!effectiveSlot) {
-      Alert.alert('No Slots Available', 'All scheduled slots for this date are booked. Please pick another date.');
+    if (toMinutes24(toTime) <= toMinutes24(fromTime)) {
+      Alert.alert('Invalid Time Window', 'Please choose an End Time later than From Time.');
       return;
     }
     setBooking(true);
@@ -261,7 +255,7 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
           })),
           scheduledDate: displayDateLabel,
           bookingDate: selectedIsoDate,
-          timeSlot: effectiveSlot,
+          timeSlot: timeWindowLabel,
           address: selectedLocation?.formattedAddress || selectedLocation?.area || selectedLocation?.city || 'Doorstep Location',
           lat: selectedLocation?.lat,
           lng: selectedLocation?.lng,
@@ -271,14 +265,13 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
-        if (res.status === 409) loadBookedSlots(selectedIsoDate);
         Alert.alert('Booking Failed', data?.message || 'Could not book service.');
         return;
       }
 
       Alert.alert(
         '🚐 Pet Van Scheduled!',
-        `${store.storeName} received your booking for ${displayDateLabel} (${effectiveSlot}). A Delivery Fleet captain will be assigned in the Pet Van for this time!`,
+        `${store.storeName} received your booking for ${displayDateLabel} (${timeWindowLabel}). A Delivery Fleet captain will be assigned in the Pet Van for this exact timing!`,
         [
           {
             text: 'Track Live on Map',
@@ -433,44 +426,42 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
               </TouchableOpacity>
 
               <Text style={[styles.pickerFieldLabel, { marginTop: 12, marginBottom: 8 }]}>
-                Select Arrival Time Slot {loadingSlots ? '(Checking availability...)' : ''}
+                Select Arrival Time Window (Clock)
               </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {VAN_SLOTS.map((slot) => {
-                  const isBooked = bookedNormSet.has(normalizeSlotKey(slot));
-                  const isActive = !isBooked && effectiveSlot === slot;
-                  return (
-                    <TouchableOpacity
-                      key={slot}
-                      disabled={isBooked}
-                      onPress={() => setSelectedSlot(slot)}
-                      style={[
-                        styles.slotChip,
-                        isActive && styles.slotChipActive,
-                        isBooked && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0', opacity: 0.55 },
-                      ]}
-                      activeOpacity={0.82}
-                    >
-                      <Text
-                        style={[
-                          styles.slotText,
-                          isActive && { color: '#FFFFFF', fontWeight: '800' },
-                          isBooked && { textDecorationLine: 'line-through', color: '#94A3B8' },
-                        ]}
-                      >
-                        {isBooked ? `${slot} (Booked)` : slot}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
+                  style={[styles.pickerFieldCard, { flex: 1 }]}
+                  onPress={() => openClockPicker('from')}
+                  activeOpacity={0.82}
+                >
+                  <View style={styles.pickerIconWrap}>
+                    <Ionicons name="time-outline" size={18} color="#D97706" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pickerFieldLabel}>From Time</Text>
+                    <Text style={styles.pickerFieldValue}>{formatTime12(fromTime)}</Text>
+                  </View>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.pickerFieldCard, { flex: 1 }]}
+                  onPress={() => openClockPicker('to')}
+                  activeOpacity={0.82}
+                >
+                  <View style={styles.pickerIconWrap}>
+                    <Ionicons name="time" size={18} color="#D97706" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pickerFieldLabel}>End Time</Text>
+                    <Text style={styles.pickerFieldValue}>{formatTime12(toTime)}</Text>
+                  </View>
+                </TouchableOpacity>
               </View>
 
               <View style={styles.selectedWindowBanner}>
-                <Ionicons name="time-outline" size={16} color="#B45309" />
+                <Ionicons name="car-sport-outline" size={16} color="#B45309" />
                 <Text style={styles.selectedWindowText}>
-                  {effectiveSlot
-                    ? `${formatDisplayDate(selectedDateObj)} • ${effectiveSlot} — Vendor assigns Delivery Fleet rider with the Pet Van for this exact slot.`
-                    : 'All slots booked for this date. Please choose another date.'}
+                  {`${formatDisplayDate(selectedDateObj)} • ${timeWindowLabel} — Vendor assigns a Delivery Fleet rider in the Pet Van for this exact window.`}
                 </Text>
               </View>
             </View>
@@ -565,6 +556,156 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
             >
               <Text style={styles.modalCloseBtnText}>Close</Text>
             </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Circular Analog Clock Modal (From Time / End Time) */}
+      <Modal
+        visible={Boolean(clockTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setClockTarget(null)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setClockTarget(null)}
+        >
+          <TouchableOpacity style={styles.pickerModalCard} activeOpacity={1} onPress={() => {}}>
+            <Text style={styles.clockTitle}>
+              {clockTarget === 'from' ? 'Select From Time' : 'Select End Time'}
+            </Text>
+
+            <View style={styles.clockReadoutRow}>
+              <TouchableOpacity
+                style={[styles.clockDigitBox, clockMode === 'hour' && styles.clockDigitBoxActive]}
+                onPress={() => setClockMode('hour')}
+              >
+                <Text style={[styles.clockDigitText, clockMode === 'hour' && styles.clockDigitTextActive]}>
+                  {String(tempTime.hour12).padStart(2, '0')}
+                </Text>
+              </TouchableOpacity>
+
+              <Text style={styles.clockColon}>:</Text>
+
+              <TouchableOpacity
+                style={[styles.clockDigitBox, clockMode === 'minute' && styles.clockDigitBoxActive]}
+                onPress={() => setClockMode('minute')}
+              >
+                <Text style={[styles.clockDigitText, clockMode === 'minute' && styles.clockDigitTextActive]}>
+                  {String(tempTime.minute).padStart(2, '0')}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.ampmCol}>
+                {['AM', 'PM'].map((p) => {
+                  const active = tempTime.period === p;
+                  return (
+                    <TouchableOpacity
+                      key={p}
+                      style={[styles.ampmBtn, active && styles.ampmBtnActive]}
+                      onPress={() => setTempTime((prev) => ({ ...prev, period: p }))}
+                    >
+                      <Text style={[styles.ampmText, active && styles.ampmTextActive]}>{p}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Circular Analog Clock Face */}
+            {(() => {
+              const dialSize = 236;
+              const center = dialSize / 2;
+              const radius = 88;
+              const activeIndex =
+                clockMode === 'hour'
+                  ? tempTime.hour12 % 12
+                  : Math.round(tempTime.minute / 5) % 12;
+              const handAngleDeg = activeIndex * 30 - 90;
+
+              return (
+                <View style={[styles.clockFace, { width: dialSize, height: dialSize, borderRadius: center }]}>
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: 0,
+                      width: dialSize,
+                      height: dialSize,
+                      transform: [{ rotate: `${handAngleDeg}deg` }],
+                    }}
+                  >
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left: center,
+                        top: center - 1.5,
+                        width: radius - 14,
+                        height: 3,
+                        borderRadius: 2,
+                        backgroundColor: '#F59E0B',
+                      }}
+                    />
+                  </View>
+                  <View style={styles.clockCenterDot} />
+
+                  {CLOCK_NUMBERS.map((num, idx) => {
+                    const angleRad = ((idx * 30 - 90) * Math.PI) / 180;
+                    const x = center + radius * Math.cos(angleRad) - 19;
+                    const y = center + radius * Math.sin(angleRad) - 19;
+                    const val = clockMode === 'hour' ? num : idx * 5;
+                    const label = clockMode === 'hour' ? String(num) : String(idx * 5).padStart(2, '0');
+                    const isSelected =
+                      clockMode === 'hour' ? tempTime.hour12 === val : tempTime.minute === val;
+
+                    return (
+                      <TouchableOpacity
+                        key={`${clockMode}-${idx}`}
+                        style={[
+                          styles.clockNumBtn,
+                          { left: x, top: y },
+                          isSelected && styles.clockNumBtnActive,
+                        ]}
+                        onPress={() => {
+                          if (clockMode === 'hour') {
+                            setTempTime((prev) => ({ ...prev, hour12: val }));
+                            setClockMode('minute');
+                          } else {
+                            setTempTime((prev) => ({ ...prev, minute: val }));
+                          }
+                        }}
+                      >
+                        <Text style={[styles.clockNumText, isSelected && styles.clockNumTextActive]}>
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              );
+            })()}
+
+            <Text style={styles.clockHint}>
+              {clockMode === 'hour' ? 'Tap an hour on the clock' : 'Tap minutes (5-min steps)'}
+            </Text>
+
+            <View style={styles.clockFooterRow}>
+              <TouchableOpacity
+                style={styles.clockCancelBtn}
+                onPress={() => setClockTarget(null)}
+              >
+                <Text style={styles.clockCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.clockConfirmBtn}
+                onPress={confirmClockTime}
+              >
+                <Text style={styles.clockConfirmText}>Set Time</Text>
+              </TouchableOpacity>
+            </View>
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>

@@ -375,7 +375,7 @@ router.delete('/sub-services/:id', protect, authorizeRoles('admin'), async (req,
   }
 });
 
-// VENDOR: Get master sub-services + vendor's own saved pricing/enabled choices
+// VENDOR: Get master sub-services + vendor's own saved pricing/enabled choices + custom requests
 router.get('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
   try {
     const cms = await ensurePetVanSubServices();
@@ -387,18 +387,24 @@ router.get('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), as
       (vendor.businessTypes || []).some((t) =>
         String(t).toLowerCase().includes('van')
       );
+    const vendorIdStr = vendor ? vendor._id.toString() : '';
+    const customRequests = (cms.petVanCustomRequests || [])
+      .filter((r) => vendorIdStr && String(r.vendorId) === vendorIdStr)
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
     res.json({
       success: true,
       hasPetVan,
       masterSubServices: cms.petVanSubServices || [],
-      vendorServices: vendor?.petVanServices || []
+      vendorServices: vendor?.petVanServices || [],
+      customRequests
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 });
 
-// VENDOR: Save only the sub-services they offer with their own prices
+// VENDOR: Save only the sub-services they offer with their own prices (preserves approved custom services)
 router.put('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
   try {
     const vendor = await Vendor.findOne({
@@ -413,6 +419,8 @@ router.put('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), as
       name: s.name || '',
       category: s.category || 'Baths',
       description: s.description || '',
+      pricingType: s.pricingType === 'flat' ? 'flat' : 'breed_tiers',
+      isCustom: Boolean(s.isCustom || String(s.subServiceId || '').startsWith('custom-')),
       enabled: s.enabled !== false,
       prices: {
         small: Number(s.prices?.small) || 0,
@@ -428,6 +436,191 @@ router.put('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), as
       message: 'Mobile Pet Van services & pricing saved!',
       vendorServices: vendor.petVanServices
     });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// VENDOR: Submit a custom Mobile Pet Van sub-service request for Admin approval
+router.post('/vendor/custom-request', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const vendor = await Vendor.findOne({
+      $or: [{ user: req.user._id }, { email: req.user.email?.toLowerCase() }]
+    });
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor store not found' });
+    }
+
+    const { name, category, description, pricingType, prices } = req.body;
+    const cleanName = String(name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ success: false, message: 'Custom service name is required.' });
+    }
+
+    const mode = pricingType === 'flat' ? 'flat' : 'breed_tiers';
+    const cleanPrices = {
+      small: Number(prices?.small) || 0,
+      medium: Number(prices?.medium) || 0,
+      large: Number(prices?.large) || 0,
+      extraLarge: Number(prices?.extraLarge) || 0,
+      flat: Number(prices?.flat) || 0
+    };
+
+    const hasValidPrice =
+      mode === 'flat'
+        ? cleanPrices.flat > 0
+        : cleanPrices.small > 0 || cleanPrices.medium > 0 || cleanPrices.large > 0 || cleanPrices.extraLarge > 0;
+
+    if (!hasValidPrice) {
+      return res.status(400).json({ success: false, message: 'Please enter at least one price for your custom service.' });
+    }
+
+    if (!Array.isArray(cms.petVanCustomRequests)) {
+      cms.petVanCustomRequests = [];
+    }
+
+    cms.petVanCustomRequests.push({
+      vendorId: vendor._id,
+      vendorName: vendor.storeName || req.user.name || 'Vendor Store',
+      vendorEmail: vendor.email || req.user.email || '',
+      name: cleanName,
+      category: String(category || 'Baths').trim() || 'Baths',
+      description: String(description || '').trim(),
+      pricingType: mode,
+      requestedPrices: cleanPrices,
+      status: 'pending',
+      createdAt: new Date()
+    });
+    await cms.save();
+
+    const vendorIdStr = vendor._id.toString();
+    const myRequests = cms.petVanCustomRequests
+      .filter((r) => String(r.vendorId) === vendorIdStr)
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    res.status(201).json({
+      success: true,
+      message: `"${cleanName}" sent for Admin approval!`,
+      customRequests: myRequests
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: List all vendor custom Mobile Pet Van service requests
+router.get('/admin/custom-requests', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const requests = [...(cms.petVanCustomRequests || [])].sort((a, b) => {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+    res.json({ success: true, requests });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Approve vendor custom Mobile Pet Van service request -> vendor keeps it live
+router.put('/admin/custom-requests/:reqId/approve', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const reqDoc = cms.petVanCustomRequests?.id(req.params.reqId);
+    if (!reqDoc) {
+      return res.status(404).json({ success: false, message: 'Custom service request not found' });
+    }
+
+    reqDoc.status = 'approved';
+    reqDoc.rejectionReason = '';
+    reqDoc.reviewedAt = new Date();
+    await cms.save();
+
+    const vendor = await Vendor.findById(reqDoc.vendorId);
+    if (vendor) {
+      const customId = `custom-${reqDoc._id.toString()}`;
+      const existingIdx = (vendor.petVanServices || []).findIndex(
+        (s) => s.subServiceId === customId || String(s.name || '').toLowerCase() === reqDoc.name.toLowerCase()
+      );
+      const entry = {
+        subServiceId: customId,
+        name: reqDoc.name,
+        category: reqDoc.category || 'Baths',
+        description: reqDoc.description || '',
+        pricingType: reqDoc.pricingType || 'breed_tiers',
+        isCustom: true,
+        enabled: true,
+        prices: {
+          small: Number(reqDoc.requestedPrices?.small) || 0,
+          medium: Number(reqDoc.requestedPrices?.medium) || 0,
+          large: Number(reqDoc.requestedPrices?.large) || 0,
+          extraLarge: Number(reqDoc.requestedPrices?.extraLarge) || 0,
+          flat: Number(reqDoc.requestedPrices?.flat) || 0
+        }
+      };
+      if (existingIdx >= 0) {
+        vendor.petVanServices[existingIdx] = entry;
+      } else {
+        vendor.petVanServices.push(entry);
+      }
+      await vendor.save();
+
+      const io = req.app.get('io');
+      dispatchNotification({
+        io,
+        recipientRole: 'vendor',
+        vendorId: vendor._id,
+        title: 'Custom Pet Van Service Approved',
+        body: `Your custom Mobile Pet Van service "${reqDoc.name}" has been approved and added to your store!`,
+        type: 'custom_service_approved'
+      }).catch(() => {});
+    }
+
+    const requests = [...(cms.petVanCustomRequests || [])].sort((a, b) => {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+    res.json({ success: true, message: 'Custom service approved!', requests });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Reject vendor custom Mobile Pet Van service request
+router.put('/admin/custom-requests/:reqId/reject', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const reqDoc = cms.petVanCustomRequests?.id(req.params.reqId);
+    if (!reqDoc) {
+      return res.status(404).json({ success: false, message: 'Custom service request not found' });
+    }
+
+    reqDoc.status = 'rejected';
+    reqDoc.rejectionReason = String(req.body?.reason || '').trim();
+    reqDoc.reviewedAt = new Date();
+    await cms.save();
+
+    if (reqDoc.vendorId) {
+      const io = req.app.get('io');
+      dispatchNotification({
+        io,
+        recipientRole: 'vendor',
+        vendorId: reqDoc.vendorId,
+        title: 'Custom Pet Van Service Declined',
+        body: `Your custom Mobile Pet Van service "${reqDoc.name}" was not approved.${reqDoc.rejectionReason ? ` Reason: ${reqDoc.rejectionReason}` : ''}`,
+        type: 'custom_service_rejected'
+      }).catch(() => {});
+    }
+
+    const requests = [...(cms.petVanCustomRequests || [])].sort((a, b) => {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+    res.json({ success: true, message: 'Custom service request declined.', requests });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

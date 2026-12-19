@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,8 @@ import {
   Switch,
   Alert,
   ActivityIndicator,
+  Modal,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,8 +21,23 @@ const CATEGORIES = ['Baths', 'Trims', 'Add-Ons', 'Grooming Packages', 'Body Oili
 
 export default function VendorPetVanScreen({ navigation }) {
   const [rows, setRows] = useState([]);
+  const [customRequests, setCustomRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [customModalVisible, setCustomModalVisible] = useState(false);
+  const [submittingCustom, setSubmittingCustom] = useState(false);
+  const [customForm, setCustomForm] = useState({
+    name: '',
+    category: 'Baths',
+    description: '',
+    pricingType: 'breed_tiers',
+    small: '',
+    medium: '',
+    large: '',
+    extraLarge: '',
+    flat: '',
+  });
 
   const getToken = async () => {
     for (const k of ['partnerToken', 'paw_partner_token', 'paw_vendor_token', 'token']) {
@@ -30,42 +47,151 @@ export default function VendorPetVanScreen({ navigation }) {
     return null;
   };
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const token = await getToken();
-        const res = await fetch(`${API_URL}/van-services/vendor/my-services`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+  const loadMyServices = useCallback(async () => {
+    try {
+      const token = await getToken();
+      const res = await fetch(`${API_URL}/van-services/vendor/my-services`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      if (data?.success) {
+        const savedMap = new Map(
+          (data.vendorServices || []).map((v) => [v.subServiceId || v.name, v])
+        );
+        const masterIds = new Set();
+        const merged = (data.masterSubServices || []).map((m) => {
+          masterIds.add(String(m._id));
+          masterIds.add(String(m.name || '').toLowerCase());
+          const existing = savedMap.get(m._id) || savedMap.get(m.name);
+          return {
+            subServiceId: m._id,
+            name: m.name,
+            category: m.category || 'Baths',
+            description: m.description || '',
+            pricingType: m.pricingType || 'breed_tiers',
+            isCustom: false,
+            enabled: existing ? existing.enabled !== false : false,
+            prices: {
+              small: existing && Number(existing?.prices?.small) > 0 ? String(existing.prices.small) : '',
+              medium: existing && Number(existing?.prices?.medium) > 0 ? String(existing.prices.medium) : '',
+              large: existing && Number(existing?.prices?.large) > 0 ? String(existing.prices.large) : '',
+              extraLarge: existing && Number(existing?.prices?.extraLarge) > 0 ? String(existing.prices.extraLarge) : '',
+              flat: existing && Number(existing?.prices?.flat) > 0 ? String(existing.prices.flat) : '',
+            },
+          };
         });
-        const data = await res.json();
-        if (data?.success) {
-          const savedMap = new Map(
-            (data.vendorServices || []).map((v) => [v.subServiceId || v.name, v])
-          );
-          const merged = (data.masterSubServices || []).map((m) => {
-            const existing = savedMap.get(m._id) || savedMap.get(m.name);
-            return {
-              subServiceId: m._id,
-              name: m.name,
-              category: m.category || 'Baths',
-              description: m.description || '',
-              pricingType: m.pricingType || 'breed_tiers',
-              enabled: existing ? existing.enabled !== false : false,
+
+        // Also keep vendor's approved custom services
+        (data.vendorServices || []).forEach((v) => {
+          const isInMaster =
+            masterIds.has(String(v.subServiceId || '')) ||
+            masterIds.has(String(v.name || '').toLowerCase());
+          if (!isInMaster) {
+            const pType =
+              v.pricingType ||
+              (Number(v?.prices?.flat) > 0 && !Number(v?.prices?.small) && !Number(v?.prices?.medium)
+                ? 'flat'
+                : 'breed_tiers');
+            merged.push({
+              subServiceId: v.subServiceId || `custom-${v.name}`,
+              name: v.name,
+              category: v.category || 'Baths',
+              description: v.description || '',
+              pricingType: pType,
+              isCustom: true,
+              enabled: v.enabled !== false,
               prices: {
-                small: existing && Number(existing?.prices?.small) > 0 ? String(existing.prices.small) : '',
-                medium: existing && Number(existing?.prices?.medium) > 0 ? String(existing.prices.medium) : '',
-                large: existing && Number(existing?.prices?.large) > 0 ? String(existing.prices.large) : '',
-                extraLarge: existing && Number(existing?.prices?.extraLarge) > 0 ? String(existing.prices.extraLarge) : '',
-                flat: existing && Number(existing?.prices?.flat) > 0 ? String(existing.prices.flat) : '',
+                small: Number(v?.prices?.small) > 0 ? String(v.prices.small) : '',
+                medium: Number(v?.prices?.medium) > 0 ? String(v.prices.medium) : '',
+                large: Number(v?.prices?.large) > 0 ? String(v.prices.large) : '',
+                extraLarge: Number(v?.prices?.extraLarge) > 0 ? String(v.prices.extraLarge) : '',
+                flat: Number(v?.prices?.flat) > 0 ? String(v.prices.flat) : '',
               },
-            };
-          });
-          setRows(merged);
-        }
-      } catch (_) {}
+            });
+          }
+        });
+
+        setRows(merged);
+        setCustomRequests(Array.isArray(data.customRequests) ? data.customRequests : []);
+      }
+    } catch (_) {
+    } finally {
       setLoading(false);
-    })();
+      setRefreshing(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadMyServices();
+    const unsub = navigation?.addListener?.('focus', loadMyServices);
+    return unsub;
+  }, [navigation, loadMyServices]);
+
+  const handleSubmitCustomRequest = async () => {
+    const cleanName = customForm.name.trim();
+    if (!cleanName) {
+      Alert.alert('Service Name Required', 'Please enter your custom Mobile Pet Van service name.');
+      return;
+    }
+    const mode = customForm.pricingType;
+    const cleanPrices = {
+      small: Number(customForm.small) || 0,
+      medium: Number(customForm.medium) || 0,
+      large: Number(customForm.large) || 0,
+      extraLarge: Number(customForm.extraLarge) || 0,
+      flat: Number(customForm.flat) || 0,
+    };
+    const hasPrice =
+      mode === 'flat'
+        ? cleanPrices.flat > 0
+        : cleanPrices.small > 0 || cleanPrices.medium > 0 || cleanPrices.large > 0 || cleanPrices.extraLarge > 0;
+    if (!hasPrice) {
+      Alert.alert('Enter Price', 'Please enter at least one price (₹) for this custom service.');
+      return;
+    }
+
+    setSubmittingCustom(true);
+    try {
+      const token = await getToken();
+      const res = await fetch(`${API_URL}/van-services/vendor/custom-request`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          name: cleanName,
+          category: customForm.category,
+          description: customForm.description.trim(),
+          pricingType: mode,
+          prices: cleanPrices,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        setCustomRequests(Array.isArray(data.customRequests) ? data.customRequests : []);
+        setCustomModalVisible(false);
+        setCustomForm({
+          name: '',
+          category: 'Baths',
+          description: '',
+          pricingType: 'breed_tiers',
+          small: '',
+          medium: '',
+          large: '',
+          extraLarge: '',
+          flat: '',
+        });
+        Alert.alert('Request Sent! ⏳', data.message || 'Waiting for Admin approval.');
+      } else {
+        Alert.alert('Request Error', data?.message || 'Could not submit custom request.');
+      }
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Network error');
+    } finally {
+      setSubmittingCustom(false);
+    }
+  };
 
   const toggleRow = (idx) => {
     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, enabled: !r.enabled } : r)));
@@ -150,15 +276,66 @@ export default function VendorPetVanScreen({ navigation }) {
       {loading ? (
         <ActivityIndicator size="large" color="#F59E0B" style={{ marginTop: 40 }} />
       ) : (
-        <ScrollView contentContainerStyle={styles.body}>
-          <Text style={styles.hint}>
-            Enable only the sub-services you provide and enter your own prices.
-          </Text>
+        <ScrollView
+          contentContainerStyle={styles.body}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadMyServices();
+              }}
+              tintColor="#F59E0B"
+            />
+          }
+        >
+          <View style={styles.topActionCard}>
+            <Text style={[styles.hint, { marginBottom: 8 }]}>
+              Enable services provided by Admin &amp; set your prices, or request a custom service for Admin approval.
+            </Text>
+            <TouchableOpacity
+              style={styles.addCustomBtn}
+              onPress={() => setCustomModalVisible(true)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add-circle" size={17} color="#0F172A" />
+              <Text style={styles.addCustomBtnText}>Add Custom Service (Approval Request)</Text>
+            </TouchableOpacity>
+          </View>
 
-          {CATEGORIES.map((cat) => {
+          {customRequests.length > 0 && (
+            <View style={styles.group}>
+              <Text style={styles.groupTitle}>My Custom Service Requests ({customRequests.length})</Text>
+              {customRequests.map((reqItem, rIdx) => {
+                const st = String(reqItem.status || 'pending').toLowerCase();
+                const badgeStyle =
+                  st === 'approved'
+                    ? { bg: '#DCFCE7', text: '#15803D', label: 'Approved' }
+                    : st === 'rejected'
+                    ? { bg: '#FEE2E2', text: '#DC2626', label: 'Declined' }
+                    : { bg: '#FEF3C7', text: '#B45309', label: 'Waiting for Admin Approval' };
+                return (
+                  <View key={reqItem._id || rIdx} style={styles.reqCard}>
+                    <View style={styles.reqTopRow}>
+                      <Text style={styles.serviceName}>{reqItem.name}</Text>
+                      <View style={[styles.reqBadge, { backgroundColor: badgeStyle.bg }]}>
+                        <Text style={[styles.reqBadgeText, { color: badgeStyle.text }]}>{badgeStyle.label}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.reqMeta}>{reqItem.category} • {reqItem.pricingType === 'flat' ? `₹${reqItem.requestedPrices?.flat || 0}` : `S ₹${reqItem.requestedPrices?.small || 0} / M ₹${reqItem.requestedPrices?.medium || 0} / L ₹${reqItem.requestedPrices?.large || 0}`}</Text>
+                    {!!reqItem.rejectionReason && (
+                      <Text style={{ fontSize: 11.5, color: '#DC2626', marginTop: 4 }}>Reason: {reqItem.rejectionReason}</Text>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {[...new Set([...CATEGORIES, ...rows.map((r) => r.category || 'Baths')])].map((cat) => {
             const items = rows
               .map((r, index) => ({ ...r, _index: index }))
-              .filter((r) => r.category === cat);
+              .filter((r) => (r.category || 'Baths') === cat);
             if (items.length === 0) return null;
             return (
               <View key={cat} style={styles.group}>
@@ -170,7 +347,14 @@ export default function VendorPetVanScreen({ navigation }) {
                   >
                     <View style={styles.cardTop}>
                       <View style={{ flex: 1, paddingRight: 10 }}>
-                        <Text style={styles.serviceName}>{item.name}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          <Text style={styles.serviceName}>{item.name}</Text>
+                          {item.isCustom && (
+                            <View style={styles.customPill}>
+                              <Text style={styles.customPillText}>CUSTOM</Text>
+                            </View>
+                          )}
+                        </View>
                         {!!item.description && (
                           <Text style={styles.serviceDesc}>{item.description}</Text>
                         )}
@@ -228,6 +412,130 @@ export default function VendorPetVanScreen({ navigation }) {
           })}
         </ScrollView>
       )}
+
+      {/* Add Custom Service Request Modal */}
+      <Modal
+        visible={customModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setCustomModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Add Custom Pet Van Service</Text>
+              <TouchableOpacity onPress={() => setCustomModalVisible(false)}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 430 }} showsVerticalScrollIndicator={false}>
+              <Text style={styles.priceLabel}>Service Name *</Text>
+              <TextInput
+                style={[styles.input, { marginBottom: 10 }]}
+                placeholder="e.g. Aroma Spa & Paw Massage"
+                value={customForm.name}
+                onChangeText={(v) => setCustomForm((prev) => ({ ...prev, name: v }))}
+              />
+
+              <Text style={styles.priceLabel}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {CATEGORIES.map((cat) => {
+                    const active = customForm.category === cat;
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        style={[styles.catChip, active && styles.catChipActive]}
+                        onPress={() => setCustomForm((prev) => ({ ...prev, category: cat }))}
+                      >
+                        <Text style={[styles.catChipText, active && { color: '#FFFFFF' }]}>{cat}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+
+              <Text style={styles.priceLabel}>Description</Text>
+              <TextInput
+                style={[styles.input, { marginBottom: 10, minHeight: 56 }]}
+                placeholder="What is included in this service?"
+                multiline
+                value={customForm.description}
+                onChangeText={(v) => setCustomForm((prev) => ({ ...prev, description: v }))}
+              />
+
+              <Text style={styles.priceLabel}>Pricing Structure</Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                {[
+                  { id: 'breed_tiers', label: 'Breed Tiers (S/M/L/XL)' },
+                  { id: 'flat', label: 'Single Flat Price' },
+                ].map((opt) => {
+                  const active = customForm.pricingType === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.catChip, { flex: 1, alignItems: 'center' }, active && styles.catChipActive]}
+                      onPress={() => setCustomForm((prev) => ({ ...prev, pricingType: opt.id }))}
+                    >
+                      <Text style={[styles.catChipText, active && { color: '#FFFFFF' }]}>{opt.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {customForm.pricingType === 'flat' ? (
+                <View style={{ marginBottom: 10 }}>
+                  <Text style={styles.priceLabel}>Flat Price (₹) *</Text>
+                  <TextInput
+                    style={styles.input}
+                    keyboardType="numeric"
+                    placeholder="Enter ₹"
+                    value={customForm.flat}
+                    onChangeText={(v) => setCustomForm((prev) => ({ ...prev, flat: v }))}
+                  />
+                </View>
+              ) : (
+                <View style={styles.priceGrid}>
+                  {[
+                    { k: 'small', l: 'Small (₹)' },
+                    { k: 'medium', l: 'Medium (₹)' },
+                    { k: 'large', l: 'Large (₹)' },
+                    { k: 'extraLarge', l: 'Extra Large (₹)' },
+                  ].map((t) => (
+                    <View key={t.k} style={styles.priceCell}>
+                      <Text style={styles.priceLabel}>{t.l}</Text>
+                      <TextInput
+                        style={styles.input}
+                        keyboardType="numeric"
+                        placeholder="Enter ₹"
+                        value={customForm[t.k]}
+                        onChangeText={(v) => setCustomForm((prev) => ({ ...prev, [t.k]: v }))}
+                      />
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <Text style={{ fontSize: 11.5, color: '#B45309', marginTop: 4, marginBottom: 10, fontWeight: '600' }}>
+                This custom service will go to Admin for approval. Once approved, it becomes active in your Mobile Pet Van store.
+              </Text>
+            </ScrollView>
+
+            <TouchableOpacity
+              style={styles.submitCustomBtn}
+              onPress={handleSubmitCustomRequest}
+              disabled={submittingCustom}
+              activeOpacity={0.85}
+            >
+              {submittingCustom ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitCustomBtnText}>Send for Admin Approval</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeScreen>
   );
 }
@@ -291,4 +599,59 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#111827',
   },
+  topActionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 13,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  addCustomBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FFB703',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  addCustomBtnText: { fontSize: 13, fontWeight: '900', color: '#0F172A' },
+  reqCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  reqTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  reqBadge: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  reqBadgeText: { fontSize: 10.5, fontWeight: '800' },
+  reqMeta: { fontSize: 11.5, color: '#64748B', marginTop: 4, fontWeight: '600' },
+  customPill: { backgroundColor: '#E0E7FF', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  customPillText: { fontSize: 9.5, fontWeight: '900', color: '#3730A3' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', padding: 16 },
+  modalCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  modalTitle: { fontSize: 16, fontWeight: '900', color: '#0F172A' },
+  catChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  catChipActive: { backgroundColor: '#0F172A', borderColor: '#0F172A' },
+  catChipText: { fontSize: 11.5, fontWeight: '800', color: '#334155' },
+  submitCustomBtn: {
+    marginTop: 10,
+    backgroundColor: '#D97706',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  submitCustomBtnText: { fontSize: 13.5, fontWeight: '900', color: '#FFFFFF' },
 });
