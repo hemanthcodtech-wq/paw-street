@@ -21,18 +21,19 @@ class PartnerApiService {
 
   async request(endpoint, options = {}) {
     const token = await this.getToken();
+    const { timeoutMs = 15000, ...fetchOptions } = options;
     const headers = {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers
+      ...fetchOptions.headers
     };
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
       const response = await fetch(`${this.baseUrl}${endpoint}`, {
-        ...options,
+        ...fetchOptions,
         headers,
         signal: controller.signal
       });
@@ -41,13 +42,23 @@ class PartnerApiService {
       const data = await response.json();
       return data;
     } catch (error) {
-      return { success: false, isOffline: true, message: error.message };
+      const isAbort =
+        error?.name === 'AbortError' ||
+        String(error?.message || '').toLowerCase().includes('cancel');
+      return {
+        success: false,
+        isOffline: true,
+        message: isAbort
+          ? 'Request timed out while contacting server. Please try again.'
+          : error.message
+      };
     }
   }
 
   async sendSignupOtp(email, purpose = 'Vendor Onboarding Verification') {
     const res = await this.request('/auth/send-signup-otp', {
       method: 'POST',
+      timeoutMs: 25000,
       body: JSON.stringify({ email, purpose })
     });
     if (res && res.success) {
@@ -70,6 +81,7 @@ class PartnerApiService {
   async forgotPassword(email) {
     const res = await this.request('/auth/forgot-password', {
       method: 'POST',
+      timeoutMs: 25000,
       body: JSON.stringify({ email })
     });
     if (res && res.success) {

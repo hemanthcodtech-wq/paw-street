@@ -6,6 +6,12 @@ const emailPass = process.env.EMAIL_APP_PASSWORD || 'gnxybvcbiliviqak';
 const transporter = nodemailer.createTransport(
   process.env.EMAIL_HOST
     ? {
+        pool: true,
+        maxConnections: 3,
+        maxMessages: 100,
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
         host: process.env.EMAIL_HOST,
         port: Number(process.env.EMAIL_PORT || 587),
         secure: String(process.env.EMAIL_SECURE).toLowerCase() === 'true',
