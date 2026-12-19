@@ -494,10 +494,19 @@ router.post('/', protect, async (req, res) => {
 
     const vendorId = order.vendor?.toString() || normalizedItems.find(item => item.vendorId)?.vendorId;
     const vendor = vendorId && isMongoObjectId(vendorId) ? await Vendor.findById(vendorId).select('commissionRate') : null;
-    const vendorItems = normalizedItems.filter(item => !vendorId || !item.vendorId || item.vendorId.toString() === vendorId);
-    const vendorGrossAmount = vendorItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0) || Number(order.pricing?.subtotal || 0);
+    const vendorItemsGross = Math.max(
+      0,
+      Number(order.pricing?.subtotal || 0) +
+        Number(order.pricing?.deliveryFee || 0) +
+        Number(order.pricing?.gstAmount || 0) -
+        Number(order.pricing?.discount || 0)
+    );
+    const vendorGrossAmount =
+      vendorItemsGross > 0
+        ? vendorItemsGross
+        : Math.max(0, Number(order.pricing?.total || 0) - Number(order.pricing?.tip || 0));
     const commissionRate = vendorId
-      ? Number(vendor?.commissionRate ?? 12)
+      ? Number(vendor?.commissionRate ?? 15)
       : 0;
     const platformCommission = Math.round((vendorGrossAmount * commissionRate) / 100);
     order.settlement = {

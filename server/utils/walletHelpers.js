@@ -6,25 +6,28 @@ const PayoutRequest = require('../models/PayoutRequest');
 const RefundRequest = require('../models/RefundRequest');
 const WalletTransaction = require('../models/WalletTransaction');
 const DeliveryPartner = require('../models/DeliveryPartner');
+const PlatformCMS = require('../models/PlatformCMS');
 
 const isObjId = (v) => Boolean(v && mongoose.Types.ObjectId.isValid(String(v)));
 
-function computeOrderVendorSplit(order, vendorCommissionRate = 12) {
-  const gross =
-    Number(order?.settlement?.vendorGrossAmount || 0) ||
-    Number(order?.pricing?.subtotal || order?.pricing?.total || 0);
+function computeOrderVendorSplit(order, vendorCommissionRate = 15) {
+  const tipAmt = Math.max(0, Number(order?.pricing?.tip || 0));
+  const rawFromPricing =
+    Number(order?.pricing?.subtotal || 0) +
+    Number(order?.pricing?.deliveryFee || 0) +
+    Number(order?.pricing?.gstAmount ?? order?.pricing?.tax ?? 0) -
+    Number(order?.pricing?.discount || 0);
+  const grossFromTotal = Math.max(0, Number(order?.pricing?.total || 0) - tipAmt);
+  const gross = Math.max(
+    0,
+    rawFromPricing > 0 ? rawFromPricing : grossFromTotal || Number(order?.settlement?.vendorGrossAmount || 0)
+  );
   const commissionRate =
-    order?.settlement?.commissionRate != null && order.settlement.commissionRate > 0
+    order?.settlement?.commissionRate != null && order.settlement.commissionRate >= 0 && order?.settlement?.vendorGrossAmount > 0
       ? Number(order.settlement.commissionRate)
-      : Number(vendorCommissionRate || 12);
-  const platformCommission =
-    order?.settlement?.platformCommission != null && order.settlement.vendorGrossAmount > 0
-      ? Number(order.settlement.platformCommission)
-      : Math.round((gross * commissionRate) / 100);
-  const vendorNetAmount =
-    order?.settlement?.vendorNetAmount != null && order.settlement.vendorGrossAmount > 0
-      ? Number(order.settlement.vendorNetAmount)
-      : Math.max(0, gross - platformCommission);
+      : Number(vendorCommissionRate ?? 15);
+  const platformCommission = Math.round((gross * commissionRate) / 100);
+  const vendorNetAmount = Math.max(0, gross - platformCommission);
 
   return {
     grossAmount: Math.max(0, gross),
@@ -51,7 +54,7 @@ async function recordPaidOrderWalletCredits(order) {
   if (!isPaid) return;
 
   const vendor = await resolveVendorForOrder(order);
-  const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 12);
+  const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 15);
 
   if (vendor && split.vendorNetAmount > 0) {
     const existingVendorTx = await WalletTransaction.findOne({
@@ -202,7 +205,7 @@ async function computeVendorWalletData(vendor) {
 
     if (!wasPaidOrDelivered) continue;
 
-    const split = computeOrderVendorSplit(ord, vendor.commissionRate ?? 12);
+    const split = computeOrderVendorSplit(ord, vendor.commissionRate ?? 15);
     grossCredited += split.grossAmount;
     commissionDeducted += split.platformCommission;
     netCredited += split.vendorNetAmount;
@@ -217,7 +220,7 @@ async function computeVendorWalletData(vendor) {
       commissionRate: split.commissionRate,
       commissionAmount: split.platformCommission,
       title: `Order ${ord.orderId}`,
-      subtitle: `Credited (after ${split.commissionRate}% fee: ₹${split.platformCommission})`,
+      subtitle: `Credited ₹${split.vendorNetAmount} (Total ₹${split.grossAmount} − ${split.commissionRate}% Admin fee: ₹${split.platformCommission})`,
       createdAt: ord.createdAt,
     });
 
@@ -277,14 +280,14 @@ async function computeVendorWalletData(vendor) {
     refundDebited,
     withdrawnAmount,
     pendingWithdrawals,
-    commissionRate: Number(vendor.commissionRate ?? 12),
+    commissionRate: Number(vendor.commissionRate ?? 15),
     transactions,
     payouts,
   };
 }
 
 async function computeAdminWalletData() {
-  const [vendors, orders, payouts, refunds] = await Promise.all([
+  const [vendors, orders, payouts, refunds, cmsDoc] = await Promise.all([
     Vendor.find().sort({ storeName: 1 }).lean(),
     Order.find({
       $or: [
@@ -297,7 +300,9 @@ async function computeAdminWalletData() {
       .lean(),
     PayoutRequest.find().sort({ createdAt: -1 }).lean(),
     RefundRequest.find().sort({ createdAt: -1 }).lean(),
+    PlatformCMS.findOne({ key: 'main' }).select('globalCommissionRate').lean().catch(() => null),
   ]);
+  const globalCommissionRate = Number(cmsDoc?.globalCommissionRate ?? 15);
 
   const vendorMap = new Map(vendors.map((v) => [v._id.toString(), v]));
   const refundByOrderCode = new Map(refunds.map((r) => [String(r.orderCode), r]));
@@ -323,7 +328,7 @@ async function computeAdminWalletData() {
       vendorId: v._id.toString(),
       storeName: v.storeName || v.fullName || 'Store',
       email: v.email || '',
-      commissionRate: Number(v.commissionRate ?? 12),
+      commissionRate: Number(v.commissionRate ?? globalCommissionRate ?? 15),
       ordersCount: 0,
       cancelledOrdersCount: 0,
       grossAmount: 0,
@@ -362,7 +367,7 @@ async function computeAdminWalletData() {
       ? ord.vendor.toString()
       : ord.items?.find((i) => i.vendorId && isObjId(i.vendorId))?.vendorId?.toString() || '';
     const vDoc = vId ? vendorMap.get(vId) : null;
-    const split = computeOrderVendorSplit(ord, vDoc?.commissionRate ?? 12);
+    const split = computeOrderVendorSplit(ord, vDoc?.commissionRate ?? globalCommissionRate ?? 15);
 
     const isOnlineCollection =
       String(ord?.payment?.method || '').toUpperCase() !== 'COD' ||
@@ -374,10 +379,8 @@ async function computeAdminWalletData() {
 
     totalCommissionEarned += split.platformCommission;
 
-    const deliveryPlusGst = Math.max(
-      0,
-      Number(ord?.pricing?.deliveryFee || 0) + Number(ord?.pricing?.gstAmount || 0)
-    );
+    // Delivery Fee & GST belong to Vendor Gross (Admin takes ONLY commission % of Subtotal + Delivery Fee + GST)
+    const deliveryPlusGst = 0;
 
     const isCancelledOrRefunded =
       ordStatus === 'cancelled' ||
@@ -458,10 +461,7 @@ async function computeAdminWalletData() {
   adminTransactions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const netCommissionRevenue = Math.max(0, totalCommissionEarned - totalCommissionReversed);
-  const adminWalletBalance = Math.max(
-    0,
-    netCommissionRevenue + totalDeliveryAndGstRetained
-  );
+  const adminWalletBalance = netCommissionRevenue;
   const netCashHeldAfterPayouts = Math.max(
     0,
     totalOnlineCollected - totalRefundedToUsers - totalDisbursedToVendors
@@ -470,10 +470,11 @@ async function computeAdminWalletData() {
   return {
     adminWallet: {
       adminWalletBalance,
+      globalCommissionRate,
       netCommissionRevenue,
       totalCommissionEarned,
       totalCommissionReversed,
-      totalDeliveryAndGstRetained,
+      totalDeliveryAndGstRetained: 0,
       totalOnlineCollected,
       totalRefundedToUsers,
       totalDisbursedToVendors,

@@ -190,6 +190,12 @@ export function OrderProvider({ children }) {
     return res;
   };
 
+  const submitWalletWithdraw = async (withdrawPayload) => {
+    const res = await api.requestWalletWithdraw(withdrawPayload);
+    await Promise.all([refreshRefunds(), refreshWallet()]);
+    return res;
+  };
+
   return (
     <OrderContext.Provider
       value={{
@@ -202,6 +208,7 @@ export function OrderProvider({ children }) {
         placeOrder,
         cancelOrder,
         submitRefundCancel,
+        submitWalletWithdraw,
         refreshOrders,
         refreshWallet,
         refreshRefunds

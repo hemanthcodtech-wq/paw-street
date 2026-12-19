@@ -2,15 +2,25 @@ const mongoose = require('mongoose');
 
 const refundRequestSchema = new mongoose.Schema(
   {
+    requestType: {
+      type: String,
+      enum: ['order_refund', 'wallet_withdraw'],
+      default: 'order_refund',
+      index: true,
+    },
+    walletDebited: {
+      type: Boolean,
+      default: false,
+    },
     order: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Order',
-      required: true,
+      required: false,
       index: true,
     },
     orderCode: {
       type: String,
-      required: true,
+      default: 'WALLET',
       trim: true,
       index: true,
     },

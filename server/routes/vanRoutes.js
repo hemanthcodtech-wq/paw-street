@@ -861,6 +861,9 @@ router.post('/book-vendor-van', protect, async (req, res) => {
           ];
 
     const amount = orderItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+    const vanCommissionRate = Number(vendor.commissionRate ?? 15);
+    const vanPlatformCommission = Math.round((amount * vanCommissionRate) / 100);
+    const vanVendorNet = Math.max(0, amount - vanPlatformCommission);
     const isPaidOnline = Boolean(razorpayPaymentId) && paymentMethod !== 'COD';
     const deliveryOtp = await getOrAssignUserDeliveryOtp({
       userId: req.user?._id,
@@ -881,6 +884,15 @@ router.post('/book-vendor-van', protect, async (req, res) => {
         subtotal: amount,
         deliveryFee: 0,
         total: amount
+      },
+      settlement: {
+        vendorGrossAmount: amount,
+        platformCommission: vanPlatformCommission,
+        vendorNetAmount: vanVendorNet,
+        commissionRate: vanCommissionRate,
+        riderPayoutAmount: 0,
+        riderTipAmount: 0,
+        riderPayoutRate: 0.6
       },
       payment: {
         method: isPaidOnline ? 'RAZORPAY_ONLINE' : 'COD',

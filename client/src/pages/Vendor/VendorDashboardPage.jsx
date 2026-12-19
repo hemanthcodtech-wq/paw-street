@@ -47,6 +47,9 @@ export default function VendorDashboardPage() {
               <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                 Store Dashboard
               </span>
+              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                Platform Commission: {vendor?.commissionRate ?? 15}%
+              </span>
               <span className="text-[11px] sm:text-xs text-slate-400">
                 {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}
               </span>

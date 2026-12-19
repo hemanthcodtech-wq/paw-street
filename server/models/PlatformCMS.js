@@ -28,6 +28,8 @@ const platformCmsSchema = new mongoose.Schema({
     trendingCategoriesEnabled: { type: Boolean, default: true },
     emergencyVetBannerEnabled: { type: Boolean, default: true }
   },
+  // Global Platform Commission % (applied to total store bill: subtotal + delivery + GST)
+  globalCommissionRate: { type: Number, default: 15, min: 0, max: 80 },
   // Category Commissions Matrix (Section 3.2)
   categoryCommissions: {
     type: Map,

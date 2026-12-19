@@ -7,6 +7,7 @@ const User = require('../models/User');
 const Vendor = require('../models/Vendor');
 const RefundRequest = require('../models/RefundRequest');
 const WalletTransaction = require('../models/WalletTransaction');
+const Notification = require('../models/Notification');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { dispatchNotification } = require('../utils/notify');
 const { computeOrderVendorSplit, resolveVendorForOrder } = require('../utils/walletHelpers');
@@ -221,7 +222,7 @@ router.post('/request', protect, async (req, res) => {
     }
 
     const vendor = await resolveVendorForOrder(order);
-    const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 12);
+    const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 15);
     const onlinePaid = Math.max(0, refundableAmt - walletUsed);
 
     // 1. Cancel order & restore stock / slots
@@ -414,6 +415,136 @@ router.post('/request', protect, async (req, res) => {
   }
 });
 
+// @route   POST /api/refunds/wallet-withdraw
+// @desc    Customer requests withdrawal from existing Paws Near Wallet balance (Bank/UPI/QR -> Admin verification & proof)
+router.post('/wallet-withdraw', protect, async (req, res) => {
+  try {
+    const {
+      amount,
+      payoutMethod = 'upi',
+      upiId = '',
+      qrImage = '',
+      bankDetails = {},
+      reason = '',
+    } = req.body;
+
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid withdrawal amount.' });
+    }
+    if (!['upi', 'bank', 'qr'].includes(payoutMethod)) {
+      return res.status(400).json({ success: false, message: 'Select UPI ID, Bank Account, or QR Code.' });
+    }
+    if (payoutMethod === 'upi' && !String(upiId || '').trim() && !String(qrImage || '').trim()) {
+      return res.status(400).json({ success: false, message: 'Please enter your UPI ID.' });
+    }
+    if (payoutMethod === 'qr' && !String(qrImage || '').trim()) {
+      return res.status(400).json({ success: false, message: 'Please upload your QR code image.' });
+    }
+    if (
+      payoutMethod === 'bank' &&
+      (!String(bankDetails?.accountHolder || '').trim() ||
+        !String(bankDetails?.bankName || '').trim() ||
+        !String(bankDetails?.accountNumber || '').trim() ||
+        !String(bankDetails?.ifscCode || '').trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please fill Account Holder Name, Bank Name, Account Number, and IFSC Code.',
+      });
+    }
+
+    const userDoc = await User.findById(req.user._id).select('walletBalance name email phone').lean();
+    const walletBal = Number(userDoc?.walletBalance || 0);
+    if (amt > walletBal) {
+      return res.status(400).json({
+        success: false,
+        message: `Requested amount (₹${amt}) exceeds your Wallet balance (₹${walletBal}).`,
+      });
+    }
+
+    const pendingReqs = await RefundRequest.find({
+      user: req.user._id,
+      requestType: 'wallet_withdraw',
+      status: 'pending_admin',
+    })
+      .select('refundAmount')
+      .lean();
+    const pendingSum = pendingReqs.reduce((s, r) => s + Number(r.refundAmount || 0), 0);
+    if (amt > Math.max(0, walletBal - pendingSum)) {
+      return res.status(400).json({
+        success: false,
+        message: `You already have ₹${pendingSum} pending withdrawal. Available to request: ₹${Math.max(0, walletBal - pendingSum)}.`,
+      });
+    }
+
+    // Attach latest refunded-to-wallet order(s) for Admin verification context
+    const recentWalletRefunds = await RefundRequest.find({
+      user: req.user._id,
+      refundMode: 'wallet',
+      status: 'refunded_to_wallet',
+    })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean();
+
+    const latestOrderId = recentWalletRefunds[0]?.order || undefined;
+    const latestOrderCode = recentWalletRefunds[0]?.orderCode || `WALLET-${Date.now().toString().slice(-6)}`;
+    const itemsSummary = recentWalletRefunds.map((rw) => ({
+      title: `Refund from #${rw.orderCode} (${rw.vendorName || 'Store'})`,
+      quantity: 1,
+      price: Number(rw.refundAmount || 0),
+    }));
+
+    const withdrawDoc = await RefundRequest.create({
+      requestType: 'wallet_withdraw',
+      walletDebited: false,
+      order: latestOrderId,
+      orderCode: latestOrderCode,
+      enteredOrderCode: latestOrderCode,
+      user: req.user._id,
+      customerName: userDoc?.name || req.user?.name || 'Pet Parent',
+      customerEmail: String(userDoc?.email || req.user?.email || '').toLowerCase(),
+      customerPhone: userDoc?.phone || req.user?.phone || '',
+      vendorName: 'Paws Near Wallet Withdrawal',
+      itemsSummary,
+      refundMode: 'account',
+      payoutMethod,
+      upiId: String(upiId || '').trim(),
+      qrImage: String(qrImage || ''),
+      bankDetails: {
+        accountHolder: String(bankDetails?.accountHolder || '').trim(),
+        bankName: String(bankDetails?.bankName || '').trim(),
+        accountNumber: String(bankDetails?.accountNumber || '').trim(),
+        ifscCode: String(bankDetails?.ifscCode || '').trim().toUpperCase(),
+      },
+      reason: String(reason || 'User Wallet Balance Withdrawal').trim(),
+      orderTotal: walletBal,
+      walletUsed: amt,
+      refundAmount: amt,
+      status: 'pending_admin',
+      adminNote: 'Wallet withdrawal submitted for Admin verification & manual payout',
+    });
+
+    await Notification.create({
+      recipientRole: 'admin',
+      orderId: latestOrderId,
+      orderCode: latestOrderCode,
+      title: `User Wallet Withdrawal Request (₹${amt})`,
+      body: `${withdrawDoc.customerName} requested ₹${amt} wallet withdrawal via ${String(payoutMethod).toUpperCase()}.`,
+      type: 'refund_request',
+    }).catch(() => {});
+
+    res.status(201).json({
+      success: true,
+      message: `₹${amt} withdrawal request submitted to Admin! Your wallet will be debited once Admin transfers & approves.`,
+      refundRequest: withdrawDoc,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // @route   GET /api/refunds/my
 // @desc    Get customer's refund requests & refunded orders for "Refund Orders" tab
 router.get('/my', protect, async (req, res) => {
@@ -462,40 +593,71 @@ router.put('/admin/:id/approve', protect, authorizeRoles('admin'), async (req, r
     }
 
     const { adminRefundProof = '', adminNote = '' } = req.body;
+
+    if (refund.requestType === 'wallet_withdraw' && !refund.walletDebited) {
+      const debitedUser = await User.findOneAndUpdate(
+        { _id: refund.user, walletBalance: { $gte: refund.refundAmount } },
+        { $inc: { walletBalance: -refund.refundAmount } },
+        { new: true }
+      );
+      if (!debitedUser) {
+        return res.status(409).json({
+          success: false,
+          message: `User does not have sufficient Wallet balance (needs ₹${refund.refundAmount}).`,
+        });
+      }
+      refund.walletDebited = true;
+
+      await WalletTransaction.create({
+        ownerRole: 'customer',
+        user: refund.user,
+        order: refund.order || undefined,
+        orderCode: refund.orderCode || '',
+        type: 'debit',
+        amount: refund.refundAmount,
+        category: 'withdrawal_debit',
+        proofReceipt: String(adminRefundProof || '').trim(),
+        title: `Wallet Withdrawal Paid (${String(refund.payoutMethod || 'UPI').toUpperCase()})`,
+        description: String(adminNote || `Transferred to ${String(refund.payoutMethod || 'account').toUpperCase()} • Approved by Admin`).trim(),
+      }).catch(() => {});
+    }
+
     refund.status = 'approved_refunded';
     refund.adminRefundProof = String(adminRefundProof || 'Transferred by Admin').trim();
     refund.adminNote = String(adminNote || 'Refund approved & transferred to user account.').trim();
     refund.processedAt = new Date();
     await refund.save();
 
-    await Order.findByIdAndUpdate(refund.order, {
-      $set: {
-        'payment.status': 'refunded',
-        'payment.refundStatus': 'refunded',
-        'payment.refundedAmount': refund.refundAmount,
-      },
-    }).catch(() => {});
+    if (refund.requestType !== 'wallet_withdraw' && refund.order) {
+      await Order.findByIdAndUpdate(refund.order, {
+        $set: {
+          'payment.status': 'refunded',
+          'payment.refundStatus': 'refunded',
+          'payment.refundedAmount': refund.refundAmount,
+        },
+      }).catch(() => {});
 
-    if (refund.adminCommissionAmount > 0) {
-      const existingRev = await WalletTransaction.findOne({
-        ownerRole: 'admin',
-        orderCode: refund.orderCode,
-        category: 'commission_reversal',
-      }).lean();
-      if (!existingRev) {
-        await WalletTransaction.create({
+      if (refund.adminCommissionAmount > 0) {
+        const existingRev = await WalletTransaction.findOne({
           ownerRole: 'admin',
-          vendor: refund.vendor || undefined,
-          order: refund.order,
           orderCode: refund.orderCode,
-          type: 'debit',
-          amount: refund.adminCommissionAmount,
-          commissionAmount: refund.adminCommissionAmount,
-          vendorShareAmount: refund.vendorShareAmount,
           category: 'commission_reversal',
-          title: `Commission Reversed - ${refund.orderCode}`,
-          description: `Account refund approved (Admin ₹${refund.adminCommissionAmount} + Vendor ₹${refund.vendorShareAmount})`,
-        }).catch(() => {});
+        }).lean();
+        if (!existingRev) {
+          await WalletTransaction.create({
+            ownerRole: 'admin',
+            vendor: refund.vendor || undefined,
+            order: refund.order,
+            orderCode: refund.orderCode,
+            type: 'debit',
+            amount: refund.adminCommissionAmount,
+            commissionAmount: refund.adminCommissionAmount,
+            vendorShareAmount: refund.vendorShareAmount,
+            category: 'commission_reversal',
+            title: `Commission Reversed - ${refund.orderCode}`,
+            description: `Account refund approved (Admin ₹${refund.adminCommissionAmount} + Vendor ₹${refund.vendorShareAmount})`,
+          }).catch(() => {});
+        }
       }
     }
 
@@ -506,10 +668,13 @@ router.put('/admin/:id/approve', protect, authorizeRoles('admin'), async (req, r
       recipientEmail: refund.customerEmail || '',
       recipientRole: 'customer',
       vendorId: refund.vendor || null,
-      orderId: refund.order,
+      orderId: refund.order || undefined,
       orderCode: refund.orderCode,
-      title: 'Amount Refunded',
-      body: `₹${refund.refundAmount} for Order ${refund.orderCode} has been refunded to your account.`,
+      title: refund.requestType === 'wallet_withdraw' ? 'Wallet Withdrawal Paid' : 'Amount Refunded',
+      body:
+        refund.requestType === 'wallet_withdraw'
+          ? `₹${refund.refundAmount} has been transferred to your account and debited from your Wallet.`
+          : `₹${refund.refundAmount} for Order ${refund.orderCode} has been refunded to your account.`,
       type: 'order_cancelled',
     }).catch(() => {});
 
@@ -532,9 +697,11 @@ router.put('/admin/:id/reject', protect, authorizeRoles('admin'), async (req, re
     refund.processedAt = new Date();
     await refund.save();
 
-    await Order.findByIdAndUpdate(refund.order, {
-      $set: { 'payment.refundStatus': 'rejected' },
-    }).catch(() => {});
+    if (refund.requestType !== 'wallet_withdraw' && refund.order) {
+      await Order.findByIdAndUpdate(refund.order, {
+        $set: { 'payment.refundStatus': 'rejected' },
+      }).catch(() => {});
+    }
 
     const io = req.app.get('io');
     dispatchNotification({

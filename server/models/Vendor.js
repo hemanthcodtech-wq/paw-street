@@ -41,7 +41,7 @@ const vendorSchema = new mongoose.Schema({
   },
   commissionRate: {
     type: Number,
-    default: 12 // in %
+    default: 15 // in %
   },
   onboardingFeePaid: {
     type: Boolean,

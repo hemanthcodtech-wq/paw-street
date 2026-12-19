@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { RotateCcw, CheckCircle2, XCircle, RefreshCw, Eye, X, QrCode, Building2, Smartphone } from 'lucide-react';
+import { RotateCcw, CheckCircle2, XCircle, RefreshCw, Eye, X, QrCode, Building2, Smartphone, Upload } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -8,6 +8,7 @@ export default function AdminRefundsPage() {
   const [filter, setFilter] = useState('all'); // 'all' | 'pending_admin' | 'completed'
   const [proofInputs, setProofInputs] = useState({});
   const [noteInputs, setNoteInputs] = useState({});
+  const [uploadingId, setUploadingId] = useState(null);
   const [previewImg, setPreviewImg] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -31,6 +32,36 @@ export default function AdminRefundsPage() {
   useEffect(() => {
     fetchRefunds();
   }, []);
+
+  const handleUploadRefundProof = async (id, file) => {
+    if (!file) return;
+    setUploadingId(id);
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+      formData.append('folder', 'pawnear/user-refund-proofs');
+      const res = await fetch(`${API_BASE_URL}/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.success && (data.url || data.imageUrl)) {
+        setProofInputs((prev) => ({ ...prev, [id]: data.url || data.imageUrl }));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setProofInputs((prev) => ({ ...prev, [id]: reader.result }));
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch (_) {
+      alert('Could not upload proof image.');
+    } finally {
+      setUploadingId(null);
+    }
+  };
 
   const handleAction = async (id, action) => {
     const res = await fetch(`${API_BASE_URL}/refunds/admin/${id}/${action}`, {
@@ -128,7 +159,7 @@ export default function AdminRefundsPage() {
                           : 'Pending Admin'}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">
-                        Mode: {r.refundMode} ({r.payoutMethod?.toUpperCase()})
+                        {r.requestType === 'wallet_withdraw' ? 'WALLET WITHDRAWAL' : `ORDER REFUND (${r.refundMode})`} • {r.payoutMethod?.toUpperCase()}
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
@@ -222,37 +253,71 @@ export default function AdminRefundsPage() {
                 </div>
 
                 {isPending ? (
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                    <input
-                      type="text"
-                      placeholder="Refund UTR / Transfer Proof Reference"
-                      value={proofInputs[r._id] || ''}
-                      onChange={(e) => setProofInputs({ ...proofInputs, [r._id]: e.target.value })}
-                      className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Admin note (optional)"
-                      value={noteInputs[r._id] || ''}
-                      onChange={(e) => setNoteInputs({ ...noteInputs, [r._id]: e.target.value })}
-                      className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                    />
-                    <button
-                      onClick={() => handleAction(r._id, 'approve')}
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl flex items-center gap-1.5"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve &amp; Mark Refunded
-                    </button>
-                    <button
-                      onClick={() => handleAction(r._id, 'reject')}
-                      className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5"
-                    >
-                      <XCircle className="w-3.5 h-3.5" /> Reject
-                    </button>
+                  <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 border border-slate-200">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingId === r._id ? 'Uploading Proof...' : 'Upload Payment Screenshot'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          disabled={uploadingId === r._id}
+                          onChange={(e) => handleUploadRefundProof(r._id, e.target.files?.[0])}
+                        />
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Proof Image URL / UTR Reference"
+                        value={proofInputs[r._id] || ''}
+                        onChange={(e) => setProofInputs({ ...proofInputs, [r._id]: e.target.value })}
+                        className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Admin note / UTR (optional)"
+                        value={noteInputs[r._id] || ''}
+                        onChange={(e) => setNoteInputs({ ...noteInputs, [r._id]: e.target.value })}
+                        className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                      />
+                    </div>
+                    {!!proofInputs[r._id] && (proofInputs[r._id].startsWith('http') || proofInputs[r._id].startsWith('data:')) && (
+                      <div className="flex items-center gap-2">
+                        <img src={proofInputs[r._id]} alt="Proof Preview" className="w-16 h-16 rounded-xl border border-slate-200 object-cover" />
+                        <span className="text-[11px] font-bold text-emerald-700">Payment Screenshot Ready ✓</span>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => handleAction(r._id, 'approve')}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Approve &amp; Mark Refunded
+                      </button>
+                      <button
+                        onClick={() => handleAction(r._id, 'reject')}
+                        className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl flex items-center gap-1"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Reject
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <div className="text-xs text-slate-600 pt-2 border-t border-slate-100 flex flex-wrap justify-between gap-2">
-                    <span><strong>Settlement Ref:</strong> {r.adminRefundProof || '-'}</span>
+                  <div className="text-xs text-slate-600 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <strong>Settlement Ref / Proof:</strong>
+                      {r.adminRefundProof && (r.adminRefundProof.startsWith('http') || r.adminRefundProof.startsWith('data:')) ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewImg(r.adminRefundProof)}
+                          className="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> View Uploaded Proof Screenshot
+                        </button>
+                      ) : (
+                        <span>{r.adminRefundProof || '-'}</span>
+                      )}
+                    </div>
                     <span><strong>Note:</strong> {r.adminNote || '-'}</span>
                   </div>
                 )}

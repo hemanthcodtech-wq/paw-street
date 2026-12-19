@@ -190,6 +190,30 @@ class ApiService {
     }
     return [];
   }
+
+  async requestWalletWithdraw(payload) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    try {
+      const token = await this.getToken();
+      const response = await fetch(`${this.baseUrl}/refunds/wallet-withdraw`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      const data = await response.json();
+      if (data && data.success) return data;
+      throw new Error(data?.message || 'Could not submit withdrawal request.');
+    } catch (e) {
+      clearTimeout(timeoutId);
+      throw new Error(e.message || 'Network error while submitting withdrawal request.');
+    }
+  }
 }
 
 export const api = new ApiService();

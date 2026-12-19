@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const Vendor = require('../models/Vendor');
+const PlatformCMS = require('../models/PlatformCMS');
 const WalletTransaction = require('../models/WalletTransaction');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const {
@@ -107,7 +108,14 @@ router.put('/admin/commission/:vendorId', protect, authorizeRoles('admin'), asyn
       return res.status(400).json({ success: false, message: 'Commission rate must be between 0 and 80%' });
     }
     if (req.params.vendorId === 'all') {
-      await Vendor.updateMany({}, { $set: { commissionRate: rate } });
+      await Promise.all([
+        Vendor.updateMany({}, { $set: { commissionRate: rate } }),
+        PlatformCMS.findOneAndUpdate(
+          { key: 'main' },
+          { $set: { globalCommissionRate: rate } },
+          { upsert: true, new: true }
+        ),
+      ]);
       return res.json({ success: true, message: `Platform commission updated to ${rate}% for all vendors.`, commissionRate: rate });
     }
     if (!isObjId(req.params.vendorId)) {

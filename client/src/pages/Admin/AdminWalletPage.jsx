@@ -25,9 +25,12 @@ export default function AdminWalletPage() {
         setAdminWallet(data.adminWallet || {});
         setVendorBreakdown(data.vendorBreakdown || []);
         setTransactions(data.transactions || []);
+        if (data.adminWallet?.globalCommissionRate != null) {
+          setGlobalCommission(String(data.adminWallet.globalCommissionRate));
+        }
         const commMap = {};
         (data.vendorBreakdown || []).forEach((v) => {
-          commMap[v.vendorId] = String(v.commissionRate ?? 12);
+          commMap[v.vendorId] = String(v.commissionRate ?? data.adminWallet?.globalCommissionRate ?? 15);
         });
         setVendorCommissions(commMap);
       }
@@ -95,10 +98,15 @@ export default function AdminWalletPage() {
       {/* Top Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-gradient-to-br from-amber-500 to-amber-600 text-slate-950 p-5 rounded-3xl shadow-md space-y-2">
-          <span className="text-xs font-extrabold uppercase tracking-wider text-amber-950">Admin Wallet Revenue</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-950">Admin Wallet Revenue</span>
+            <span className="px-2 py-0.5 rounded-full bg-slate-950 text-[#FFB703] text-[10px] font-black whitespace-nowrap">
+              {w.globalCommissionRate ?? globalCommission ?? 15}% Platform Commission
+            </span>
+          </div>
           <p className="text-3xl font-black">₹{Number(w.adminWalletBalance || 0).toLocaleString('en-IN')}</p>
           <p className="text-[11px] font-semibold text-amber-950">
-            Net Commission (₹{Number(w.netCommissionRevenue || 0).toLocaleString('en-IN')}) + Fees Retained
+            Net Commission Earned (₹{Number(w.netCommissionRevenue || 0).toLocaleString('en-IN')}) • Admin takes ONLY {w.globalCommissionRate ?? globalCommission ?? 15}% of store total
           </p>
         </div>
 
@@ -135,7 +143,7 @@ export default function AdminWalletPage() {
             Platform Commission Control (Future Orders Split)
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Set commission % deducted from order gross into Admin Wallet (e.g., 15% Admin / 85% Vendor). Refunds reverse both shares together.
+            Set commission % taken by Admin from the store bill total (Subtotal + Delivery Fee + GST). E.g. ₹1000 bill at 15% = ₹150 Admin / ₹850 Vendor. Changes sync to Vendor Panel automatically.
           </p>
         </div>
         <div className="flex items-center gap-2">

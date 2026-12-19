@@ -6,6 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
+  Modal,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +26,7 @@ export default function RefundOrdersScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { refundOrders, walletBalance, refreshRefunds, refreshWallet } = useOrder();
   const [refreshing, setRefreshing] = useState(false);
+  const [proofModal, setProofModal] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -136,7 +139,18 @@ export default function RefundOrdersScreen({ navigation }) {
                   </Text>
                 )}
                 {!!r.adminRefundProof && (
-                  <Text style={styles.metaLine}>Ref / Proof: <Text style={styles.metaBold}>{r.adminRefundProof}</Text></Text>
+                  String(r.adminRefundProof).startsWith('http') || String(r.adminRefundProof).startsWith('data:') ? (
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#BBF7D0', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, marginTop: 4 }}
+                      onPress={() => setProofModal(r)}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="receipt-outline" size={13} color="#15803D" />
+                      <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#15803D' }}>View Admin Payment Proof</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.metaLine}>Ref / Proof: <Text style={styles.metaBold}>{r.adminRefundProof}</Text></Text>
+                  )
                 )}
                 {!!r.adminNote && (
                   <Text style={styles.noteLine}>{r.adminNote}</Text>
@@ -146,6 +160,34 @@ export default function RefundOrdersScreen({ navigation }) {
           })
         )}
       </ScrollView>
+
+      <Modal visible={Boolean(proofModal)} transparent animationType="fade" onRequestClose={() => setProofModal(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.65)', justifyContent: 'center', paddingHorizontal: 16 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 22, padding: 20, gap: 10 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontSize: 17, fontWeight: '900', color: '#0F172A' }}>Admin Refund Proof</Text>
+              <TouchableOpacity onPress={() => setProofModal(null)}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            {!!proofModal && (
+              <>
+                <Text style={{ fontSize: 14, fontWeight: '900', color: '#16A34A' }}>
+                  Amount: ₹{Number(proofModal.refundAmount || 0).toLocaleString('en-IN')}
+                </Text>
+                {!!proofModal.adminNote && (
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0F172A' }}>{proofModal.adminNote}</Text>
+                )}
+                <Image
+                  source={{ uri: proofModal.adminRefundProof }}
+                  style={{ width: '100%', height: 280, borderRadius: 14, backgroundColor: '#F8FAFC' }}
+                  resizeMode="contain"
+                />
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeScreen>
   );
 }
