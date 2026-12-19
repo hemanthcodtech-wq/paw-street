@@ -1352,4 +1352,62 @@ router.put('/service-requests/:id/reject', async (req, res) => {
   }
 });
 
+// @route   GET /api/admin/users
+// @desc    Fetch registered users (customers by default, or filtered by role) with order summary
+router.get('/users', async (req, res) => {
+  try {
+    const requestedRole = String(req.query.role || 'customer').trim().toLowerCase();
+    const filter = requestedRole === 'all'
+      ? { role: { $ne: 'admin' } }
+      : { role: ['customer', 'vendor', 'delivery'].includes(requestedRole) ? requestedRole : 'customer' };
+
+    const [users, orderStats] = await Promise.all([
+      User.find(filter)
+        .select('name email phone role avatar isVerified deliveryOtp walletBalance address city pinnedLocation addresses pets createdAt googleId')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Order.aggregate([
+        { $match: { user: { $ne: null } } },
+        {
+          $group: {
+            _id: '$user',
+            orderCount: { $sum: 1 },
+            totalSpent: { $sum: { $ifNull: ['$totalAmount', { $ifNull: ['$pricing.total', 0] }] } },
+            lastOrderAt: { $max: '$createdAt' }
+          }
+        }
+      ])
+    ]);
+
+    const statsMap = new Map();
+    for (const s of orderStats) {
+      if (s?._id) {
+        statsMap.set(String(s._id), {
+          orderCount: s.orderCount || 0,
+          totalSpent: Math.round(Number(s.totalSpent || 0)),
+          lastOrderAt: s.lastOrderAt || null
+        });
+      }
+    }
+
+    const enriched = users.map((u) => {
+      const stats = statsMap.get(String(u._id)) || { orderCount: 0, totalSpent: 0, lastOrderAt: null };
+      return {
+        ...u,
+        orderCount: stats.orderCount,
+        totalSpent: stats.totalSpent,
+        lastOrderAt: stats.lastOrderAt
+      };
+    });
+
+    res.json({
+      success: true,
+      total: enriched.length,
+      users: enriched
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 module.exports = router;

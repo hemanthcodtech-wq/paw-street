@@ -39,6 +39,7 @@ const AdminLayout = lazy(() => import('../components/admin/AdminLayout'));
 const AdminLoginPage = lazy(() => import('../pages/Admin/AdminLoginPage'));
 const AdminDashboardPage = lazy(() => import('../pages/Admin/AdminDashboardPage'));
 const AdminVendorsPage = lazy(() => import('../pages/Admin/AdminVendorsPage'));
+const AdminUsersPage = lazy(() => import('../pages/Admin/AdminUsersPage'));
 const AdminProductsPage = lazy(() => import('../pages/Admin/AdminProductsPage'));
 const AdminRevenuePage = lazy(() => import('../pages/Admin/AdminRevenuePage'));
 const AdminWalletPage = lazy(() => import('../pages/Admin/AdminWalletPage'));
@@ -123,6 +124,7 @@ export default function AppRouter() {
           <Route path="/admin" element={<ProtectedRoute role="admin"><AdminLayout><AdminDashboardPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/dashboard" element={<ProtectedRoute role="admin"><AdminLayout><AdminDashboardPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/vendors" element={<ProtectedRoute role="admin"><AdminLayout><AdminVendorsPage /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/users" element={<ProtectedRoute role="admin"><AdminLayout><AdminUsersPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/products" element={<ProtectedRoute role="admin"><AdminLayout><AdminProductsPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/revenue" element={<ProtectedRoute role="admin"><AdminLayout><AdminRevenuePage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/wallet" element={<ProtectedRoute role="admin"><AdminLayout><AdminWalletPage /></AdminLayout></ProtectedRoute>} />

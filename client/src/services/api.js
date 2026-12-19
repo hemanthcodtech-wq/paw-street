@@ -136,6 +136,7 @@ export const api = {
 
   // 8. Admin Governance & CMS (Connected directly to MongoDB)
   getAdminMetrics: () => request('/admin/metrics'),
+  getAdminUsers: (role = 'customer') => request(`/admin/users?role=${encodeURIComponent(role)}`),
   getAdminVendors: () => request('/admin/vendors'),
   approveVendor: (id, commissionRate) => request(`/admin/vendors/${id}/approve`, { method: 'PUT', body: JSON.stringify({ commissionRate }) }),
   rejectVendor: (id, rejectionReason) => request(`/admin/vendors/${id}/reject`, { method: 'PUT', body: JSON.stringify({ rejectionReason }) }),

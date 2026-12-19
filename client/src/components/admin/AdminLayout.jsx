@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Store, 
+  Users,
   PackageCheck, 
   DollarSign, 
   Sliders, 
@@ -95,6 +96,14 @@ export default function AdminLayout({ children }) {
       icon: Store,
       badge: pendingVendorsCount > 0 ? `${pendingVendorsCount} New` : null,
       badgeColor: 'bg-[#FFB703] text-slate-950 font-black',
+      section: '3.1 Governance'
+    },
+    {
+      name: 'Registered Users',
+      shortName: 'Users',
+      path: '/admin/users',
+      icon: Users,
+      badge: null,
       section: '3.1 Governance'
     },
     {
