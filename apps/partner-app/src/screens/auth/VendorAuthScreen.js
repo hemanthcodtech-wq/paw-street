@@ -5,7 +5,7 @@ import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-si
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
-import partnerApi from '../../services/api';
+import { partnerApi } from '../../services/api';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 import { reverseGeocodeCoords, HYDERABAD_HUBS } from '../../services/geocoding';

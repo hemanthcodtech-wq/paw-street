@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert,
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
+import { api } from '../services/api';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 

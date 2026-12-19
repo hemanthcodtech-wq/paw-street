@@ -126,4 +126,5 @@ class PartnerApiService {
 }
 
 export const partnerApi = new PartnerApiService();
+export default partnerApi;
 
