@@ -78,6 +78,28 @@ class ApiService {
     return [];
   }
 
+  async sendSignupOtp(email, purpose = 'Account Verification') {
+    const res = await this.request('/auth/send-signup-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, purpose })
+    });
+    if (res && res.success) {
+      return res;
+    }
+    throw new Error(res?.message || 'Unable to send verification OTP right now.');
+  }
+
+  async verifySignupOtp(email, otp) {
+    const res = await this.request('/auth/verify-signup-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp })
+    });
+    if (res && res.success && res.verified) {
+      return res;
+    }
+    throw new Error(res?.message || 'Invalid or expired OTP code.');
+  }
+
   async register(userData) {
     const res = await this.request('/auth/register', {
       method: 'POST',
@@ -86,6 +108,7 @@ class ApiService {
         email: userData.email,
         password: userData.password,
         phone: userData.phone || '',
+        emailVerificationToken: userData.emailVerificationToken || '',
         role: 'customer'
       })
     });

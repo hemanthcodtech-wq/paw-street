@@ -1,15 +1,33 @@
 const nodemailer = require('nodemailer');
 
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.EMAIL_USER || 'zypergo2026@gmail.com',
-    pass: process.env.EMAIL_APP_PASSWORD || 'gnxybvcbiliviqak'
-  },
-  tls: {
-    rejectUnauthorized: false
-  }
-});
+const emailUser = process.env.EMAIL_USER || 'zypergo2026@gmail.com';
+const emailPass = process.env.EMAIL_APP_PASSWORD || 'gnxybvcbiliviqak';
+
+const transporter = nodemailer.createTransport(
+  process.env.EMAIL_HOST
+    ? {
+        host: process.env.EMAIL_HOST,
+        port: Number(process.env.EMAIL_PORT || 587),
+        secure: String(process.env.EMAIL_SECURE).toLowerCase() === 'true',
+        auth: {
+          user: emailUser,
+          pass: emailPass
+        },
+        tls: {
+          rejectUnauthorized: false
+        }
+      }
+    : {
+        service: 'gmail',
+        auth: {
+          user: emailUser,
+          pass: emailPass
+        },
+        tls: {
+          rejectUnauthorized: false
+        }
+      }
+);
 
 /**
  * Send an OTP Email using HTML brand template
@@ -53,7 +71,7 @@ const sendOtpEmail = async (toEmail, otp, purpose = 'Verification') => {
 
   try {
     // If running in development with placeholder credentials, log the OTP safely to console
-    const pass = process.env.EMAIL_APP_PASSWORD || '';
+    const pass = process.env.EMAIL_APP_PASSWORD || emailPass || '';
     const isPlaceholder = !pass || pass.includes('your_') || pass.includes('sample') || pass === 'your_16_digit_gmail_app_password';
 
     if (isPlaceholder) {
@@ -63,11 +81,10 @@ const sendOtpEmail = async (toEmail, otp, purpose = 'Verification') => {
 
     const info = await transporter.sendMail(mailOptions);
     console.log(`✅ Real Email Sent: ${info.messageId} to ${toEmail}`);
-    return info;
+    return { status: 'sent', messageId: info.messageId };
   } catch (error) {
     console.error(`❌ Email Send Failed: ${error.message}`);
-    // Safe dev fallback
-    return { status: 'failed_or_simulated', error: error.message };
+    return { status: 'failed', error: error.message };
   }
 };
 

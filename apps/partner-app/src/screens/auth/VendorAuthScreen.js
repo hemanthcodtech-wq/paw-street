@@ -5,6 +5,7 @@ import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-si
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
+import partnerApi from '../../services/api';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 import { reverseGeocodeCoords, HYDERABAD_HUBS } from '../../services/geocoding';
@@ -63,6 +64,29 @@ export default function VendorAuthScreen({ navigation }) {
   const [detectingGps, setDetectingGps] = useState(false);
   const [mapsLinkInput, setMapsLinkInput] = useState('');
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [emailOtp, setEmailOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [emailVerificationToken, setEmailVerificationToken] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  const resetVendorEmailVerification = () => {
+    setOtpSent(false);
+    setEmailVerified(false);
+    setEmailOtp('');
+    setEmailVerificationToken('');
+    setResendCooldown(0);
+  };
 
   const pickOnboardingPhoto = async (field) => {
     try {
@@ -576,6 +600,49 @@ export default function VendorAuthScreen({ navigation }) {
     }
   };
 
+  const handleSendVendorEmailOtp = async () => {
+    const trimmedEmail = formData.email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      Alert.alert('Valid Email Required', 'Please enter a valid owner email address first.');
+      return;
+    }
+    setSendingOtp(true);
+    try {
+      const res = await partnerApi.sendSignupOtp(trimmedEmail, 'Vendor Onboarding');
+      setOtpSent(true);
+      setEmailVerified(false);
+      setEmailOtp('');
+      setEmailVerificationToken('');
+      setResendCooldown(60);
+      Alert.alert('OTP Sent', res.message || `A 6-digit verification code has been sent to ${trimmedEmail}.`);
+    } catch (e) {
+      Alert.alert('Verification Error', e.message || 'Could not send OTP email.');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifyVendorEmailOtp = async () => {
+    const trimmedEmail = formData.email.trim();
+    const trimmedOtp = emailOtp.trim();
+    if (!trimmedOtp || trimmedOtp.length < 4) {
+      Alert.alert('Enter OTP', 'Please enter the 6-digit OTP sent to your email.');
+      return;
+    }
+    setVerifyingOtp(true);
+    try {
+      const res = await partnerApi.verifySignupOtp(trimmedEmail, trimmedOtp);
+      setEmailVerified(true);
+      setOtpSent(false);
+      setEmailVerificationToken(res.verificationToken || '');
+      Alert.alert('Email Verified', 'Your owner email is verified! You can now complete onboarding.');
+    } catch (e) {
+      Alert.alert('Invalid OTP', e.message || 'Invalid or expired OTP code.');
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
   const handleOnboardingSubmit = async () => {
     const reqCheck = (key, fb) => {
       const m = fieldMeta(key, '', '', fb);
@@ -588,6 +655,10 @@ export default function VendorAuthScreen({ navigation }) {
       (reqCheck('password', true) && !formData.password)
     ) {
       Alert.alert('Required Fields', 'Please fill in Owner Name, Email, Password, and Store Display Name.');
+      return;
+    }
+    if (!emailVerified || !emailVerificationToken) {
+      Alert.alert('Email Verification Required', 'Please verify your Owner Email Address with OTP before submitting.');
       return;
     }
     if (formData.password && formData.password.length < 6) {
@@ -611,6 +682,7 @@ export default function VendorAuthScreen({ navigation }) {
           name: formData.fullName,
           fullName: formData.fullName,
           email: formData.email.trim(),
+          emailVerificationToken,
           password: formData.password,
           phone: formData.phone,
           storeName: formData.storeName,
@@ -920,17 +992,85 @@ export default function VendorAuthScreen({ navigation }) {
             />
 
             <Text style={styles.label}>Owner Email Address *</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={formData.email}
-              onChangeText={(val) => setFormData({ ...formData, email: val })}
-            />
+            <View style={styles.emailVerifyRow}>
+              <TextInput
+                autoComplete="off"
+                importantForAutofill="no"
+                style={[
+                  styles.inputSimple,
+                  { flex: 1, minWidth: 0 },
+                  emailVerified && styles.inputVerifiedBorder,
+                ]}
+                placeholder=""
+                placeholderTextColor="#4B5563"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={formData.email}
+                onChangeText={(val) => {
+                  setFormData({ ...formData, email: val });
+                  if (emailVerified || otpSent) {
+                    resetVendorEmailVerification();
+                  }
+                }}
+              />
+              <TouchableOpacity
+                onPress={handleSendVendorEmailOtp}
+                disabled={sendingOtp || emailVerified || !formData.email.trim()}
+                activeOpacity={0.85}
+                style={[
+                  styles.inlineVerifyBtn,
+                  emailVerified && styles.inlineVerifyBtnDone,
+                  (!formData.email.trim() && !emailVerified) && { opacity: 0.55 },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[styles.inlineVerifyBtnText, emailVerified && { color: '#059669' }]}
+                >
+                  {emailVerified ? 'Verified ✓' : sendingOtp ? 'Sending...' : otpSent ? 'Resend' : 'Verify'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {otpSent && !emailVerified && (
+              <View style={styles.otpBox}>
+                <Text style={styles.otpTitle}>
+                  Enter 6-digit OTP sent to {formData.email.trim()}
+                </Text>
+                <View style={styles.otpActionRow}>
+                  <TextInput
+                    style={styles.otpInput}
+                    placeholder="6-digit code"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={emailOtp}
+                    onChangeText={(val) => setEmailOtp(val.replace(/[^0-9]/g, ''))}
+                  />
+                  <TouchableOpacity
+                    onPress={handleVerifyVendorEmailOtp}
+                    disabled={!emailOtp.trim() || verifyingOtp}
+                    activeOpacity={0.85}
+                    style={[styles.otpVerifyBtn, (!emailOtp.trim() || verifyingOtp) && { opacity: 0.6 }]}
+                  >
+                    <Text numberOfLines={1} style={styles.otpVerifyBtnText}>
+                      {verifyingOtp ? 'Checking...' : 'Verify OTP'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.otpFooterRow}>
+                  <Text style={styles.otpHintText}>Valid for 10 mins</Text>
+                  <TouchableOpacity
+                    onPress={handleSendVendorEmailOtp}
+                    disabled={resendCooldown > 0 || sendingOtp}
+                  >
+                    <Text style={[styles.otpResendText, resendCooldown > 0 && { color: '#94A3B8' }]}>
+                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
 
             <Text style={styles.label}>Mobile Phone Number *</Text>
             <TextInput
@@ -1745,6 +1885,98 @@ const styles = StyleSheet.create({
     minHeight: 70,
     textAlignVertical: 'top',
     paddingTop: 12,
+  },
+  emailVerifyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  inputVerifiedBorder: {
+    borderColor: '#10B981',
+    backgroundColor: '#F0FDF4',
+  },
+  inlineVerifyBtn: {
+    flexShrink: 0,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#FB8500',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineVerifyBtnDone: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#10B981',
+  },
+  inlineVerifyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  otpBox: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 8,
+  },
+  otpTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400E',
+    marginBottom: 8,
+  },
+  otpActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  otpInput: {
+    flex: 1,
+    minWidth: 0,
+    height: 42,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    paddingHorizontal: 12,
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 4,
+    textAlign: 'center',
+  },
+  otpVerifyBtn: {
+    flexShrink: 0,
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#0F172A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  otpVerifyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  otpFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  otpHintText: {
+    fontSize: 11,
+    color: '#78350F',
+    fontWeight: '600',
+  },
+  otpResendText: {
+    fontSize: 11.5,
+    color: '#D97706',
+    fontWeight: '800',
   },
 });
 

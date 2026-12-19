@@ -45,6 +45,28 @@ class PartnerApiService {
     }
   }
 
+  async sendSignupOtp(email, purpose = 'Vendor Onboarding Verification') {
+    const res = await this.request('/auth/send-signup-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, purpose })
+    });
+    if (res && res.success) {
+      return res;
+    }
+    throw new Error(res?.message || 'Unable to send verification OTP right now.');
+  }
+
+  async verifySignupOtp(email, otp) {
+    const res = await this.request('/auth/verify-signup-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp })
+    });
+    if (res && res.success && res.verified) {
+      return res;
+    }
+    throw new Error(res?.message || 'Invalid or expired OTP code.');
+  }
+
   async partnerRegister(formData, role = 'vendor') {
     const res = await this.request('/auth/register', {
       method: 'POST',

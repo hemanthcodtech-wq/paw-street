@@ -1,8 +1,10 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
+const EmailVerification = require('../models/EmailVerification');
 const Vendor = require('../models/Vendor');
 const DeliveryPartner = require('../models/DeliveryPartner');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
@@ -127,18 +129,37 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long.' });
     }
 
-    let user = await User.findOne({ email: email.toLowerCase() });
+    let user = await User.findOne({ email: email.toLowerCase().trim() });
     if (user) {
       return res.status(400).json({ success: false, message: 'An account with this email already exists.' });
     }
 
+    const verificationToken = String(req.body.emailVerificationToken || '').trim();
+    let isEmailVerified = false;
+    if (verificationToken) {
+      const evRecord = await EmailVerification.findOne({
+        email: email.toLowerCase().trim(),
+        verificationToken,
+        verified: true
+      });
+      if (!evRecord || new Date() > new Date(evRecord.expiresAt)) {
+        return res.status(400).json({ success: false, message: 'Email verification expired or invalid. Please verify your email again.' });
+      }
+      isEmailVerified = true;
+    }
+
     user = await User.create({
       name,
-      email: email.toLowerCase(),
+      email: email.toLowerCase().trim(),
       password,
       phone: phone || '',
-      role: requestedRole
+      role: requestedRole,
+      isVerified: isEmailVerified
     });
+
+    if (isEmailVerified) {
+      await EmailVerification.deleteOne({ email: user.email }).catch(() => {});
+    }
 
     if (requestedRole === 'vendor') {
       const onboardingAvatar =
@@ -363,6 +384,91 @@ router.post('/login', async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   POST /api/auth/send-signup-otp
+// @desc    Send 6-digit email verification OTP before creating a new user/vendor account
+router.post('/send-signup-otp', async (req, res) => {
+  try {
+    const normalizedEmail = String(req.body.email || '').trim().toLowerCase();
+    const purpose = String(req.body.purpose || 'Email Verification').trim();
+
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+    }
+
+    const existingUser = await User.findOne({ email: normalizedEmail }).select('_id');
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: 'An account with this email already exists. Please sign in instead.'
+      });
+    }
+
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailVerification.findOneAndUpdate(
+      { email: normalizedEmail },
+      {
+        email: normalizedEmail,
+        code: otpCode,
+        expiresAt,
+        verified: false,
+        verificationToken: ''
+      },
+      { upsert: true, new: true }
+    );
+
+    const emailResult = await sendOtpEmail(normalizedEmail, otpCode, purpose);
+    if (emailResult?.status === 'failed') {
+      return res.status(500).json({
+        success: false,
+        message: 'Could not send OTP email right now. Please check your email address and try again.'
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `6-digit verification code sent to ${normalizedEmail}`
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   POST /api/auth/verify-signup-otp
+// @desc    Verify 6-digit signup email OTP without creating a user yet
+router.post('/verify-signup-otp', async (req, res) => {
+  try {
+    const normalizedEmail = String(req.body.email || '').trim().toLowerCase();
+    const trimmedOtp = String(req.body.otp || '').trim();
+
+    if (!normalizedEmail || !trimmedOtp) {
+      return res.status(400).json({ success: false, message: 'Email and OTP code are required.' });
+    }
+
+    const record = await EmailVerification.findOne({ email: normalizedEmail });
+    if (!record || !record.code || record.code !== trimmedOtp || new Date() >= new Date(record.expiresAt)) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired OTP code. Please try again.' });
+    }
+
+    const verificationToken = crypto.randomBytes(24).toString('hex');
+    record.verified = true;
+    record.code = null;
+    record.verificationToken = verificationToken;
+    record.expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    await record.save();
+
+    return res.json({
+      success: true,
+      verified: true,
+      verificationToken,
+      message: 'Email verified successfully!'
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 });
 

@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert,
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 
@@ -13,11 +14,36 @@ export default function AuthScreen({ navigation }) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [verificationToken, setVerificationToken] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef(null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  const resetEmailVerification = () => {
+    setOtpSent(false);
+    setEmailVerified(false);
+    setEmailOtp('');
+    setVerificationToken('');
+    setResendCooldown(0);
+  };
 
   const scrollToOffset = (y) => {
     setTimeout(() => {
@@ -163,14 +189,75 @@ export default function AuthScreen({ navigation }) {
     }
   };
 
+  const handleSendSignupOtp = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      Alert.alert('Valid Email Required', 'Please enter a valid email address first.');
+      return;
+    }
+    setSendingOtp(true);
+    try {
+      const res = await api.sendSignupOtp(trimmedEmail, 'Customer Sign Up');
+      setOtpSent(true);
+      setEmailVerified(false);
+      setEmailOtp('');
+      setVerificationToken('');
+      setResendCooldown(60);
+      Alert.alert('OTP Sent', res.message || `A 6-digit verification code has been sent to ${trimmedEmail}.`);
+    } catch (e) {
+      Alert.alert('Verification Error', e.message || 'Could not send OTP email.');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifySignupOtp = async () => {
+    const trimmedEmail = email.trim();
+    const trimmedOtp = emailOtp.trim();
+    if (!trimmedOtp || trimmedOtp.length < 4) {
+      Alert.alert('Enter OTP', 'Please enter the 6-digit OTP sent to your email.');
+      return;
+    }
+    setVerifyingOtp(true);
+    try {
+      const res = await api.verifySignupOtp(trimmedEmail, trimmedOtp);
+      setEmailVerified(true);
+      setOtpSent(false);
+      setVerificationToken(res.verificationToken || '');
+      Alert.alert('Email Verified', 'Your email is verified! Please create and confirm your password to finish signing up.');
+    } catch (e) {
+      Alert.alert('Invalid OTP', e.message || 'Invalid or expired OTP code.');
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
   const handleCustomerSignUp = async () => {
-    if (!name.trim() || !email.trim() || !password.trim()) {
-      Alert.alert('Required', 'Please enter name, email and password');
+    if (!name.trim() || !email.trim()) {
+      Alert.alert('Required', 'Please enter your full name and email address.');
+      return;
+    }
+    if (!emailVerified || !verificationToken) {
+      Alert.alert('Email Verification Required', 'Please verify your email address with OTP before creating your account.');
+      return;
+    }
+    if (!password || password.length < 6) {
+      Alert.alert('Weak Password', 'Password must be at least 6 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      Alert.alert('Password Mismatch', 'Create Password and Confirm Password do not match.');
       return;
     }
     setLoading(true);
     try {
-      await register({ name, email, password, phone });
+      await register({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        phone: phone.trim(),
+        emailVerificationToken: verificationToken
+      });
       navigation.replace('MainTabs');
     } catch (e) {
       Alert.alert('Sign Up Failed', e.message);
@@ -225,61 +312,169 @@ export default function AuthScreen({ navigation }) {
               />
             </View>
 
-            <Text style={styles.label}>Email Address</Text>
-            <View style={styles.inputRow}>
-              <Ionicons name="mail-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
-              <TextInput
-                style={styles.textInput}
-                placeholder="e.g. priya@example.com"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={email}
-                onChangeText={setEmail}
-                onFocus={() => scrollToOffset(110)}
-              />
+            <Text style={styles.label}>Email Address *</Text>
+            <View style={styles.emailVerifyRow}>
+              <View style={[styles.inputRow, { flex: 1, minWidth: 0 }, emailVerified && styles.inputRowVerified]}>
+                <Ionicons
+                  name={emailVerified ? 'checkmark-circle' : 'mail-outline'}
+                  size={18}
+                  color={emailVerified ? '#059669' : colors.textSecondary}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="Enter email address"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={email}
+                  onChangeText={(val) => {
+                    setEmail(val);
+                    if (emailVerified || otpSent) {
+                      resetEmailVerification();
+                    }
+                  }}
+                  onFocus={() => scrollToOffset(110)}
+                />
+              </View>
+              <TouchableOpacity
+                style={[
+                  styles.inlineVerifyBtn,
+                  emailVerified && styles.inlineVerifyBtnDone,
+                  (!email.trim() && !emailVerified) && { opacity: 0.55 },
+                ]}
+                onPress={handleSendSignupOtp}
+                disabled={sendingOtp || emailVerified || !email.trim()}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.inlineVerifyBtnText, emailVerified && { color: '#059669' }]}>
+                  {emailVerified ? 'Verified ✓' : sendingOtp ? 'Sending...' : otpSent ? 'Resend' : 'Verify'}
+                </Text>
+              </TouchableOpacity>
             </View>
+
+            {otpSent && !emailVerified && (
+              <View style={styles.otpBox}>
+                <Text style={styles.otpTitle}>
+                  Enter 6-digit OTP sent to {email.trim()}
+                </Text>
+                <View style={styles.otpActionRow}>
+                  <TextInput
+                    style={styles.otpInput}
+                    placeholder="6-digit code"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={emailOtp}
+                    onChangeText={(val) => setEmailOtp(val.replace(/[^0-9]/g, ''))}
+                    onFocus={() => scrollToOffset(170)}
+                  />
+                  <TouchableOpacity
+                    style={[styles.otpVerifyBtn, (!emailOtp.trim() || verifyingOtp) && { opacity: 0.6 }]}
+                    onPress={handleVerifySignupOtp}
+                    disabled={!emailOtp.trim() || verifyingOtp}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.otpVerifyBtnText}>
+                      {verifyingOtp ? 'Checking...' : 'Verify OTP'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.otpFooterRow}>
+                  <Text style={styles.otpHintText}>Valid for 10 mins</Text>
+                  <TouchableOpacity
+                    onPress={handleSendSignupOtp}
+                    disabled={resendCooldown > 0 || sendingOtp}
+                  >
+                    <Text style={[styles.otpResendText, resendCooldown > 0 && { color: '#94A3B8' }]}>
+                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
 
             <Text style={styles.label}>Phone Number</Text>
             <View style={styles.inputRow}>
               <Ionicons name="call-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
               <TextInput
                 style={styles.textInput}
-                placeholder="e.g. 9876543210"
+                placeholder="Enter mobile number"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="phone-pad"
                 value={phone}
                 onChangeText={setPhone}
-                onFocus={() => scrollToOffset(180)}
+                onFocus={() => scrollToOffset(210)}
               />
             </View>
 
-            <Text style={styles.label}>Create Password</Text>
-            <View style={styles.inputRow}>
-              <Ionicons name="lock-closed-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
-              <TextInput
-                style={styles.textInput}
-                placeholder="••••••••"
-                placeholderTextColor={colors.textMuted}
-                secureTextEntry={!showPassword}
-                value={password}
-                onChangeText={setPassword}
-                onFocus={() => scrollToOffset(250)}
-              />
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-                <Ionicons name={showPassword ? "eye-off" : "eye"} size={18} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
+            {emailVerified ? (
+              <>
+                <Text style={styles.label}>Create Password *</Text>
+                <View style={styles.inputRow}>
+                  <Ionicons name="lock-closed-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Min 6 characters"
+                    placeholderTextColor={colors.textMuted}
+                    secureTextEntry={!showPassword}
+                    value={password}
+                    onChangeText={setPassword}
+                    onFocus={() => scrollToOffset(270)}
+                  />
+                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+                    <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={18} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
 
-            <TouchableOpacity
-              style={styles.primaryBtn}
-              onPress={handleCustomerSignUp}
-              disabled={loading}
-            >
-              <Text style={styles.primaryBtnText}>
-                {loading ? 'Creating Account...' : 'Sign Up as Pet Parent'}
-              </Text>
-            </TouchableOpacity>
+                <Text style={styles.label}>Confirm Password *</Text>
+                <View style={styles.inputRow}>
+                  <Ionicons name="shield-checkmark-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Re-enter password"
+                    placeholderTextColor={colors.textMuted}
+                    secureTextEntry={!showConfirmPassword}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    onFocus={() => scrollToOffset(330)}
+                  />
+                  <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
+                    <Ionicons name={showConfirmPassword ? 'eye-off' : 'eye'} size={18} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+
+                {!!confirmPassword && (
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: '700',
+                      marginTop: 6,
+                      color: password === confirmPassword ? '#059669' : '#DC2626',
+                    }}
+                  >
+                    {password === confirmPassword ? 'Passwords match ✓' : 'Passwords do not match'}
+                  </Text>
+                )}
+
+                <TouchableOpacity
+                  style={styles.primaryBtn}
+                  onPress={handleCustomerSignUp}
+                  disabled={loading}
+                >
+                  <Text style={styles.primaryBtnText}>
+                    {loading ? 'Creating Account...' : 'Sign Up as Pet Parent'}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <View style={styles.verifyRequiredBanner}>
+                <Ionicons name="mail-unread-outline" size={18} color="#B45309" />
+                <Text style={styles.verifyRequiredText}>
+                  Tap Verify next to your email and confirm the OTP to set your password and complete Sign Up.
+                </Text>
+              </View>
+            )}
           </>
         ) : (
           /* Login Form */
@@ -352,7 +547,11 @@ export default function AuthScreen({ navigation }) {
         {/* Switch Login / Sign Up */}
         <TouchableOpacity
           style={styles.toggleRow}
-          onPress={() => setIsSignUp(!isSignUp)}
+          onPress={() => {
+            setIsSignUp((prev) => !prev);
+            resetEmailVerification();
+            setConfirmPassword('');
+          }}
         >
           <Text style={styles.toggleTextMuted}>
             {isSignUp ? 'Already have an account?' : "Don't have an account?"}
@@ -436,6 +635,116 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 13,
     color: '#0F172A',
+  },
+  emailVerifyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  inputRowVerified: {
+    borderColor: '#10B981',
+    backgroundColor: '#F0FDF4',
+  },
+  inlineVerifyBtn: {
+    flexShrink: 0,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#FB8500',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineVerifyBtnDone: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#10B981',
+  },
+  inlineVerifyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  otpBox: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 10,
+  },
+  otpTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400E',
+    marginBottom: 8,
+  },
+  otpActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  otpInput: {
+    flex: 1,
+    minWidth: 0,
+    height: 44,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    paddingHorizontal: 12,
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 4,
+    textAlign: 'center',
+  },
+  otpVerifyBtn: {
+    flexShrink: 0,
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#0F172A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  otpVerifyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  otpFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  otpHintText: {
+    fontSize: 11,
+    color: '#78350F',
+    fontWeight: '600',
+  },
+  otpResendText: {
+    fontSize: 11.5,
+    color: '#D97706',
+    fontWeight: '800',
+  },
+  verifyRequiredBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 16,
+  },
+  verifyRequiredText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#92400E',
+    lineHeight: 17,
   },
   primaryBtn: {
     backgroundColor: '#FB8500',
