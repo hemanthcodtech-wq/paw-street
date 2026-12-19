@@ -142,6 +142,7 @@ export const api = {
   approveVendor: (id, commissionRate) => request(`/admin/vendors/${id}/approve`, { method: 'PUT', body: JSON.stringify({ commissionRate }) }),
   rejectVendor: (id, rejectionReason) => request(`/admin/vendors/${id}/reject`, { method: 'PUT', body: JSON.stringify({ rejectionReason }) }),
   toggleVendorStatus: (id) => request(`/admin/vendors/${id}/toggle-status`, { method: 'PUT' }),
+  cancelVendorApproval: (id) => request(`/admin/vendors/${id}/cancel-approval`, { method: 'PUT' }),
   updateVendorCommission: (id, commissionRate) => request(`/admin/vendors/${id}/commission`, { method: 'PUT', body: JSON.stringify({ commissionRate }) }),
   getAdminProducts: () => request('/admin/products'),
   approveProduct: (id) => request(`/admin/products/${id}/approve`, { method: 'PUT' }),

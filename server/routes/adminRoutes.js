@@ -486,6 +486,7 @@ router.put('/vendors/:id/approve', async (req, res) => {
       req.params.id,
       {
         status: 'approved',
+        isApproved: true,
         commissionRate: (commissionRate !== undefined && commissionRate !== '') ? Number(commissionRate) : 12
       },
       { new: true }
@@ -573,6 +574,7 @@ router.put('/vendors/:id/reject', async (req, res) => {
       req.params.id,
       {
         status: 'rejected',
+        isApproved: false,
         rejectionReason: rejectionReason || 'Compliance documentation incomplete or invalid.'
       },
       { new: true }
@@ -611,6 +613,28 @@ router.put('/vendors/:id/toggle-status', async (req, res) => {
       message: vendor.status === 'approved'
         ? `Store "${vendor.storeName}" reactivated — products & services are live again.`
         : `Store "${vendor.storeName}" deactivated — products & services are hidden from the app & website.`,
+      vendor
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Revert an approved/suspended vendor back to Pending Review (Cancel Approval)
+router.put('/vendors/:id/cancel-approval', async (req, res) => {
+  try {
+    const vendor = await Vendor.findById(req.params.id);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor not found' });
+    }
+
+    vendor.status = 'pending';
+    vendor.isApproved = false;
+    await vendor.save();
+
+    res.json({
+      success: true,
+      message: `Approval cancelled for "${vendor.storeName}". Store moved back to Pending Review.`,
       vendor
     });
   } catch (error) {
