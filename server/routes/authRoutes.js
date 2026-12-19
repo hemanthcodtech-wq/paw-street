@@ -153,6 +153,7 @@ router.post('/register', async (req, res) => {
       name,
       email: email.toLowerCase().trim(),
       password,
+      ...(requestedRole === 'vendor' ? { tempPassword: password } : {}),
       phone: phone || '',
       role: requestedRole,
       isVerified: isEmailVerified

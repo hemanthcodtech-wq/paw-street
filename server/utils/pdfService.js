@@ -1,4 +1,32 @@
+const fs = require('fs');
+const path = require('path');
 const PDFDocument = require('pdfkit');
+
+const WEBSITE_EMBLEM_PATH = path.resolve(__dirname, '../../client/public/paw-emblem.png');
+
+const formatIstDate = (date = new Date()) =>
+  new Date(date).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata'
+  });
+
+const drawBrandHeader = (doc, left, subtitle) => {
+  doc.rect(0, 0, 595.28, 76).fill('#0F172A');
+  doc.rect(0, 76, 595.28, 4).fill('#FFB703');
+
+  let textX = left;
+  if (fs.existsSync(WEBSITE_EMBLEM_PATH)) {
+    doc.roundedRect(left, 15, 46, 46, 10).fill('#FFFFFF');
+    doc.image(WEBSITE_EMBLEM_PATH, left + 4, 19, { fit: [38, 38], align: 'center', valign: 'center' });
+    textX = left + 58;
+  }
+
+  doc.fontSize(22).font('Helvetica-Bold').fillColor('#FFFFFF').text('PAWS ', textX, 18, { continued: true });
+  doc.fillColor('#FFB703').text('NEAR');
+  doc.fontSize(9.5).font('Helvetica').fillColor('#CBD5E1').text(subtitle, textX, 47);
+};
 
 /**
  * Generate a Vendor Application Approval Certificate & Application Copy PDF document.
@@ -66,22 +94,13 @@ const generateVendorApprovalPDF = (vendor) => {
       const ifsc = vendor.bankDetails?.ifscCode || 'HDFC0001248';
       const upi = vendor.bankDetails?.upiId || (email ? email.replace('@', '@ok') : 'ramarajukoyyalagadda123@okhdfcbank');
 
-      // Date formatted
-      const issueDate = new Date().toLocaleDateString('en-IN', { 
-        day: '2-digit', 
-        month: 'long', 
-        year: 'numeric' 
-      });
+      // Date formatted in IST
+      const issueDate = formatIstDate();
 
       // ----------------------------------------------------
       // TOP BRAND HEADER
       // ----------------------------------------------------
-      doc.rect(0, 0, W, 70).fill('#0F172A');
-      doc.rect(0, 70, W, 4).fill('#FFB703');
-
-      // Brand Title & Tagline
-      doc.fontSize(22).font('Helvetica-Bold').fillColor('#FFB703').text('PAWS NEAR', left, 16);
-      doc.fontSize(9.5).font('Helvetica').fillColor('#CBD5E1').text('OFFICIAL VENDOR APPROVAL CERTIFICATE & APPLICATION RECORD', left, 44);
+      drawBrandHeader(doc, left, 'OFFICIAL VENDOR APPROVAL CERTIFICATE & APPLICATION RECORD');
 
       // Top-right verified chip
       doc.roundedRect(W - 190, 16, 154, 38, 6).fill('#1E293B');
@@ -231,7 +250,7 @@ const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
       const width = 511;
       const vendorId = vendor._id ? vendor._id.toString() : '';
       const applicationId = vendorId ? `APP-VN-${vendorId.slice(-8).toUpperCase()}` : `APP-VN-${Date.now()}`;
-      const issueDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+      const issueDate = formatIstDate();
       const businessTypes = Array.isArray(vendor.businessTypes) && vendor.businessTypes.length
         ? vendor.businessTypes.join(', ')
         : 'N/A';
@@ -256,21 +275,18 @@ const generateVendorApprovalPDFWithCredentials = (vendor, password) => {
         doc.fontSize(10).font('Helvetica-Bold').fillColor('#0F172A').text(title, left + 14, y + 8);
       };
 
-      doc.rect(0, 0, 595.28, 76).fill('#0F172A');
-      doc.rect(0, 76, 595.28, 4).fill('#FFB703');
-      doc.fontSize(24).font('Helvetica-Bold').fillColor('#FFB703').text('PAWS NEAR', left, 17);
-      doc.fontSize(10).font('Helvetica').fillColor('#CBD5E1').text('VENDOR APPROVAL & ONBOARDING DETAILS', left, 48);
+      drawBrandHeader(doc, left, 'VENDOR APPROVAL & ONBOARDING DETAILS');
 
-      doc.roundedRect(396, 17, 157, 42, 8).fill('#1E293B');
-      doc.fontSize(8).font('Helvetica-Bold').fillColor('#94A3B8').text('STATUS', 410, 24);
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#22C55E').text('APPROVED', 410, 38);
+      doc.roundedRect(422, 17, 131, 42, 8).fill('#1E293B');
+      doc.fontSize(8).font('Helvetica-Bold').fillColor('#94A3B8').text('STATUS', 436, 24);
+      doc.fontSize(12).font('Helvetica-Bold').fillColor('#22C55E').text('APPROVED', 436, 38);
 
       let y = 96;
       section('1. Vendor IDs & Portal Credentials', y, 108);
       field('Vendor ID', vendorId || 'N/A', left + 16, y + 36);
       field('Application ID', applicationId, left + 274, y + 36);
       field('Registered Email', vendor.email, left + 16, y + 70);
-      field('Temporary Password', password || 'Sent separately', left + 274, y + 70);
+      field('Account Password', password || 'Set during onboarding', left + 274, y + 70);
 
       y += 120;
       section('2. Store & Owner Information', y, 108);

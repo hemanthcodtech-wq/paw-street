@@ -495,14 +495,14 @@ router.put('/vendors/:id/approve', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Vendor not found' });
     }
 
-    // 1. Auto-generate secure temporary password for vendor
     const crypto = require('crypto');
-    const autoPassword = 'Paw' + crypto.randomBytes(3).toString('hex') + '!2026';
     const normalizedEmail = vendor.email.trim().toLowerCase();
 
-    let user = await User.findOne({ email: normalizedEmail });
-    
+    let user = await User.findOne({ email: normalizedEmail }).select('+password +tempPassword');
+    let pdfPassword = '';
+
     if (!user) {
+      const autoPassword = 'Paw' + crypto.randomBytes(3).toString('hex') + '!2026';
       user = await User.create({
         name: vendor.fullName,
         email: normalizedEmail,
@@ -513,11 +513,26 @@ router.put('/vendors/:id/approve', async (req, res) => {
       });
       vendor.user = user._id;
       await vendor.save();
+      pdfPassword = autoPassword;
     } else {
-      user.password = autoPassword; // User schema pre('save') hashes with bcrypt once
-      user.tempPassword = autoPassword;
-      user.role = 'vendor';
-      await user.save();
+      // Preserve the vendor's chosen onboarding password instead of overwriting it
+      let needsSave = false;
+      if (!user.password) {
+        const autoPassword = 'Paw' + crypto.randomBytes(3).toString('hex') + '!2026';
+        user.password = autoPassword;
+        user.tempPassword = autoPassword;
+        pdfPassword = autoPassword;
+        needsSave = true;
+      } else {
+        pdfPassword = user.tempPassword || 'Set during onboarding (use your chosen password)';
+      }
+      if (user.role !== 'vendor') {
+        user.role = 'vendor';
+        needsSave = true;
+      }
+      if (needsSave) {
+        await user.save();
+      }
       if (!vendor.user) {
         vendor.user = user._id;
         await vendor.save();
@@ -525,7 +540,7 @@ router.put('/vendors/:id/approve', async (req, res) => {
     }
 
     // 2. Generate PDF Certificate & Application Record
-    const pdfBuffer = await generateVendorApprovalPDFWithCredentials(vendor, autoPassword);
+    const pdfBuffer = await generateVendorApprovalPDFWithCredentials(vendor, pdfPassword);
     
     // 3. Upload PDF to Cloudinary
     let pdfUrl = '';
@@ -536,8 +551,8 @@ router.put('/vendors/:id/approve', async (req, res) => {
       console.warn('PDF upload warning:', e.message);
     }
 
-    // 4. Send Welcome Email with password setup link, credentials & attached copy of application form
-    await sendVendorWelcomeEmail(vendor, autoPassword, pdfUrl, pdfBuffer);
+    // 4. Send Welcome Email with attached onboarding & approval PDF
+    await sendVendorWelcomeEmail(vendor, pdfPassword, pdfUrl, pdfBuffer);
 
     res.json({
       success: true,
