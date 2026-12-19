@@ -67,6 +67,28 @@ class PartnerApiService {
     throw new Error(res?.message || 'Invalid or expired OTP code.');
   }
 
+  async forgotPassword(email) {
+    const res = await this.request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email })
+    });
+    if (res && res.success) {
+      return res;
+    }
+    throw new Error(res?.message || 'Could not send password reset OTP.');
+  }
+
+  async resetPassword(email, otp, newPassword) {
+    const res = await this.request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp, newPassword })
+    });
+    if (res && res.success) {
+      return res;
+    }
+    throw new Error(res?.message || 'Could not reset password.');
+  }
+
   async partnerRegister(formData, role = 'vendor') {
     const res = await this.request('/auth/register', {
       method: 'POST',

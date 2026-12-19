@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform, KeyboardAvoidingView, Image } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform, KeyboardAvoidingView, Image, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import * as Location from 'expo-location';
@@ -71,14 +71,85 @@ export default function VendorAuthScreen({ navigation }) {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [forgotVisible, setForgotVisible] = useState(false);
+  const [forgotStep2, setForgotStep2] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [showForgotPass, setShowForgotPass] = useState(false);
+  const [showForgotConfirmPass, setShowForgotConfirmPass] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotCooldown, setForgotCooldown] = useState(0);
 
   useEffect(() => {
-    if (resendCooldown <= 0) return undefined;
+    if (resendCooldown <= 0 && forgotCooldown <= 0) return undefined;
     const timer = setInterval(() => {
       setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+      setForgotCooldown((prev) => (prev > 1 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(timer);
-  }, [resendCooldown]);
+  }, [resendCooldown, forgotCooldown]);
+
+  const openForgotModal = () => {
+    setForgotEmail(email.trim());
+    setForgotStep2(false);
+    setForgotOtp('');
+    setForgotNewPassword('');
+    setForgotConfirmPassword('');
+    setShowForgotPass(false);
+    setShowForgotConfirmPass(false);
+    setForgotCooldown(0);
+    setForgotVisible(true);
+  };
+
+  const handleSendResetOtp = async () => {
+    const trimmed = forgotEmail.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      Alert.alert('Valid Email Required', 'Please enter your registered vendor email address.');
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await partnerApi.forgotPassword(trimmed);
+      setForgotStep2(true);
+      setForgotCooldown(60);
+      Alert.alert('OTP Sent', res.message || `Password reset OTP sent to ${trimmed}.`);
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Could not send reset OTP.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    const trimmedEmail = forgotEmail.trim();
+    const trimmedOtp = forgotOtp.trim();
+    if (!trimmedOtp || trimmedOtp.length < 4) {
+      Alert.alert('OTP Required', 'Please enter the 6-digit OTP sent to your email.');
+      return;
+    }
+    if (!forgotNewPassword || forgotNewPassword.length < 6) {
+      Alert.alert('Weak Password', 'New password must be at least 6 characters long.');
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      Alert.alert('Password Mismatch', 'New Password and Confirm Password do not match.');
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      await partnerApi.resetPassword(trimmedEmail, trimmedOtp, forgotNewPassword);
+      setEmail(trimmedEmail);
+      setPassword('');
+      setForgotVisible(false);
+      Alert.alert('Password Updated', 'Your password has been reset! Please sign in with your new password.');
+    } catch (e) {
+      Alert.alert('Reset Failed', e.message || 'Invalid or expired OTP code.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
 
   const resetVendorEmailVerification = () => {
     setOtpSent(false);
@@ -904,6 +975,16 @@ export default function VendorAuthScreen({ navigation }) {
             </View>
 
             <TouchableOpacity
+              onPress={openForgotModal}
+              style={{ alignSelf: 'flex-end', marginTop: 8 }}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#FB8500' }}>
+                Forgot Password?
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
               style={styles.submitBtnVendor}
               onPress={handleVendorLogin}
               disabled={loading}
@@ -1565,6 +1646,143 @@ export default function VendorAuthScreen({ navigation }) {
       <View style={{ height: 40 }} />
     </ScrollView>
     </KeyboardAvoidingView>
+
+    <Modal visible={forgotVisible} transparent animationType="fade" onRequestClose={() => setForgotVisible(false)}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+        <ScrollView contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Reset Vendor Password</Text>
+              <TouchableOpacity onPress={() => setForgotVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.modalSubtitle}>
+              {forgotStep2
+                ? `Enter the 6-digit OTP sent to ${forgotEmail.trim()} and set your new password.`
+                : 'Enter your registered vendor email address to receive a 6-digit password reset OTP.'}
+            </Text>
+
+            <Text style={styles.label}>Registered Vendor Email *</Text>
+            <View style={styles.inputBox}>
+              <Ionicons name="mail-outline" size={18} color="#64748B" style={{ marginRight: 8 }} />
+              <TextInput
+                style={styles.input}
+                placeholder="Enter registered email"
+                placeholderTextColor="#94A3B8"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                editable={!forgotStep2}
+                value={forgotEmail}
+                onChangeText={setForgotEmail}
+              />
+            </View>
+
+            {!forgotStep2 ? (
+              <TouchableOpacity
+                style={[styles.submitBtnVendor, { marginTop: 16 }, forgotLoading && { opacity: 0.7 }]}
+                onPress={handleSendResetOtp}
+                disabled={forgotLoading}
+              >
+                <Text style={styles.submitBtnText}>
+                  {forgotLoading ? 'Sending OTP...' : 'Send Reset OTP'}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <>
+                <View style={styles.otpFooterRow}>
+                  <Text style={styles.label}>6-Digit OTP *</Text>
+                  <TouchableOpacity onPress={handleSendResetOtp} disabled={forgotCooldown > 0 || forgotLoading}>
+                    <Text style={[styles.otpResendText, forgotCooldown > 0 && { color: '#94A3B8' }]}>
+                      {forgotCooldown > 0 ? `Resend in ${forgotCooldown}s` : 'Resend OTP'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.inputBox}>
+                  <Ionicons name="keypad-outline" size={18} color="#64748B" style={{ marginRight: 8 }} />
+                  <TextInput
+                    style={[styles.input, { fontWeight: '800', letterSpacing: 4 }]}
+                    placeholder="Enter 6-digit OTP"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={forgotOtp}
+                    onChangeText={(val) => setForgotOtp(val.replace(/[^0-9]/g, ''))}
+                  />
+                </View>
+
+                <Text style={styles.label}>New Password *</Text>
+                <View style={styles.inputBox}>
+                  <Ionicons name="lock-closed-outline" size={18} color="#64748B" style={{ marginRight: 8 }} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Min 6 characters"
+                    placeholderTextColor="#94A3B8"
+                    secureTextEntry={!showForgotPass}
+                    value={forgotNewPassword}
+                    onChangeText={setForgotNewPassword}
+                  />
+                  <TouchableOpacity onPress={() => setShowForgotPass(!showForgotPass)}>
+                    <Ionicons name={showForgotPass ? 'eye-off' : 'eye'} size={18} color="#64748B" />
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.label}>Confirm New Password *</Text>
+                <View style={styles.inputBox}>
+                  <Ionicons name="shield-checkmark-outline" size={18} color="#64748B" style={{ marginRight: 8 }} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Re-enter new password"
+                    placeholderTextColor="#94A3B8"
+                    secureTextEntry={!showForgotConfirmPass}
+                    value={forgotConfirmPassword}
+                    onChangeText={setForgotConfirmPassword}
+                  />
+                  <TouchableOpacity onPress={() => setShowForgotConfirmPass(!showForgotConfirmPass)}>
+                    <Ionicons name={showForgotConfirmPass ? 'eye-off' : 'eye'} size={18} color="#64748B" />
+                  </TouchableOpacity>
+                </View>
+
+                {!!forgotConfirmPassword && (
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: '700',
+                      marginTop: 6,
+                      color: forgotNewPassword === forgotConfirmPassword ? '#059669' : '#DC2626',
+                    }}
+                  >
+                    {forgotNewPassword === forgotConfirmPassword ? 'Passwords match ✓' : 'Passwords do not match'}
+                  </Text>
+                )}
+
+                <TouchableOpacity
+                  style={[styles.submitBtnVendor, { marginTop: 16 }, forgotLoading && { opacity: 0.7 }]}
+                  onPress={handleResetPassword}
+                  disabled={forgotLoading}
+                >
+                  <Text style={styles.submitBtnText}>
+                    {forgotLoading ? 'Resetting...' : 'Reset Password'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setForgotStep2(false);
+                    setForgotOtp('');
+                  }}
+                  style={{ alignItems: 'center', marginTop: 12 }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#64748B' }}>
+                    Change Email Address
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
     </SafeScreen>
   );
 }
@@ -1977,6 +2195,40 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: '#D97706',
     fontWeight: '800',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 17,
+    marginBottom: 12,
   },
 });
 

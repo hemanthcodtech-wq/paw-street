@@ -1195,11 +1195,16 @@ router.post('/forgot-password', async (req, res) => {
 
     // Send email using Nodemailer
     const emailResult = await sendOtpEmail(user.email, otpCode, 'Password Reset');
+    if (emailResult?.status === 'failed') {
+      return res.status(500).json({
+        success: false,
+        message: 'Could not send password reset email right now. Please try again.'
+      });
+    }
 
     res.json({
       success: true,
       message: `Password reset passcode sent to ${user.email}`,
-      otpPreviewInDev: otpCode, // For smooth testing
       emailStatus: emailResult?.status || 'sent'
     });
   } catch (error) {
