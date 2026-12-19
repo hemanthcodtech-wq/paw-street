@@ -21,6 +21,7 @@ import {
   prefetchImageUrls,
   transformProductsPayload,
   extractProductCategories,
+  sortProductsNearestFirst,
 } from '../utils/mediaPreloader';
 
 export default function HomeScreen({ navigation }) {
@@ -195,6 +196,14 @@ export default function HomeScreen({ navigation }) {
   ].filter((row) => row.length > 0);
 
   const essentialCardWidth = Math.floor((bannerWidth - 10) / 2);
+
+  const trendingNearYouList = sortProductsNearestFirst(
+    filteredProducts.filter((p) => {
+      const c = String(p.category || '').toLowerCase();
+      return !c.includes('pets for sale') && !c.includes('pet-sale');
+    }),
+    selectedLocation
+  ).slice(0, 6);
 
   const popularEssentialsList = filteredProducts
     .filter((p) => {
@@ -618,6 +627,89 @@ export default function HomeScreen({ navigation }) {
           ))}
         </View>
       </View>
+
+      {/* Trending Near You (3 items per row x 2 rows = 6 nearest store products) */}
+      {trendingNearYouList.length > 0 && (
+        <View style={[styles.productsSection, { marginTop: 18 }]}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Trending Near You</Text>
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate('CatalogTab', {
+                  categoryFilter: 'All',
+                  sortBy: 'nearest',
+                  navTs: Date.now(),
+                })
+              }
+            >
+              <Text style={styles.seeAllText}>View All →</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.trendingGrid}>
+            {trendingNearYouList.map((prod) => (
+              <TouchableOpacity
+                key={`trending-${prod.id}`}
+                style={styles.trendingCard}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('ProductDetail', { product: prod })}
+              >
+                {Number.isFinite(prod._distanceKm) && prod._distanceKm < 200 && (
+                  <View style={styles.trendingDistPill}>
+                    <Text style={styles.trendingDistText} numberOfLines={1}>
+                      {prod._distanceKm < 1
+                        ? `${Math.max(100, Math.round(prod._distanceKm * 1000))}m`
+                        : `${prod._distanceKm.toFixed(1)} km`}
+                    </Text>
+                  </View>
+                )}
+
+                {prod.image ? (
+                  <Image source={{ uri: prod.image }} style={styles.trendingImg} fadeDuration={0} />
+                ) : (
+                  <View style={[styles.trendingImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
+                    <Ionicons name="cube-outline" size={24} color="#CBD5E1" />
+                  </View>
+                )}
+
+                <Text style={styles.trendingStore} numberOfLines={1}>
+                  {prod.storeName || prod.brand}
+                </Text>
+                <Text style={styles.trendingName} numberOfLines={2}>
+                  {prod.name}
+                </Text>
+
+                <View style={styles.trendingFooter}>
+                  <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
+                    <Text style={styles.trendingPrice} numberOfLines={1}>
+                      ₹{prod.price}
+                    </Text>
+                    {Number(prod.originalPrice || prod.mrp || 0) > Number(prod.price) && (
+                      <Text style={styles.oldPrice} numberOfLines={1}>
+                        ₹{Number(prod.originalPrice || prod.mrp)}
+                      </Text>
+                    )}
+                  </View>
+                  <AnimatedAddButton
+                    variant="compact"
+                    label="ADD"
+                    addedLabel="✓"
+                    style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 }}
+                    textStyle={{ fontSize: 10, fontWeight: '900' }}
+                    onPress={() => {
+                      if (Array.isArray(prod.variants) && prod.variants.length > 0) {
+                        navigation.navigate('ProductDetail', { product: prod });
+                        return;
+                      }
+                      addToCart(prod);
+                    }}
+                  />
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
 
       {/* Popular Pet Essentials (Vendor-marked products, newest first, up to 5 horizontal rows of 2+ visible) */}
       {popularEssentialRows.length > 0 && (
@@ -1287,6 +1379,72 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     borderRadius: 4,
     overflow: 'hidden',
+  },
+  trendingGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+  },
+  trendingCard: {
+    width: '31.6%',
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    justifyContent: 'space-between',
+    position: 'relative',
+  },
+  trendingDistPill: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    zIndex: 2,
+  },
+  trendingDistText: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  trendingImg: {
+    width: '100%',
+    height: 78,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    resizeMode: 'contain',
+    marginBottom: 6,
+  },
+  trendingStore: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+  },
+  trendingName: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    lineHeight: 14,
+    minHeight: 28,
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  trendingFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  trendingPrice: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: colors.textPrimary,
   },
   addCartBtn: {
     backgroundColor: '#FFF8E7',

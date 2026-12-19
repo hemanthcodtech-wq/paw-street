@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, TextInput, M
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { PET_CATEGORIES } from '../data/mockData';
+import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
@@ -15,6 +16,7 @@ import {
   saveWarmCatalog,
   prefetchImageUrls,
   transformProductsPayload,
+  getProductDistanceKm,
 } from '../utils/mediaPreloader';
 
 const API_URL = 'https://pawsnear.com/api';
@@ -43,6 +45,7 @@ function getPetTypeIcon(idOrName) {
 }
 
 export default function CatalogScreen({ navigation, route }) {
+  const { selectedLocation } = useAuth();
   const { cartItems, addToCart, updateQuantity, totalItemCount, subtotal, lastAddedAt } = useCart();
   const [shopTab, setShopTab] = useState(() => {
     const cf = String(route?.params?.categoryFilter || '').toLowerCase();
@@ -54,7 +57,7 @@ export default function CatalogScreen({ navigation, route }) {
     if (!cf || cf.toLowerCase().includes('pets for sale') || cf.toLowerCase().includes('pet-sale')) return 'All';
     return cf;
   });
-  const [sortBy, setSortBy] = useState('popular'); // 'popular' | 'price_asc' | 'price_desc'
+  const [sortBy, setSortBy] = useState(() => route?.params?.sortBy || 'popular'); // 'popular' | 'nearest' | 'price_asc' | 'price_desc'
   const [searchQuery, setSearchQuery] = useState(() => String(route?.params?.searchQuery || ''));
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
@@ -73,6 +76,11 @@ export default function CatalogScreen({ navigation, route }) {
     const sname = route?.params?.storeName;
     const cf = route?.params?.categoryFilter;
     const sq = route?.params?.searchQuery;
+    const sb = route?.params?.sortBy;
+
+    if (sb) {
+      setSortBy(sb);
+    }
 
     if (sq !== undefined) {
       setSearchQuery(String(sq || ''));
@@ -101,7 +109,7 @@ export default function CatalogScreen({ navigation, route }) {
         setSelectedCategory(cf);
       }
     }
-  }, [route?.params?.categoryFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.searchQuery, route?.params?.navTs]);
+  }, [route?.params?.categoryFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.searchQuery, route?.params?.sortBy, route?.params?.navTs]);
 
   useEffect(() => {
     AsyncStorage.getItem('paw_catalog_cache')
@@ -256,16 +264,36 @@ export default function CatalogScreen({ navigation, route }) {
       );
     })
     .sort((a, b) => {
+      if (sortBy === 'nearest') {
+        const dA = getProductDistanceKm(a, selectedLocation);
+        const dB = getProductDistanceKm(b, selectedLocation);
+        if (dA !== dB) return dA - dB;
+      }
       if (sortBy === 'price_asc') return Number(a.price || 0) - Number(b.price || 0);
       if (sortBy === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);
       return 0;
     });
 
   const cycleSort = () => {
-    setSortBy((prev) => (prev === 'popular' ? 'price_asc' : prev === 'price_asc' ? 'price_desc' : 'popular'));
+    setSortBy((prev) =>
+      prev === 'popular'
+        ? 'nearest'
+        : prev === 'nearest'
+        ? 'price_asc'
+        : prev === 'price_asc'
+        ? 'price_desc'
+        : 'popular'
+    );
   };
 
-  const sortLabel = sortBy === 'price_asc' ? 'Low-High' : sortBy === 'price_desc' ? 'High-Low' : 'Sort';
+  const sortLabel =
+    sortBy === 'nearest'
+      ? 'Nearest'
+      : sortBy === 'price_asc'
+      ? 'Low-High'
+      : sortBy === 'price_desc'
+      ? 'High-Low'
+      : 'Sort';
   const activePetObj = petCategories.find((p) => p.id === selectedPet);
   const rightHeading =
     shopTab === 'pets'
