@@ -90,10 +90,10 @@ export default function PetSaleSubscriptionScreen({ navigation, route }) {
   };
 
   return (
-    <SafeScreen style={styles.container} edges={['top', 'bottom']}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
-          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+          <Ionicons name="arrow-back" size={22} color="#18242B" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle} numberOfLines={1}>Pet-for-Sale Subscription</Text>
@@ -255,27 +255,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: '#FFB703',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 17,
     fontWeight: '900',
-    color: '#0F172A',
+    color: '#18242B',
   },
   headerSub: {
     fontSize: 12,
-    color: '#64748B',
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 1,
   },
   scrollBody: {

@@ -220,9 +220,10 @@ export default function AppNavigator() {
           options={{
             headerShown: true,
             title: 'Order Checkout',
-            headerStyle: { backgroundColor: '#FFF' },
-            headerTintColor: colors.textPrimary,
-            headerTitleStyle: { fontWeight: '800' }
+            headerStyle: { backgroundColor: colors.headerBg },
+            headerTintColor: colors.headerText,
+            headerTitleStyle: { fontWeight: '900', color: colors.headerText },
+            headerShadowVisible: false,
           }}
         />
         <Stack.Screen name="OrderSuccess" component={OrderSuccessScreen} />
@@ -232,9 +233,10 @@ export default function AppNavigator() {
           options={{
             headerShown: true,
             title: 'Live Order Tracker',
-            headerStyle: { backgroundColor: '#FFF' },
-            headerTintColor: colors.textPrimary,
-            headerTitleStyle: { fontWeight: '800' }
+            headerStyle: { backgroundColor: colors.headerBg },
+            headerTintColor: colors.headerText,
+            headerTitleStyle: { fontWeight: '900', color: colors.headerText },
+            headerShadowVisible: false,
           }}
         />
         <Stack.Screen
@@ -243,9 +245,10 @@ export default function AppNavigator() {
           options={{
             headerShown: true,
             title: 'Cancel & Refund Order',
-            headerStyle: { backgroundColor: '#FFF' },
-            headerTintColor: colors.textPrimary,
-            headerTitleStyle: { fontWeight: '800' }
+            headerStyle: { backgroundColor: colors.headerBg },
+            headerTintColor: colors.headerText,
+            headerTitleStyle: { fontWeight: '900', color: colors.headerText },
+            headerShadowVisible: false,
           }}
         />
         <Stack.Screen name="ChatBot" component={ChatBotScreen} />

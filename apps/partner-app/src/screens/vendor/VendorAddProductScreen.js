@@ -913,10 +913,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
         : 'Post Product to Store';
 
   return (
-    <SafeScreen style={styles.container} edges={['top', 'bottom']}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={22} color="#111827" />
+          <Ionicons name="arrow-back" size={22} color="#18242B" />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {headerTitle}
@@ -2042,22 +2042,25 @@ export default function VendorAddProductScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: '#FFB703',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2065,11 +2068,13 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(220,38,38,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: '#111827', marginHorizontal: 8 },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '900', color: '#18242B', marginHorizontal: 8 },
   scrollBody: { padding: 18, paddingBottom: 140 },
   label: { fontSize: 13, fontWeight: '700', color: '#374151', marginBottom: 6, marginTop: 12 },
   input: {

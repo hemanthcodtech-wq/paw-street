@@ -465,12 +465,12 @@ export default function ServiceDetailScreen({ navigation, route }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background} edges={['top']}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg} edges={['top']}>
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={20} color="#0F172A" />
+            <Ionicons name="arrow-back" size={20} color="#18242B" />
           </TouchableOpacity>
           <Text style={styles.headerTitle} numberOfLines={1}>
             Service Details
@@ -943,22 +943,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 16.5, fontWeight: '900', color: '#0F172A' },
+  headerTitle: { fontSize: 17, fontWeight: '900', color: colors.headerText },
   scrollBody: { paddingBottom: 110 },
   heroImg: { width: '100%', height: 240, resizeMode: 'contain', backgroundColor: '#FFFFFF' },
   heroFallback: { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },

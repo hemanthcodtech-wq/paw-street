@@ -61,10 +61,10 @@ export default function LegalScreen({ route, navigation }) {
   }, [type]);
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
           {type === 'terms' ? 'Terms & Conditions' : type === 'refund' ? 'Refund Policy' : 'Privacy Policy'}
@@ -92,19 +92,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     gap: 12,
   },
   backBtn: {
-    padding: 4,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(24,36,43,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   scroll: {
     padding: 16,

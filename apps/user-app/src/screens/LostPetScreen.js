@@ -363,10 +363,10 @@ export default function LostPetScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen style={styles.container} edges={['top', 'bottom']}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color="#0F172A" />
+          <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>🚨 Lost Pet Alert</Text>
@@ -621,10 +621,10 @@ export default function LostPetScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A' },
-  headerSub: { fontSize: 12, color: '#64748B', fontWeight: '600' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 14, backgroundColor: '#FFB703', borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(24,36,43,0.12)', alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 17, fontWeight: '900', color: '#18242B' },
+  headerSub: { fontSize: 12, color: '#1F2937', fontWeight: '600' },
   tabRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   tabBtn: { flex: 1, paddingVertical: 11, borderRadius: 12, backgroundColor: '#F1F5F9', alignItems: 'center' },
   tabBtnActive: { backgroundColor: '#0F172A' },

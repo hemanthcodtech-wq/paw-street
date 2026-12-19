@@ -307,14 +307,14 @@ export default function ServiceCategoryScreen({ navigation, route }) {
   const isBoarding = lowerCat.includes('board') || lowerCat.includes('hostel');
 
   return (
-    <SafeScreen style={styles.container} edges={['top', 'bottom']}>
+    <SafeScreen style={styles.container} backgroundColor={colors.background} topColor={colors.headerBg} edges={['top', 'bottom']}>
       {/* Top Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color="#0F172A" />
+          <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
-        <View style={[styles.headerIcon, { backgroundColor: theme.accentBg }]}>
-          <Ionicons name={theme.icon} size={18} color={theme.accent} />
+        <View style={styles.headerIcon}>
+          <Ionicons name={theme.icon} size={18} color={colors.headerBg} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle} numberOfLines={1}>
@@ -501,17 +501,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingTop: 10,
-    paddingBottom: 10,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     gap: 10,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -519,17 +521,19 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
+    backgroundColor: '#18242B',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: '#0F172A',
+    color: colors.headerText,
   },
   headerSub: {
     fontSize: 11,
-    color: '#64748B',
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 1,
   },
   searchWrap: {

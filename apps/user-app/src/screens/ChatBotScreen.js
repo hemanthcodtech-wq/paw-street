@@ -254,12 +254,12 @@ export default function ChatBotScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor="#FFFFFF" edges={['top', 'bottom']}>
+    <SafeScreen backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Ionicons name="chevron-back" size={24} color="#0F172A" />
+            <Ionicons name="chevron-back" size={22} color="#18242B" />
           </TouchableOpacity>
           <View style={styles.headerTitleGroup}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -374,26 +374,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: '#FFB703',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     gap: 10,
   },
-  backBtn: { padding: 4 },
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(24,36,43,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitleGroup: { flex: 1 },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
-  onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#10B981' },
-  ticketText: { fontSize: 12, color: '#94A3B8', fontWeight: '600', marginTop: 1 },
+  headerTitle: { fontSize: 16.5, fontWeight: '900', color: '#18242B' },
+  onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' },
+  ticketText: { fontSize: 12, color: '#1F2937', fontWeight: '600', marginTop: 1 },
   headerActionBtn: {
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#18242B',
   },
-  headerActionText: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
+  headerActionText: { fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' },
   messagesList: { padding: 16, paddingBottom: 36 },
   dateBanner: { alignItems: 'center', marginBottom: 14 },
   dateBannerText: { fontSize: 12, fontWeight: '600', color: '#64748B' },

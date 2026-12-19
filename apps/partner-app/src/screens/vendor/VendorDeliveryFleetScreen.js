@@ -232,39 +232,40 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
+      <View style={styles.headerRow}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {navigation?.canGoBack?.() && (
+            <TouchableOpacity onPress={() => navigation.goBack()} style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(24,36,43,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="arrow-back" size={20} color="#18242B" />
+            </TouchableOpacity>
+          )}
+          <View>
+            <Text style={styles.title}>Delivery Fleet</Text>
+            <Text style={styles.subtitle}>{fleet.length} partner{fleet.length === 1 ? '' : 's'} in your store</Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          style={styles.addBtn}
+          onPress={() => {
+            setFleetName('');
+            setFleetPhone('');
+            setFleetEmail('');
+            setFleetPassword('');
+            setFleetConfirmPassword('');
+            setAddVisible(true);
+          }}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={18} color={colors.headerBg} />
+          <Text style={styles.addBtnText}>Add Fleet</Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchFleet(); }} />}
       >
-        <View style={styles.headerRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            {navigation?.canGoBack?.() && (
-              <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 6, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.surfaceBorder }}>
-                <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
-              </TouchableOpacity>
-            )}
-            <View>
-              <Text style={styles.title}>Delivery Fleet</Text>
-              <Text style={styles.subtitle}>{fleet.length} partner{fleet.length === 1 ? '' : 's'} in your store</Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => {
-              setFleetName('');
-              setFleetPhone('');
-              setFleetEmail('');
-              setFleetPassword('');
-              setFleetConfirmPassword('');
-              setAddVisible(true);
-            }}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="add" size={18} color="#FFF" />
-            <Text style={styles.addBtnText}>Add Fleet</Text>
-          </TouchableOpacity>
-        </View>
 
         {loading ? (
           <ActivityIndicator size="large" color={colors.vendor} style={{ marginTop: 40 }} />
@@ -363,10 +364,20 @@ export default function VendorDeliveryFleetScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 120 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  title: { fontSize: 22, fontWeight: '900', color: colors.textPrimary },
-  subtitle: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.vendor, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.headerBg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  title: { fontSize: 21, fontWeight: '900', color: colors.headerText },
+  subtitle: { fontSize: 12, fontWeight: '600', color: '#1F2937', marginTop: 2 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#18242B', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12 },
   addBtnText: { color: '#FFF', fontWeight: '800', fontSize: 13 },
   emptyCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: colors.surfaceBorder, marginTop: 12 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginTop: 10 },

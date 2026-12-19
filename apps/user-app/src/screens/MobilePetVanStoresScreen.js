@@ -94,10 +94,10 @@ export default function MobilePetVanStoresScreen({ navigation }) {
   }, [fetchStores]);
 
   return (
-    <SafeScreen style={styles.container} edges={['top', 'bottom']}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color="#0F172A" />
+          <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>🚐 Mobile Pet Van Stores</Text>
@@ -178,23 +178,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: '#FFB703',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A' },
-  headerSub: { fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 1 },
+  headerTitle: { fontSize: 17, fontWeight: '900', color: '#18242B' },
+  headerSub: { fontSize: 12, color: '#1F2937', fontWeight: '600', marginTop: 1 },
   list: { padding: 16, paddingBottom: 36 },
   emptyBox: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 12 },

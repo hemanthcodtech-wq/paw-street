@@ -200,17 +200,17 @@ export default function StoreDetailScreen({ navigation, route }) {
   const isOpen = storeInfo?.isOnline !== false;
 
   return (
-    <SafeScreen backgroundColor={colors.background} edges={['top', 'bottom']}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg} edges={['top', 'bottom']}>
       {/* Sticky Top Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color="#0F172A" />
+          <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <Text style={styles.headerTitle} numberOfLines={1}>{storeInfo?.name || storeName}</Text>
             {storeInfo?.verified !== false && (
-              <Ionicons name="checkmark-circle" size={16} color="#0284C7" />
+              <Ionicons name="checkmark-circle" size={16} color="#18242B" />
             )}
           </View>
           <Text style={styles.headerSub} numberOfLines={1}>
@@ -218,7 +218,7 @@ export default function StoreDetailScreen({ navigation, route }) {
           </Text>
         </View>
         <TouchableOpacity style={styles.cartBtn} onPress={() => navigation.navigate('MainTabs', { screen: 'CartTab' })}>
-          <Ionicons name="bag-handle-outline" size={20} color="#0F172A" />
+          <Ionicons name="bag-handle-outline" size={20} color="#18242B" />
           {totalItemCount > 0 && (
             <View style={{
               position: 'absolute',
@@ -505,30 +505,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A', flexShrink: 1 },
-  headerSub: { fontSize: 12, color: '#64748B', marginTop: 1 },
+  headerTitle: { fontSize: 17, fontWeight: '900', color: colors.headerText, flexShrink: 1 },
+  headerSub: { fontSize: 12, fontWeight: '600', color: '#1F2937', marginTop: 1 },
   cartBtn: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },

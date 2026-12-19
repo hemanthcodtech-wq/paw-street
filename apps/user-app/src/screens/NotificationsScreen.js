@@ -166,7 +166,7 @@ export default function NotificationsScreen({ navigation }) {
   }, [loadAndMarkRead]);
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
@@ -179,7 +179,7 @@ export default function NotificationsScreen({ navigation }) {
           }}
           activeOpacity={0.8}
         >
-          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+          <Ionicons name="arrow-back" size={22} color="#18242B" />
         </TouchableOpacity>
 
         <View style={styles.headerTitleCol}>
@@ -258,18 +258,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -281,11 +282,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 19,
     fontWeight: '900',
-    color: '#0F172A',
+    color: colors.headerText,
   },
   headerSub: {
     fontSize: 11.5,
-    color: '#64748B',
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 1,
   },
   clearAllBtn: {

@@ -175,7 +175,7 @@ export default function PartnerNotificationsScreen({ navigation }) {
   const fallbackTab = isDelivery ? 'DutyTab' : 'VendorHomeTab';
 
   return (
-    <SafeScreen backgroundColor={colors.background}>
+    <SafeScreen backgroundColor={colors.background} topColor={colors.headerBg}>
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
@@ -188,7 +188,7 @@ export default function PartnerNotificationsScreen({ navigation }) {
           }}
           activeOpacity={0.8}
         >
-          <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={22} color="#18242B" />
         </TouchableOpacity>
 
         <View style={styles.headerTitleCol}>
@@ -270,18 +270,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceBorder,
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: colors.background,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: colors.surfaceBorder,
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -293,11 +294,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 19,
     fontWeight: '900',
-    color: colors.textPrimary,
+    color: colors.headerText,
   },
   headerSub: {
     fontSize: 11.5,
-    color: colors.textSecondary,
+    fontWeight: '600',
+    color: '#1F2937',
     marginTop: 1,
   },
   clearAllBtn: {

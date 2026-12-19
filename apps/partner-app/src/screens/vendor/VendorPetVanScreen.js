@@ -258,10 +258,10 @@ export default function VendorPetVanScreen({ navigation }) {
   };
 
   return (
-    <SafeScreen style={styles.container} edges={['top', 'bottom']}>
+    <SafeScreen style={styles.container} backgroundColor="#FFFFFF" topColor="#FFB703" edges={['top', 'bottom']}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color="#111827" />
+          <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Mobile Pet Van Services</Text>
         <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
@@ -541,28 +541,31 @@ export default function VendorPetVanScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: '#FFB703',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '800', color: '#111827' },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '900', color: '#18242B' },
   saveBtn: {
-    backgroundColor: '#F59E0B',
+    backgroundColor: '#18242B',
     paddingHorizontal: 16,
     paddingVertical: 9,
     borderRadius: 10,

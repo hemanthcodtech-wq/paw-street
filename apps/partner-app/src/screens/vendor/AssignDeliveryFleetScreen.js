@@ -136,11 +136,11 @@ export default function AssignDeliveryFleetScreen({ route, navigation }) {
       : order?.appointment?.scheduledSlot) || '';
 
   return (
-    <SafeScreen backgroundColor="#FFFFFF" edges={['top', 'bottom']}>
+    <SafeScreen backgroundColor="#FFFFFF" topColor={colors.headerBg} edges={['top', 'bottom']}>
       {/* Full-Page Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
-          <Ionicons name="arrow-back" size={20} color="#0F172A" />
+          <Ionicons name="arrow-back" size={20} color="#18242B" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle} numberOfLines={1}>
@@ -288,28 +288,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: colors.headerBg,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(24,36,43,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: '#0F172A',
+    color: colors.headerText,
   },
   headerSub: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#B45309',
+    color: '#1F2937',
     marginTop: 2,
   },
   scheduleStrip: {
