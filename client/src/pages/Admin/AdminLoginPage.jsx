@@ -200,7 +200,7 @@ export default function AdminLoginPage() {
             </span>
           </div>
           <h1 className="font-heading font-black text-2xl sm:text-3xl text-slate-900 tracking-tight">
-            PAW NEAR Administration
+            PAWS NEAR Administration
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 max-w-xs mx-auto">
             Authorized portal for vendor governance, revenue controls, dynamic CMS & support operations.
@@ -282,16 +282,6 @@ export default function AdminLoginPage() {
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input type="checkbox" defaultChecked className="rounded border-slate-300 text-amber-500 focus:ring-0" />
-                    <span>Keep session active</span>
-                  </label>
-                  <span className="text-amber-600 font-bold hover:underline cursor-pointer">
-                    2FA Hardware Key
-                  </span>
                 </div>
 
                 <button
@@ -513,7 +503,7 @@ export default function AdminLoginPage() {
         {/* Security badge */}
         <div className="text-center text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
           <Lock className="w-3.5 h-3.5 text-slate-400" />
-          <span>PAW NEAR Enterprise Security • 256-Bit SSL Encrypted</span>
+          <span>PAWS NEAR Enterprise Security • 256-Bit SSL Encrypted</span>
         </div>
 
       </div>
