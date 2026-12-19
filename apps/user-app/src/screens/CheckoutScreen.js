@@ -14,7 +14,8 @@ import { reverseGeocodeCoords, getFreshDeviceCoords } from '../services/geocodin
 
 export default function CheckoutScreen({ navigation }) {
   const insets = useSafeAreaInsets();
-  const { kbBottom, onContainerLayout } = useKeyboardInset(true);
+  const containerRef = useRef(null);
+  const { kbBottom, onContainerLayout } = useKeyboardInset(true, containerRef);
   const {
     cartItems,
     subtotal,
@@ -244,7 +245,7 @@ export default function CheckoutScreen({ navigation }) {
   };
 
   return (
-    <View onLayout={onContainerLayout} style={[styles.container, { paddingBottom: kbBottom }]}>
+    <View ref={containerRef} collapsable={false} onLayout={onContainerLayout} style={[styles.container, { paddingBottom: kbBottom }]}>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, { paddingBottom: 110 + Math.max(insets.bottom, 12) }]}>
         {/* Delivery Address Card */}
         <View style={styles.card}>

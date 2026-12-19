@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -21,7 +21,8 @@ import { colors } from '../theme/colors';
 
 export default function CancelOrderScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
-  const { kbBottom, onContainerLayout } = useKeyboardInset(true);
+  const containerRef = useRef(null);
+  const { kbBottom, onContainerLayout } = useKeyboardInset(true, containerRef);
   const { user } = useAuth();
   const { cancelOrder, submitRefundCancel } = useOrder();
 
@@ -190,7 +191,7 @@ export default function CancelOrderScreen({ route, navigation }) {
   };
 
   return (
-    <View onLayout={onContainerLayout} style={[styles.root, { paddingBottom: kbBottom }]}>
+    <View ref={containerRef} collapsable={false} onLayout={onContainerLayout} style={[styles.root, { paddingBottom: kbBottom }]}>
       <ScrollView
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"

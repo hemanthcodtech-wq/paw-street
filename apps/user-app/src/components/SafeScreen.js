@@ -1,26 +1,49 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Platform, StatusBar as RNStatusBar, Keyboard } from 'react-native';
+import { View, Platform, StatusBar as RNStatusBar, Keyboard, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export function useKeyboardInset(enabled = true) {
+export function useKeyboardInset(enabled = true, containerRef = null) {
   const insets = useSafeAreaInsets();
   const [kbBottom, setKbBottom] = useState(0);
   const maxHeightRef = useRef(0);
   const currentHeightRef = useRef(0);
-  const kbHeightRef = useRef(0);
+  const kbMetricsRef = useRef({ height: 0, screenY: 0 });
 
-  const recomputePadding = (kbHeight, curHeight) => {
+  const recomputePadding = (kbHeight, screenY, curHeight) => {
     if (!enabled || Platform.OS === 'web' || kbHeight <= 0) {
       setKbBottom(0);
       return;
     }
+
     const baseHeight = maxHeightRef.current;
-    // Only apply manual bottom padding if OS did not already shrink the window (adjustPan / edge-to-edge)
-    const osAlreadyResized = baseHeight > 0 && curHeight > 0 && (baseHeight - curHeight) >= kbHeight * 0.55;
+    const osAlreadyResized =
+      baseHeight > 0 && curHeight > 0 && baseHeight - curHeight >= kbHeight * 0.55;
+
+    if (
+      containerRef?.current &&
+      typeof containerRef.current.measureInWindow === 'function'
+    ) {
+      containerRef.current.measureInWindow((_x, y, _w, h) => {
+        if (h > 0 && screenY > 0) {
+          const overlap = Math.max(0, Math.round(y + h - screenY));
+          setKbBottom(overlap);
+          return;
+        }
+        const winH = Dimensions.get('window').height;
+        const bottomChrome = baseHeight > 0 ? Math.max(0, winH - baseHeight) : 0;
+        if (osAlreadyResized) {
+          setKbBottom(0);
+        } else {
+          setKbBottom(Math.max(0, Math.round(kbHeight - bottomChrome)));
+        }
+      });
+      return;
+    }
+
     if (osAlreadyResized) {
       setKbBottom(0);
     } else {
-      setKbBottom(kbHeight + Math.max(insets.bottom, 16) + 12);
+      setKbBottom(Math.max(0, Math.round(kbHeight)));
     }
   };
 
@@ -31,11 +54,12 @@ export function useKeyboardInset(enabled = true) {
 
     const showSub = Keyboard.addListener(showEvent, (e) => {
       const h = Number(e?.endCoordinates?.height || 0);
-      kbHeightRef.current = h;
-      recomputePadding(h, currentHeightRef.current);
+      const screenY = Number(e?.endCoordinates?.screenY || 0);
+      kbMetricsRef.current = { height: h, screenY };
+      recomputePadding(h, screenY, currentHeightRef.current);
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
-      kbHeightRef.current = 0;
+      kbMetricsRef.current = { height: 0, screenY: 0 };
       setKbBottom(0);
     });
 
@@ -49,20 +73,32 @@ export function useKeyboardInset(enabled = true) {
     const h = Number(e?.nativeEvent?.layout?.height || 0);
     if (h <= 0) return;
     currentHeightRef.current = h;
-    if (kbHeightRef.current === 0 && h > maxHeightRef.current) {
+    if (kbMetricsRef.current.height === 0 && h > maxHeightRef.current) {
       maxHeightRef.current = h;
     }
-    if (kbHeightRef.current > 0) {
-      recomputePadding(kbHeightRef.current, h);
+    if (kbMetricsRef.current.height > 0) {
+      recomputePadding(
+        kbMetricsRef.current.height,
+        kbMetricsRef.current.screenY,
+        h
+      );
     }
   };
 
   return { kbBottom, onContainerLayout };
 }
 
-export default function SafeScreen({ children, style, backgroundColor, topColor, rawTop = false, keyboardAware = true }) {
+export default function SafeScreen({
+  children,
+  style,
+  backgroundColor,
+  topColor,
+  rawTop = false,
+  keyboardAware = true,
+}) {
   const insets = useSafeAreaInsets();
-  const { kbBottom, onContainerLayout } = useKeyboardInset(keyboardAware);
+  const containerRef = useRef(null);
+  const { kbBottom, onContainerLayout } = useKeyboardInset(keyboardAware, containerRef);
   const top = Platform.OS === 'web'
     ? 0
     : Math.max(insets.top, Platform.OS === 'android' ? ((RNStatusBar.currentHeight || 28) + 6) : 0);
@@ -70,6 +106,8 @@ export default function SafeScreen({ children, style, backgroundColor, topColor,
   if (rawTop) {
     return (
       <View
+        ref={containerRef}
+        collapsable={false}
         onLayout={onContainerLayout}
         style={[{ flex: 1, paddingBottom: kbBottom }, backgroundColor ? { backgroundColor } : null, style]}
       >
@@ -81,6 +119,8 @@ export default function SafeScreen({ children, style, backgroundColor, topColor,
   if (topColor) {
     return (
       <View
+        ref={containerRef}
+        collapsable={false}
         onLayout={onContainerLayout}
         style={[{ flex: 1, paddingBottom: kbBottom }, backgroundColor ? { backgroundColor } : null, style]}
       >
@@ -94,6 +134,8 @@ export default function SafeScreen({ children, style, backgroundColor, topColor,
 
   return (
     <View
+      ref={containerRef}
+      collapsable={false}
       onLayout={onContainerLayout}
       style={[{ flex: 1, paddingTop: top, paddingBottom: kbBottom }, backgroundColor ? { backgroundColor } : null, style]}
     >

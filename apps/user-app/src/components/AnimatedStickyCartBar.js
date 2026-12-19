@@ -222,7 +222,7 @@ export default function AnimatedStickyCartBar({
             {totalItemCount} item{totalItemCount > 1 ? 's' : ''} added
           </Animated.Text>
           <Text style={styles.amtText} numberOfLines={1}>
-            Product Amount: ₹{subtotal}
+            Total: ₹{subtotal}
           </Text>
         </View>
       </View>
