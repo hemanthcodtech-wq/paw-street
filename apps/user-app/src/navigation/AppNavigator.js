@@ -82,7 +82,7 @@ function CustomBottomTabBar({ state, descriptors, navigation }) {
           else if (route.name === 'CartTab') iconName = isFocused ? 'bag-handle' : 'bag-handle-outline';
           else if (route.name === 'AccountTab') iconName = isFocused ? 'person' : 'person-outline';
 
-          const color = isFocused ? colors.primaryDark : colors.textSecondary;
+          const color = isFocused ? colors.tabBarActive : colors.tabBarInactive;
 
           return (
             <TouchableOpacity
@@ -266,9 +266,9 @@ export default function AppNavigator() {
 
 const styles = StyleSheet.create({
   customTabBarContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.tabBarBg,
     borderTopWidth: 1,
-    borderTopColor: colors.borderLight,
+    borderTopColor: colors.tabBarBorder,
   },
   customTabBar: {
     flexDirection: 'row',
@@ -297,9 +297,11 @@ const styles = StyleSheet.create({
     top: -4,
     right: -8,
     backgroundColor: colors.primaryDark,
-    borderRadius: 8,
-    minWidth: 16,
-    height: 16,
+    borderWidth: 1.5,
+    borderColor: colors.tabBarBg,
+    borderRadius: 9,
+    minWidth: 17,
+    height: 17,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,

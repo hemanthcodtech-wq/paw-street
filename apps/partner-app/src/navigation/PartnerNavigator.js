@@ -74,7 +74,7 @@ function CustomPartnerTabBar({ state, descriptors, navigation, activeThemeColor 
           else if (route.name === 'EarningsTab' || route.name === 'WalletTab') iconName = isFocused ? 'wallet' : 'wallet-outline';
           else if (route.name === 'VendorProfileTab' || route.name === 'RiderProfileTab') iconName = isFocused ? 'person' : 'person-outline';
 
-          const color = isFocused ? activeThemeColor : colors.textSecondary;
+          const color = isFocused ? activeThemeColor : colors.tabBarInactive;
 
           return (
             <TouchableOpacity
@@ -103,7 +103,7 @@ function VendorTabNavigator() {
 
   return (
     <Tab.Navigator
-      tabBar={(props) => <CustomPartnerTabBar {...props} activeThemeColor={colors.vendor} />}
+      tabBar={(props) => <CustomPartnerTabBar {...props} activeThemeColor={colors.tabBarActive} />}
       screenOptions={{ headerShown: false }}
       sceneContainerStyle={{ paddingTop: topInset, backgroundColor: '#FFFFFF' }}
       backBehavior="history"
@@ -123,7 +123,7 @@ function DeliveryTabNavigator() {
 
   return (
     <Tab.Navigator
-      tabBar={(props) => <CustomPartnerTabBar {...props} activeThemeColor={colors.delivery} />}
+      tabBar={(props) => <CustomPartnerTabBar {...props} activeThemeColor={colors.tabBarActiveDelivery} />}
       screenOptions={{ headerShown: false }}
       sceneContainerStyle={{ paddingTop: topInset, backgroundColor: '#FFFFFF' }}
       backBehavior="history"
@@ -222,9 +222,9 @@ export default function PartnerNavigator() {
 
 const styles = StyleSheet.create({
   tabContainer: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.tabBarBg,
     borderTopWidth: 1,
-    borderTopColor: colors.surfaceBorder,
+    borderTopColor: colors.tabBarBorder,
   },
   tabBar: {
     flexDirection: 'row',

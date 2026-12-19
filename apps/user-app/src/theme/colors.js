@@ -15,6 +15,10 @@ export const colors = {
   border: '#E2E8F0',         // Subtle crisp border
   borderLight: '#E8EDF3',    // Clean border for white-on-white cards
   shadowColor: '#132028',
+  tabBarBg: '#18242B',       // Brand Logo "NEAR" exact text color
+  tabBarBorder: '#253640',   // Subtle dark edge above white screen
+  tabBarActive: '#FFB703',   // Brand Logo "PAWS" bright amber/gold
+  tabBarInactive: '#CBD5E1', // High-contrast light slate for visibility on #18242B
   badge: '#DC2626',
   star: '#F59E0B'
 };
