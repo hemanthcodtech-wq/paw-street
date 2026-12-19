@@ -12,11 +12,10 @@ import { colors } from '../theme/colors';
 
 /**
  * AnimatedAddButton
- * Tactile spring bounce + shimmer sheen + brief "Added ✓" burst & "+1" float.
- * Variants:
- *  - "full": Card full-width button (CatalogScreen)
- *  - "compact": Small "+ ADD" pill button (HomeScreen / StoreDetailScreen)
- *  - "cta": Full-width bottom CTA ("Add to Cart • ₹..." / "Proceed to Checkout • ₹...")
+ * Brand Logo Yellow (#FFB703) + Deep Charcoal (#18242B) animations:
+ * - On tap: tactile spring bounce + "+1 🐾" spark + 1-shot sheen sweep + brief "Added ✓"
+ * - On "cta" checkout state ("Proceed to Checkout • ₹..."): plays a 1-shot
+ *   White (#FFFFFF) -> swift Brand Logo Yellow (#FFB703) fill animation on each add!
  */
 export default function AnimatedAddButton({
   onPress,
@@ -24,6 +23,7 @@ export default function AnimatedAddButton({
   label = 'Add to Cart',
   addedLabel,
   isAdded = false,
+  actionTrigger = 0,
   disabled = false,
   priceText,
   style,
@@ -32,72 +32,89 @@ export default function AnimatedAddButton({
   confirmOnPress = true,
 }) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const fillProgress = useRef(new Animated.Value(isAdded ? 1 : 0)).current;
   const shimmerAnim = useRef(new Animated.Value(-1)).current;
   const floatAnim = useRef(new Animated.Value(0)).current;
   const floatOpacity = useRef(new Animated.Value(0)).current;
   const arrowAnim = useRef(new Animated.Value(0)).current;
 
+  const [btnWidth, setBtnWidth] = useState(220);
   const [justAdded, setJustAdded] = useState(false);
   const timerRef = useRef(null);
+  const fillSeqRef = useRef(null);
+  const prevAddedRef = useRef(isAdded);
+  const prevTriggerRef = useRef(actionTrigger);
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (fillSeqRef.current) fillSeqRef.current.stop();
     };
   }, []);
 
-  // Subtle periodic sheen & arrow nudge on CTA / checkout state
-  useEffect(() => {
-    if (disabled) return undefined;
-    if (variant !== 'cta' && !isAdded) return undefined;
+  const playOneShotWhiteToYellow = () => {
+    if (fillSeqRef.current) fillSeqRef.current.stop();
+    fillProgress.setValue(0);
+    shimmerAnim.setValue(-1);
+    arrowAnim.setValue(0);
 
-    const shimmerLoop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(2000),
+    const seq = Animated.sequence([
+      Animated.delay(75),
+      Animated.parallel([
+        Animated.timing(fillProgress, {
+          toValue: 1,
+          duration: 300,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
         Animated.timing(shimmerAnim, {
           toValue: 1,
-          duration: 850,
-          easing: Easing.inOut(Easing.ease),
+          duration: 420,
+          easing: Easing.out(Easing.ease),
           useNativeDriver: true,
         }),
-        Animated.timing(shimmerAnim, {
-          toValue: -1,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    shimmerLoop.start();
-
-    let arrowLoop;
-    if (variant === 'cta' && isAdded) {
-      arrowLoop = Animated.loop(
         Animated.sequence([
+          Animated.delay(160),
           Animated.timing(arrowAnim, {
-            toValue: 4,
-            duration: 500,
-            easing: Easing.inOut(Easing.ease),
+            toValue: 5,
+            duration: 150,
+            easing: Easing.out(Easing.ease),
             useNativeDriver: true,
           }),
           Animated.timing(arrowAnim, {
             toValue: 0,
-            duration: 500,
+            duration: 170,
             easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
-        ])
-      );
-      arrowLoop.start();
+        ]),
+      ]),
+    ]);
+
+    fillSeqRef.current = seq;
+    seq.start();
+  };
+
+  // Trigger 1-shot White -> Logo Yellow animation on CTA when item added or count incremented
+  useEffect(() => {
+    const prevAdded = prevAddedRef.current;
+    const prevTrig = prevTriggerRef.current;
+    prevAddedRef.current = isAdded;
+    prevTriggerRef.current = actionTrigger;
+
+    if (variant !== 'cta' || disabled) return;
+    if (!isAdded) {
+      fillProgress.setValue(0);
+      return;
     }
 
-    return () => {
-      shimmerLoop.stop();
-      if (arrowLoop) arrowLoop.stop();
-    };
-  }, [variant, isAdded, disabled, shimmerAnim, arrowAnim]);
+    if (!prevAdded || (actionTrigger > 0 && actionTrigger !== prevTrig)) {
+      playOneShotWhiteToYellow();
+    }
+  }, [variant, isAdded, actionTrigger, disabled]);
 
   const triggerBounceAndSpark = () => {
-    scaleAnim.setValue(0.88);
+    scaleAnim.setValue(0.9);
     Animated.spring(scaleAnim, {
       toValue: 1,
       friction: 4,
@@ -108,7 +125,7 @@ export default function AnimatedAddButton({
     shimmerAnim.setValue(-1);
     Animated.timing(shimmerAnim, {
       toValue: 1,
-      duration: 550,
+      duration: 480,
       easing: Easing.out(Easing.ease),
       useNativeDriver: true,
     }).start();
@@ -119,13 +136,13 @@ export default function AnimatedAddButton({
       Animated.parallel([
         Animated.timing(floatAnim, {
           toValue: -20,
-          duration: 650,
+          duration: 620,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(floatOpacity, {
           toValue: 0,
-          duration: 650,
+          duration: 620,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true,
         }),
@@ -142,7 +159,7 @@ export default function AnimatedAddButton({
   const handlePressIn = () => {
     if (disabled) return;
     Animated.spring(scaleAnim, {
-      toValue: 0.92,
+      toValue: 0.93,
       friction: 6,
       tension: 260,
       useNativeDriver: true,
@@ -167,50 +184,78 @@ export default function AnimatedAddButton({
 
   const shimmerTranslate = shimmerAnim.interpolate({
     inputRange: [-1, 1],
-    outputRange: [-160, 220],
+    outputRange: [-140, Math.max(btnWidth + 40, 220)],
+  });
+
+  const yellowFillTranslateX = fillProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-Math.max(btnWidth, 200), 0],
   });
 
   const isSuccessFlash = justAdded && !disabled;
+  const isCtaCheckout = variant === 'cta' && isAdded && !disabled;
+  const darkContentOnYellow = isCtaCheckout || isSuccessFlash;
 
   const baseStyle =
     variant === 'compact'
-      ? [
-          styles.compactBtn,
-          isSuccessFlash && styles.compactBtnAdded,
-        ]
+      ? [styles.compactBtn, isSuccessFlash && styles.compactBtnAdded]
       : variant === 'cta'
       ? [
           styles.ctaBtn,
-          (isAdded || isSuccessFlash) && !disabled && styles.ctaBtnSuccess,
+          isCtaCheckout && styles.ctaBtnCheckoutWhiteBase,
           disabled && styles.btnDisabled,
         ]
-      : [
-          styles.fullBtn,
-          isSuccessFlash && styles.fullBtnAdded,
-        ];
+      : [styles.fullBtn, isSuccessFlash && styles.fullBtnAdded];
 
   const baseTextStyle =
     variant === 'compact'
       ? [styles.compactText, isSuccessFlash && styles.compactTextAdded]
       : variant === 'cta'
-      ? styles.ctaText
-      : styles.fullText;
+      ? [styles.ctaText, darkContentOnYellow && styles.ctaTextDark]
+      : [styles.fullText, isSuccessFlash && styles.fullTextAdded];
 
   const displayText = isSuccessFlash
     ? addedLabel || (variant === 'compact' ? '✓ Added' : 'Added ✓')
     : label;
+
+  const iconColor =
+    variant === 'cta'
+      ? darkContentOnYellow
+        ? '#18242B'
+        : '#FFFFFF'
+      : isSuccessFlash
+      ? '#18242B'
+      : '#FFFFFF';
 
   return (
     <View style={[variant === 'cta' ? { flex: 1 } : null, { position: 'relative' }]}>
       <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
         <Pressable
           disabled={disabled}
+          onLayout={(e) => {
+            const w = Math.ceil(e.nativeEvent.layout.width);
+            if (w > 40 && Math.abs(w - btnWidth) > 2) setBtnWidth(w);
+          }}
           onPressIn={handlePressIn}
           onPressOut={handlePressOut}
           onPress={handlePress}
           style={[...baseStyle, style, { overflow: 'hidden' }]}
         >
-          {/* Glossy shimmer sweep */}
+          {/* For CTA checkout mode: start White (#FFFFFF) and sweep quickly into Logo Yellow (#FFB703) once */}
+          {isCtaCheckout && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor: '#FFB703',
+                  transform: [{ translateX: yellowFillTranslateX }],
+                },
+              ]}
+            />
+          )}
+
+          {/* Single glossy shimmer streak */}
           <Animated.View
             pointerEvents="none"
             style={[
@@ -225,14 +270,14 @@ export default function AnimatedAddButton({
             <Ionicons
               name={isSuccessFlash ? 'checkmark-circle' : 'cart-outline'}
               size={13}
-              color="#FFFFFF"
+              color={iconColor}
             />
           )}
 
           {variant === 'cta' && (
             <Animated.View
               style={
-                isAdded && !disabled
+                isCtaCheckout
                   ? { transform: [{ translateX: arrowAnim }] }
                   : null
               }
@@ -243,12 +288,12 @@ export default function AnimatedAddButton({
                     ? 'alert-circle-outline'
                     : isSuccessFlash
                     ? 'checkmark-circle'
-                    : isAdded
+                    : isCtaCheckout
                     ? 'arrow-forward-circle'
                     : 'bag-add'
                 }
                 size={18}
-                color="#FFFFFF"
+                color={iconColor}
               />
             </Animated.View>
           )}
@@ -284,18 +329,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    backgroundColor: '#023047',
+    backgroundColor: '#18242B',
     borderRadius: 8,
     paddingVertical: 7,
     paddingHorizontal: 6,
   },
   fullBtnAdded: {
-    backgroundColor: '#16A34A',
+    backgroundColor: '#FFB703',
   },
   fullText: {
     color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '800',
+  },
+  fullTextAdded: {
+    color: '#18242B',
+    fontWeight: '900',
   },
   compactBtn: {
     backgroundColor: '#FFF8E7',
@@ -308,8 +357,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   compactBtnAdded: {
-    backgroundColor: '#16A34A',
-    borderColor: '#16A34A',
+    backgroundColor: '#FFB703',
+    borderColor: '#FFB703',
   },
   compactText: {
     fontSize: 11,
@@ -317,10 +366,11 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   compactTextAdded: {
-    color: '#FFFFFF',
+    color: '#18242B',
+    fontWeight: '900',
   },
   ctaBtn: {
-    backgroundColor: colors.primaryDark,
+    backgroundColor: '#18242B',
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 10,
@@ -329,8 +379,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  ctaBtnSuccess: {
-    backgroundColor: '#16A34A',
+  ctaBtnCheckoutWhiteBase: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
   },
   btnDisabled: {
     backgroundColor: '#94A3B8',
@@ -338,29 +390,34 @@ const styles = StyleSheet.create({
   ctaText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '900',
     flexShrink: 1,
+  },
+  ctaTextDark: {
+    color: '#18242B',
   },
   shimmerOverlay: {
     position: 'absolute',
     top: -10,
     bottom: -10,
-    width: 36,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    width: 34,
+    backgroundColor: 'rgba(255, 255, 255, 0.42)',
   },
   floatSpark: {
     position: 'absolute',
     top: -8,
     right: 6,
-    backgroundColor: '#16A34A',
+    backgroundColor: '#FFB703',
     borderRadius: 10,
     paddingHorizontal: 6,
     paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: '#18242B',
     zIndex: 50,
     elevation: 6,
   },
   floatSparkText: {
-    color: '#FFFFFF',
+    color: '#18242B',
     fontSize: 9.5,
     fontWeight: '900',
   },

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -11,13 +11,16 @@ import { Ionicons } from '@expo/vector-icons';
 
 /**
  * AnimatedStickyCartBar
- * Floating pop-up cart summary bar that springs up from the bottom when items
- * are added, pulses when item count increases, and features an eye-catching
- * shimmering "Proceed to Checkout" CTA button with a nudging arrow.
+ * Floating pop-up checkout bar when items are in cart.
+ * Every Add-to-Cart action triggers a single crisp animation on the
+ * "Proceed to Checkout" button: starts Pure White (#FFFFFF) and swiftly
+ * sweeps/fills into Brand Logo Yellow (#FFB703) once per add, with spring pop
+ * and a single arrow nudge (no infinite loop).
  */
 export default function AnimatedStickyCartBar({
   totalItemCount,
   subtotal,
+  lastAddedAt = 0,
   onPressCheckout,
   buttonLabel = 'Proceed to Checkout',
   style,
@@ -28,23 +31,97 @@ export default function AnimatedStickyCartBar({
   const bagRotate = useRef(new Animated.Value(0)).current;
   const countScale = useRef(new Animated.Value(1)).current;
   const btnScale = useRef(new Animated.Value(1)).current;
+  const fillProgress = useRef(new Animated.Value(1)).current;
   const shimmerX = useRef(new Animated.Value(-1)).current;
   const arrowX = useRef(new Animated.Value(0)).current;
-  const prevCountRef = useRef(0);
 
-  // Slide-in on appear & pop pulse whenever count rises
+  const [btnWidth, setBtnWidth] = useState(180);
+  const prevCountRef = useRef(0);
+  const prevAddedAtRef = useRef(0);
+  const animRef = useRef(null);
+
+  const playOneShotWhiteToYellow = () => {
+    if (animRef.current) {
+      animRef.current.stop();
+    }
+
+    // Start crisp White (#FFFFFF), hold briefly, then swiftly sweep into #FFB703 Logo Yellow once
+    fillProgress.setValue(0);
+    shimmerX.setValue(-1);
+    arrowX.setValue(0);
+    btnScale.setValue(0.96);
+
+    const sequence = Animated.sequence([
+      Animated.delay(85),
+      Animated.parallel([
+        Animated.timing(fillProgress, {
+          toValue: 1,
+          duration: 300,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.spring(btnScale, {
+            toValue: 1.05,
+            friction: 5,
+            tension: 230,
+            useNativeDriver: true,
+          }),
+          Animated.spring(btnScale, {
+            toValue: 1,
+            friction: 5,
+            tension: 200,
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.timing(shimmerX, {
+          toValue: 1,
+          duration: 420,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.delay(180),
+          Animated.timing(arrowX, {
+            toValue: 5,
+            duration: 160,
+            easing: Easing.out(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(arrowX, {
+            toValue: 0,
+            duration: 180,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ]),
+      ]),
+    ]);
+
+    animRef.current = sequence;
+    sequence.start();
+  };
+
   useEffect(() => {
-    const prev = prevCountRef.current;
+    const prevCount = prevCountRef.current;
+    const prevAddedAt = prevAddedAtRef.current;
     prevCountRef.current = totalItemCount;
+    prevAddedAtRef.current = lastAddedAt;
 
     if (totalItemCount <= 0) {
       slideY.setValue(70);
       opacity.setValue(0);
       barScale.setValue(0.92);
+      fillProgress.setValue(1);
       return;
     }
 
-    if (prev === 0) {
+    const didJustAppear = prevCount === 0 && totalItemCount > 0;
+    const didAddAgain =
+      (lastAddedAt > 0 && lastAddedAt !== prevAddedAt) ||
+      totalItemCount > prevCount;
+
+    if (didJustAppear) {
       slideY.setValue(70);
       opacity.setValue(0);
       barScale.setValue(0.92);
@@ -52,23 +129,22 @@ export default function AnimatedStickyCartBar({
         Animated.spring(slideY, {
           toValue: 0,
           friction: 6,
-          tension: 110,
+          tension: 120,
           useNativeDriver: true,
         }),
         Animated.spring(barScale, {
           toValue: 1,
           friction: 6,
-          tension: 120,
+          tension: 125,
           useNativeDriver: true,
         }),
         Animated.timing(opacity, {
           toValue: 1,
-          duration: 220,
+          duration: 200,
           useNativeDriver: true,
         }),
       ]).start();
-    } else if (totalItemCount > prev) {
-      // Happy pulse & bag wiggle on every additional Add to Cart tap
+    } else if (didAddAgain) {
       Animated.sequence([
         Animated.spring(barScale, {
           toValue: 1.03,
@@ -85,8 +161,8 @@ export default function AnimatedStickyCartBar({
       ]).start();
     }
 
-    if (totalItemCount > prev) {
-      countScale.setValue(1.32);
+    if (didJustAppear || didAddAgain) {
+      countScale.setValue(1.3);
       Animated.spring(countScale, {
         toValue: 1,
         friction: 4,
@@ -96,60 +172,15 @@ export default function AnimatedStickyCartBar({
 
       bagRotate.setValue(0);
       Animated.sequence([
-        Animated.timing(bagRotate, { toValue: -1, duration: 75, useNativeDriver: true }),
-        Animated.timing(bagRotate, { toValue: 1, duration: 90, useNativeDriver: true }),
-        Animated.timing(bagRotate, { toValue: -0.5, duration: 75, useNativeDriver: true }),
-        Animated.timing(bagRotate, { toValue: 0, duration: 75, useNativeDriver: true }),
+        Animated.timing(bagRotate, { toValue: -1, duration: 70, useNativeDriver: true }),
+        Animated.timing(bagRotate, { toValue: 1, duration: 85, useNativeDriver: true }),
+        Animated.timing(bagRotate, { toValue: -0.5, duration: 70, useNativeDriver: true }),
+        Animated.timing(bagRotate, { toValue: 0, duration: 70, useNativeDriver: true }),
       ]).start();
+
+      playOneShotWhiteToYellow();
     }
-  }, [totalItemCount, slideY, opacity, barScale, bagRotate, countScale]);
-
-  // Continuous attractive shimmer & subtle arrow glide on the Checkout CTA
-  useEffect(() => {
-    if (totalItemCount <= 0) return undefined;
-
-    const shimmerLoop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(1800),
-        Animated.timing(shimmerX, {
-          toValue: 1,
-          duration: 900,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(shimmerX, {
-          toValue: -1,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
-    const arrowLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(arrowX, {
-          toValue: 4,
-          duration: 520,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(arrowX, {
-          toValue: 0,
-          duration: 520,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
-    shimmerLoop.start();
-    arrowLoop.start();
-
-    return () => {
-      shimmerLoop.stop();
-      arrowLoop.stop();
-    };
-  }, [totalItemCount, shimmerX, arrowX]);
+  }, [totalItemCount, lastAddedAt]);
 
   if (totalItemCount <= 0) return null;
 
@@ -158,9 +189,14 @@ export default function AnimatedStickyCartBar({
     outputRange: ['-14deg', '14deg'],
   });
 
+  const yellowFillTranslateX = fillProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-Math.max(btnWidth, 160), 0],
+  });
+
   const shimmerTranslate = shimmerX.interpolate({
     inputRange: [-1, 1],
-    outputRange: [-110, 210],
+    outputRange: [-100, Math.max(btnWidth + 40, 210)],
   });
 
   return (
@@ -193,6 +229,12 @@ export default function AnimatedStickyCartBar({
 
       <Animated.View style={{ transform: [{ scale: btnScale }] }}>
         <Pressable
+          onLayout={(e) => {
+            const w = Math.ceil(e.nativeEvent.layout.width);
+            if (w > 40 && Math.abs(w - btnWidth) > 2) {
+              setBtnWidth(w);
+            }
+          }}
           onPressIn={() =>
             Animated.spring(btnScale, {
               toValue: 0.94,
@@ -212,6 +254,19 @@ export default function AnimatedStickyCartBar({
           onPress={onPressCheckout}
           style={styles.checkoutBtn}
         >
+          {/* Rapid Left-to-Right Logo Yellow (#FFB703) Fill over White (#FFFFFF) Base */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: '#FFB703',
+                transform: [{ translateX: yellowFillTranslateX }],
+              },
+            ]}
+          />
+
+          {/* Single crisp glossy highlight streak during transition */}
           <Animated.View
             pointerEvents="none"
             style={[
@@ -219,9 +274,10 @@ export default function AnimatedStickyCartBar({
               { transform: [{ translateX: shimmerTranslate }, { skewX: '-22deg' }] },
             ]}
           />
+
           <Text style={styles.checkoutBtnText}>{buttonLabel}</Text>
           <Animated.View style={{ transform: [{ translateX: arrowX }] }}>
-            <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+            <Ionicons name="arrow-forward" size={15} color="#18242B" />
           </Animated.View>
         </Pressable>
       </Animated.View>
@@ -277,7 +333,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   checkoutBtn: {
-    backgroundColor: '#16A34A',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 13,
     paddingVertical: 10,
     borderRadius: 12,
@@ -290,11 +346,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -10,
     bottom: -10,
-    width: 34,
-    backgroundColor: 'rgba(255, 255, 255, 0.30)',
+    width: 30,
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
   },
   checkoutBtnText: {
-    color: '#FFFFFF',
+    color: '#18242B',
     fontSize: 12,
     fontWeight: '900',
   },

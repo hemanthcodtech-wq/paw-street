@@ -10,7 +10,7 @@ import AnimatedAddButton from '../components/AnimatedAddButton';
 export default function ProductDetailScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const { product } = route.params;
-  const { cartItems, addToCart, updateQuantity, totalItemCount } = useCart();
+  const { cartItems, addToCart, updateQuantity, totalItemCount, lastAddedAt } = useCart();
   const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
   const [selectedVariant, setSelectedVariant] = useState(() => {
     if (!hasVariants) return null;
@@ -251,6 +251,7 @@ export default function ProductDetailScreen({ route, navigation }) {
           variant="cta"
           disabled={isOutOfStock}
           isAdded={qtyInCart > 0}
+          actionTrigger={lastAddedAt}
           label={
             isOutOfStock
               ? 'Out of Stock'

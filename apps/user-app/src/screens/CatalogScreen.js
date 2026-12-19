@@ -43,7 +43,7 @@ function getPetTypeIcon(idOrName) {
 }
 
 export default function CatalogScreen({ navigation, route }) {
-  const { cartItems, addToCart, updateQuantity, totalItemCount, subtotal } = useCart();
+  const { cartItems, addToCart, updateQuantity, totalItemCount, subtotal, lastAddedAt } = useCart();
   const [shopTab, setShopTab] = useState(() => {
     const cf = String(route?.params?.categoryFilter || '').toLowerCase();
     return cf.includes('pets for sale') || cf.includes('pet-sale') ? 'pets' : 'essentials';
@@ -665,6 +665,7 @@ export default function CatalogScreen({ navigation, route }) {
         <AnimatedStickyCartBar
           totalItemCount={totalItemCount}
           subtotal={subtotal}
+          lastAddedAt={lastAddedAt}
           onPressCheckout={() => navigation.navigate('Checkout')}
         />
       </View>

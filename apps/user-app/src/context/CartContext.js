@@ -20,6 +20,7 @@ export function CartProvider({ children }) {
   const [deliverySpeed, setDeliverySpeed] = useState('standard'); // standard | express
   const [billingMap, setBillingMap] = useState({ byVendorId: {}, byStoreName: {} });
   const [toastMessage, setToastMessage] = useState(null);
+  const [lastAddedAt, setLastAddedAt] = useState(0);
   const hydratedRef = useRef(false);
   const toastTimerRef = useRef(null);
 
@@ -106,6 +107,7 @@ export function CartProvider({ children }) {
       }
       return [...prev, { ...normalized, quantity }];
     });
+    setLastAddedAt(Date.now());
     const itemLabel = String(normalized.name || 'Item').trim();
     const shortLabel = itemLabel.length > 26 ? `${itemLabel.slice(0, 26)}…` : itemLabel;
     showToast(`${shortLabel} added to cart 🐾`);
@@ -128,6 +130,9 @@ export function CartProvider({ children }) {
         })
         .filter(Boolean);
     });
+    if (delta > 0) {
+      setLastAddedAt(Date.now());
+    }
   };
 
   const clearCart = () => {
@@ -288,6 +293,7 @@ export function CartProvider({ children }) {
         setDeliverySpeed,
         total,
         totalItemCount,
+        lastAddedAt,
         toastMessage,
         showToast
       }}

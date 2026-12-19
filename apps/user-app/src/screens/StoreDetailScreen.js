@@ -68,7 +68,7 @@ export default function StoreDetailScreen({ navigation, route }) {
   const storeId = String(route?.params?.storeId || initialStore?.id || initialStore?._id || '');
   const storeName = route?.params?.storeName || initialStore?.name || initialStore?.storeName || 'Pet Store';
 
-  const { addToCart, totalItemCount, subtotal } = useCart();
+  const { addToCart, totalItemCount, subtotal, lastAddedAt } = useCart();
 
   const [storeInfo, setStoreInfo] = useState(initialStore);
   const [storeProducts, setStoreProducts] = useState([]);
@@ -442,6 +442,7 @@ export default function StoreDetailScreen({ navigation, route }) {
       <AnimatedStickyCartBar
         totalItemCount={totalItemCount}
         subtotal={subtotal}
+        lastAddedAt={lastAddedAt}
         onPressCheckout={() => navigation.navigate('Checkout')}
       />
 
