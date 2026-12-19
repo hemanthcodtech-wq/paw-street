@@ -152,14 +152,6 @@ export default function VendorOnboardingPage() {
     return list.filter((s) => s.enabled !== false);
   }, [onboardingConfig]);
 
-  const showDeliveryChannelsPanel = React.useMemo(() => {
-    return (formData.businessTypes || []).some((selectedId) => {
-      const matched = activeOnboardingServices.find((s) => s.id === selectedId);
-      if (matched) return Boolean(matched.supportsDeliveryChannels);
-      return selectedId.includes('Veterinary') || selectedId.includes('Grooming');
-    });
-  }, [formData.businessTypes, activeOnboardingServices]);
-
   const fieldMeta = (key, fallbackLabel, fallbackPlaceholder = '', fallbackRequired = false) => {
     const f = (onboardingConfig?.fields || []).find((x) => x.key === key);
     if (!f) {
@@ -291,26 +283,6 @@ export default function VendorOnboardingPage() {
         businessType: finalTypes.join(', ')
       };
     });
-  };
-
-  const toggleDeliveryMode = (mode) => {
-    setFormData(prev => ({
-      ...prev,
-      serviceDeliveryModes: {
-        ...prev.serviceDeliveryModes,
-        [mode]: !prev.serviceDeliveryModes[mode]
-      }
-    }));
-  };
-
-  const handleDeliveryModeSetting = (key, value) => {
-    setFormData(prev => ({
-      ...prev,
-      serviceDeliveryModes: {
-        ...prev.serviceDeliveryModes,
-        [key]: value
-      }
-    }));
   };
 
   const handleChange = (field, value) => {
@@ -892,101 +864,6 @@ export default function VendorOnboardingPage() {
                   })}
                 </div>
               </div>
-              )}
-
-              {/* Service Delivery Modes (Home Service vs In-Clinic Visit) */}
-              {showDeliveryChannelsPanel && (
-                <div className="bg-gradient-to-r from-amber-50/70 via-orange-50/60 to-amber-50/70 border border-amber-200/80 rounded-2xl p-4 sm:p-5 space-y-3.5 animate-in fade-in duration-200">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="font-heading font-black text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
-                        <span>🏡 Service Delivery Channels (Home Service vs In-Clinic)</span>
-                      </h4>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        Configure whether your staff can visit customer homes or customers visit your clinic/salon.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-
-                    {/* At-Home Service Option */}
-                    <div
-                      onClick={() => toggleDeliveryMode('homeServiceEnabled')}
-                      className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${formData.serviceDeliveryModes.homeServiceEnabled
-                        ? 'bg-white border-amber-400 ring-1 ring-amber-300 shadow-2xs'
-                        : 'bg-white/60 border-slate-200 opacity-70'
-                        }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={formData.serviceDeliveryModes.homeServiceEnabled}
-                        onChange={() => { }}
-                        className="mt-0.5 rounded border-slate-300 text-amber-500 focus:ring-amber-400 accent-amber-500"
-                      />
-                      <div className="space-y-1">
-                        <span className="font-bold text-xs text-slate-900 block">🏠 At-Home Service Available</span>
-                        <p className="text-[11px] text-slate-500 leading-tight">
-                          Your groomers / mobile vets visit customer homes with kits for grooming & health checks.
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* In-Clinic / Salon Visit Option */}
-                    <div
-                      onClick={() => toggleDeliveryMode('clinicVisitEnabled')}
-                      className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${formData.serviceDeliveryModes.clinicVisitEnabled
-                        ? 'bg-white border-amber-400 ring-1 ring-amber-300 shadow-2xs'
-                        : 'bg-white/60 border-slate-200 opacity-70'
-                        }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={formData.serviceDeliveryModes.clinicVisitEnabled}
-                        onChange={() => { }}
-                        className="mt-0.5 rounded border-slate-300 text-amber-500 focus:ring-amber-400 accent-amber-500"
-                      />
-                      <div className="space-y-1">
-                        <span className="font-bold text-xs text-slate-900 block">🏥 In-Clinic / At-Store Visit</span>
-                        <p className="text-[11px] text-slate-500 leading-tight">
-                          Pet parents bring their pets to your physical clinic, salon or daycare facility.
-                        </p>
-                      </div>
-                    </div>
-
-                  </div>
-
-                  {/* Home Service Config Params */}
-                  {formData.serviceDeliveryModes.homeServiceEnabled && (
-                    <div className="grid grid-cols-2 gap-3 pt-1 border-t border-amber-200/60">
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">
-                          Home Visiting Charge (₹)
-                        </label>
-                        <input
-                          type="number"
-                          placeholder="e.g. 99"
-                          value={formData.serviceDeliveryModes.homeServiceFee}
-                          onChange={(e) => handleDeliveryModeSetting('homeServiceFee', e.target.value)}
-                          className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-400"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">
-                          Max Home Service Radius (km)
-                        </label>
-                        <input
-                          type="number"
-                          placeholder="e.g. 5"
-                          value={formData.serviceDeliveryModes.homeServiceRadiusKm}
-                          onChange={(e) => handleDeliveryModeSetting('homeServiceRadiusKm', e.target.value)}
-                          className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-400"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
@@ -1786,14 +1663,6 @@ export default function VendorOnboardingPage() {
                           {t}
                         </span>
                       )) : <span className="text-slate-500 text-xs">None selected</span>}
-                    </div>
-                    <div className="text-[11px] text-slate-600 space-y-0.5">
-                      {formData.serviceDeliveryModes.homeServiceEnabled && (
-                        <p className="text-emerald-700 font-medium">✓ 🏠 At-Home Service (₹{formData.serviceDeliveryModes.homeServiceFee}, {formData.serviceDeliveryModes.homeServiceRadiusKm}km)</p>
-                      )}
-                      {formData.serviceDeliveryModes.clinicVisitEnabled && (
-                        <p className="text-blue-700 font-medium">✓ 🏥 In-Clinic / Store Appointments</p>
-                      )}
                     </div>
                   </div>
                   <div>

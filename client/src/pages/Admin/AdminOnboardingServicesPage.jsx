@@ -450,11 +450,6 @@ export default function AdminOnboardingServicesPage() {
                         <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
                           {active ? 'Active' : 'Hidden'}
                         </span>
-                        {srv.supportsDeliveryChannels && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
-                            Home + Clinic
-                          </span>
-                        )}
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">{srv.description || 'Platform Care Service'}</p>
                       <p className="text-[10px] font-mono text-slate-400 mt-1 truncate">ID: {srv.id}</p>
@@ -845,15 +840,6 @@ export default function AdminOnboardingServicesPage() {
                     className="accent-amber-500"
                   />
                   Active on Onboarding Form
-                </label>
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={serviceForm.supportsDeliveryChannels}
-                    onChange={(e) => setServiceForm({ ...serviceForm, supportsDeliveryChannels: e.target.checked })}
-                    className="accent-amber-500"
-                  />
-                  Show At-Home / In-Clinic Channels
                 </label>
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">

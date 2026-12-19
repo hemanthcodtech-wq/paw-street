@@ -918,41 +918,7 @@ export default function AdminVendorsPage() {
               </div>
             </div>
 
-            {/* 5. Service Delivery Capabilities */}
-            <div className="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h3 className="font-heading font-black text-sm text-slate-900">
-                  Service Delivery Modes
-                </h3>
-                <span className="text-[10px] font-bold text-slate-400">Section 4</span>
-              </div>
-
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-100">
-                  <span className="font-semibold text-slate-700">🛵 Doorstep / Home Delivery</span>
-                  <span className={`px-2 py-0.5 rounded-md font-bold text-[10px] ${
-                    v.serviceDeliveryModes?.homeServiceEnabled !== false
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-200 text-slate-600'
-                  }`}>
-                    {v.serviceDeliveryModes?.homeServiceEnabled !== false ? 'Enabled' : 'Disabled'}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-100">
-                  <span className="font-semibold text-slate-700">🏥 In-Clinic Doctor Visits</span>
-                  <span className={`px-2 py-0.5 rounded-md font-bold text-[10px] ${
-                    v.serviceDeliveryModes?.clinicVisitEnabled !== false
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-200 text-slate-600'
-                  }`}>
-                    {v.serviceDeliveryModes?.clinicVisitEnabled !== false ? 'Enabled' : 'Disabled'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* 6. Bank Account & UPI Settlement */}
+            {/* 5. Bank Account & UPI Settlement */}
             <div className="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-xs space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <div className="flex items-center gap-2">
@@ -1612,9 +1578,9 @@ export default function AdminVendorsPage() {
                 </div>
               </div>
 
-              {/* 2. Offered Services & Delivery Channels */}
+              {/* 2. Offered Services */}
               <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">2. Offered Business Services & Channels</h4>
+                <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">2. Offered Business Services</h4>
                 <div className="flex flex-wrap gap-2">
                   {[...new Set([...platformBizTypes, ...(editForm.businessTypes || [])])].map((bt) => {
                     const checked = (editForm.businessTypes || []).includes(bt);
@@ -1637,34 +1603,6 @@ export default function AdminVendorsPage() {
                       </button>
                     );
                   })}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-amber-50/60 p-3 rounded-2xl border border-amber-200/60">
-                  <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(editForm.serviceDeliveryModes?.homeServiceEnabled)}
-                      onChange={(e) => setEditForm({ ...editForm, serviceDeliveryModes: { ...editForm.serviceDeliveryModes, homeServiceEnabled: e.target.checked } })}
-                      className="accent-amber-500"
-                    />
-                    At-Home Service
-                  </label>
-                  <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(editForm.serviceDeliveryModes?.clinicVisitEnabled)}
-                      onChange={(e) => setEditForm({ ...editForm, serviceDeliveryModes: { ...editForm.serviceDeliveryModes, clinicVisitEnabled: e.target.checked } })}
-                      className="accent-amber-500"
-                    />
-                    In-Clinic Visit
-                  </label>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Home Fee (₹)</label>
-                    <input type="number" value={editForm.serviceDeliveryModes?.homeServiceFee ?? 0} onChange={(e) => setEditForm({ ...editForm, serviceDeliveryModes: { ...editForm.serviceDeliveryModes, homeServiceFee: e.target.value } })} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold" />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Home Radius (km)</label>
-                    <input type="number" value={editForm.serviceDeliveryModes?.homeServiceRadiusKm ?? 0} onChange={(e) => setEditForm({ ...editForm, serviceDeliveryModes: { ...editForm.serviceDeliveryModes, homeServiceRadiusKm: e.target.value } })} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold" />
-                  </div>
                 </div>
               </div>
 
