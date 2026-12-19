@@ -8,6 +8,7 @@ const DeliveryPartner = require('../models/DeliveryPartner');
 const PlatformCMS = require('../models/PlatformCMS');
 const ServiceRequest = require('../models/ServiceRequest');
 const VendorSubscription = require('../models/VendorSubscription');
+const Notification = require('../models/Notification');
 const bcrypt = require('bcryptjs');
 const { uploadToCloudinary } = require('../config/cloudinary');
 const { generateVendorApprovalPDFWithCredentials } = require('../utils/pdfService');
@@ -583,7 +584,9 @@ router.put('/vendors/:id/toggle-status', async (req, res) => {
 
     res.json({
       success: true,
-      message: `Store status updated to ${vendor.status}`,
+      message: vendor.status === 'approved'
+        ? `Store "${vendor.storeName}" reactivated — products & services are live again.`
+        : `Store "${vendor.storeName}" deactivated — products & services are hidden from the app & website.`,
       vendor
     });
   } catch (error) {
@@ -806,6 +809,11 @@ router.delete('/vendors/:id', async (req, res) => {
 
     await ServiceRequest.deleteMany({ vendor: vendor._id }).catch(() => {});
     await VendorSubscription.deleteMany({ vendor: vendor._id }).catch(() => {});
+    await Notification.deleteMany({ vendor: vendor._id }).catch(() => {});
+    await PlatformCMS.updateOne(
+      { key: 'main' },
+      { $pull: { petVanCustomRequests: { vendorId: vendor._id } } }
+    ).catch(() => {});
 
     if (vendor.user) {
       await User.findOneAndDelete({ _id: vendor.user, role: { $ne: 'admin' } }).catch(() => {});

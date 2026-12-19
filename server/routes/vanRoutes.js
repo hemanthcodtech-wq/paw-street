@@ -783,6 +783,12 @@ router.post('/book-vendor-van', protect, async (req, res) => {
     if (!vendor) {
       return res.status(404).json({ success: false, message: 'Vendor store not found' });
     }
+    if (vendor.status !== 'approved') {
+      return res.status(409).json({
+        success: false,
+        message: 'This Mobile Pet Van store is currently deactivated or unavailable.'
+      });
+    }
 
     const displayDate = String(scheduledDate || 'Today').trim();
     const resolvedBookingDate = String(bookingDate || toLocalIsoDate()).trim();

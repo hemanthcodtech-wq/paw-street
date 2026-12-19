@@ -249,6 +249,13 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
+    if (product.vendor && (product.vendor.status !== 'approved' || product.vendor.isStoreOpen === false)) {
+      return res.status(404).json({
+        success: false,
+        message: 'This product or service is temporarily unavailable because the store is deactivated or closed.'
+      });
+    }
+
     if (product.category === 'pet-sale' && (product.stock || 0) <= 0) {
       return res.status(404).json({ success: false, message: 'This pet has already been sold.' });
     }

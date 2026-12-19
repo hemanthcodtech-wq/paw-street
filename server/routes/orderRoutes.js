@@ -249,6 +249,44 @@ router.post('/', protect, async (req, res) => {
     }
 
     const firstVendorItem = normalizedItems.find(item => item.vendorId && isMongoObjectId(item.vendorId));
+    const uniqueVendorIds = [...new Set(normalizedItems.map(i => i.vendorId).filter(id => id && isMongoObjectId(id)))];
+    if (uniqueVendorIds.length > 0) {
+      const storeDocs = await Vendor.find({ _id: { $in: uniqueVendorIds } }).select('storeName status isStoreOpen').lean();
+      const storeMap = new Map(storeDocs.map(v => [String(v._id), v]));
+      for (const vid of uniqueVendorIds) {
+        const vDoc = storeMap.get(String(vid));
+        if (!vDoc || vDoc.status !== 'approved') {
+          return res.status(409).json({
+            success: false,
+            message: `Store "${vDoc?.storeName || 'Selected store'}" is currently deactivated or unavailable. Please remove its items from your cart.`
+          });
+        }
+      }
+    }
+    const productIdsToCheck = normalizedItems.map(i => i.product).filter(Boolean);
+    if (productIdsToCheck.length > 0) {
+      const prodDocs = await Product.find({ _id: { $in: productIdsToCheck } })
+        .populate('vendor', 'storeName status')
+        .select('title vendor status')
+        .lean();
+      const prodMap = new Map(prodDocs.map(p => [String(p._id), p]));
+      for (const it of normalizedItems) {
+        if (!it.product) continue;
+        const pDoc = prodMap.get(String(it.product));
+        if (!pDoc) {
+          return res.status(409).json({
+            success: false,
+            message: `"${it.title}" is no longer available. Please remove it from your cart.`
+          });
+        }
+        if (pDoc.vendor && pDoc.vendor.status !== 'approved') {
+          return res.status(409).json({
+            success: false,
+            message: `Store "${pDoc.vendor.storeName || 'Selected store'}" is currently deactivated. Please remove "${pDoc.title}" from your cart.`
+          });
+        }
+      }
+    }
     const serviceItem = normalizedItems.find(item => item.type === 'service');
     if (serviceItem && serviceItem.product) {
       const svcDoc = await Product.findById(serviceItem.product).select('type isPaused stock').lean();

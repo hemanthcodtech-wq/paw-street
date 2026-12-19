@@ -423,6 +423,7 @@ export default function AdminVendorsPage() {
             {!isPending && (
               <button
                 type="button"
+                title={isApproved ? 'Temporarily hide store products & services from app & website' : 'Restore store products & services to app & website'}
                 onClick={() => toggleVendorStatus(v.id || v._id)}
                 className={`px-4 py-2.5 font-bold rounded-xl border text-xs transition-colors ${
                   isApproved
@@ -430,7 +431,7 @@ export default function AdminVendorsPage() {
                     : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
                 }`}
               >
-                {isApproved ? 'Suspend Vendor' : 'Reactivate Vendor'}
+                {isApproved ? 'Deactivate Vendor' : 'Reactivate Vendor'}
               </button>
             )}
 
@@ -1515,6 +1516,7 @@ export default function AdminVendorsPage() {
 
                       <button
                         type="button"
+                        title={isApproved ? 'Temporarily hide all products & services from app & website' : 'Reactivate vendor products & services'}
                         onClick={(e) => { e.stopPropagation(); toggleVendorStatus(vendor.id || vendor._id); }}
                         className={`w-full px-2.5 py-2 font-bold rounded-xl border transition-colors flex items-center justify-center whitespace-nowrap ${
                           isApproved
@@ -1522,7 +1524,7 @@ export default function AdminVendorsPage() {
                             : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
                         }`}
                       >
-                        {isApproved ? 'Suspend' : 'Reactivate'}
+                        {isApproved ? 'Deactivate' : 'Reactivate'}
                       </button>
                     </div>
 
@@ -1590,7 +1592,7 @@ export default function AdminVendorsPage() {
                       <option value="pending">Pending Approval</option>
                       <option value="approved">Approved & Live</option>
                       <option value="rejected">Rejected</option>
-                      <option value="suspended">Suspended</option>
+                      <option value="suspended">Deactivated / Suspended</option>
                     </select>
                   </div>
                   <div>
