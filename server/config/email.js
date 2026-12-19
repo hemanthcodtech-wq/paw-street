@@ -34,15 +34,15 @@ const transporter = nodemailer.createTransport(
  */
 const sendOtpEmail = async (toEmail, otp, purpose = 'Verification') => {
   const mailOptions = {
-    from: `"${process.env.EMAIL_FROM_NAME || 'PAW NEAR'}" <${process.env.EMAIL_USER || 'support@pawnear.com'}>`,
+    from: `"${process.env.EMAIL_FROM_NAME || 'PAWS NEAR'}" <${process.env.EMAIL_USER || 'support@pawsnear.com'}>`,
     to: toEmail,
-    subject: `🐾 PAW NEAR - Your ${purpose} One-Time Passcode: ${otp}`,
+    subject: `🐾 PAWS NEAR - Your ${purpose} One-Time Passcode: ${otp}`,
     html: `
       <div style="font-family: Arial, sans-serif; background-color: #FAF7F2; padding: 24px; color: #1E293B;">
         <div style="max-width: 500px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; padding: 32px; border: 1px solid #E2E8F0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
           
           <div style="text-align: center; margin-bottom: 20px;">
-            <h1 style="color: #0F172A; font-size: 22px; font-weight: 900; margin: 0;">🐾 PAW NEAR</h1>
+            <h1 style="color: #0F172A; font-size: 22px; font-weight: 900; margin: 0;">🐾 PAWS NEAR</h1>
             <p style="color: #64748B; font-size: 12px; margin-top: 4px;">Everything Your Pet Needs, Near You</p>
           </div>
 
@@ -56,13 +56,13 @@ const sendOtpEmail = async (toEmail, otp, purpose = 'Verification') => {
           </div>
 
           <p style="font-size: 13px; color: #475569; line-height: 1.6; margin-bottom: 16px;">
-            This one-time passcode is valid for <strong>10 minutes</strong>. Please do not share this passcode with anyone, including PAW NEAR support personnel.
+            This one-time passcode is valid for <strong>10 minutes</strong>. Please do not share this passcode with anyone, including PAWS NEAR support personnel.
           </p>
 
           <hr style="border: none; border-top: 1px solid #F1F5F9; margin: 24px 0;" />
 
           <p style="font-size: 11px; color: #94A3B8; text-align: center; margin: 0;">
-            © ${new Date().getFullYear()} PAW NEAR Technologies Pvt Ltd. All rights reserved.
+            © ${new Date().getFullYear()} PAWS NEAR Technologies Pvt Ltd. All rights reserved.
           </p>
         </div>
       </div>
@@ -93,9 +93,9 @@ const sendOtpEmail = async (toEmail, otp, purpose = 'Verification') => {
  */
 const sendOrderConfirmationEmail = async (toEmail, order) => {
   const mailOptions = {
-    from: `"${process.env.EMAIL_FROM_NAME || 'PAW NEAR'}" <${process.env.EMAIL_USER || 'support@pawnear.com'}>`,
+    from: `"${process.env.EMAIL_FROM_NAME || 'PAWS NEAR'}" <${process.env.EMAIL_USER || 'support@pawsnear.com'}>`,
     to: toEmail,
-    subject: `🎉 Order Confirmed #${order.orderId || order._id} - PAW NEAR`,
+    subject: `🎉 Order Confirmed #${order.orderId || order._id} - PAWS NEAR`,
     html: `
       <div style="font-family: Arial, sans-serif; background-color: #FAF7F2; padding: 24px; color: #1E293B;">
         <div style="max-width: 550px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; padding: 32px; border: 1px solid #E2E8F0;">
@@ -108,7 +108,7 @@ const sendOrderConfirmationEmail = async (toEmail, order) => {
             <p style="font-size: 14px; font-weight: 900; color: #D97706; margin-top: 12px;">Total Paid: ₹${order.totalAmount || order.pricing?.total || 0}</p>
           </div>
 
-          <p style="font-size: 12px; color: #64748B;">You can track your rider in real time on the PAW NEAR app map.</p>
+          <p style="font-size: 12px; color: #64748B;">You can track your rider in real time on the PAWS NEAR app map.</p>
         </div>
       </div>
     `

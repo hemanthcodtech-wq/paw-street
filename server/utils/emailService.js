@@ -32,8 +32,8 @@ const createTransporter = async () => {
   });
 };
 
-const FROM_NAME = process.env.EMAIL_FROM_NAME || 'PAW NEAR Pet Care';
-const FROM_EMAIL = process.env.EMAIL_USER || 'admin@pawnear.com';
+const FROM_NAME = process.env.EMAIL_FROM_NAME || 'PAWS NEAR';
+const FROM_EMAIL = process.env.EMAIL_USER || 'support@pawsnear.com';
 const FROM = `"${FROM_NAME}" <${FROM_EMAIL}>`;
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 
@@ -61,7 +61,7 @@ const sendVendorWelcomeEmail = async (vendor, password, pdfUrl, pdfBuffer) => {
       
       <!-- Top Brand Header -->
       <div style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);padding:36px 30px;border-radius:18px 18px 0 0;text-align:center;box-shadow:0 10px 25px rgba(15,23,42,0.15);">
-        <h1 style="color:#FFB703;margin:0;font-size:30px;font-weight:900;letter-spacing:2px;">PAW NEAR</h1>
+        <h1 style="color:#FFB703;margin:0;font-size:30px;font-weight:900;letter-spacing:2px;">PAWS NEAR</h1>
         <p style="color:#94a3b8;margin:8px 0 0;font-size:14px;font-weight:600;letter-spacing:0.5px;">Merchant Onboarding &amp; Store Activation Certificate</p>
       </div>
 
@@ -72,7 +72,7 @@ const sendVendorWelcomeEmail = async (vendor, password, pdfUrl, pdfBuffer) => {
         <div style="background:linear-gradient(135deg,#ecfdf5 0%,#d1fae5 100%);border:1.5px solid #6ee7b7;border-radius:14px;padding:22px 24px;margin-bottom:28px;text-align:center;">
           <span style="background:#10b981;color:#ffffff;font-size:11px;font-weight:900;padding:4px 12px;border-radius:20px;text-transform:uppercase;letter-spacing:1px;display:inline-block;margin-bottom:8px;">KYC Approved &amp; Active</span>
           <h2 style="color:#065f46;margin:4px 0 0;font-size:22px;font-weight:900;">Congratulations, ${vendor.fullName}!</h2>
-          <p style="color:#047857;margin:8px 0 0;font-size:14.5px;line-height:1.5;">Your store <strong style="color:#064e3b;">${vendor.storeName}</strong> has been officially approved. You are now authorized to manage inventory, accept pet orders, and deliver services on PAW NEAR.</p>
+          <p style="color:#047857;margin:8px 0 0;font-size:14.5px;line-height:1.5;">Your store <strong style="color:#064e3b;">${vendor.storeName}</strong> has been officially approved. You are now authorized to manage inventory, accept pet orders, and deliver services on PAWS NEAR.</p>
         </div>
 
         <!-- Temporary Login Credentials Box -->
@@ -223,8 +223,8 @@ const sendVendorWelcomeEmail = async (vendor, password, pdfUrl, pdfBuffer) => {
 
         <!-- Footer -->
         <div style="padding-top:20px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;text-align:center;">
-          <p style="margin:0;">Have questions or need assistance? Reach out to <a href="mailto:support@pawnear.com" style="color:#0284c7;font-weight:700;">support@pawnear.com</a></p>
-          <p style="margin:6px 0 0;font-weight:700;color:#64748b;">PAW NEAR Merchant Governance &amp; Compliance Network</p>
+          <p style="margin:0;">Have questions or need assistance? Reach out to <a href="mailto:support@pawsnear.com" style="color:#0284c7;font-weight:700;">support@pawsnear.com</a></p>
+          <p style="margin:6px 0 0;font-weight:700;color:#64748b;">PAWS NEAR Merchant Governance &amp; Compliance Network</p>
         </div>
 
       </div>
@@ -235,7 +235,7 @@ const sendVendorWelcomeEmail = async (vendor, password, pdfUrl, pdfBuffer) => {
   if (pdfBuffer) {
     const safeName = (vendor.storeName || 'Vendor').replace(/[^a-zA-Z0-9_-]/g, '_');
     attachments.push({
-      filename: `PAW_NEAR_Application_${safeName}_Approval.pdf`,
+      filename: `PAWS_NEAR_Application_${safeName}_Approval.pdf`,
       content: pdfBuffer,
       contentType: 'application/pdf'
     });
@@ -244,7 +244,7 @@ const sendVendorWelcomeEmail = async (vendor, password, pdfUrl, pdfBuffer) => {
   const mailOptions = {
     from: FROM,
     to: vendor.email,
-    subject: `Approved! Vendor ID ${vendorId} - Your PAW NEAR Store "${vendor.storeName}" is Now Live`,
+    subject: `Approved! Vendor ID ${vendorId} - Your PAWS NEAR Store "${vendor.storeName}" is Now Live`,
     html,
     attachments
   };
@@ -269,12 +269,12 @@ const sendVendorRejectionEmail = async (vendor, reason) => {
   const html = `
     <div style="font-family:'Segoe UI',Roboto,-apple-system,BlinkMacSystemFont,sans-serif;max-width:620px;margin:0 auto;color:#1e293b;background:#f8fafc;padding:20px;border-radius:20px;">
       <div style="background:linear-gradient(135deg,#0f172a,#1e293b);padding:32px 28px;border-radius:16px 16px 0 0;text-align:center;">
-        <h1 style="color:#FFB703;margin:0;font-size:28px;font-weight:900;letter-spacing:2px;">PAW NEAR</h1>
+        <h1 style="color:#FFB703;margin:0;font-size:28px;font-weight:900;letter-spacing:2px;">PAWS NEAR</h1>
         <p style="color:#94a3b8;margin:8px 0 0;font-size:13px;font-weight:600;">Vendor Application Review Update</p>
       </div>
       <div style="background:#ffffff;padding:36px 32px;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 16px 16px;">
         <h2 style="color:#0f172a;margin-top:0;font-size:19px;">Hello, ${vendor.fullName}</h2>
-        <p style="color:#475569;font-size:14px;line-height:1.7;">Thank you for applying to become a PAW NEAR vendor partner with <strong>${vendor.storeName}</strong>. After careful review of your KYC documents, we are unable to approve your application at this time.</p>
+        <p style="color:#475569;font-size:14px;line-height:1.7;">Thank you for applying to become a PAWS NEAR vendor partner with <strong>${vendor.storeName}</strong>. After careful review of your KYC documents, we are unable to approve your application at this time.</p>
         <div style="background:#fff1f2;border:1.5px solid #fecdd3;border-left:5px solid #f43f5e;border-radius:12px;padding:20px;margin:24px 0;">
           <h3 style="margin:0 0 10px;color:#9f1239;font-size:13px;text-transform:uppercase;letter-spacing:1px;font-weight:900;">Reason for Rejection</h3>
           <p style="margin:0;color:#881337;font-size:14px;font-weight:700;line-height:1.6;">${reason || 'Compliance documentation was incomplete or could not be verified.'}</p>
@@ -295,8 +295,8 @@ const sendVendorRejectionEmail = async (vendor, reason) => {
           Store: <strong>${vendor.storeName}</strong> | Licence: <strong>${vendor.storeLicenceNumber || 'N/A'}</strong> | PAN: <strong>${vendor.panNumber || 'N/A'}</strong>
         </div>
         <div style="padding-top:20px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;text-align:center;">
-          <p style="margin:0;">Questions? Write to <a href="mailto:support@pawnear.com" style="color:#0284c7;">support@pawnear.com</a></p>
-          <p style="margin:6px 0 0;font-weight:700;color:#64748b;">PAW NEAR Compliance &amp; KYC Team</p>
+          <p style="margin:0;">Questions? Write to <a href="mailto:support@pawsnear.com" style="color:#0284c7;">support@pawsnear.com</a></p>
+          <p style="margin:6px 0 0;font-weight:700;color:#64748b;">PAWS NEAR Compliance &amp; KYC Team</p>
         </div>
       </div>
     </div>
@@ -305,7 +305,7 @@ const sendVendorRejectionEmail = async (vendor, reason) => {
   const info = await transporter.sendMail({
     from: FROM,
     to: vendor.email,
-    subject: `Update on Your PAW NEAR Vendor Application – ${vendor.storeName}`,
+    subject: `Update on Your PAWS NEAR Vendor Application – ${vendor.storeName}`,
     html
   });
 
