@@ -148,14 +148,24 @@ export default function VendorEarningsScreen({ navigation }) {
 
         {/* Wallet Card */}
         <View style={styles.balanceCard}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <Text style={styles.balanceLabel}>AVAILABLE WALLET BALANCE</Text>
-            <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <Text style={{ fontSize: 10.5, fontWeight: '900', color: '#92400E' }}>
-                {walletSummary?.commissionRate ?? 15}% Platform Commission
-              </Text>
-            </View>
+          <View
+            style={{
+              alignSelf: 'flex-start',
+              backgroundColor: '#FEF3C7',
+              borderWidth: 1,
+              borderColor: '#FDE68A',
+              borderRadius: 999,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              marginBottom: 10,
+              maxWidth: '100%',
+            }}
+          >
+            <Text style={{ fontSize: 10.5, fontWeight: '900', color: '#92400E' }}>
+              {walletSummary?.commissionRate ?? 15}% Platform Commission
+            </Text>
           </View>
+          <Text style={styles.balanceLabel}>AVAILABLE WALLET BALANCE</Text>
           <Text style={styles.balanceVal}>₹{walletBalance.toLocaleString('en-IN')}</Text>
           {walletSummary && (
             <Text style={styles.balanceSub}>
