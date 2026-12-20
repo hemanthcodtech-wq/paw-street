@@ -196,29 +196,7 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async 
   }
 });
 
-// Hybrid Geocoding Endpoints (Nominatim colony accuracy + Mapbox fast fallback)
-function formatNominatimGeo(item, fallbackLabel = '') {
-  if (!item) return null;
-  const addr = item.address || {};
-  const colony = addr.neighbourhood || addr.residential || addr.quarter || '';
-  const suburb = addr.suburb || addr.village || addr.town || addr.city_district || '';
-  const road = addr.road || '';
-  const city = addr.city || addr.state_district || 'Hyderabad';
-  const pincode = addr.postcode || '500034';
-
-  const areaParts = [colony, suburb].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-  const area = areaParts.join(', ') || road || fallbackLabel || 'Current Location';
-  const fullParts = [road, colony, suburb, city, pincode].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-
-  return {
-    lat: item.lat !== undefined ? Number(Number(item.lat).toFixed(6)) : undefined,
-    lng: item.lon !== undefined ? Number(Number(item.lon).toFixed(6)) : undefined,
-    area,
-    city,
-    pincode,
-    formattedAddress: fullParts.join(', ') || item.display_name?.split(',').slice(0, 4).join(', ') || `${area}, ${city}`
-  };
-}
+const { formatNominatimGeo } = require('./utils/geocodeFormatter');
 
 function formatMapboxGeo(features = [], fallbackLabel = '') {
   if (!Array.isArray(features) || features.length === 0) return null;

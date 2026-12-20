@@ -18,7 +18,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useVendor } from '../../context/VendorContext';
 import { usePartnerAuth } from '../../context/PartnerAuthContext';
-import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/geocoding';
+import { reverseGeocodeCoords, resolveGoogleMapsLink } from '../../services/geocoding';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 import HeaderGradient from '../../components/HeaderGradient';
@@ -481,41 +481,16 @@ export default function VendorAddProductScreen({ navigation, route }) {
     }
     setLocatingGps(true);
     try {
-      let coords = extractCoordsFromMapsLink(trimmed);
-      let resolvedAddress = '';
-      let resolvedCity = '';
-      if (!coords) {
-        const res = await fetch(`${API_BASE_URL}/auth/resolve-maps-link`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: trimmed }),
-        });
-        const data = await res.json();
-        if (data?.success && data.lat && data.lng) {
-          coords = { lat: Number(data.lat), lng: Number(data.lng) };
-          const rawAddr = String(data.formattedAddress || '').trim();
-          const isOnlyCoords = /^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(rawAddr);
-          resolvedAddress = isOnlyCoords ? '' : rawAddr;
-          resolvedCity = data.city || '';
-        }
-      }
-      if (!coords) {
+      const resolved = await resolveGoogleMapsLink(trimmed);
+      if (!resolved) {
         Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link.');
         setLocatingGps(false);
         return;
       }
-      setServiceLocLat(Number(coords.lat));
-      setServiceLocLng(Number(coords.lng));
-      let finalAddr = resolvedAddress;
-      let finalCity = resolvedCity;
-      try {
-        const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
-        const geoFormatted = geo?.formattedAddress || geo?.area || '';
-        if (geoFormatted) finalAddr = geoFormatted;
-        if (geo?.city) finalCity = geo.city;
-      } catch (_) {}
-      setServiceLocAddress(finalAddr || `${coords.lat}, ${coords.lng}`);
-      if (finalCity) setServiceLocCity(finalCity);
+      setServiceLocLat(Number(resolved.lat));
+      setServiceLocLng(Number(resolved.lng));
+      setServiceLocAddress(resolved.formattedAddress || `${resolved.lat}, ${resolved.lng}`);
+      if (resolved.city) setServiceLocCity(resolved.city);
       Alert.alert('Pinned!', 'Location extracted from Google Maps link.');
     } catch (_) {
       Alert.alert('Error', 'Could not resolve Google Maps link.');

@@ -31,18 +31,43 @@ export const haversineDistanceKm = (lat1, lon1, lat2, lon2) => {
   return Math.round(R * c * 10) / 10;
 };
 
+function dedupeParts(parts = []) {
+  const out = [];
+  for (const raw of parts) {
+    const val = String(raw || '').trim();
+    if (!val) continue;
+    const low = val.toLowerCase();
+    if (!out.some((item) => item.toLowerCase() === low)) {
+      out.push(val);
+    }
+  }
+  return out;
+}
+
 function parseNominatimAddress(item, fallbackLabel = '') {
   if (!item) return null;
   const addr = item.address || {};
+  const poi =
+    item.name ||
+    addr.amenity ||
+    addr.highway ||
+    addr.shop ||
+    addr.tourism ||
+    addr.building ||
+    '';
   const colony = addr.neighbourhood || addr.residential || addr.quarter || '';
   const suburb = addr.suburb || addr.village || addr.town || addr.city_district || '';
   const road = addr.road || '';
+  const townOrCounty = String(addr.town || addr.county || '')
+    .replace(/\bmandal\b/gi, '')
+    .trim();
   const city = addr.city || addr.state_district || 'Hyderabad';
   const pincode = addr.postcode || '500034';
 
-  const areaParts = [colony, suburb].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-  const area = areaParts.join(', ') || road || fallbackLabel || 'Current Location';
-  const fullParts = [road, colony, suburb, city, pincode].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  const cleanPoi = poi && poi.toLowerCase() !== road.toLowerCase() ? poi : '';
+  const areaParts = dedupeParts([cleanPoi, colony, suburb, townOrCounty]);
+  const area = areaParts.slice(0, 2).join(', ') || road || fallbackLabel || 'Current Location';
+  const fullParts = dedupeParts([cleanPoi, road, colony, suburb, townOrCounty, city, pincode]);
 
   return {
     lat: item.lat !== undefined ? Number(Number(item.lat).toFixed(6)) : undefined,
@@ -50,7 +75,7 @@ function parseNominatimAddress(item, fallbackLabel = '') {
     area,
     city,
     pincode,
-    formattedAddress: fullParts.join(', ') || item.display_name?.split(',').slice(0, 4).join(', ') || `${area}, ${city}`
+    formattedAddress: fullParts.join(', ') || item.display_name?.split(',').slice(0, 5).join(', ') || `${area}, ${city}`
   };
 }
 
@@ -168,7 +193,64 @@ export const reverseGeocodeCoords = async (lat, lng) => {
   };
 };
 
-export const extractCoordsFromMapsLink = (url) => {
+export const resolveGoogleMapsLink = async (rawInput) => {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) return null;
+
+  let coords = null;
+  let formattedAddress = '';
+  let area = '';
+  let city = '';
+  let pincode = '';
+
+  // 1. Always resolve via backend first so Google place title (/maps/place/, og:title, share prefix)
+  // and exact !3d!4d pin + enriched Nominatim address are preserved.
+  try {
+    const res = await fetch(`${API_URL}/auth/resolve-maps-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: trimmed })
+    });
+    const data = await res.json().catch(() => null);
+    if (data?.success && data.lat && data.lng) {
+      coords = { lat: Number(data.lat), lng: Number(data.lng) };
+      const rawAddr = String(data.formattedAddress || '').trim();
+      const isOnlyCoords = /^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(rawAddr);
+      formattedAddress = isOnlyCoords ? '' : rawAddr;
+      area = String(data.area || '').trim();
+      city = String(data.city || '').trim();
+      pincode = String(data.pincode || '').trim();
+    }
+  } catch (_) {}
+
+  // 2. Offline / direct URL fallback
+  if (!coords) {
+    coords = extractCoordsFromMapsLink(trimmed);
+  }
+  if (!coords) return null;
+
+  // 3. Only reverse-geocode when formattedAddress or city/pincode are still missing
+  if (!formattedAddress || !city || !pincode) {
+    try {
+      const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
+      if (!formattedAddress) {
+        formattedAddress = geo?.formattedAddress || geo?.area || '';
+      }
+      if (!area) area = geo?.area || '';
+      if (!city) city = geo?.city || '';
+      if (!pincode) pincode = geo?.pincode || '';
+    } catch (_) {}
+  }
+
+  return {
+    lat: coords.lat,
+    lng: coords.lng,
+    area,
+    city,
+    pincode,
+    formattedAddress: formattedAddress || `${coords.lat}, ${coords.lng}`
+  };
+};
   try {
     const str = String(url || '').trim();
     if (!str) return null;

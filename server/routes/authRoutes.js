@@ -11,6 +11,7 @@ const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { sendOtpEmail } = require('../config/email');
 const { normalizeBusinessTypesList } = require('../utils/onboardingConfigDefaults');
 const { ensureUserDeliveryOtp } = require('../utils/deliveryPin');
+const { formatNominatimGeo, dedupeAddressParts } = require('../utils/geocodeFormatter');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const allowedRoles = ['customer', 'vendor', 'admin', 'delivery'];
@@ -1363,25 +1364,49 @@ router.post('/resolve-maps-link', async (req, res) => {
       return null;
     };
 
+    const extractOgPlaceTitle = (pageHtml) => {
+      if (!pageHtml) return '';
+      const m =
+        pageHtml.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) ||
+        pageHtml.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i);
+      if (!m || !m[1]) return '';
+      const title = m[1]
+        .replace(/&amp;/g, '&')
+        .replace(/&#39;/g, "'")
+        .replace(/\s*[·\-|]\s*Google Maps.*$/i, '')
+        .trim();
+      if (!title || /^google maps$/i.test(title) || isCoordsOnlyString(title)) return '';
+      return title;
+    };
+
+    const sharePrefixText = url
+      .replace(/https?:\/\/[^\s]+/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const cleanShareLabel = sharePrefixText && !isCoordsOnlyString(sharePrefixText) ? sharePrefixText : '';
+
     let coords = extractStrictCoords(targetUrl);
     let resolvedUrl = targetUrl;
-    let placeAddress = extractPlaceAddress(targetUrl);
+    let placeAddress = extractPlaceAddress(targetUrl) || cleanShareLabel;
     let html = '';
 
-    if (!coords) {
+    if (!coords || !placeAddress) {
       const response = await fetch(targetUrl, {
         method: 'GET',
         redirect: 'follow',
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
         }
-      });
-      resolvedUrl = response.url || targetUrl;
-      placeAddress = extractPlaceAddress(resolvedUrl) || placeAddress;
-      coords = extractStrictCoords(resolvedUrl);
+      }).catch(() => null);
+      if (response) {
+        resolvedUrl = response.url || targetUrl;
+        placeAddress = extractPlaceAddress(resolvedUrl) || placeAddress;
+        coords = coords || extractStrictCoords(resolvedUrl);
 
-      if (!coords && !placeAddress) {
-        html = await response.text();
+        if (!coords || !placeAddress) {
+          html = await response.text().catch(() => '');
+          placeAddress = extractOgPlaceTitle(html) || placeAddress;
+        }
       }
     }
 
@@ -1420,30 +1445,38 @@ router.post('/resolve-maps-link', async (req, res) => {
       let resolvedArea = '';
       let resolvedCity = '';
       let resolvedPincode = '';
-      let resolvedFormatted = placeAddress || '';
-      if (!resolvedFormatted || isCoordsOnlyString(resolvedFormatted)) {
-        try {
-          const revRes = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?lat=${coords.lat}&lon=${coords.lng}&addressdetails=1&format=json`,
-            { headers: { 'User-Agent': 'PawNearApp/1.0' } }
-          );
-          const revData = await revRes.json().catch(() => null);
-          const a = revData?.address || {};
-          const colony = a.neighbourhood || a.residential || a.quarter || '';
-          const suburb = a.suburb || a.village || a.town || a.city_district || '';
-          const road = a.road || '';
-          resolvedCity = a.city || a.state_district || a.county || '';
-          resolvedPincode = a.postcode || '';
-          const areaParts = [colony, suburb].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-          resolvedArea = areaParts.join(', ') || road || '';
-          const fullParts = [road, colony, suburb, resolvedCity, resolvedPincode].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-          resolvedFormatted = fullParts.join(', ') || revData?.display_name?.split(',').slice(0, 4).join(', ') || '';
-        } catch (_) {}
+      let revFormatted = '';
+      try {
+        const revRes = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?lat=${coords.lat}&lon=${coords.lng}&addressdetails=1&format=json`,
+          { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+        );
+        const revData = await revRes.json().catch(() => null);
+        const parsed = formatNominatimGeo(revData, placeAddress || 'Location');
+        if (parsed) {
+          resolvedArea = parsed.area || '';
+          resolvedCity = parsed.city || '';
+          resolvedPincode = parsed.pincode || '';
+          revFormatted = parsed.formattedAddress || '';
+        }
+      } catch (_) {}
+
+      const cleanPlace = placeAddress && !isCoordsOnlyString(placeAddress) ? placeAddress.trim() : '';
+      let resolvedFormatted = revFormatted;
+      if (cleanPlace) {
+        const revParts = String(revFormatted || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const placeLower = cleanPlace.toLowerCase();
+        const extraParts = revParts.filter((part) => !placeLower.includes(part.toLowerCase()));
+        resolvedFormatted = dedupeAddressParts([cleanPlace, ...extraParts]).join(', ');
       }
+
       return res.json({
         success: true,
         ...coords,
-        area: resolvedArea,
+        area: cleanPlace || resolvedArea,
         city: resolvedCity,
         pincode: resolvedPincode,
         formattedAddress: isCoordsOnlyString(resolvedFormatted) ? '' : resolvedFormatted,

@@ -8,7 +8,7 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { partnerApi } from '../../services/api';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import { reverseGeocodeCoords, HYDERABAD_HUBS } from '../../services/geocoding';
+import { reverseGeocodeCoords, resolveGoogleMapsLink, HYDERABAD_HUBS } from '../../services/geocoding';
 
 export default function VendorAuthScreen({ navigation }) {
   const { switchRole, loginPartner, registerPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
@@ -632,39 +632,25 @@ export default function VendorAuthScreen({ navigation }) {
 
     setDetectingGps(true);
     try {
-      let coords = extractCoordsFromMapsLink(trimmedLink);
-      if (!coords) {
-        const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
-        const res = await fetch(`${baseUrl}/auth/resolve-maps-link`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: trimmedLink })
-        });
-        const data = await res.json();
-        if (data && data.success && data.lat && data.lng) {
-          coords = { lat: data.lat, lng: data.lng };
-        }
-      }
-
-      if (!coords) {
+      const resolved = await resolveGoogleMapsLink(trimmedLink);
+      if (!resolved) {
         setDetectingGps(false);
         Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link. Please try copying the link again.');
         return;
       }
 
-      const geo = await reverseGeocodeCoords(coords.lat, coords.lng);
       setFormData(prev => ({
         ...prev,
-        lat: String(coords.lat),
-        lng: String(coords.lng),
-        address: geo.formattedAddress || geo.area || prev.address,
-        city: geo.city || prev.city,
-        pincode: geo.pincode || prev.pincode,
+        lat: String(resolved.lat),
+        lng: String(resolved.lng),
+        address: resolved.formattedAddress || resolved.area || prev.address,
+        city: resolved.city || prev.city,
+        pincode: resolved.pincode || prev.pincode,
         gpsCaptured: true
       }));
       setMapsLinkInput(trimmedLink);
       setDetectingGps(false);
-      Alert.alert('Location Extracted! 🔗', `From Google Maps link:\n${geo.formattedAddress || geo.area}\n(${coords.lat}, ${coords.lng})`);
+      Alert.alert('Location Extracted! 🔗', `From Google Maps link:\n${resolved.formattedAddress || resolved.area}\n(${resolved.lat}, ${resolved.lng})`);
     } catch (e) {
       setDetectingGps(false);
       Alert.alert('Reverse Geocoding Error', e.message || 'Could not get address details for these coordinates.');
