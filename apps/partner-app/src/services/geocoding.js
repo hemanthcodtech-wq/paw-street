@@ -251,6 +251,8 @@ export const resolveGoogleMapsLink = async (rawInput) => {
     formattedAddress: formattedAddress || `${coords.lat}, ${coords.lng}`
   };
 };
+
+export const extractCoordsFromMapsLink = (url) => {
   try {
     const str = String(url || '').trim();
     if (!str) return null;
