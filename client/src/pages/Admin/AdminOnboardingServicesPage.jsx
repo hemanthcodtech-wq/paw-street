@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FileEdit,
@@ -47,6 +47,7 @@ export default function AdminOnboardingServicesPage() {
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const persistLockRef = useRef(false);
   const [toast, setToast] = useState('');
   const [activeTab, setActiveTab] = useState('services'); // 'services' | 'fields' | 'custom' | 'settings'
 
@@ -103,6 +104,8 @@ export default function AdminOnboardingServicesPage() {
   }, []);
 
   const persistConfig = async (nextConfig, successMsg = 'Onboarding form & services saved live!') => {
+    if (persistLockRef.current) return;
+    persistLockRef.current = true;
     setSaving(true);
     try {
       const res = await fetch(`${API_BASE_URL}/platform/onboarding-config`, {
@@ -123,6 +126,7 @@ export default function AdminOnboardingServicesPage() {
     } catch (err) {
       alert(err.message || 'Network error while saving.');
     } finally {
+      persistLockRef.current = false;
       setSaving(false);
     }
   };
@@ -156,7 +160,7 @@ export default function AdminOnboardingServicesPage() {
 
   const handleSaveServiceModal = (e) => {
     e.preventDefault();
-    if (!config) return;
+    if (!config || saving || persistLockRef.current) return;
     const cleanName = serviceForm.name.trim();
     if (!cleanName) return;
     const resolvedId = (serviceForm.id.trim() || cleanName);
@@ -169,13 +173,21 @@ export default function AdminOnboardingServicesPage() {
       supportsDeliveryChannels: Boolean(serviceForm.supportsDeliveryChannels)
     };
     const nextServices = [...(config.services || [])];
+    const idLow = entry.id.toLowerCase();
+    const nameLow = entry.name.toLowerCase();
+    const hasDup = nextServices.some((s, i) => {
+      if (editingServiceIdx !== null && i === editingServiceIdx) return false;
+      const sId = String(s.id || '').trim().toLowerCase();
+      const sName = String(s.name || '').trim().toLowerCase();
+      return (sId && (sId === idLow || sId === nameLow)) || (sName && (sName === nameLow || sName === idLow));
+    });
+    if (hasDup) {
+      alert('A service with this name or ID already exists.');
+      return;
+    }
     if (editingServiceIdx !== null && editingServiceIdx >= 0) {
       nextServices[editingServiceIdx] = entry;
     } else {
-      if (nextServices.some((s) => s.id.toLowerCase() === entry.id.toLowerCase())) {
-        alert('A service with this name/ID already exists.');
-        return;
-      }
       nextServices.push(entry);
     }
     const nextConfig = { ...config, services: nextServices };
@@ -184,7 +196,7 @@ export default function AdminOnboardingServicesPage() {
   };
 
   const moveService = (idx, dir) => {
-    if (!config) return;
+    if (!config || saving || persistLockRef.current) return;
     const next = [...(config.services || [])];
     const target = idx + dir;
     if (target < 0 || target >= next.length) return;
@@ -193,7 +205,7 @@ export default function AdminOnboardingServicesPage() {
   };
 
   const deleteService = (idx) => {
-    if (!config) return;
+    if (!config || saving || persistLockRef.current) return;
     const srv = config.services[idx];
     if (!window.confirm(`Remove "${srv?.name || srv?.id}" from Vendor Onboarding & Platform Services?`)) return;
     const nextServices = config.services.filter((_, i) => i !== idx);
@@ -254,7 +266,7 @@ export default function AdminOnboardingServicesPage() {
 
   const handleSaveCustomField = (e) => {
     e.preventDefault();
-    if (!config || !customForm.label.trim()) return;
+    if (!config || !customForm.label.trim() || saving || persistLockRef.current) return;
     const entry = {
       id: customForm.id || `cf_${Date.now()}`,
       section: customForm.section || 'basic',
@@ -846,8 +858,8 @@ export default function AdminOnboardingServicesPage() {
                 <button type="button" onClick={() => setServiceModalOpen(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">
                   Cancel
                 </button>
-                <button type="submit" className="px-5 py-2 rounded-xl bg-[#FFB703] hover:bg-amber-400 text-slate-950 font-black text-xs">
-                  {editingServiceIdx !== null ? 'Update Service' : 'Add Service'}
+                <button type="submit" disabled={saving} className="px-5 py-2 rounded-xl bg-[#FFB703] hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs">
+                  {saving ? 'Saving...' : editingServiceIdx !== null ? 'Update Service' : 'Add Service'}
                 </button>
               </div>
             </form>
@@ -953,8 +965,8 @@ export default function AdminOnboardingServicesPage() {
                 <button type="button" onClick={() => setCustomModalOpen(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">
                   Cancel
                 </button>
-                <button type="submit" className="px-5 py-2 rounded-xl bg-[#FFB703] hover:bg-amber-400 text-slate-950 font-black text-xs">
-                  {editingCustomIdx !== null ? 'Update Field' : 'Add Field'}
+                <button type="submit" disabled={saving} className="px-5 py-2 rounded-xl bg-[#FFB703] hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs">
+                  {saving ? 'Saving...' : editingCustomIdx !== null ? 'Update Field' : 'Add Field'}
                 </button>
               </div>
             </form>

@@ -163,19 +163,20 @@ function buildNormalizedOnboardingConfig(cms) {
     : DEFAULT_SERVICES.map((s) => s.id);
 
   let services = [];
-  const seenIds = new Set();
+  const seenKeys = new Set();
   const pushUniqueService = (item) => {
     const norm = normalizeLegacyServiceObject(item);
-    if (!norm.id) return;
-    const key = norm.id.toLowerCase();
-    if (seenIds.has(key)) return;
-    seenIds.add(key);
+    const idKey = String(norm.id || '').trim().toLowerCase();
+    const nameKey = String(norm.name || '').trim().toLowerCase();
+    if (!idKey && !nameKey) return;
+    if ((idKey && seenKeys.has(idKey)) || (nameKey && seenKeys.has(nameKey))) return;
+    if (idKey) seenKeys.add(idKey);
+    if (nameKey) seenKeys.add(nameKey);
     services.push(norm);
   };
 
   if (Array.isArray(saved.services) && saved.services.length > 0) {
     for (const s of saved.services) pushUniqueService(s);
-    for (const bs of businessList) pushUniqueService(bs);
   } else {
     for (const bs of businessList) pushUniqueService(bs);
   }
