@@ -461,14 +461,6 @@ export default function VendorProfileScreen({ navigation }) {
             <Text style={[styles.infoText, { flex: 1 }]}>Vendor Privacy Policy</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.infoRow}
-            onPress={() => navigation.navigate('VendorLegal', { type: 'vendor_refund' })}
-          >
-            <Ionicons name="refresh-circle-outline" size={18} color={colors.textPrimary} />
-            <Text style={[styles.infoText, { flex: 1 }]}>Vendor Refund Policy</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-          </TouchableOpacity>
         </View>
 
         {/* Sign Out */}

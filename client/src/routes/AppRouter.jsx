@@ -85,7 +85,6 @@ export default function AppRouter() {
           <Route path="/refund-policy" element={<LegalPage type="refund" />} />
           <Route path="/vendor-terms" element={<LegalPage type="vendor_terms" />} />
           <Route path="/vendor-privacy" element={<LegalPage type="vendor_privacy" />} />
-          <Route path="/vendor-refund-policy" element={<LegalPage type="vendor_refund" />} />
 
           {/* Public Auth Pages */}
           <Route path="/login" element={<LoginPage />} />
@@ -136,7 +135,6 @@ export default function AppRouter() {
           <Route path="/admin/payouts" element={<ProtectedRoute role="admin"><AdminLayout><AdminPayoutsPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/vendor-terms" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_terms" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/vendor-privacy" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_privacy" /></AdminLayout></ProtectedRoute>} />
-          <Route path="/admin/vendor-refund" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="vendor_refund" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/categories" element={<ProtectedRoute role="admin"><AdminLayout><AdminCategoriesPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/onboarding-config" element={<ProtectedRoute role="admin"><AdminLayout><AdminOnboardingServicesPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/notification-requests" element={<ProtectedRoute role="admin"><AdminLayout><AdminNotificationRequestsPage /></AdminLayout></ProtectedRoute>} />

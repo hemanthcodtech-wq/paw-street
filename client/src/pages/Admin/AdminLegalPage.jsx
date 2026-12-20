@@ -6,7 +6,6 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 const ADMIN_LEGAL_TABS = [
   { type: 'refund', label: 'Customer Refund Policy', to: '/admin/refund' },
-  { type: 'vendor_refund', label: 'Vendor Refund Policy', to: '/admin/vendor-refund' },
   { type: 'terms', label: 'Customer Terms', to: '/admin/terms' },
   { type: 'privacy', label: 'Customer Privacy', to: '/admin/privacy' },
   { type: 'vendor_terms', label: 'Vendor Terms', to: '/admin/vendor-terms' },
@@ -18,8 +17,7 @@ const LEGAL_META = {
   privacy: { title: 'Customer Privacy Policy', target: 'Website & User App', Icon: ShieldCheck },
   refund: { title: 'Customer Refund Policy', target: 'Website & User App', Icon: RotateCcw },
   vendor_terms: { title: 'Vendor Terms & Conditions', target: 'Website & Partner App', Icon: FileText },
-  vendor_privacy: { title: 'Vendor Privacy Policy', target: 'Website & Partner App', Icon: ShieldCheck },
-  vendor_refund: { title: 'Vendor Refund Policy', target: 'Website & Partner App', Icon: RotateCcw }
+  vendor_privacy: { title: 'Vendor Privacy Policy', target: 'Website & Partner App', Icon: ShieldCheck }
 };
 
 export default function AdminLegalPage({ type = 'terms' }) {

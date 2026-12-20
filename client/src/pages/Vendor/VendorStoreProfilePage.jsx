@@ -449,13 +449,6 @@ export default function VendorStoreProfilePage() {
           </div>
           <ChevronRight className="w-4 h-4 text-slate-400" />
         </Link>
-        <Link to="/vendor-refund-policy" className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
-            <RefreshCw className="w-4 h-4 text-slate-700" />
-            <span>Vendor Refund Policy</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </Link>
         <Link
           to="/vendor/login"
           onClick={() => {

@@ -49,7 +49,7 @@ const DEFAULT_PRIVACY = [
   { title: '20. Policy Updates & Contact', description: 'We may update this Privacy Policy as our services evolve. For privacy inquiries, contact pawnear.support@gmail.com.' }
 ];
 
-const LEGAL_TYPES = ['terms', 'privacy', 'refund', 'vendor_terms', 'vendor_privacy', 'vendor_refund'];
+const LEGAL_TYPES = ['terms', 'privacy', 'refund', 'vendor_terms', 'vendor_privacy'];
 
 const DEFAULT_REFUND = [
   { title: '1. Refund Eligibility Overview', description: 'PAWS NEAR ensures fair refunds for eligible Pet Store orders, Veterinary Clinic consultations, Pet Grooming packages, Pet Boarding bookings, and Mobile Pet Van services. All refund requests must be submitted via email to support@pawsnear.com.' },
@@ -61,23 +61,12 @@ const DEFAULT_REFUND = [
   { title: '7. Validation & Refund Processing Timeline', description: 'Every refund request sent to support@pawsnear.com is reviewed by our verification team. Once confirmed as valid, refunds are initiated back to your original payment method (UPI/Card/Bank) within 5–7 business days.' }
 ];
 
-const DEFAULT_VENDOR_REFUND = [
-  { title: '1. Vendor Subscription & Platform Fees', description: 'Vendor subscription plans (such as Pets for Sale listing plans) activate immediately upon payment. If you experienced a duplicate charge, failed activation after debit, or billing discrepancy, email support@pawsnear.com with payment details.' },
-  { title: '2. How Vendors Request a Refund (support@pawsnear.com)', description: 'All vendor refund or billing dispute requests must be sent by email to support@pawsnear.com mentioning your Store Name, Registered Email/Phone, Razorpay Payment ID, and reason. Valid requests verified by our admin team are refunded promptly.' },
-  { title: '3. Duplicate & Failed Activation Refunds', description: 'If an online subscription payment is deducted from your account without plan activation, PAWS NEAR verifies the transaction and either activates your plan or issues a 100% refund within 5–7 business days.' },
-  { title: '4. Customer Order Refunds & Store Liability', description: 'For customer orders refunded due to out-of-stock, damaged, expired, or wrong items supplied by a vendor store, the refunded amount is adjusted against pending store settlements.' },
-  { title: '5. Service Cancellation Adjustments', description: 'If a vendor fails to fulfill a confirmed Vet Clinic, Pet Grooming, Pet Boarding, or Mobile Pet Van booking, any platform refund issued to the customer will be reconciled in vendor payouts.' },
-  { title: '6. Review & Settlement Timeline', description: 'Approved vendor refund claims emailed to support@pawsnear.com are processed to the original payment source or store payout ledger within 5–7 business days after validation.' }
-];
-
 const ensureDoc = async (type) => {
   let doc = await LegalDoc.findOne({ type });
   if (!doc) {
     let defaults;
     if (type === 'refund') {
       defaults = DEFAULT_REFUND;
-    } else if (type === 'vendor_refund') {
-      defaults = DEFAULT_VENDOR_REFUND;
     } else {
       const isVendor = type.startsWith('vendor_');
       const baseDefaults = type.includes('terms') ? DEFAULT_TERMS : DEFAULT_PRIVACY;

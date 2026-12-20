@@ -108,7 +108,6 @@ export default function Footer() {
               <li><Link to="/refund-policy" className="hover:text-amber-400 transition-colors">Refund Policy</Link></li>
               <li><Link to="/vendor-terms" className="hover:text-amber-400 transition-colors">Vendor Terms &amp; Conditions</Link></li>
               <li><Link to="/vendor-privacy" className="hover:text-amber-400 transition-colors">Vendor Privacy Policy</Link></li>
-              <li><Link to="/vendor-refund-policy" className="hover:text-amber-400 transition-colors">Vendor Refund Policy</Link></li>
               <li><Link to="/support" className="hover:text-amber-400 transition-colors">Help Center &amp; Support</Link></li>
               <li className="flex items-center gap-1.5 pt-2 text-slate-300">
                 <Mail className="w-3.5 h-3.5 text-amber-400" />

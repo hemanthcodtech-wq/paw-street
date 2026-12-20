@@ -38,13 +38,6 @@ const PAGE_META = {
     audience: 'Vendor Partner Policy',
     Icon: ShieldCheck,
     badgeBg: 'bg-purple-100 text-purple-900 border-purple-200'
-  },
-  vendor_refund: {
-    title: 'Vendor Refund Policy',
-    subtitle: 'Refund & dispute guidelines for vendor subscription plans (Pets for Sale), duplicate charges, and order adjustments.',
-    audience: 'Vendor Refund Policy',
-    Icon: RotateCcw,
-    badgeBg: 'bg-rose-100 text-rose-900 border-rose-200'
   }
 };
 
@@ -53,8 +46,7 @@ const POLICY_TABS = [
   { type: 'privacy', label: 'Privacy Policy', to: '/privacy' },
   { type: 'refund', label: 'Refund Policy', to: '/refund-policy' },
   { type: 'vendor_terms', label: 'Vendor Terms', to: '/vendor-terms' },
-  { type: 'vendor_privacy', label: 'Vendor Privacy', to: '/vendor-privacy' },
-  { type: 'vendor_refund', label: 'Vendor Refund Policy', to: '/vendor-refund-policy' }
+  { type: 'vendor_privacy', label: 'Vendor Privacy', to: '/vendor-privacy' }
 ];
 
 export default function LegalPage({ type = 'terms' }) {
@@ -64,7 +56,7 @@ export default function LegalPage({ type = 'terms' }) {
 
   const meta = PAGE_META[type] || PAGE_META.terms;
   const Icon = meta.Icon;
-  const isRefundPage = type === 'refund' || type === 'vendor_refund';
+  const isRefundPage = type === 'refund';
 
   const loadDoc = async () => {
     setLoading(true);

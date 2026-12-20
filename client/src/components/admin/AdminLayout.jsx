@@ -226,14 +226,6 @@ export default function AdminLayout({ children }) {
       section: '3.4 Legal'
     },
     {
-      name: 'Vendor Refund Policy',
-      shortName: 'V-Refund',
-      path: '/admin/vendor-refund',
-      icon: RotateCcw,
-      badge: null,
-      section: '3.4 Legal'
-    },
-    {
       name: 'Categories & Banners',
       shortName: 'Categories',
       path: '/admin/categories',
