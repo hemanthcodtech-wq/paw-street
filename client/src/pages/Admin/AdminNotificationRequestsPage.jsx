@@ -19,6 +19,7 @@ export default function AdminNotificationRequestsPage() {
       ]);
       if (catRes?.success) setRequests(catRes.requests || []);
       if (srvRes?.success) setServiceRequests(srvRes.requests || []);
+      window.dispatchEvent(new Event('admin-requests-updated'));
     } catch (err) {
       console.error('Failed to load notification requests:', err);
     } finally {
@@ -43,6 +44,7 @@ export default function AdminNotificationRequestsPage() {
       });
       if (res?.success) {
         setRequests((prev) => prev.filter((item) => item._id !== id));
+        window.dispatchEvent(new Event('admin-requests-updated'));
         showToast(
           action === 'approve'
             ? 'Approved! Product is now live in User App & category added.'
@@ -64,6 +66,7 @@ export default function AdminNotificationRequestsPage() {
       });
       if (res?.success) {
         setServiceRequests((prev) => prev.filter((item) => item._id !== id));
+        window.dispatchEvent(new Event('admin-requests-updated'));
         showToast(
           res.message ||
             (action === 'approve'

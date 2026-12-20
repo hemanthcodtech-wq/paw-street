@@ -41,6 +41,7 @@ export default function AdminLayout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [pendingPayoutsCount, setPendingPayoutsCount] = useState(0);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [payoutNotifs, setPayoutNotifs] = useState([]);
 
   useEffect(() => {
@@ -50,9 +51,11 @@ export default function AdminLayout({ children }) {
       try {
         const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
         if (!tok) return;
-        const [payRes, notifRes] = await Promise.all([
+        const [payRes, notifRes, catReqRes, srvReqRes] = await Promise.all([
           fetch(`${apiBase}/payouts/admin`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
           fetch(`${apiBase}/notifications?role=admin`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
+          fetch(`${apiBase}/admin/category-requests`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
+          fetch(`${apiBase}/admin/service-requests`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
         ]);
         if (!active) return;
         if (payRes) {
@@ -67,12 +70,23 @@ export default function AdminLayout({ children }) {
             setPayoutNotifs(nData.notifications.filter((n) => !n.read && n.type === 'payout_request'));
           }
         }
+        const [catData, srvData] = await Promise.all([
+          catReqRes ? catReqRes.json().catch(() => null) : null,
+          srvReqRes ? srvReqRes.json().catch(() => null) : null,
+        ]);
+        if (!active) return;
+        const catCount = catData?.success && Array.isArray(catData.requests) ? catData.requests.length : 0;
+        const srvCount = srvData?.success && Array.isArray(srvData.requests) ? srvData.requests.length : 0;
+        setPendingRequestsCount(catCount + srvCount);
       } catch (_) {}
     };
     loadAlerts();
+    const onReqUpdated = () => loadAlerts();
+    window.addEventListener('admin-requests-updated', onReqUpdated);
     const t = setInterval(loadAlerts, 30000);
     return () => {
       active = false;
+      window.removeEventListener('admin-requests-updated', onReqUpdated);
       clearInterval(t);
     };
   }, [location.pathname]);
@@ -232,7 +246,10 @@ export default function AdminLayout({ children }) {
       shortName: 'Requests',
       path: '/admin/notification-requests',
       icon: Bell,
-      badge: null,
+      badge: pendingRequestsCount > 0 ? `${pendingRequestsCount}` : null,
+      badgeColor: location.pathname === '/admin/notification-requests'
+        ? 'bg-slate-950 text-[#FFB703] font-black'
+        : 'bg-[#FFB703] text-slate-950 font-black',
       section: '3.3 App Control'
     },
     {
@@ -253,7 +270,7 @@ export default function AdminLayout({ children }) {
     },
   ];
 
-  const totalAlertsCount = pendingVendorsCount + pendingProductsCount + pendingPayoutsCount + payoutNotifs.length;
+  const totalAlertsCount = pendingVendorsCount + pendingProductsCount + pendingPayoutsCount + pendingRequestsCount + payoutNotifs.length;
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-slate-900 flex flex-col font-sans selection:bg-[#FFB703] selection:text-slate-950">
@@ -325,6 +342,19 @@ export default function AdminLayout({ children }) {
                         <div className="flex items-center gap-2">
                           <PackageCheck className="w-4 h-4 text-amber-600" />
                           <span><strong>{pendingProductsCount}</strong> Products for Audit</span>
+                        </div>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                      </Link>
+                    )}
+                    {pendingRequestsCount > 0 && (
+                      <Link
+                        to="/admin/notification-requests"
+                        onClick={() => setNotificationsOpen(false)}
+                        className="flex items-center justify-between p-2 rounded-xl hover:bg-amber-50 text-slate-800 group"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Bell className="w-4 h-4 text-amber-600" />
+                          <span><strong>{pendingRequestsCount}</strong> Notification Request(s)</span>
                         </div>
                         <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                       </Link>
