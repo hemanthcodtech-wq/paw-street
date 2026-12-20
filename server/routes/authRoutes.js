@@ -1308,24 +1308,41 @@ router.post('/resolve-maps-link', async (req, res) => {
     const urlMatch = url.match(/https?:\/\/[^\s]+/i);
     const targetUrl = (urlMatch ? urlMatch[0] : url).trim();
 
-    const extractStrictCoords = (text) => {
+    const isInIndia = (c) =>
+      Boolean(c && Number.isFinite(c.lat) && Number.isFinite(c.lng) && c.lat >= 6.0 && c.lat <= 38.0 && c.lng >= 68.0 && c.lng <= 98.0);
+
+    const extractStrictCoords = (text, { indiaOnly = false } = {}) => {
       if (!text) return null;
       const patterns = [
-        /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
-        /[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i,
-        /@(-?\d+\.\d+),(-?\d+\.\d+)/
+        /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/g,
+        /[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/gi,
+        /staticmap\?[^"'<>]*center=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/gi,
+        /@(-?\d+\.\d+),(-?\d+\.\d+)/g,
+        /\[null,\s*null,\s*(-?\d+\.\d+),\s*(-?\d+\.\d+)\]/g,
       ];
       for (const p of patterns) {
-        const m = text.match(p);
-        if (m) {
+        for (const m of text.matchAll(p)) {
           const lat = Number(parseFloat(m[1]).toFixed(6));
           const lng = Number(parseFloat(m[2]).toFixed(6));
           if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-            return { lat, lng };
+            const candidate = { lat, lng };
+            if (!indiaOnly || isInIndia(candidate)) {
+              return candidate;
+            }
           }
         }
       }
       return null;
+    };
+
+    const unwrapConsentRedirect = (maybeConsentUrl) => {
+      try {
+        const parsed = new URL(maybeConsentUrl);
+        if (parsed.hostname.includes('consent.google.') && parsed.searchParams.get('continue')) {
+          return parsed.searchParams.get('continue');
+        }
+      } catch (_) {}
+      return maybeConsentUrl;
     };
 
     const isCoordsOnlyString = (text) => {
@@ -1387,60 +1404,118 @@ router.post('/resolve-maps-link', async (req, res) => {
       .trim();
     const cleanShareLabel = sharePrefixText && !isCoordsOnlyString(sharePrefixText) ? sharePrefixText : '';
 
-    let coords = extractStrictCoords(targetUrl);
+    let coords = extractStrictCoords(targetUrl, { indiaOnly: true });
     let resolvedUrl = targetUrl;
     let placeAddress = extractPlaceAddress(targetUrl) || cleanShareLabel;
     let html = '';
 
+    const fetchHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+      'Accept-Language': 'en-IN,en;q=0.9',
+      'Cookie': 'SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmVuIAEaBgiA_LyaBg',
+    };
+
     if (!coords || !placeAddress) {
-      const response = await fetch(targetUrl, {
+      let response = await fetch(targetUrl, {
         method: 'GET',
         redirect: 'follow',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
-        }
+        headers: fetchHeaders,
       }).catch(() => null);
       if (response) {
-        resolvedUrl = response.url || targetUrl;
+        let nextResolved = unwrapConsentRedirect(response.url || targetUrl);
+        if (nextResolved !== (response.url || targetUrl)) {
+          const unwrappedRes = await fetch(nextResolved, {
+            method: 'GET',
+            redirect: 'follow',
+            headers: fetchHeaders,
+          }).catch(() => null);
+          if (unwrappedRes) response = unwrappedRes;
+        }
+        resolvedUrl = unwrapConsentRedirect(response.url || nextResolved || targetUrl);
         placeAddress = extractPlaceAddress(resolvedUrl) || placeAddress;
-        coords = coords || extractStrictCoords(resolvedUrl);
+        coords = coords || extractStrictCoords(resolvedUrl, { indiaOnly: true });
 
         if (!coords || !placeAddress) {
           html = await response.text().catch(() => '');
           placeAddress = extractOgPlaceTitle(html) || placeAddress;
+          // Scan full HTML for actual Indian pin coordinates before viewport Stockholm coords
+          if (!coords && html) {
+            coords = extractStrictCoords(html, { indiaOnly: true });
+          }
         }
       }
     }
 
-    // Prioritize progressive Nominatim geocoding using decoded /maps/place/<Address>
-    // (Google Maps HTML fetched from EU AWS servers often embeds EU consent/Stockholm viewport coords)
+    // Progressive Nominatim + Mapbox geocoding using decoded /maps/place/<Address> when coords still missing
+    // (Google Maps HTML fetched from EU AWS servers often embeds Stockholm 59.x,18.x consent viewport coords)
     if (!coords && placeAddress) {
-      const parts = placeAddress
+      const noParens = placeAddress.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+      const normalizedStop = noParens.replace(/\bBus\s+Stand\b/gi, 'Bus Stop').replace(/\s+/g, ' ').trim();
+      const commaParts = noParens
         .split(',')
         .map((s) => s.replace(/\bmandal\b/gi, '').trim())
         .filter(Boolean);
-      for (let i = 0; i < parts.length; i++) {
-        const q = parts.slice(i).join(', ');
+      const firstToken = noParens.split(/[\s,]+/).find((w) => w.length >= 4 && !/^(near|opp|road|main|stand|stop|bus|pet|store)$/i.test(w)) || '';
+
+      const queries = Array.from(
+        new Set([
+          placeAddress,
+          noParens,
+          normalizedStop,
+          ...commaParts.map((_, idx) => commaParts.slice(idx).join(', ')),
+          firstToken,
+        ].filter(Boolean))
+      );
+
+      for (const q of queries) {
         try {
           const geoRes = await fetch(
             `https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=1&q=${encodeURIComponent(q)}`,
-            { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+            { headers: { 'User-Agent': 'PawNearApp/1.0' }, signal: AbortSignal.timeout(3500) }
           );
           const geoData = await geoRes.json();
           if (Array.isArray(geoData) && geoData[0]) {
-            coords = {
+            const candidate = {
               lat: Number(parseFloat(geoData[0].lat).toFixed(6)),
-              lng: Number(parseFloat(geoData[0].lon).toFixed(6))
+              lng: Number(parseFloat(geoData[0].lon).toFixed(6)),
             };
-            break;
+            if (isInIndia(candidate)) {
+              coords = candidate;
+              break;
+            }
           }
         } catch (_) {}
       }
+
+      if (!coords && process.env.MAPBOX_ACCESS_TOKEN) {
+        for (const q of queries.slice(0, 3)) {
+          try {
+            const mbRes = await fetch(
+              `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?country=IN&limit=1&access_token=${process.env.MAPBOX_ACCESS_TOKEN}`,
+              { signal: AbortSignal.timeout(3000) }
+            );
+            const mbData = await mbRes.json();
+            const center = mbData?.features?.[0]?.center;
+            if (Array.isArray(center) && center.length >= 2) {
+              const candidate = {
+                lat: Number(Number(center[1]).toFixed(6)),
+                lng: Number(Number(center[0]).toFixed(6)),
+              };
+              if (isInIndia(candidate)) {
+                coords = candidate;
+                break;
+              }
+            }
+          } catch (_) {}
+        }
+      }
     }
 
-    // Last-resort HTML fallback ONLY if no placeAddress matched
+    // Last-resort HTML fallback ONLY for genuine Indian coordinates (never return EU/Stockholm viewport coords)
     if (!coords && html) {
-      coords = extractOgStaticMapCoords(html) || extractStrictCoords(html);
+      const ogCand = extractOgStaticMapCoords(html);
+      const htmlCand = extractStrictCoords(html, { indiaOnly: true });
+      coords = (isInIndia(ogCand) ? ogCand : null) || htmlCand;
     }
 
     if (coords) {
@@ -1451,17 +1526,38 @@ router.post('/resolve-maps-link', async (req, res) => {
       try {
         const revRes = await fetch(
           `https://nominatim.openstreetmap.org/reverse?lat=${coords.lat}&lon=${coords.lng}&addressdetails=1&format=json`,
-          { headers: { 'User-Agent': 'PawNearApp/1.0' } }
+          { headers: { 'User-Agent': 'PawNearApp/1.0' }, signal: AbortSignal.timeout(3500) }
         );
         const revData = await revRes.json().catch(() => null);
-        const parsed = formatNominatimGeo(revData, placeAddress || 'Location');
-        if (parsed) {
-          resolvedArea = parsed.area || '';
-          resolvedCity = parsed.city || '';
-          resolvedPincode = parsed.pincode || '';
-          revFormatted = parsed.formattedAddress || '';
+        if (!revData?.address?.country_code || String(revData.address.country_code).toLowerCase() === 'in') {
+          const parsed = formatNominatimGeo(revData, placeAddress || 'Location');
+          if (parsed) {
+            resolvedArea = parsed.area || '';
+            resolvedCity = parsed.city || '';
+            resolvedPincode = parsed.pincode || '';
+            revFormatted = parsed.formattedAddress || '';
+          }
         }
       } catch (_) {}
+
+      if ((!resolvedCity || !resolvedPincode) && process.env.MAPBOX_ACCESS_TOKEN) {
+        try {
+          const mbRevRes = await fetch(
+            `https://api.mapbox.com/geocoding/v5/mapbox.places/${coords.lng},${coords.lat}.json?country=IN&access_token=${process.env.MAPBOX_ACCESS_TOKEN}`,
+            { signal: AbortSignal.timeout(3000) }
+          );
+          const mbRevData = await mbRevRes.json().catch(() => null);
+          const feats = mbRevData?.features || [];
+          const primary = feats[0];
+          if (primary) {
+            const ctx = primary.context || [];
+            const findCtx = (pfx) => feats.find((f) => f.place_type?.includes(pfx))?.text || ctx.find((c) => String(c.id || '').startsWith(`${pfx}.`))?.text || '';
+            resolvedCity = resolvedCity || findCtx('place') || findCtx('locality') || findCtx('district') || findCtx('region') || '';
+            resolvedPincode = resolvedPincode || findCtx('postcode') || '';
+            if (!revFormatted) revFormatted = primary.place_name || '';
+          }
+        } catch (_) {}
+      }
 
       const cleanPlace = placeAddress && !isCoordsOnlyString(placeAddress) ? placeAddress.trim() : '';
       let resolvedFormatted = revFormatted;
@@ -1472,7 +1568,13 @@ router.post('/resolve-maps-link', async (req, res) => {
           .filter(Boolean);
         const placeLower = cleanPlace.toLowerCase();
         const extraParts = revParts.filter((part) => !placeLower.includes(part.toLowerCase()));
-        resolvedFormatted = dedupeAddressParts([cleanPlace, ...extraParts]).join(', ');
+        resolvedFormatted = dedupeAddressParts([cleanPlace, ...extraParts, resolvedCity, resolvedPincode]).join(', ');
+      } else if (resolvedFormatted) {
+        const baseParts = String(resolvedFormatted)
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        resolvedFormatted = dedupeAddressParts([...baseParts, resolvedCity, resolvedPincode]).join(', ');
       }
 
       return res.json({
