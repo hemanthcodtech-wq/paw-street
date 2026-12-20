@@ -315,46 +315,45 @@ app.get('/api/platform/reverse-geocode', async (req, res) => {
       });
     };
 
-    // 1. Nominatim (exact Indian colony name) with fast 1.8s timeout
-    try {
-      const nomRes = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?lat=${pLat}&lon=${pLng}&addressdetails=1&format=json`,
-        {
-          headers: { 'User-Agent': 'PawNearServer/1.0' },
-          signal: AbortSignal.timeout(1800)
-        }
-      );
-      if (nomRes.ok) {
-        const nomData = await nomRes.json();
-        if (nomData && nomData.address) {
-          const parsed = formatNominatimGeo(nomData, 'Current Location');
-          if (parsed) {
-            const payload = { success: true, provider: 'nominatim', ...parsed };
-            saveCache(payload);
-            return res.json({ ...payload, lat: pLat, lng: pLng });
-          }
-        }
-      }
-    } catch (_) {}
-
-    // 2. Mapbox fallback (fast, reliable multi-layer neighborhood + locality + postcode)
+    // Query Nominatim (exact Indian colony name) with 3.5s timeout and Mapbox in parallel as instant fallback
     const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN;
-    if (mapboxToken) {
-      try {
-        const mbRes = await fetch(
+    const nomPromise = fetch(
+      `https://nominatim.openstreetmap.org/reverse?lat=${pLat}&lon=${pLng}&addressdetails=1&format=json`,
+      {
+        headers: { 'User-Agent': 'PawNearServer/1.0' },
+        signal: AbortSignal.timeout(3500)
+      }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+
+    const mbPromise = mapboxToken
+      ? fetch(
           `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${mapboxToken}`,
-          { signal: AbortSignal.timeout(2500) }
-        );
-        if (mbRes.ok) {
-          const mbData = await mbRes.json();
-          const parsed = formatMapboxGeo(mbData?.features, 'Current Location');
-          if (parsed) {
-            const payload = { success: true, provider: 'mapbox', ...parsed };
-            saveCache(payload);
-            return res.json({ ...payload, lat: pLat, lng: pLng });
-          }
-        }
-      } catch (_) {}
+          { signal: AbortSignal.timeout(3000) }
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null)
+      : Promise.resolve(null);
+
+    const nomData = await nomPromise;
+    if (nomData && nomData.address) {
+      const parsed = formatNominatimGeo(nomData, 'Current Location');
+      if (parsed) {
+        const payload = { success: true, provider: 'nominatim', ...parsed };
+        saveCache(payload);
+        return res.json({ ...payload, lat: pLat, lng: pLng });
+      }
+    }
+
+    const mbData = await mbPromise;
+    if (mbData) {
+      const parsed = formatMapboxGeo(mbData?.features, 'Current Location');
+      if (parsed) {
+        const payload = { success: true, provider: 'mapbox', ...parsed };
+        saveCache(payload);
+        return res.json({ ...payload, lat: pLat, lng: pLng });
+      }
     }
 
     res.status(404).json({ success: false, message: 'Reverse geocoding failed' });

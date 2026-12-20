@@ -205,12 +205,12 @@ export const reverseGeocodeCoords = async (lat, lng) => {
   const pLat = Number(lat);
   const pLng = Number(lng);
 
-  // 1. Backend Hybrid Reverse Geocoding (Nominatim + Mapbox fallback) with fast 3s timeout
+  // 1. Backend Hybrid Reverse Geocoding (Nominatim colony accuracy + Mapbox fallback)
   try {
     const data = await fetchJsonWithTimeout(
       `${API_URL}/platform/reverse-geocode?lat=${pLat}&lng=${pLng}`,
       {},
-      3000
+      6000
     );
     if (data?.success && data.area) {
       return {
@@ -226,64 +226,12 @@ export const reverseGeocodeCoords = async (lat, lng) => {
     console.warn('Platform reverseGeocode err:', err);
   }
 
-  // 2. Direct Mapbox Reverse Geocoding (fast & avoids Nominatim 429 rate limits)
-  if (MAPBOX_TOKEN) {
-    try {
-      const mbData = await fetchJsonWithTimeout(
-        `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${MAPBOX_TOKEN}`,
-        {},
-        3000
-      );
-      const parsed = parseMapboxFeatures(mbData?.features, 'Current Location');
-      if (parsed && parsed.area) {
-        return {
-          ...parsed,
-          lat: pLat,
-          lng: pLng
-        };
-      }
-    } catch (_) {}
-  }
-
-  // 3. On-device Native Geocoder (Google Play Services / Android / Apple Geocoder)
-  try {
-    const LocationMod = require('expo-location');
-    if (LocationMod?.reverseGeocodeAsync) {
-      const list = await Promise.race([
-        LocationMod.reverseGeocodeAsync({ latitude: pLat, longitude: pLng }),
-        new Promise((resolve) => setTimeout(() => resolve([]), 3500)),
-      ]).catch(() => []);
-      const g = Array.isArray(list) && list[0] ? list[0] : null;
-      if (g) {
-        const isPlusCode = (v) => /^[0-9A-Z]{4,8}\+[0-9A-Z]{2,4}$/i.test(String(v || '').trim());
-        const part1 = [g.district, g.subregion].find((v) => v && !isPlusCode(v)) || '';
-        const street = [g.name, g.street].find((v) => v && !isPlusCode(v) && !/unnamed/i.test(v)) || '';
-        const city = g.city || g.region || 'Hyderabad';
-        const pincode = g.postalCode || '';
-        const area = part1 || street || city;
-        const formatted = [street, part1, city, pincode]
-          .filter((v, idx, arr) => v && arr.indexOf(v) === idx)
-          .join(', ');
-        if (area && area !== 'Current Location') {
-          return {
-            lat: pLat,
-            lng: pLng,
-            area,
-            city,
-            pincode: pincode || '500034',
-            formattedAddress: formatted || `${area}, ${city}`,
-          };
-        }
-      }
-    }
-  } catch (_) {}
-
-  // 4. Direct OpenStreetMap Nominatim Fallback
+  // 2. Direct OpenStreetMap Nominatim (preserves Indian colony names when backend request times out)
   try {
     const data = await fetchJsonWithTimeout(
       `https://nominatim.openstreetmap.org/reverse?lat=${pLat}&lon=${pLng}&addressdetails=1&format=json`,
       { headers: { 'User-Agent': 'PawNear/1.0' } },
-      4000
+      4500
     );
     if (data && data.address) {
       const parsed = parseNominatimAddress(data, 'Current Location');
@@ -298,6 +246,58 @@ export const reverseGeocodeCoords = async (lat, lng) => {
   } catch (err) {
     console.warn('Nominatim reverseGeocode err:', err);
   }
+
+  // 3. Direct Mapbox Reverse Geocoding fallback
+  if (MAPBOX_TOKEN) {
+    try {
+      const mbData = await fetchJsonWithTimeout(
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${MAPBOX_TOKEN}`,
+        {},
+        3500
+      );
+      const parsed = parseMapboxFeatures(mbData?.features, 'Current Location');
+      if (parsed && parsed.area) {
+        return {
+          ...parsed,
+          lat: pLat,
+          lng: pLng
+        };
+      }
+    } catch (_) {}
+  }
+
+  // 4. On-device Native Geocoder (Google Play Services / Android / Apple Geocoder)
+  try {
+    const LocationMod = require('expo-location');
+    if (LocationMod?.reverseGeocodeAsync) {
+      const list = await Promise.race([
+        LocationMod.reverseGeocodeAsync({ latitude: pLat, longitude: pLng }),
+        new Promise((resolve) => setTimeout(() => resolve([]), 3500)),
+      ]).catch(() => []);
+      const g = Array.isArray(list) && list[0] ? list[0] : null;
+      if (g) {
+        const isPlusCode = (v) => /^[0-9A-Z]{4,8}\+[0-9A-Z]{2,4}$/i.test(String(v || '').trim());
+        const part1 = [g.sublocality, g.district, g.subregion].find((v) => v && !isPlusCode(v)) || '';
+        const street = [g.name, g.street].find((v) => v && !isPlusCode(v) && !/unnamed/i.test(v)) || '';
+        const city = g.city || g.region || 'Hyderabad';
+        const pincode = g.postalCode || '';
+        const area = part1 || street || city;
+        const formatted = [street, g.sublocality, g.district, g.subregion, city, pincode]
+          .filter((v, idx, arr) => v && !isPlusCode(v) && arr.indexOf(v) === idx)
+          .join(', ');
+        if (area && area !== 'Current Location') {
+          return {
+            lat: pLat,
+            lng: pLng,
+            area,
+            city,
+            pincode: pincode || '500034',
+            formattedAddress: formatted || `${area}, ${city}`,
+          };
+        }
+      }
+    }
+  } catch (_) {}
 
   // 5. Hub fallback ONLY if genuinely within 3 km of a hub (never falsely label 15 km away!)
   let nearest = HYDERABAD_HUBS[0];
