@@ -96,6 +96,17 @@ export default function AdminOnboardingServicesPage() {
     enabled: true
   });
 
+  // Edit Standard Field Modal State
+  const [stdFieldModalOpen, setStdFieldModalOpen] = useState(false);
+  const [stdFieldForm, setStdFieldForm] = useState({
+    key: '',
+    section: 'basic',
+    label: '',
+    placeholder: '',
+    required: false,
+    enabled: true
+  });
+
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
 
   const showNotice = (msg) => {
@@ -325,11 +336,47 @@ export default function AdminOnboardingServicesPage() {
     persistConfig(nextConfig, `Deleted section "${secTitle}".`);
   };
 
-  const updateField = (fieldKey, patch) => {
-    setConfig((prev) => ({
-      ...prev,
-      fields: (prev.fields || []).map((f) => (f.key === fieldKey ? { ...f, ...patch } : f))
-    }));
+  const updateField = (fieldKey, patch, persistNow = false, msg = 'Field updated live!') => {
+    if (!config) return;
+    const nextConfig = {
+      ...config,
+      fields: (config.fields || []).map((f) => (f.key === fieldKey ? { ...f, ...patch } : f))
+    };
+    setConfig(nextConfig);
+    if (persistNow) {
+      persistConfig(nextConfig, msg);
+    }
+  };
+
+  const openEditStandardField = (field) => {
+    setStdFieldForm({
+      key: field.key,
+      section: field.section || 'basic',
+      label: field.label || '',
+      placeholder: field.placeholder || '',
+      required: Boolean(field.required),
+      enabled: field.enabled !== false
+    });
+    setStdFieldModalOpen(true);
+  };
+
+  const handleSaveStandardField = (e) => {
+    e.preventDefault();
+    if (!config || !stdFieldForm.key || !stdFieldForm.label.trim() || saving || persistLockRef.current) return;
+    const nextFields = (config.fields || []).map((f) =>
+      f.key === stdFieldForm.key
+        ? {
+            ...f,
+            label: stdFieldForm.label.trim(),
+            placeholder: stdFieldForm.placeholder,
+            required: Boolean(stdFieldForm.required),
+            enabled: stdFieldForm.enabled !== false
+          }
+        : f
+    );
+    const nextConfig = { ...config, fields: nextFields };
+    setStdFieldModalOpen(false);
+    persistConfig(nextConfig, `Field "${stdFieldForm.label.trim()}" updated & synced!`);
   };
 
   const removeStandardField = (fieldKey, label) => {
@@ -862,28 +909,28 @@ export default function AdminOnboardingServicesPage() {
                             )}
                           </div>
 
-                          {/* Admin Edit + Remove Controls */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/80">
-                            <input
-                              type="text"
-                              value={field.label || ''}
-                              onChange={(e) => updateField(field.key, { label: e.target.value })}
-                              placeholder="Edit field label..."
-                              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-slate-900"
-                            />
-                            <input
-                              type="text"
-                              value={field.placeholder || ''}
-                              onChange={(e) => updateField(field.key, { placeholder: e.target.value })}
-                              placeholder="Edit placeholder..."
-                              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-700"
-                            />
-                          </div>
-
-                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          {/* Admin Edit + Visibility + Required + Remove Controls */}
+                          <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-slate-200/80">
                             <button
                               type="button"
-                              onClick={() => updateField(field.key, { enabled: field.enabled === false })}
+                              disabled={saving}
+                              onClick={() => openEditStandardField(field)}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-800 hover:bg-amber-50 hover:border-amber-300 flex items-center gap-1"
+                              title="Edit field label, placeholder & settings"
+                            >
+                              <Pencil className="w-3 h-3" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() =>
+                                updateField(
+                                  field.key,
+                                  { enabled: field.enabled === false },
+                                  true,
+                                  `${field.label || field.key} is now ${field.enabled === false ? 'visible' : 'hidden'}!`
+                                )
+                              }
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1 ${
                                 field.enabled !== false
                                   ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
@@ -895,7 +942,15 @@ export default function AdminOnboardingServicesPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => updateField(field.key, { required: !field.required })}
+                              disabled={saving}
+                              onClick={() =>
+                                updateField(
+                                  field.key,
+                                  { required: !field.required },
+                                  true,
+                                  `${field.label || field.key} marked ${!field.required ? 'Required' : 'Optional'}!`
+                                )
+                              }
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                                 field.required
                                   ? 'bg-amber-100 border-amber-300 text-amber-900'
@@ -1134,6 +1189,76 @@ export default function AdminOnboardingServicesPage() {
                 </button>
                 <button type="submit" disabled={saving} className="px-5 py-2 rounded-xl bg-[#FFB703] hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs">
                   {saving ? 'Adding...' : 'Add Section'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT STANDARD FIELD MODAL */}
+      {stdFieldModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
+              <div>
+                <h3 className="font-heading font-black text-base text-slate-900">
+                  Edit Onboarding Field
+                </h3>
+                <p className="text-[11px] font-mono text-slate-400">Field key: {stdFieldForm.key}</p>
+              </div>
+              <button type="button" onClick={() => setStdFieldModalOpen(false)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveStandardField} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Field Label *</label>
+                <input
+                  type="text"
+                  required
+                  value={stdFieldForm.label}
+                  onChange={(e) => setStdFieldForm({ ...stdFieldForm, label: e.target.value })}
+                  placeholder="Enter field label..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Placeholder / Hint</label>
+                <input
+                  type="text"
+                  value={stdFieldForm.placeholder}
+                  onChange={(e) => setStdFieldForm({ ...stdFieldForm, placeholder: e.target.value })}
+                  placeholder="Enter placeholder text shown inside input..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div className="flex gap-4">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={stdFieldForm.required}
+                    onChange={(e) => setStdFieldForm({ ...stdFieldForm, required: e.target.checked })}
+                    className="accent-amber-500"
+                  />
+                  Required Field *
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={stdFieldForm.enabled}
+                    onChange={(e) => setStdFieldForm({ ...stdFieldForm, enabled: e.target.checked })}
+                    className="accent-amber-500"
+                  />
+                  Visible on Form
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onClick={() => setStdFieldModalOpen(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} className="px-5 py-2 rounded-xl bg-[#FFB703] hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs">
+                  {saving ? 'Saving...' : 'Update Field'}
                 </button>
               </div>
             </form>
