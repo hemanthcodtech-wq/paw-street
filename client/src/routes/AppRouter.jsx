@@ -124,8 +124,9 @@ export default function AppRouter() {
           <Route path="/admin/vendors" element={<ProtectedRoute role="admin"><AdminLayout><AdminVendorsPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/users" element={<ProtectedRoute role="admin"><AdminLayout><AdminUsersPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/products" element={<ProtectedRoute role="admin"><AdminLayout><AdminProductsPage /></AdminLayout></ProtectedRoute>} />
-          <Route path="/admin/revenue" element={<ProtectedRoute role="admin"><AdminLayout><AdminRevenuePage /></AdminLayout></ProtectedRoute>} />
-          <Route path="/admin/wallet" element={<ProtectedRoute role="admin"><AdminLayout><AdminWalletPage /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/revenue" element={<ProtectedRoute role="admin"><AdminLayout><AdminRevenuePage initialTab="wallet" /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/vendors-earnings" element={<ProtectedRoute role="admin"><AdminLayout><AdminRevenuePage initialTab="vendors" /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/wallet" element={<ProtectedRoute role="admin"><AdminLayout><AdminRevenuePage initialTab="wallet" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/refunds" element={<ProtectedRoute role="admin"><AdminLayout><AdminRefundsPage /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/terms" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="terms" /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/privacy" element={<ProtectedRoute role="admin"><AdminLayout><AdminLegalPage type="privacy" /></AdminLayout></ProtectedRoute>} />

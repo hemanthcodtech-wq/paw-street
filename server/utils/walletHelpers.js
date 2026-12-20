@@ -327,7 +327,11 @@ async function computeAdminWalletData() {
     perVendor.set(v._id.toString(), {
       vendorId: v._id.toString(),
       storeName: v.storeName || v.fullName || 'Store',
+      fullName: v.fullName || '',
       email: v.email || '',
+      phone: v.phone || '',
+      storeImage: v.storeImage || v.photos?.storeFront || '',
+      vendorStatus: v.status || 'pending',
       commissionRate: Number(v.commissionRate ?? globalCommissionRate ?? 15),
       ordersCount: 0,
       cancelledOrdersCount: 0,
@@ -336,9 +340,12 @@ async function computeAdminWalletData() {
       commissionReversed: 0,
       vendorCredited: 0,
       refundDebited: 0,
+      netEarned: 0,
       withdrawnAmount: withdrawn,
       pendingWithdrawals: pendingWithdraw,
       availableWalletBalance: 0,
+      purchaseDetails: [],
+      _productMap: new Map(),
     });
   }
 
@@ -424,6 +431,77 @@ async function computeAdminWalletData() {
       totalDeliveryAndGstRetained += deliveryPlusGst;
       if (vRow) {
         vRow.platformCommission += split.platformCommission;
+
+        // Attribute per-product & per-user purchase earnings for this vendor
+        const matchedItems = Array.isArray(ord.items) && ord.items.length > 0
+          ? ord.items.filter((it) => !it.vendorId || String(it.vendorId) === vId)
+          : [];
+        const itemsForOrder = matchedItems.length > 0
+          ? matchedItems
+          : [
+              {
+                title: ord.appointment?.serviceCategory || ord.items?.[0]?.title || `Order ${ord.orderId}`,
+                price: split.grossAmount,
+                quantity: 1,
+                type: ord.appointment?.serviceCategory ? 'service' : 'product',
+                image: ord.items?.[0]?.image || '',
+              },
+            ];
+        const itemsRawSum = itemsForOrder.reduce(
+          (acc, it) => acc + Math.max(0, Number(it.price || 0) * Math.max(1, Number(it.quantity || 1))),
+          0
+        );
+
+        itemsForOrder.forEach((it, idx) => {
+          const qty = Math.max(1, Number(it.quantity || 1));
+          const unitPrice = Math.max(0, Number(it.price || 0));
+          const lineRaw = unitPrice * qty;
+          const shareRatio = itemsRawSum > 0 ? lineRaw / itemsRawSum : 1 / itemsForOrder.length;
+          const itemGross = Math.round(split.grossAmount * shareRatio);
+          const itemComm = Math.round(split.platformCommission * shareRatio);
+          const itemNet = Math.max(0, itemGross - itemComm);
+          const prodTitle = String(it.title || 'Product / Service').trim();
+          const pKey = it.product ? String(it.product) : prodTitle.toLowerCase();
+
+          const existingProd = vRow._productMap.get(pKey) || {
+            productKey: pKey,
+            title: prodTitle,
+            image: it.image || '',
+            type: it.type || 'product',
+            unitsSold: 0,
+            ordersCount: 0,
+            grossAmount: 0,
+            commissionAmount: 0,
+            vendorEarnedAmount: 0,
+          };
+          existingProd.unitsSold += qty;
+          existingProd.ordersCount += 1;
+          existingProd.grossAmount += itemGross;
+          existingProd.commissionAmount += itemComm;
+          existingProd.vendorEarnedAmount += itemNet;
+          if (!existingProd.image && it.image) existingProd.image = it.image;
+          vRow._productMap.set(pKey, existingProd);
+
+          vRow.purchaseDetails.push({
+            id: `${ord._id}-${idx}`,
+            orderCode: ord.orderId,
+            customerName: ord.customerName || 'Pet Parent',
+            customerPhone: ord.customerPhone || '',
+            customerEmail: ord.customerEmail || '',
+            productTitle: prodTitle,
+            image: it.image || '',
+            type: it.type || 'product',
+            quantity: qty,
+            unitPrice,
+            grossAmount: itemGross,
+            commissionRate: split.commissionRate,
+            commissionAmount: itemComm,
+            vendorEarnedAmount: itemNet,
+            paymentMethod: ord.payment?.method || 'ONLINE',
+            orderStatus: ord.status || 'paid',
+            createdAt: ord.createdAt,
+          });
+        });
       }
       adminTransactions.push({
         id: `adm-comm-${ord._id}`,
@@ -445,19 +523,36 @@ async function computeAdminWalletData() {
   let totalDisbursedToVendors = 0;
   let totalVendorPayableBalances = 0;
   let pendingVendorWithdrawals = 0;
+  let totalAllVendorsEarned = 0;
+  let totalVendorsPaidOrders = 0;
   const vendorBreakdown = [];
 
   for (const row of perVendor.values()) {
+    row.netEarned = Math.max(0, row.vendorCredited - row.refundDebited);
     row.availableWalletBalance = Math.max(0, row.vendorCredited - row.refundDebited - row.withdrawnAmount);
+    row.productBreakdown = Array.from(row._productMap.values()).sort(
+      (a, b) => b.vendorEarnedAmount - a.vendorEarnedAmount
+    );
+    delete row._productMap;
+    row.purchaseDetails.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
     totalDisbursedToVendors += row.withdrawnAmount;
     totalVendorPayableBalances += row.availableWalletBalance;
     pendingVendorWithdrawals += row.pendingWithdrawals;
-    if (row.ordersCount > 0 || row.withdrawnAmount > 0 || row.pendingWithdrawals > 0) {
+    totalAllVendorsEarned += row.netEarned;
+    totalVendorsPaidOrders += Math.max(0, row.ordersCount - row.cancelledOrdersCount);
+
+    if (
+      row.ordersCount > 0 ||
+      row.withdrawnAmount > 0 ||
+      row.pendingWithdrawals > 0 ||
+      row.vendorStatus === 'approved'
+    ) {
       vendorBreakdown.push(row);
     }
   }
 
-  vendorBreakdown.sort((a, b) => b.grossAmount - a.grossAmount);
+  vendorBreakdown.sort((a, b) => b.netEarned - a.netEarned || b.grossAmount - a.grossAmount);
   adminTransactions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const netCommissionRevenue = Math.max(0, totalCommissionEarned - totalCommissionReversed);
@@ -466,6 +561,8 @@ async function computeAdminWalletData() {
     0,
     totalOnlineCollected - totalRefundedToUsers - totalDisbursedToVendors
   );
+  const creditedCount = adminTransactions.filter((t) => t.type === 'credit').length;
+  const debitedCount = adminTransactions.filter((t) => t.type === 'debit').length;
 
   return {
     adminWallet: {
@@ -481,9 +578,14 @@ async function computeAdminWalletData() {
       totalVendorPayableBalances,
       pendingVendorWithdrawals,
       netCashHeldAfterPayouts,
+      totalAllVendorsEarned,
+      totalVendorsPaidOrders,
+      creditedCount,
+      debitedCount,
+      transactionsCount: adminTransactions.length,
     },
     vendorBreakdown,
-    transactions: adminTransactions.slice(0, 60),
+    transactions: adminTransactions.slice(0, 150),
   };
 }
 

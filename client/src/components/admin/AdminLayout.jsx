@@ -41,6 +41,8 @@ export default function AdminLayout({ children }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [pendingPayoutsCount, setPendingPayoutsCount] = useState(0);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const [adminWalletBalance, setAdminWalletBalance] = useState(0);
+  const [totalAllVendorsEarned, setTotalAllVendorsEarned] = useState(0);
   const [payoutNotifs, setPayoutNotifs] = useState([]);
 
   useEffect(() => {
@@ -50,11 +52,12 @@ export default function AdminLayout({ children }) {
       try {
         const tok = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
         if (!tok) return;
-        const [payRes, notifRes, catReqRes, srvReqRes] = await Promise.all([
+        const [payRes, notifRes, catReqRes, srvReqRes, walletRes] = await Promise.all([
           fetch(`${apiBase}/payouts/admin`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
           fetch(`${apiBase}/notifications?role=admin`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
           fetch(`${apiBase}/admin/category-requests`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
           fetch(`${apiBase}/admin/service-requests`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
+          fetch(`${apiBase}/wallets/admin`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null),
         ]);
         if (!active) return;
         if (payRes) {
@@ -67,6 +70,13 @@ export default function AdminLayout({ children }) {
           const nData = await notifRes.json().catch(() => null);
           if (nData?.success && Array.isArray(nData.notifications)) {
             setPayoutNotifs(nData.notifications.filter((n) => !n.read && n.type === 'payout_request'));
+          }
+        }
+        if (walletRes) {
+          const wData = await walletRes.json().catch(() => null);
+          if (wData?.success && wData.adminWallet) {
+            setAdminWalletBalance(Number(wData.adminWallet.adminWalletBalance || 0));
+            setTotalAllVendorsEarned(Number(wData.adminWallet.totalAllVendorsEarned || 0));
           }
         }
         const [catData, srvData] = await Promise.all([
@@ -134,11 +144,25 @@ export default function AdminLayout({ children }) {
       section: '3.1 Governance'
     },
     {
-      name: 'Revenue & Business Controls',
+      name: 'Revenue',
       shortName: 'Revenue',
       path: '/admin/revenue',
       icon: DollarSign,
-      badge: null,
+      badge: `₹${Number(adminWalletBalance || 0).toLocaleString('en-IN')}`,
+      badgeColor: location.pathname === '/admin/revenue'
+        ? 'bg-slate-950 text-[#FFB703] font-black'
+        : 'bg-[#FFB703] text-slate-950 font-black',
+      section: '3.2 Finance'
+    },
+    {
+      name: 'Vendors Earnings',
+      shortName: 'Earnings',
+      path: '/admin/vendors-earnings',
+      icon: TrendingUp,
+      badge: `₹${Number(totalAllVendorsEarned || 0).toLocaleString('en-IN')}`,
+      badgeColor: location.pathname === '/admin/vendors-earnings'
+        ? 'bg-slate-950 text-[#FFB703] font-black'
+        : 'bg-emerald-100 text-emerald-900 font-black',
       section: '3.2 Finance'
     },
     {
@@ -172,14 +196,6 @@ export default function AdminLayout({ children }) {
       icon: RotateCcw,
       badge: null,
       section: '3.4 Legal'
-    },
-    {
-      name: 'Admin Wallet',
-      shortName: 'Wallet',
-      path: '/admin/wallet',
-      icon: CreditCard,
-      badge: null,
-      section: '3.2 Finance'
     },
     {
       name: 'User Refund Requests',
