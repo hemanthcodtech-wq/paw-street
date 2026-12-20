@@ -11,7 +11,7 @@ import HeaderGradient from '../components/HeaderGradient';
 import AnimatedAddButton from '../components/AnimatedAddButton';
 import AnimatedStickyCartBar from '../components/AnimatedStickyCartBar';
 import { checkOtaUpdate } from '../utils/otaCheck';
-import { useRoadDistances } from '../services/geocoding';
+import { useRoadDistances, formatDistanceLabel } from '../services/geocoding';
 import {
   getWarmSnapshot,
   saveWarmCatalog,
@@ -21,7 +21,7 @@ import {
 } from '../utils/mediaPreloader';
 
 const API_URL = 'https://pawsnear.com/api';
-const NEARBY_RADIUS_KM = 10;
+const NEARBY_RADIUS_KM = 5;
 
 function getEssentialIcon(catName) {
   const c = String(catName || '').toLowerCase();
@@ -59,8 +59,12 @@ export default function CatalogScreen({ navigation, route }) {
     if (!cf || cf.toLowerCase().includes('pets for sale') || cf.toLowerCase().includes('pet-sale')) return 'All';
     return cf;
   });
-  const [sortBy, setSortBy] = useState(() => route?.params?.sortBy || 'popular'); // 'popular' | 'nearest' | 'price_asc' | 'price_desc'
-  const [nearbyOnly, setNearbyOnly] = useState(false);
+  const [sortBy, setSortBy] = useState(() => {
+    const sb = route?.params?.sortBy;
+    return sb === 'price_asc' || sb === 'price_desc' ? sb : 'popular';
+  }); // 'popular' | 'price_asc' | 'price_desc'
+  const [sortModalVisible, setSortModalVisible] = useState(false);
+  const [nearbyOnly, setNearbyOnly] = useState(() => Boolean(route?.params?.nearbyOnly));
   const [searchQuery, setSearchQuery] = useState(() => String(route?.params?.searchQuery || ''));
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
@@ -81,9 +85,13 @@ export default function CatalogScreen({ navigation, route }) {
     const cf = route?.params?.categoryFilter;
     const sq = route?.params?.searchQuery;
     const sb = route?.params?.sortBy;
+    const nb = route?.params?.nearbyOnly;
 
-    if (sb) {
+    if (sb === 'price_asc' || sb === 'price_desc' || sb === 'popular') {
       setSortBy(sb);
+    }
+    if (nb !== undefined) {
+      setNearbyOnly(Boolean(nb));
     }
 
     if (sq !== undefined) {
@@ -113,7 +121,7 @@ export default function CatalogScreen({ navigation, route }) {
         setSelectedCategory(cf);
       }
     }
-  }, [route?.params?.categoryFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.searchQuery, route?.params?.sortBy, route?.params?.navTs]);
+  }, [route?.params?.categoryFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.searchQuery, route?.params?.sortBy, route?.params?.nearbyOnly, route?.params?.navTs]);
 
   useEffect(() => {
     AsyncStorage.getItem('paw_catalog_cache')
@@ -228,6 +236,10 @@ export default function CatalogScreen({ navigation, route }) {
   };
 
   const filtered = liveProducts
+    .map((p) => ({
+      ...p,
+      _distanceKm: getProductDistanceKm(p, selectedLocation),
+    }))
     .filter((p) => {
       if (selectedStore?.id) {
         const pVendorId = String(p.vendorId || p.vendor?._id || p.vendor || '');
@@ -260,8 +272,7 @@ export default function CatalogScreen({ navigation, route }) {
       }
 
       if (nearbyOnly) {
-        const distKm = getProductDistanceKm(p, selectedLocation);
-        if (!Number.isFinite(distKm) || distKm > NEARBY_RADIUS_KM) return false;
+        if (!Number.isFinite(p._distanceKm) || p._distanceKm > NEARBY_RADIUS_KM) return false;
       }
 
       const q = searchQuery.trim().toLowerCase();
@@ -275,30 +286,14 @@ export default function CatalogScreen({ navigation, route }) {
     .sort((a, b) => {
       if (sortBy === 'price_asc') return Number(a.price || 0) - Number(b.price || 0);
       if (sortBy === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);
-      if (nearbyOnly || sortBy === 'nearest') {
-        const dA = getProductDistanceKm(a, selectedLocation);
-        const dB = getProductDistanceKm(b, selectedLocation);
-        if (dA !== dB) return dA - dB;
+      if (nearbyOnly && a._distanceKm !== b._distanceKm) {
+        return a._distanceKm - b._distanceKm;
       }
       return 0;
     });
 
-  const cycleSort = () => {
-    setSortBy((prev) =>
-      prev === 'popular'
-        ? 'nearest'
-        : prev === 'nearest'
-        ? 'price_asc'
-        : prev === 'price_asc'
-        ? 'price_desc'
-        : 'popular'
-    );
-  };
-
   const sortLabel =
-    sortBy === 'nearest'
-      ? 'Nearest'
-      : sortBy === 'price_asc'
+    sortBy === 'price_asc'
       ? 'Low-High'
       : sortBy === 'price_desc'
       ? 'High-Low'
@@ -529,7 +524,11 @@ export default function CatalogScreen({ navigation, route }) {
                     Nearby
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.sortPill} onPress={cycleSort} activeOpacity={0.8}>
+                <TouchableOpacity
+                  style={[styles.sortPill, sortBy !== 'popular' && styles.sortPillActive]}
+                  onPress={() => setSortModalVisible(true)}
+                  activeOpacity={0.8}
+                >
                   <Ionicons name="swap-vertical" size={12} color="#0F172A" />
                   <Text numberOfLines={1} style={styles.sortPillText}>{sortLabel}</Text>
                 </TouchableOpacity>
@@ -585,6 +584,13 @@ export default function CatalogScreen({ navigation, route }) {
                       {discountPct > 0 && (
                         <View style={styles.cardOfferBadge}>
                           <Text style={styles.cardOfferBadgeText}>{discountPct}% OFF</Text>
+                        </View>
+                      )}
+                      {nearbyOnly && Number.isFinite(item._distanceKm) && item._distanceKm < 200 && (
+                        <View style={styles.cardDistPill}>
+                          <Text style={styles.cardDistText} numberOfLines={1}>
+                            {formatDistanceLabel(item._distanceKm)}
+                          </Text>
                         </View>
                       )}
                       {item.image ? (
@@ -729,6 +735,70 @@ export default function CatalogScreen({ navigation, route }) {
             </View>
           </TouchableOpacity>
         </Modal>
+        {/* Sort Options Modal (High to Low / Low to High only) */}
+        <Modal
+          visible={sortModalVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSortModalVisible(false)}
+        >
+          <TouchableOpacity
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={() => setSortModalVisible(false)}
+          >
+            <View style={styles.variantSheet} onStartShouldSetResponder={() => true}>
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>Sort by Price</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  {sortBy !== 'popular' && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setSortBy('popular');
+                        setSortModalVisible(false);
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#D97706' }}>Clear</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity onPress={() => setSortModalVisible(false)}>
+                    <Ionicons name="close" size={22} color="#64748B" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {[
+                { key: 'price_desc', label: 'High to Low', icon: 'arrow-down' },
+                { key: 'price_asc', label: 'Low to High', icon: 'arrow-up' },
+              ].map((opt) => {
+                const active = sortBy === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[
+                      styles.sortOptionRow,
+                      active && styles.sortOptionRowActive,
+                    ]}
+                    onPress={() => {
+                      setSortBy(opt.key);
+                      setSortModalVisible(false);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Ionicons name={opt.icon} size={16} color={active ? '#0F172A' : '#64748B'} />
+                      <Text style={[styles.sortOptionText, active && { color: '#0F172A', fontWeight: '900' }]}>
+                        {opt.label}
+                      </Text>
+                    </View>
+                    {active && <Ionicons name="checkmark-circle" size={18} color="#D97706" />}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </TouchableOpacity>
+        </Modal>
+
         {/* Animated Pop-Up Checkout Bar when cart has items */}
         <AnimatedStickyCartBar
           totalItemCount={totalItemCount}
@@ -999,10 +1069,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
+  sortPillActive: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#F59E0B',
+  },
   sortPillText: {
     fontSize: 10.5,
     fontWeight: '800',
     color: '#0F172A',
+  },
+  sortOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    marginTop: 10,
+  },
+  sortOptionRowActive: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#F59E0B',
+  },
+  sortOptionText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#334155',
   },
   listContent: {
     paddingHorizontal: 8,
@@ -1022,10 +1117,12 @@ const styles = StyleSheet.create({
   },
   cardImgBox: {
     width: '100%',
-    height: 102,
+    height: 114,
     borderRadius: 10,
     backgroundColor: '#F8FAFC',
-    padding: 6,
+    paddingTop: 24,
+    paddingBottom: 6,
+    paddingHorizontal: 8,
     marginBottom: 6,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1048,6 +1145,23 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '900',
     color: '#047857',
+  },
+  cardDistPill: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    zIndex: 3,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  cardDistText: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#B45309',
   },
   cardImg: {
     width: '100%',

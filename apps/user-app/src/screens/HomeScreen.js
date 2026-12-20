@@ -639,7 +639,8 @@ export default function HomeScreen({ navigation }) {
               onPress={() =>
                 navigation.navigate('CatalogTab', {
                   categoryFilter: 'All',
-                  sortBy: 'nearest',
+                  nearbyOnly: true,
+                  sortBy: 'popular',
                   navTs: Date.now(),
                 })
               }
