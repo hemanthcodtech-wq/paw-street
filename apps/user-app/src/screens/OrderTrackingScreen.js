@@ -34,6 +34,19 @@ const computeBearingDeg = (from, to) => {
   return (Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360)) % 360;
 };
 
+const computeHaversineMeters = (from, to) => {
+  if (!from || !to) return null;
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(to.latitude - from.latitude);
+  const dLon = toRad(to.longitude - from.longitude);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(from.latitude)) * Math.cos(toRad(to.latitude)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
 const toValidCoords = (lat, lng) => {
   if (lat === null || lat === undefined || lng === null || lng === undefined || lat === '' || lng === '') {
     return null;
@@ -440,6 +453,8 @@ export default function OrderTrackingScreen({ route, navigation }) {
   const [mapLoadFailed, setMapLoadFailed] = useState(false);
   const [roadRoutePoints, setRoadRoutePoints] = useState([]);
   const [roadDistanceKm, setRoadDistanceKm] = useState(null);
+  const [roadDistanceMeters, setRoadDistanceMeters] = useState(null);
+  const [roadDurationSec, setRoadDurationSec] = useState(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const webMapRef = useRef(null);
   const lastRoutedRef = useRef({ sLat: null, sLng: null, eLat: null, eLng: null, at: 0 });
@@ -694,12 +709,87 @@ export default function OrderTrackingScreen({ route, navigation }) {
         if (Array.isArray(coords) && coords.length >= 2) {
           setRoadRoutePoints(coords.map(([lon, lat]) => [lat, lon]));
           if (Number.isFinite(Number(route.distance))) {
-            setRoadDistanceKm(Number((Number(route.distance) / 1000).toFixed(1)));
+            const distM = Number(route.distance);
+            setRoadDistanceMeters(Math.round(distM));
+            setRoadDistanceKm(Number((distM / 1000).toFixed(1)));
+          }
+          if (Number.isFinite(Number(route.duration))) {
+            setRoadDurationSec(Number(route.duration));
           }
         }
       })
       .catch(() => {});
   }, [routeStartCoord?.latitude, routeStartCoord?.longitude, customerCoords?.latitude, customerCoords?.longitude]);
+
+  const liveEtaInfo = useMemo(() => {
+    if (isClosedOrder || !routeStartCoord || !customerCoords) return null;
+    const directMeters = computeHaversineMeters(routeStartCoord, customerCoords);
+    if (directMeters == null) return null;
+
+    const effectiveMeters =
+      roadDistanceMeters != null && Number.isFinite(roadDistanceMeters)
+        ? Math.min(roadDistanceMeters, Math.round(directMeters * 1.6))
+        : Math.round(directMeters * 1.25);
+
+    const distText =
+      effectiveMeters < 1000
+        ? `${Math.max(10, Math.round(effectiveMeters))} m away`
+        : `${(effectiveMeters / 1000).toFixed(1)} km away`;
+
+    if (statusLower === 'arrived' || (isRiderAssigned && captainCoords && directMeters <= 80)) {
+      return {
+        isArrivingNow: true,
+        headline: 'Arriving now',
+        subline: `${distText} • At your doorstep`,
+        badgeText: 'NOW',
+      };
+    }
+
+    // Use live OSRM road duration when available; scale with real-time rider speed if moving briskly
+    let etaSec =
+      roadDurationSec != null && Number.isFinite(roadDurationSec) && roadDurationSec > 0
+        ? roadDurationSec
+        : (effectiveMeters / 1000 / 22) * 3600;
+
+    if (isRiderAssigned && captainCoords && captainSpeed >= 10 && captainSpeed <= 55) {
+      const speedBasedSec = (effectiveMeters / 1000 / captainSpeed) * 3600;
+      etaSec = Math.round(etaSec * 0.65 + speedBasedSec * 0.35);
+    }
+
+    if (isRiderAssigned && captainCoords && etaSec <= 45) {
+      return {
+        isArrivingNow: true,
+        headline: 'Arriving in < 1 min',
+        subline: distText,
+        badgeText: '< 1m',
+      };
+    }
+
+    const etaMins = Math.max(1, Math.ceil(etaSec / 60));
+    const prefix = isOutForDelivery || (isRiderAssigned && captainCoords)
+      ? `Arriving in ${etaMins} min${etaMins > 1 ? 's' : ''}`
+      : `Est. arrival in ${etaMins} min${etaMins > 1 ? 's' : ''}`;
+
+    return {
+      isArrivingNow: false,
+      headline: prefix,
+      subline: distText,
+      badgeText: `${etaMins}m`,
+    };
+  }, [
+    isClosedOrder,
+    routeStartCoord?.latitude,
+    routeStartCoord?.longitude,
+    customerCoords?.latitude,
+    customerCoords?.longitude,
+    roadDistanceMeters,
+    roadDurationSec,
+    statusLower,
+    isRiderAssigned,
+    captainCoords,
+    captainSpeed,
+    isOutForDelivery,
+  ]);
 
   const mapPayload = useMemo(() => ({
     initialCenter: initialMapCenter,
@@ -760,7 +850,9 @@ export default function OrderTrackingScreen({ route, navigation }) {
               <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
                 <Text style={[styles.orderCodeLabel, { marginTop: 0 }]} selectable>
                   Order #{codeOrderId}
-                  {!isClosedOrder && roadDistanceKm != null ? ` • ${roadDistanceKm} km by road` : ''}
+                  {!isClosedOrder && (roadDistanceMeters != null || roadDistanceKm != null)
+                    ? ` • ${roadDistanceMeters != null && roadDistanceMeters < 1000 ? `${Math.max(10, roadDistanceMeters)} m` : `${roadDistanceKm} km`} by road`
+                    : ''}
                   {!isClosedOrder && isRiderAssigned && captainCoords ? ` • ${captainSpeed} km/h` : ''}
                 </Text>
                 {!!codeOrderId && codeOrderId !== 'ORDER' && (
@@ -790,6 +882,31 @@ export default function OrderTrackingScreen({ route, navigation }) {
               </Text>
             </View>
           </View>
+
+          {!isClosedOrder && liveEtaInfo && (
+            <View style={[styles.liveEtaBanner, liveEtaInfo.isArrivingNow && styles.liveEtaBannerNow]}>
+              <View style={[styles.liveEtaTimeBox, liveEtaInfo.isArrivingNow && styles.liveEtaTimeBoxNow]}>
+                <Ionicons
+                  name={liveEtaInfo.isArrivingNow ? 'flash' : 'time-outline'}
+                  size={15}
+                  color={liveEtaInfo.isArrivingNow ? '#FFFFFF' : '#0F172A'}
+                />
+                <Text style={[styles.liveEtaBadgeText, liveEtaInfo.isArrivingNow && { color: '#FFFFFF' }]}>
+                  {liveEtaInfo.badgeText}
+                </Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.liveEtaHeadline}>{liveEtaInfo.headline}</Text>
+                <Text style={styles.liveEtaSub}>{liveEtaInfo.subline}</Text>
+              </View>
+              {isRiderAssigned && captainCoords ? (
+                <View style={styles.liveEtaPulseWrap}>
+                  <View style={styles.liveEtaPulseDot} />
+                  <Text style={styles.liveEtaPulseText}>GPS</Text>
+                </View>
+              ) : null}
+            </View>
+          )}
 
           {isClosedOrder ? (
             <View style={[styles.closedSummaryCard, isCancelled && { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
@@ -1108,6 +1225,70 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '900',
     color: colors.textPrimary,
+  },
+  liveEtaBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  liveEtaBannerNow: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  liveEtaTimeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFB703',
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  liveEtaTimeBoxNow: {
+    backgroundColor: '#059669',
+  },
+  liveEtaBadgeText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  liveEtaHeadline: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  liveEtaSub: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    marginTop: 1,
+  },
+  liveEtaPulseWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  liveEtaPulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#16A34A',
+  },
+  liveEtaPulseText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#15803D',
   },
   liveBadge: {
     flexDirection: 'row',
