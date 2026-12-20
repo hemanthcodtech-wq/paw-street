@@ -1,5 +1,75 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Edit3, Save, MessageSquareHeart } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Plus, Trash2, Edit3, Save, MessageSquareHeart, ListPlus, CheckCircle2 } from 'lucide-react';
+
+function parseBulkQAs(rawText) {
+  const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  if (!text) return [];
+
+  const lines = text.split('\n');
+  const pairs = [];
+  let curQ = '';
+  let curA = '';
+  let mode = null; // 'q' | 'a'
+
+  const cleanLine = (s) =>
+    s
+      .replace(/^\s*[-*•]\s*/, '')
+      .replace(/^\s*\d+[.)]\s*/, '')
+      .replace(/\*\*/g, '')
+      .trim();
+
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      if (mode === 'a' && curQ && curA) {
+        pairs.push({ question: curQ.trim(), answer: curA.trim() });
+        curQ = '';
+        curA = '';
+        mode = null;
+      }
+      continue;
+    }
+
+    const qMatch = trimmed.match(/^(?:[-*•]\s*)?(?:\d+[.)]\s*)?(?:\*\*)?(?:Q(?:uestion)?\s*\d*)\s*[:.)-]\s*(?:\*\*)?(.+)$/i);
+    const aMatch = trimmed.match(/^(?:[-*•]\s*)?(?:\*\*)?(?:A(?:nswer|ns)?\s*\d*)\s*[:.)-]\s*(?:\*\*)?(.+)$/i);
+
+    if (qMatch) {
+      if (curQ && curA) {
+        pairs.push({ question: curQ.trim(), answer: curA.trim() });
+      }
+      curQ = qMatch[1].replace(/\*\*/g, '').trim();
+      curA = '';
+      mode = 'q';
+    } else if (aMatch) {
+      curA = aMatch[1].replace(/\*\*/g, '').trim();
+      mode = 'a';
+    } else if (mode === 'a') {
+      curA = `${curA} ${trimmed.replace(/\*\*/g, '')}`.trim();
+    } else if (mode === 'q') {
+      if (trimmed.endsWith('?')) {
+        curQ = `${curQ} ${trimmed.replace(/\*\*/g, '')}`.trim();
+      } else {
+        curA = trimmed.replace(/\*\*/g, '').trim();
+        mode = 'a';
+      }
+    } else {
+      const cleaned = cleanLine(trimmed);
+      if (!curQ) {
+        curQ = cleaned;
+        mode = 'q';
+      } else if (!curA) {
+        curA = cleaned;
+        mode = 'a';
+      }
+    }
+  }
+
+  if (curQ && curA) {
+    pairs.push({ question: curQ.trim(), answer: curA.trim() });
+  }
+
+  return pairs.filter((p) => p.question && p.answer);
+}
 
 export default function AdminPawBotPage() {
   const [categories, setCategories] = useState([]);
@@ -10,6 +80,11 @@ export default function AdminPawBotPage() {
   const [newQ, setNewQ] = useState('');
   const [newA, setNewA] = useState('');
   const [editingQ, setEditingQ] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkNotice, setBulkNotice] = useState('');
+
+  const parsedBulkPairs = useMemo(() => parseBulkQAs(bulkText), [bulkText]);
 
   const token = localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
 
@@ -88,6 +163,24 @@ export default function AdminPawBotPage() {
     saveCategories(updated);
   };
 
+  const handleBulkAddQuestions = async () => {
+    if (!selectedCatId || parsedBulkPairs.length === 0) return;
+    const baseTs = Date.now();
+    const newItems = parsedBulkPairs.map((pair, idx) => ({
+      id: `q-${baseTs}-${idx}`,
+      question: pair.question,
+      answer: pair.answer,
+    }));
+    const updated = categories.map((c) =>
+      c.id === selectedCatId ? { ...c, questions: [...c.questions, ...newItems] } : c
+    );
+    await saveCategories(updated);
+    setBulkText('');
+    setBulkOpen(false);
+    setBulkNotice(`Added ${newItems.length} Q&As to "${activeCat?.name || 'Category'}"!`);
+    setTimeout(() => setBulkNotice(''), 4000);
+  };
+
   const activeCat = categories.find((c) => c.id === selectedCatId);
 
   return (
@@ -153,11 +246,89 @@ export default function AdminPawBotPage() {
 
           {/* Questions Column */}
           <div className="md:col-span-2 bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <h2 className="font-bold text-slate-800 text-sm">
-              {activeCat ? `Questions in "${activeCat.name}"` : 'Select a category'}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold text-slate-800 text-sm">
+                {activeCat ? `Questions in "${activeCat.name}" (${activeCat.questions.length})` : 'Select a category'}
+              </h2>
+              {activeCat && (
+                <button
+                  type="button"
+                  onClick={() => setBulkOpen((prev) => !prev)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border transition ${
+                    bulkOpen
+                      ? 'bg-slate-900 text-[#FFB703] border-slate-900'
+                      : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                  }`}
+                >
+                  <ListPlus className="w-3.5 h-3.5" />
+                  <span>{bulkOpen ? 'Close Bulk Paste' : 'Bulk Paste Multiple Q&As'}</span>
+                </button>
+              )}
+            </div>
+
+            {bulkNotice && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{bulkNotice}</span>
+              </div>
+            )}
+
             {activeCat && (
               <>
+                {bulkOpen && (
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-3">
+                    <div>
+                      <p className="text-xs font-black text-amber-950">
+                        Paste Multiple Questions &amp; Answers (Auto-Split One by One)
+                      </p>
+                      <p className="text-[11px] text-amber-800 mt-0.5">
+                        Paste a list formatted as <code className="bg-white px-1 rounded">Q: ...</code> and{' '}
+                        <code className="bg-white px-1 rounded">A: ...</code> below. Each pair will be added individually to{' '}
+                        <strong>{activeCat.name}</strong>.
+                      </p>
+                    </div>
+                    <textarea
+                      rows={7}
+                      value={bulkText}
+                      onChange={(e) => setBulkText(e.target.value)}
+                      placeholder={`Q: What dog food brands are available on PAWS NEAR?\nA: We carry Pedigree, Royal Canin, Drools, Farmina N&D, and Whiskas from nearby pet stores.\n\nQ: How fast will my pet food be delivered?\nA: Orders are delivered within 15–20 minutes from the nearest store!`}
+                      className="w-full px-3 py-2.5 text-xs border border-amber-300 rounded-xl bg-white focus:outline-none focus:border-amber-500 font-medium"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700">
+                        {parsedBulkPairs.length > 0 ? (
+                          <span className="text-emerald-700">
+                            ✓ {parsedBulkPairs.length} Question &amp; Answer {parsedBulkPairs.length === 1 ? 'pair' : 'pairs'} detected
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">Paste Q: / A: text above to preview</span>
+                        )}
+                      </span>
+                      <div className="flex gap-2">
+                        {bulkText && (
+                          <button
+                            type="button"
+                            onClick={() => setBulkText('')}
+                            className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600"
+                          >
+                            Clear
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={saving || parsedBulkPairs.length === 0}
+                          onClick={handleBulkAddQuestions}
+                          className="px-4 py-1.5 rounded-xl bg-[#FFB703] hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-1.5"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>
+                            {saving ? 'Adding...' : `Add All ${parsedBulkPairs.length || ''} Q&As to Category`}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="bg-slate-50 p-3 rounded-xl space-y-2 border border-slate-200">
                   <input
                     value={newQ}
