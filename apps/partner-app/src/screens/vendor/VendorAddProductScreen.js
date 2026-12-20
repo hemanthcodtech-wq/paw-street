@@ -343,7 +343,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [serviceCategory, setServiceCategory] = useState(initialServiceCat);
   const [customServiceCategory, setCustomServiceCategory] = useState('');
   const [supportedPetType, setSupportedPetType] = useState(
-    editingProduct?.petType || (/groom|spa/i.test(String(initialServiceCat || '')) ? '' : SERVICE_PET_TYPES[0])
+    editingProduct?.petType || (/board|hostel|daycare|van/i.test(String(initialServiceCat || '')) ? SERVICE_PET_TYPES[0] : '')
   );
   const [visitingFee, setVisitingFee] = useState(
     editingProduct?.visitingFee ? String(editingProduct.visitingFee) : ''
@@ -661,6 +661,9 @@ export default function VendorAddProductScreen({ navigation, route }) {
         }
       } else if (!name.trim() || !price.trim()) {
         Alert.alert('Required', 'Please enter Service Package Title and Base Price.');
+        return;
+      } else if (!supportedPetType.trim()) {
+        Alert.alert('Required', 'Please enter Supported Pet Type.');
         return;
       }
 
@@ -1434,20 +1437,13 @@ export default function VendorAddProductScreen({ navigation, route }) {
                   )}
 
                   <Text style={styles.label}>Supported Pet Type *</Text>
-                  {isGroomingService ? (
-                    <TextInput
-                      style={styles.input}
-                      placeholder="e.g. Dogs Only, Dogs & Cats, Cats"
-                      placeholderTextColor="#9CA3AF"
-                      value={supportedPetType}
-                      onChangeText={setSupportedPetType}
-                    />
-                  ) : (
-                    <TouchableOpacity style={styles.selectBox} onPress={() => setPetDropdownOpen(true)}>
-                      <Text style={styles.selectText}>{supportedPetType}</Text>
-                      <Ionicons name="chevron-down" size={18} color="#6B7280" />
-                    </TouchableOpacity>
-                  )}
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. Dogs Only, Dogs & Cats, Cats"
+                    placeholderTextColor="#9CA3AF"
+                    value={supportedPetType}
+                    onChangeText={setSupportedPetType}
+                  />
 
                   {isGroomingService ? (
                     <>

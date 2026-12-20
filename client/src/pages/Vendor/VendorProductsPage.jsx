@@ -1056,7 +1056,7 @@ export default function VendorProductsPage() {
       price: '',
       mrp: '',
       durationMinutes: '',
-      petType: /groom|spa/i.test(String(defaultCat || '')) ? '' : 'Dogs & Cats',
+      petType: /board|hostel|daycare|van/i.test(String(defaultCat || '')) ? 'Dogs & Cats' : '',
       visitingFee: '',
       image: '',
       description: '',
@@ -1112,7 +1112,7 @@ export default function VendorProductsPage() {
       price: srv.price,
       mrp: srv.mrp || srv.price,
       durationMinutes: srv.durationMinutes || 45,
-      petType: srv.petType || (/groom|spa/i.test(String(srv.category || srv.serviceCategory || '')) ? '' : 'Dogs & Cats'),
+      petType: srv.petType || (/board|hostel|daycare|van/i.test(String(srv.category || srv.serviceCategory || '')) ? 'Dogs & Cats' : ''),
       visitingFee: srv.visitingFee ? srv.visitingFee : '',
       image: srv.image || '',
       description: srv.description || '',
@@ -3037,27 +3037,14 @@ export default function VendorProductsPage() {
                   <label className="block font-bold text-slate-700 mb-1">
                     Supported Pet Type *
                   </label>
-                  {/groom|spa/i.test(String(serviceFormData.category || '')) ? (
-                    <input
-                      type="text"
-                      required
-                      value={serviceFormData.petType || ''}
-                      onChange={(e) => setServiceFormData({ ...serviceFormData, petType: e.target.value })}
-                      placeholder="e.g. Dogs Only, Dogs & Cats, Cats"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
-                    />
-                  ) : (
-                    <select
-                      required
-                      value={serviceFormData.petType}
-                      onChange={(e) => setServiceFormData({ ...serviceFormData, petType: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
-                    >
-                      <option value="Dogs & Cats">Dogs & Cats</option>
-                      <option value="Dog">Dogs only</option>
-                      <option value="Cat">Cats only</option>
-                    </select>
-                  )}
+                  <input
+                    type="text"
+                    required
+                    value={serviceFormData.petType || ''}
+                    onChange={(e) => setServiceFormData({ ...serviceFormData, petType: e.target.value })}
+                    placeholder="e.g. Dogs Only, Dogs & Cats, Cats"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400"
+                  />
                 </div>
 
                 {/groom|spa/i.test(String(serviceFormData.category || '')) ? (
