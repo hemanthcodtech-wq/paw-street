@@ -13,11 +13,9 @@ import {
   Scissors,
   Home,
   Truck,
-  Layers,
   Eye,
   EyeOff,
   Sliders,
-  ListPlus,
   RefreshCw,
   ArrowUp,
   ArrowDown,
@@ -55,13 +53,13 @@ export default function AdminOnboardingServicesPage() {
   const [toast, setToast] = useState('');
   const [activeTab, setActiveTab] = useState(() => {
     const t = searchParams.get('tab');
-    return t === 'form' || t === 'fields' ? 'fields' : t === 'custom' ? 'custom' : t === 'settings' ? 'settings' : 'services';
-  }); // 'services' | 'fields' | 'custom' | 'settings'
+    return t === 'form' || t === 'fields' ? 'fields' : 'services';
+  }); // 'services' | 'fields'
 
   useEffect(() => {
     const t = searchParams.get('tab');
     if (t === 'form' || t === 'fields') setActiveTab('fields');
-    else if (t === 'custom' || t === 'settings' || t === 'services') setActiveTab(t);
+    else if (t === 'services') setActiveTab('services');
   }, [searchParams]);
 
   // Add New Section Modal State
@@ -515,9 +513,7 @@ export default function AdminOnboardingServicesPage() {
       <div className="flex flex-wrap items-center gap-2">
         {[
           { id: 'services', label: `Platform Services (${(config.services || []).length})`, icon: Sparkles },
-          { id: 'fields', label: `Edit Onboarding Form (${orderedSectionKeys.length})`, icon: Sliders },
-          { id: 'custom', label: `Custom Questions (${(config.customFields || []).length})`, icon: ListPlus },
-          { id: 'settings', label: 'Header, Messages & Registration Fee', icon: Layers }
+          { id: 'fields', label: `Edit Onboarding Form (${orderedSectionKeys.length})`, icon: Sliders }
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -994,23 +990,17 @@ export default function AdminOnboardingServicesPage() {
             })
           )}
 
-          {/* Final Declaration & Registration Fee Summary Preview */}
-          <div className="bg-amber-50/70 rounded-3xl border border-amber-200 p-5 sm:p-6 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-black text-amber-900 uppercase">
-                Final Submission Step (Vendor Declaration{config.showOnboardingFee !== false ? ` & Fee ₹${config.onboardingFeeAmount ?? 2499}` : ''})
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                className="text-xs font-bold text-indigo-700 hover:underline"
-              >
-                Edit Declaration / Fee →
-              </button>
-            </div>
-            <p className="text-xs text-slate-700 bg-white rounded-xl p-3 border border-amber-200/80">
-              {config.declarationText}
-            </p>
+          {/* Final Declaration Card (Inline Editable) */}
+          <div className="bg-amber-50/70 rounded-3xl border border-amber-200 p-5 sm:p-6 space-y-2.5">
+            <span className="text-xs font-black text-amber-900 uppercase block">
+              Final Submission Declaration Checkbox Text
+            </span>
+            <textarea
+              rows={2}
+              value={config.declarationText || ''}
+              onChange={(e) => setConfig({ ...config, declarationText: e.target.value })}
+              className="w-full text-xs text-slate-700 bg-white rounded-xl p-3 border border-amber-200/80 focus:outline-none focus:border-amber-400"
+            />
           </div>
 
           <div className="flex justify-end">
@@ -1022,177 +1012,6 @@ export default function AdminOnboardingServicesPage() {
             >
               <Save className="w-4 h-4" />
               {saving ? 'Saving...' : 'Save Full Onboarding Form'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: CUSTOM ONBOARDING QUESTIONS */}
-      {activeTab === 'custom' && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="font-heading font-black text-base sm:text-lg text-slate-900">
-                Custom Onboarding Questions & Extra Documents
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Add extra text fields, dropdown choices, numeric inputs, or document/image upload slots directly to Website & Partner App onboarding forms.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={openAddCustomField}
-              className="px-4 py-2.5 rounded-xl bg-[#FFB703] hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              Add Custom Field
-            </button>
-          </div>
-
-          {(config.customFields || []).length === 0 ? (
-            <div className="p-8 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-2">
-              <ListPlus className="w-8 h-8 text-slate-400 mx-auto" />
-              <p className="text-sm font-bold text-slate-700">No custom onboarding fields yet</p>
-              <p className="text-xs text-slate-500">Click &quot;Add Custom Field&quot; to ask vendors extra details (e.g. Veterinarian Reg No, Van RC Book, Experience Years).</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {(config.customFields || []).map((cf, idx) => (
-                <div
-                  key={cf.id || idx}
-                  className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-extrabold text-sm text-slate-900">{cf.label}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">
-                        {cf.fieldType}
-                      </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
-                        {SECTION_LABELS[cf.section] || cf.section}
-                      </span>
-                      {cf.required && (
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
-                          Required
-                        </span>
-                      )}
-                      {cf.enabled === false && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
-                          Hidden
-                        </span>
-                      )}
-                    </div>
-                    {cf.placeholder && <p className="text-xs text-slate-500">Placeholder: {cf.placeholder}</p>}
-                    {cf.fieldType === 'select' && cf.options?.length > 0 && (
-                      <p className="text-xs text-slate-600">Options: {cf.options.join(', ')}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditCustomField(cf, idx)}
-                      className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-indigo-700 hover:bg-indigo-50 flex items-center gap-1"
-                    >
-                      <Pencil className="w-3.5 h-3.5" /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteCustomField(idx)}
-                      className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100 flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 4: HEADER, MESSAGES & ONBOARDING FEE */}
-      {activeTab === 'settings' && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4">
-          <h2 className="font-heading font-black text-base sm:text-lg text-slate-900 border-b border-slate-100 pb-3">
-            Form Titles, Declaration, Approval Message & Onboarding Fee
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Onboarding Form Title</label>
-              <input
-                type="text"
-                value={config.heroTitle || ''}
-                onChange={(e) => setConfig({ ...config, heroTitle: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Onboarding Deposit / Fee (₹)</label>
-              <input
-                type="number"
-                value={config.onboardingFeeAmount ?? 2499}
-                onChange={(e) => setConfig({ ...config, onboardingFeeAmount: Number(e.target.value) || 0 })}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Form Subtitle</label>
-              <input
-                type="text"
-                value={config.heroSubtitle || ''}
-                onChange={(e) => setConfig({ ...config, heroSubtitle: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Pending Approval Heading</label>
-              <input
-                type="text"
-                value={config.pendingTitle || ''}
-                onChange={(e) => setConfig({ ...config, pendingTitle: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold"
-              />
-            </div>
-            <div className="flex items-end">
-              <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={config.showOnboardingFee !== false}
-                  onChange={(e) => setConfig({ ...config, showOnboardingFee: e.target.checked })}
-                  className="accent-amber-500"
-                />
-                Display Onboarding Fee Summary on Review
-              </label>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Pending Approval Message</label>
-              <textarea
-                rows={2}
-                value={config.pendingMessage || ''}
-                onChange={(e) => setConfig({ ...config, pendingMessage: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Vendor Declaration Checkbox Text</label>
-              <textarea
-                rows={2}
-                value={config.declarationText || ''}
-                onChange={(e) => setConfig({ ...config, declarationText: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end pt-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => persistConfig(config)}
-              className="px-6 py-3 rounded-xl bg-[#FFB703] hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-2 shadow-md"
-            >
-              <Save className="w-4 h-4" />
-              {saving ? 'Saving...' : 'Save Settings'}
             </button>
           </div>
         </div>
