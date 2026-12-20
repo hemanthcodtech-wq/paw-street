@@ -13,7 +13,7 @@ import PetVanModal from '../components/PetVanModal';
 import LostPetSOSModal from '../components/LostPetSOSModal';
 import PetRelocationModal from '../components/PetRelocationModal';
 import { checkOtaUpdate } from '../utils/otaCheck';
-import { useRoadDistances } from '../services/geocoding';
+import { useRoadDistances, formatDistanceLabel } from '../services/geocoding';
 import {
   getWarmSnapshot,
   hydrateWarmCachesFromStorage,
@@ -659,9 +659,7 @@ export default function HomeScreen({ navigation }) {
                 {Number.isFinite(prod._distanceKm) && prod._distanceKm < 200 && (
                   <View style={styles.trendingDistPill}>
                     <Text style={styles.trendingDistText} numberOfLines={1}>
-                      {prod._distanceKm < 1
-                        ? `${Math.max(100, Math.round(prod._distanceKm * 1000))}m`
-                        : `${prod._distanceKm.toFixed(1)} km`}
+                      {formatDistanceLabel(prod._distanceKm)}
                     </Text>
                   </View>
                 )}

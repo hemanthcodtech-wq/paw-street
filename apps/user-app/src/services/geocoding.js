@@ -55,21 +55,56 @@ export const haversineDistanceKm = (lat1, lon1, lat2, lon2) => {
     Math.cos(p1 * (Math.PI / 180)) * Math.cos(p2 * (Math.PI / 180)) *
     Math.sin(dLon / 2) * Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
+  const rawKm = R * c;
+  return rawKm < 1 ? Math.round(rawKm * 1000) / 1000 : Math.round(rawKm * 10) / 10;
 };
+
+export const formatDistanceLabel = (km) => {
+  const val = Number(km);
+  if (!Number.isFinite(val)) return '';
+  if (val < 1) {
+    return `${Math.round(val * 1000)}m`;
+  }
+  return `${val.toFixed(1)} km`;
+};
+
+function dedupeAddressParts(parts = []) {
+  const out = [];
+  for (const raw of parts) {
+    const val = String(raw || '').trim();
+    if (!val) continue;
+    const low = val.toLowerCase();
+    if (!out.some((item) => item.toLowerCase() === low)) {
+      out.push(val);
+    }
+  }
+  return out;
+}
 
 function parseNominatimAddress(item, fallbackLabel = '') {
   if (!item) return null;
   const addr = item.address || {};
+  const poi =
+    item.name ||
+    addr.amenity ||
+    addr.highway ||
+    addr.shop ||
+    addr.tourism ||
+    addr.building ||
+    '';
   const colony = addr.neighbourhood || addr.residential || addr.quarter || '';
   const suburb = addr.suburb || addr.village || addr.town || addr.city_district || '';
   const road = addr.road || '';
+  const townOrCounty = String(addr.town || addr.county || '')
+    .replace(/\bmandal\b/gi, '')
+    .trim();
   const city = addr.city || addr.state_district || 'Hyderabad';
   const pincode = addr.postcode || '500034';
 
-  const areaParts = [colony, suburb].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-  const area = areaParts.join(', ') || road || fallbackLabel || 'Current Location';
-  const fullParts = [road, colony, suburb, city, pincode].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  const cleanPoi = poi && poi.toLowerCase() !== road.toLowerCase() ? poi : '';
+  const areaParts = dedupeAddressParts([cleanPoi, colony, suburb, townOrCounty]);
+  const area = areaParts.slice(0, 2).join(', ') || road || fallbackLabel || 'Current Location';
+  const fullParts = dedupeAddressParts([cleanPoi, road, colony, suburb, townOrCounty, city, pincode]);
 
   return {
     lat: item.lat !== undefined ? Number(Number(item.lat).toFixed(6)) : undefined,
@@ -77,7 +112,7 @@ function parseNominatimAddress(item, fallbackLabel = '') {
     area,
     city,
     pincode,
-    formattedAddress: fullParts.join(', ') || item.display_name?.split(',').slice(0, 4).join(', ') || `${area}, ${city}`
+    formattedAddress: fullParts.join(', ') || item.display_name?.split(',').slice(0, 5).join(', ') || `${area}, ${city}`
   };
 }
 
@@ -423,7 +458,7 @@ function isValidCoordPair(lat, lng) {
 
 function getOriginGridKey(userLocation) {
   if (!userLocation || !isValidCoordPair(userLocation.lat, userLocation.lng)) return '';
-  return `${Number(userLocation.lat).toFixed(3)},${Number(userLocation.lng).toFixed(3)}`;
+  return `${Number(userLocation.lat).toFixed(4)},${Number(userLocation.lng).toFixed(4)}`;
 }
 
 function getDestCoordKey(lat, lng) {
@@ -508,7 +543,16 @@ export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
       chunk.forEach(([dKey], idx) => {
         const meters = row[idx];
         if (meters !== null && meters !== undefined && Number.isFinite(Number(meters))) {
-          const km = Math.round((Number(meters) / 1000) * 10) / 10;
+          const metersNum = Number(meters);
+          let km;
+          if (metersNum > 0 && metersNum < 1000) {
+            km = Math.round(metersNum) / 1000;
+          } else if (metersNum === 0) {
+            const [dLat, dLng] = dKey.split(',').map(Number);
+            km = haversineDistanceKm(uLat, uLng, dLat, dLng);
+          } else {
+            km = Math.round((metersNum / 1000) * 10) / 10;
+          }
           roadDistanceCache.set(`${oKey}|${dKey}`, { km, ts: now });
           updatedAny = true;
         }

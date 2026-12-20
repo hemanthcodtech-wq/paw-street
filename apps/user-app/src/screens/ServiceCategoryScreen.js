@@ -13,7 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
-import { getAccurateDistanceKm, useRoadDistances } from '../services/geocoding';
+import { getAccurateDistanceKm, useRoadDistances, formatDistanceLabel } from '../services/geocoding';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
 
@@ -437,7 +437,7 @@ export default function ServiceCategoryScreen({ navigation, route }) {
                     <Text style={styles.locText} numberOfLines={1}>
                       {locText}
                     </Text>
-                    {item.distanceKm != null && <Text style={styles.distText}>• {item.distanceKm} km</Text>}
+                    {item.distanceKm != null && <Text style={styles.distText}>• {formatDistanceLabel(item.distanceKm)}</Text>}
                   </View>
                 </View>
 

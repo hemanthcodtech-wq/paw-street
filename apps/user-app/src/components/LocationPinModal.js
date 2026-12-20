@@ -162,12 +162,13 @@ export default function LocationPinModal({ visible, onClose }) {
 
     setSearching(true);
     try {
-      let coords = extractCoordsFromMapsLink(trimmedLink);
+      let coords = null;
       let backendAddr = '';
       let backendArea = '';
       let backendCity = '';
       let backendPincode = '';
-      if (!coords) {
+
+      try {
         const baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
         const res = await fetch(`${baseUrl}/auth/resolve-maps-link`, {
           method: 'POST',
@@ -182,6 +183,10 @@ export default function LocationPinModal({ visible, onClose }) {
           backendCity = data.city || '';
           backendPincode = data.pincode || '';
         }
+      } catch (_) {}
+
+      if (!coords) {
+        coords = extractCoordsFromMapsLink(trimmedLink);
       }
 
       if (!coords) {
@@ -190,17 +195,20 @@ export default function LocationPinModal({ visible, onClose }) {
         return;
       }
 
-      const geo = await reverseGeocodeCoords(coords.lat, coords.lng).catch(() => ({}));
+      let geo = {};
+      if (!backendAddr || !backendArea || !backendCity || !backendPincode) {
+        geo = await reverseGeocodeCoords(coords.lat, coords.lng).catch(() => ({}));
+      }
       const fullAddr =
-        (!isRawCoordsOnly(geo?.formattedAddress) && geo?.formattedAddress) ||
         backendAddr ||
-        `${geo?.area || backendArea || 'Pinned Location'}, ${geo?.city || backendCity || 'Hyderabad'}`;
+        (!isRawCoordsOnly(geo?.formattedAddress) && geo?.formattedAddress) ||
+        `${backendArea || geo?.area || 'Pinned Location'}, ${backendCity || geo?.city || 'Hyderabad'}`;
       const resolvedUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lng}`;
       const newLoc = {
         label: 'Pinned Location',
-        area: geo?.area || backendArea || 'Selected Location',
-        city: geo?.city || backendCity || 'Hyderabad',
-        pincode: geo?.pincode || backendPincode || '500034',
+        area: backendArea || geo?.area || 'Selected Location',
+        city: backendCity || geo?.city || 'Hyderabad',
+        pincode: backendPincode || geo?.pincode || '500034',
         lat: coords.lat,
         lng: coords.lng,
         mapsUrl: resolvedUrl,

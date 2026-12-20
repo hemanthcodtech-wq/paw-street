@@ -7,7 +7,7 @@ import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
 import { useAuth } from '../context/AuthContext';
-import { getAccurateDistanceKm, useRoadDistances } from '../services/geocoding';
+import { getAccurateDistanceKm, useRoadDistances, formatDistanceLabel } from '../services/geocoding';
 import { checkOtaUpdate } from '../utils/otaCheck';
 import {
   getWarmSnapshot,
@@ -36,7 +36,7 @@ export default function StoresScreen({ navigation }) {
           prefetchImageUrls(data.stores.map((s) => s.image));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const handleStoresPullRefresh = useCallback(async () => {
@@ -58,7 +58,7 @@ export default function StoresScreen({ navigation }) {
             if (Array.isArray(parsed) && parsed.length > 0) setLiveStores(parsed);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
     loadStores();
     const unsub = navigation?.addListener?.('focus', loadStores);
@@ -77,7 +77,7 @@ export default function StoresScreen({ navigation }) {
       return {
         ...item,
         calculatedDistance: dist,
-        dynamicDistance: `${dist} km`,
+        dynamicDistance: formatDistanceLabel(dist),
         dynamicEta: `${eta}-${eta + 5} min`,
       };
     })
