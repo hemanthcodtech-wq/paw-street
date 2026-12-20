@@ -1518,20 +1518,18 @@ export default function VendorProductsPage() {
                       : 'Subscribe to an Admin-approved plan to add Pets for Sale and keep them visible to customers.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setPendingActionAfterSub(null);
-                  setShowSubModal(true);
-                }}
-                className={`px-4 py-2 rounded-xl font-black text-xs ${
-                  petSubStatus?.hasActiveSubscription
-                    ? 'bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                    : 'bg-rose-600 hover:bg-rose-700 text-white'
-                }`}
-              >
-                {petSubStatus?.hasActiveSubscription ? 'Extend / Switch Plan' : 'Subscribe Now'}
-              </button>
+              {!petSubStatus?.hasActiveSubscription && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingActionAfterSub(null);
+                    setShowSubModal(true);
+                  }}
+                  className="px-4 py-2 rounded-xl font-black text-xs bg-rose-600 hover:bg-rose-700 text-white"
+                >
+                  Subscribe Now
+                </button>
+              )}
             </div>
           )}
           

@@ -58,6 +58,7 @@ router.get('/my-status', protect, authorizeRoles('vendor', 'admin'), async (req,
         hasActiveSubscription: false,
         subscription: null,
         latestSubscription: null,
+        history: [],
         daysRemaining: 0,
         hoursRemaining: 0,
         plans
@@ -66,6 +67,9 @@ router.get('/my-status', protect, authorizeRoles('vendor', 'admin'), async (req,
 
     const activeSub = await getActivePetSaleSubscription(vendor._id);
     const latestSub = activeSub || await VendorSubscription.findOne({ vendor: vendor._id, subscriptionType: 'pet_sale' }).sort({ endDate: -1 });
+    const history = await VendorSubscription.find({ vendor: vendor._id })
+      .sort({ createdAt: -1, endDate: -1 })
+      .lean();
 
     const now = Date.now();
     const msLeft = activeSub ? Math.max(0, new Date(activeSub.endDate).getTime() - now) : 0;
@@ -76,9 +80,44 @@ router.get('/my-status', protect, authorizeRoles('vendor', 'admin'), async (req,
       hasActiveSubscription: Boolean(activeSub),
       subscription: activeSub,
       latestSubscription: latestSub,
+      history,
       daysRemaining: Math.ceil(msLeft / (1000 * 60 * 60 * 24)),
       hoursRemaining: Math.ceil(msLeft / (1000 * 60 * 60)),
       plans
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   GET /api/subscriptions/my-history
+// @desc    Get full subscription history for the authenticated vendor
+router.get('/my-history', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
+  try {
+    const vendor = req.query.vendorId && req.user.role === 'admin'
+      ? await Vendor.findById(req.query.vendorId)
+      : await resolveVendorForUser(req.user);
+
+    if (!vendor) {
+      return res.json({
+        success: true,
+        vendorId: null,
+        activeSubscription: null,
+        subscriptions: []
+      });
+    }
+
+    const activeSub = await getActivePetSaleSubscription(vendor._id);
+    const subscriptions = await VendorSubscription.find({ vendor: vendor._id })
+      .sort({ createdAt: -1, endDate: -1 })
+      .lean();
+
+    res.json({
+      success: true,
+      vendorId: vendor._id.toString(),
+      storeName: vendor.storeName || '',
+      activeSubscription: activeSub,
+      subscriptions
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

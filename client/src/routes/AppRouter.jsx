@@ -33,6 +33,7 @@ const VendorOrdersPage = lazy(() => import('../pages/Vendor/VendorOrdersPage'));
 const VendorDeliveryTeamPage = lazy(() => import('../pages/Vendor/VendorDeliveryTeamPage'));
 const VendorPetVanServicesPage = lazy(() => import('../pages/Vendor/VendorPetVanServicesPage'));
 const VendorStoreProfilePage = lazy(() => import('../pages/Vendor/VendorStoreProfilePage'));
+const VendorSubscriptionsPage = lazy(() => import('../pages/Vendor/VendorSubscriptionsPage'));
 
 // 3. Admin Module Pages & Layout (Lazy Loaded)
 const AdminLayout = lazy(() => import('../components/admin/AdminLayout'));
@@ -114,6 +115,7 @@ export default function AppRouter() {
           <Route path="/vendor/delivery-team" element={<ProtectedRoute role="vendor"><VendorLayout><VendorDeliveryTeamPage /></VendorLayout></ProtectedRoute>} />
           <Route path="/vendor/pet-van-services" element={<ProtectedRoute role="vendor"><VendorLayout><VendorPetVanServicesPage /></VendorLayout></ProtectedRoute>} />
           <Route path="/vendor/store-profile" element={<ProtectedRoute role="vendor"><VendorLayout><VendorStoreProfilePage /></VendorLayout></ProtectedRoute>} />
+          <Route path="/vendor/subscriptions" element={<ProtectedRoute role="vendor"><VendorLayout><VendorSubscriptionsPage /></VendorLayout></ProtectedRoute>} />
 
           {/* 3. Admin Module Routes */}
           <Route path="/admin/login" element={<AdminLoginPage />} />

@@ -601,26 +601,26 @@ export default function VendorProductsScreen({ navigation }) {
                   : 'Subscribe & pay to list Pets for Sale on Paws Near Partner.'}
             </Text>
           </View>
-          <TouchableOpacity
-            onPress={() => {
-              navigation.navigate('PetSaleSubscription', {
-                nextAction: 'manage',
-                initialStatus: petSubStatus,
-              });
-            }}
-            style={{
-              backgroundColor: petSubStatus?.hasActiveSubscription ? '#FFFFFF' : '#DC2626',
-              paddingHorizontal: 11,
-              paddingVertical: 7,
-              borderRadius: 9,
-              borderWidth: petSubStatus?.hasActiveSubscription ? 1 : 0,
-              borderColor: '#6EE7B7',
-            }}
-          >
-            <Text style={{ fontSize: 11.5, fontWeight: '900', color: petSubStatus?.hasActiveSubscription ? '#065F46' : '#FFFFFF' }}>
-              {petSubStatus?.hasActiveSubscription ? 'Extend' : 'Subscribe'}
-            </Text>
-          </TouchableOpacity>
+          {!petSubStatus?.hasActiveSubscription && (
+            <TouchableOpacity
+              onPress={() => {
+                navigation.navigate('PetSaleSubscription', {
+                  nextAction: 'manage',
+                  initialStatus: petSubStatus,
+                });
+              }}
+              style={{
+                backgroundColor: '#DC2626',
+                paddingHorizontal: 11,
+                paddingVertical: 7,
+                borderRadius: 9,
+              }}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: '900', color: '#FFFFFF' }}>
+                Subscribe
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
