@@ -41,7 +41,6 @@ export default function AdminProductsPage() {
   const [selectedVendorId, setSelectedVendorId] = useState(null);
   const [vendorSearch, setVendorSearch] = useState('');
   const [productSearch, setProductSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'approved' | 'pending_approval' | 'rejected'
   const [selectedProductForAudit, setSelectedProductForAudit] = useState(null);
   const [removeTarget, setRemoveTarget] = useState(null);
   const [removeReason, setRemoveReason] = useState('');
@@ -116,15 +115,14 @@ export default function AdminProductsPage() {
   const filteredVendorProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
     return vendorProducts.filter((p) => {
-      const matchesStatus = statusFilter === 'all' || p.status === statusFilter;
       const matchesSearch =
         !q ||
         String(p.title || '').toLowerCase().includes(q) ||
         String(p.category || '').toLowerCase().includes(q) ||
         String(p.notes || '').toLowerCase().includes(q);
-      return matchesStatus && matchesSearch;
+      return matchesSearch;
     });
-  }, [vendorProducts, productSearch, statusFilter]);
+  }, [vendorProducts, productSearch]);
 
   const openRemoveModal = (item) => {
     setRemoveTarget(item);
@@ -228,7 +226,6 @@ export default function AdminProductsPage() {
               onClick={() => {
                 setSelectedVendorId(null);
                 setProductSearch('');
-                setStatusFilter('all');
               }}
               className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
             >
@@ -417,35 +414,6 @@ export default function AdminProductsPage() {
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs focus:outline-none focus:border-amber-400 font-medium"
                 />
               </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-slate-100">
-              {[
-                { id: 'all', label: 'All Listings', count: vendorProducts.length },
-                { id: 'approved', label: 'Live / Approved', count: vendorProducts.filter((p) => p.status === 'approved').length },
-                { id: 'pending_approval', label: 'Pending', count: vendorProducts.filter((p) => p.status === 'pending_approval').length },
-                { id: 'rejected', label: 'Rejected', count: vendorProducts.filter((p) => p.status === 'rejected').length }
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
-                    statusFilter === tab.id
-                      ? 'bg-[#FFB703] text-slate-950 font-black shadow-xs'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`text-[10px] px-1.5 rounded-full font-black ${
-                      statusFilter === tab.id ? 'bg-slate-950 text-white' : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              ))}
             </div>
           </div>
 
