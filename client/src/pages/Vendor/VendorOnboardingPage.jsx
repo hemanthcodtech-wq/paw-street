@@ -121,15 +121,28 @@ export default function VendorOnboardingPage() {
   const [onboardingConfig, setOnboardingConfig] = useState(null);
 
   React.useEffect(() => {
-    const base = import.meta.env.VITE_API_URL || '/api';
-    fetch(`${base}/platform/onboarding-config?t=${Date.now()}`, { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.success && d.config) {
-          setOnboardingConfig(d.config);
-        }
-      })
-      .catch(() => {});
+    const loadConfig = () => {
+      const base = import.meta.env.VITE_API_URL || '/api';
+      fetch(`${base}/platform/onboarding-config?t=${Date.now()}`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.success && d.config) {
+            setOnboardingConfig(d.config);
+          }
+        })
+        .catch(() => {});
+    };
+    loadConfig();
+    const onFocus = () => loadConfig();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') loadConfig();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   const SERVICE_ICONS = {

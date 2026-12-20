@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform, KeyboardAvoidingView, Image, Modal } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Platform, KeyboardAvoidingView, Image, Modal, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import * as Location from 'expo-location';
@@ -378,9 +378,16 @@ export default function VendorAuthScreen({ navigation }) {
   }, [fetchOnboardingConfig]);
 
   useEffect(() => {
-    if (mode === 'signup') {
-      fetchOnboardingConfig();
-    }
+    if (mode !== 'signup') return undefined;
+    fetchOnboardingConfig();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        fetchOnboardingConfig();
+      }
+    });
+    return () => {
+      if (sub && typeof sub.remove === 'function') sub.remove();
+    };
   }, [mode, fetchOnboardingConfig]);
 
   const fieldMeta = (key, fallbackLabel, fallbackPlaceholder = '', fallbackRequired = false) => {
