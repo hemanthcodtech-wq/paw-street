@@ -371,8 +371,15 @@ export default function VendorAuthScreen({ navigation }) {
   }, []);
 
   const fieldMeta = (key, fallbackLabel, fallbackPlaceholder = '', fallbackRequired = false) => {
+    const deletedFields = Array.isArray(onboardingConfig?.deletedFields) ? onboardingConfig.deletedFields : [];
+    if (deletedFields.includes(key)) {
+      return { enabled: false, required: false, label: fallbackLabel, placeholder: fallbackPlaceholder };
+    }
     const f = (onboardingConfig?.fields || []).find((x) => x.key === key);
     if (!f) {
+      if (Array.isArray(onboardingConfig?.fields) && onboardingConfig.fields.length > 0) {
+        return { enabled: false, required: false, label: fallbackLabel, placeholder: fallbackPlaceholder };
+      }
       return { enabled: true, required: fallbackRequired, label: fallbackLabel, placeholder: fallbackPlaceholder };
     }
     return {
@@ -384,8 +391,15 @@ export default function VendorAuthScreen({ navigation }) {
   };
 
   const sectionMeta = (secKey, fallbackTitle) => {
+    const deletedSecs = Array.isArray(onboardingConfig?.deletedSections) ? onboardingConfig.deletedSections : [];
+    if (deletedSecs.includes(secKey)) return { enabled: false, title: fallbackTitle };
     const s = onboardingConfig?.sections?.[secKey];
-    if (!s) return { enabled: true, title: fallbackTitle };
+    if (!s) {
+      if (onboardingConfig?.sections && Object.keys(onboardingConfig.sections).length > 0) {
+        return { enabled: false, title: fallbackTitle };
+      }
+      return { enabled: true, title: fallbackTitle };
+    }
     return {
       enabled: s.enabled !== false,
       title: s.title || fallbackTitle
@@ -727,7 +741,7 @@ export default function VendorAuthScreen({ navigation }) {
       return;
     }
     for (const cf of (onboardingConfig?.customFields || [])) {
-      if (cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
+      if (cf.enabled !== false && cf.required && sectionMeta(cf.section, '').enabled && !formData.customOnboardingFields?.[cf.id]) {
         Alert.alert('Required Field', `Please fill "${cf.label}".`);
         return;
       }
@@ -1524,6 +1538,25 @@ export default function VendorAuthScreen({ navigation }) {
             </View>
 
             {renderMobileCustomFields('photos')}
+
+            {/* Custom Admin-Added Sections */}
+            {(onboardingConfig?.sectionOrder || Object.keys(onboardingConfig?.sections || {}))
+              .filter((k) => !['basic', 'kyc', 'bank', 'location', 'photos'].includes(k))
+              .map((secKey) => {
+                const sec = onboardingConfig?.sections?.[secKey];
+                if (!sec || sec.enabled === false) return null;
+                return (
+                  <View key={secKey}>
+                    <View style={styles.sectionBadge}>
+                      <Text style={styles.sectionBadgeText}>{String(sec.title || 'Additional Details').toUpperCase()}</Text>
+                    </View>
+                    {!!sec.subtitle && (
+                      <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>{sec.subtitle}</Text>
+                    )}
+                    {renderMobileCustomFields(secKey)}
+                  </View>
+                );
+              })}
 
             {/* Section 7: Final Review & Submission */}
             <View style={styles.sectionBadge}>

@@ -1230,11 +1230,11 @@ export default function AdminVendorsPage() {
           </p>
         </div>
         <Link
-          to="/admin/onboarding-config"
+          to="/admin/onboarding-config?tab=form"
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-sm shrink-0 self-start sm:self-auto"
         >
           <FileEdit className="w-4 h-4 text-[#FFB703]" />
-          <span>Edit Onboarding Form & Services</span>
+          <span>Edit Onboarding Form &amp; Services</span>
         </Link>
       </div>
 

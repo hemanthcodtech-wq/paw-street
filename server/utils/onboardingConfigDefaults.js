@@ -181,31 +181,73 @@ function buildNormalizedOnboardingConfig(cms) {
     for (const bs of businessList) pushUniqueService(bs);
   }
 
-  const savedSections = saved.sections || {};
+  const deletedSectionsList = Array.isArray(saved.deletedSections)
+    ? saved.deletedSections.map((k) => String(k || '').trim()).filter(Boolean)
+    : [];
+  const deletedSectionSet = new Set(deletedSectionsList);
+
+  const deletedFieldsList = Array.isArray(saved.deletedFields)
+    ? saved.deletedFields.map((k) => String(k || '').trim()).filter(Boolean)
+    : [];
+  const deletedFieldSet = new Set(deletedFieldsList);
+
+  const savedSections = saved.sections && typeof saved.sections === 'object' ? saved.sections : {};
   const sections = {};
   for (const key of Object.keys(DEFAULT_SECTIONS)) {
+    if (deletedSectionSet.has(key)) continue;
     sections[key] = {
       ...DEFAULT_SECTIONS[key],
       ...(savedSections[key] || {}),
-      enabled: savedSections[key]?.enabled !== false
+      enabled: savedSections[key]?.enabled !== false,
+      isCustom: false
+    };
+  }
+  for (const key of Object.keys(savedSections)) {
+    if (Object.prototype.hasOwnProperty.call(DEFAULT_SECTIONS, key)) continue;
+    if (deletedSectionSet.has(key)) continue;
+    const rawSec = savedSections[key] || {};
+    sections[key] = {
+      title: String(rawSec.title || 'Custom Section').trim() || 'Custom Section',
+      subtitle: String(rawSec.subtitle || '').trim(),
+      enabled: rawSec.enabled !== false,
+      isCustom: true
     };
   }
 
+  const rawOrder = Array.isArray(saved.sectionOrder) ? saved.sectionOrder : [];
+  const sectionOrder = [];
+  const seenOrder = new Set();
+  for (const k of rawOrder) {
+    if (sections[k] && !seenOrder.has(k)) {
+      seenOrder.add(k);
+      sectionOrder.push(k);
+    }
+  }
+  for (const k of Object.keys(sections)) {
+    if (!seenOrder.has(k)) {
+      seenOrder.add(k);
+      sectionOrder.push(k);
+    }
+  }
+
   const savedFields = Array.isArray(saved.fields) ? saved.fields : [];
-  const fields = DEFAULT_FIELDS.map((df) => {
-    const override = savedFields.find((f) => f.key === df.key) || {};
-    return {
-      ...df,
-      ...override,
-      enabled: override.enabled !== undefined ? Boolean(override.enabled) : df.enabled,
-      required: override.required !== undefined ? Boolean(override.required) : df.required
-    };
-  });
+  const fields = DEFAULT_FIELDS
+    .filter((df) => !deletedFieldSet.has(df.key) && Boolean(sections[df.section]))
+    .map((df) => {
+      const override = savedFields.find((f) => f.key === df.key) || {};
+      return {
+        ...df,
+        ...override,
+        section: sections[override.section] ? override.section : df.section,
+        enabled: override.enabled !== undefined ? Boolean(override.enabled) : df.enabled,
+        required: override.required !== undefined ? Boolean(override.required) : df.required
+      };
+    });
 
   const customFields = Array.isArray(saved.customFields)
     ? saved.customFields.map((cf, idx) => ({
         id: cf.id || `custom_${idx + 1}`,
-        section: cf.section || 'basic',
+        section: sections[cf.section] ? cf.section : (sectionOrder[0] || 'basic'),
         label: (cf.label || '').trim(),
         placeholder: cf.placeholder || '',
         fieldType: cf.fieldType || 'text',
@@ -227,6 +269,9 @@ function buildNormalizedOnboardingConfig(cms) {
     showOnboardingFee: saved.showOnboardingFee !== false,
     services,
     sections,
+    sectionOrder,
+    deletedSections: deletedSectionsList,
+    deletedFields: deletedFieldsList,
     fields,
     customFields
   };

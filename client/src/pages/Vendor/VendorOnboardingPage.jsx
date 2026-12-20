@@ -153,8 +153,15 @@ export default function VendorOnboardingPage() {
   }, [onboardingConfig]);
 
   const fieldMeta = (key, fallbackLabel, fallbackPlaceholder = '', fallbackRequired = false) => {
+    const deletedFields = Array.isArray(onboardingConfig?.deletedFields) ? onboardingConfig.deletedFields : [];
+    if (deletedFields.includes(key)) {
+      return { enabled: false, required: false, label: fallbackLabel, placeholder: fallbackPlaceholder };
+    }
     const f = (onboardingConfig?.fields || []).find((x) => x.key === key);
     if (!f) {
+      if (Array.isArray(onboardingConfig?.fields) && onboardingConfig.fields.length > 0) {
+        return { enabled: false, required: false, label: fallbackLabel, placeholder: fallbackPlaceholder };
+      }
       return {
         enabled: true,
         required: fallbackRequired,
@@ -171,8 +178,17 @@ export default function VendorOnboardingPage() {
   };
 
   const sectionMeta = (secKey, fallbackTitle, fallbackSubtitle) => {
+    const deletedSecs = Array.isArray(onboardingConfig?.deletedSections) ? onboardingConfig.deletedSections : [];
+    if (deletedSecs.includes(secKey)) {
+      return { enabled: false, title: fallbackTitle, subtitle: fallbackSubtitle };
+    }
     const s = onboardingConfig?.sections?.[secKey];
-    if (!s) return { enabled: true, title: fallbackTitle, subtitle: fallbackSubtitle };
+    if (!s) {
+      if (onboardingConfig?.sections && Object.keys(onboardingConfig.sections).length > 0) {
+        return { enabled: false, title: fallbackTitle, subtitle: fallbackSubtitle };
+      }
+      return { enabled: true, title: fallbackTitle, subtitle: fallbackSubtitle };
+    }
     return {
       enabled: s.enabled !== false,
       title: s.title || fallbackTitle,
@@ -598,6 +614,14 @@ export default function VendorOnboardingPage() {
     for (let i = 1; i <= 5; i++) {
       if (!validateStep(i)) {
         setCurrentStep(i);
+        return;
+      }
+    }
+    for (const cf of (onboardingConfig?.customFields || [])) {
+      if (cf.enabled === false || !cf.required) continue;
+      if (cf.section && onboardingConfig?.sections?.[cf.section]?.enabled === false) continue;
+      if (!['basic', 'kyc', 'bank', 'location', 'photos'].includes(cf.section) && !formData.customOnboardingFields?.[cf.id]) {
+        alert(`Please complete "${cf.label}".`);
         return;
       }
     }
@@ -1601,6 +1625,29 @@ export default function VendorOnboardingPage() {
               </div>
             </div>
           )}
+
+          {/* CUSTOM ADMIN-ADDED SECTIONS */}
+          {(onboardingConfig?.sectionOrder || Object.keys(onboardingConfig?.sections || {}))
+            .filter((k) => !['basic', 'kyc', 'bank', 'location', 'photos'].includes(k))
+            .map((secKey) => {
+              const sec = onboardingConfig?.sections?.[secKey];
+              if (!sec || sec.enabled === false) return null;
+              return (
+                <div key={secKey} className="space-y-4 animate-in fade-in duration-200 pt-2">
+                  <div className="border-b border-slate-100 pb-3">
+                    <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
+                      {sec.title || 'Additional Information'}
+                    </h3>
+                    {sec.subtitle && (
+                      <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{sec.subtitle}</p>
+                    )}
+                  </div>
+                  {renderCustomFields(secKey) || (
+                    <p className="text-xs text-slate-400 italic">No active questions in this section.</p>
+                  )}
+                </div>
+              );
+            })}
 
           {/* STEP 6: Final Review & Application Submission */}
           {true && (
