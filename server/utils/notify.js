@@ -130,6 +130,8 @@ async function dispatchNotification({
       title,
       body,
       type,
+      reason: String(extraData?.reason || ''),
+      itemTitle: String(extraData?.itemTitle || ''),
       read: false,
     });
 
@@ -142,6 +144,8 @@ async function dispatchNotification({
       title: doc.title,
       body: doc.body,
       type: doc.type,
+      reason: doc.reason || '',
+      itemTitle: doc.itemTitle || '',
       read: false,
       createdAt: doc.createdAt,
     };

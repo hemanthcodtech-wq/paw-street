@@ -127,12 +127,11 @@ export default function AdminLayout({ children }) {
       section: '3.1 Governance'
     },
     {
-      name: 'Product & Service Audit',
+      name: 'Vendor Products',
       shortName: 'Products',
       path: '/admin/products',
       icon: PackageCheck,
-      badge: pendingProductsCount > 0 ? `${pendingProductsCount} Audit` : null,
-      badgeColor: 'bg-amber-500 text-slate-950 font-black',
+      badge: null,
       section: '3.1 Governance'
     },
     {

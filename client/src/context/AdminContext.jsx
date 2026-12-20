@@ -482,6 +482,19 @@ export function AdminProvider({ children }) {
     }
   };
 
+  const removeProduct = async (productId, reason) => {
+    const res = await api.removeAdminProduct(productId, reason);
+    if (!res?.success) {
+      throw new Error(res?.message || 'Could not remove listing.');
+    }
+    setProductsGovernance(prev => prev.filter(p => String(p.id || p._id) !== String(productId)));
+    try {
+      const metricsRes = await api.getAdminMetrics();
+      if (metricsRes?.success) setRevenueMetrics(prev => ({ ...prev, ...metricsRes.metrics }));
+    } catch (_) {}
+    return res;
+  };
+
   const updateProductTags = async (productId, tags) => {
     const normalizedTags = [...new Set(tags)];
     setProductsGovernance(prev => prev.map(product => (
@@ -735,6 +748,7 @@ export function AdminProvider({ children }) {
         productsGovernance,
         approveProduct,
         rejectProduct,
+        removeProduct,
         updateProductTags,
         pendingProductsCount,
         // 3.2 Revenue Controls

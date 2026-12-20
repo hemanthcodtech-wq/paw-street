@@ -50,6 +50,16 @@ const notificationSchema = new mongoose.Schema(
       type: String,
       default: 'order_update',
     },
+    reason: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    itemTitle: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     read: {
       type: Boolean,
       default: false,

@@ -146,6 +146,7 @@ export const api = {
   getAdminProducts: () => request('/admin/products'),
   approveProduct: (id) => request(`/admin/products/${id}/approve`, { method: 'PUT' }),
   rejectProduct: (id, rejectionReason) => request(`/admin/products/${id}/reject`, { method: 'PUT', body: JSON.stringify({ rejectionReason }) }),
+  removeAdminProduct: (id, reason) => request(`/admin/products/${id}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
   updateAdminProductTags: (id, tags) => request(`/admin/products/${id}/tags`, { method: 'PUT', body: JSON.stringify({ tags }) }),
   getAdminCms: () => request('/admin/cms'),
   updateAdminCms: (body) => request('/admin/cms', { method: 'PUT', body: JSON.stringify(body) }),

@@ -10,6 +10,7 @@ import {
   Animated,
   PanResponder,
   Dimensions,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +30,14 @@ const ICON_BY_TYPE = {
   rider_arrived: { name: 'location', color: '#059669', bg: '#D1FAE5' },
   order_cancelled: { name: 'close-circle', color: '#DC2626', bg: '#FEE2E2' },
   subscription_activated: { name: 'ribbon', color: '#D97706', bg: '#FEF3C7' },
+  listing_removed: { name: 'alert-circle', color: '#DC2626', bg: '#FEE2E2' },
+};
+
+const extractReasonText = (item) => {
+  if (item?.reason && String(item.reason).trim()) return String(item.reason).trim();
+  const body = String(item?.body || '');
+  const m = body.match(/Reason:\s*(.+)$/is);
+  return m ? m[1].trim() : '';
 };
 
 const formatNotifTime = (iso) => {
@@ -128,10 +137,24 @@ function SwipeablePartnerNotifCard({ item, accentColor, onPress, onDismiss }) {
                 {formatNotifTime(item.createdAt)}
               </Text>
             </View>
-            {!!item.body && <Text style={styles.cardBody}>{item.body}</Text>}
+            {!!item.body && (
+              <Text style={styles.cardBody}>
+                {extractReasonText(item)
+                  ? String(item.body).replace(/\n?Reason:\s*[\s\S]*$/i, '').trim()
+                  : item.body}
+              </Text>
+            )}
+            {!!extractReasonText(item) && (
+              <View style={styles.reasonBox}>
+                <Text style={styles.reasonLabel}>REASON</Text>
+                <Text style={styles.reasonText}>{extractReasonText(item)}</Text>
+              </View>
+            )}
             <View style={styles.footerRow}>
               {item.type === 'subscription_activated' ? (
                 <Text style={[styles.viewLink, { color: accentColor }]}>Tap to view Pets for Sale →</Text>
+              ) : item.type === 'listing_removed' || extractReasonText(item) ? (
+                <Text style={[styles.viewLink, { color: '#DC2626' }]}>Tap to view removal reason →</Text>
               ) : (item.orderCode || item.orderId) ? (
                 <Text style={[styles.viewLink, { color: accentColor }]}>Tap to view orders →</Text>
               ) : <View />}
@@ -155,6 +178,7 @@ export default function PartnerNotificationsScreen({ navigation }) {
     clearAllNotifications,
   } = usePartnerNotifications();
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedNotif, setSelectedNotif] = useState(null);
 
   const isDelivery = partnerRole === 'delivery';
   const accentColor = isDelivery ? colors.delivery : colors.vendor;
@@ -251,16 +275,79 @@ export default function PartnerNotificationsScreen({ navigation }) {
               accentColor={accentColor}
               onDismiss={(id) => deleteNotification(id)}
               onPress={() => {
-                if (n.type === 'subscription_activated') {
+                if (n.type === 'listing_removed' || extractReasonText(n)) {
+                  setSelectedNotif(n);
+                } else if (n.type === 'subscription_activated') {
                   navigation.navigate('MainTabs', { screen: 'ProductsTab' });
                 } else if (n.orderCode || n.orderId) {
                   navigation.navigate('MainTabs', { screen: targetTab });
+                } else {
+                  setSelectedNotif(n);
                 }
               }}
             />
           ))
         )}
       </ScrollView>
+
+      {/* Notification Detail / Removal Reason Modal */}
+      <Modal
+        visible={Boolean(selectedNotif)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedNotif(null)}
+      >
+        <View style={styles.detailOverlay}>
+          <View style={styles.detailCard}>
+            <View style={styles.detailHeader}>
+              <View style={styles.detailIconBadge}>
+                <Ionicons
+                  name={selectedNotif?.type === 'listing_removed' ? 'alert-circle' : 'notifications'}
+                  size={22}
+                  color={selectedNotif?.type === 'listing_removed' ? '#DC2626' : accentColor}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.detailTitle}>{selectedNotif?.title}</Text>
+                <Text style={styles.detailTime}>{formatNotifTime(selectedNotif?.createdAt)}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setSelectedNotif(null)} style={styles.detailCloseBtn}>
+                <Ionicons name="close" size={20} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            {!!selectedNotif?.itemTitle && (
+              <View style={styles.detailItemBox}>
+                <Text style={styles.detailFieldLabel}>REMOVED LISTING</Text>
+                <Text style={styles.detailItemName}>{selectedNotif.itemTitle}</Text>
+              </View>
+            )}
+
+            {!!selectedNotif?.body && (
+              <Text style={styles.detailBody}>
+                {extractReasonText(selectedNotif)
+                  ? String(selectedNotif.body).replace(/\n?Reason:\s*[\s\S]*$/i, '').trim()
+                  : selectedNotif.body}
+              </Text>
+            )}
+
+            {!!extractReasonText(selectedNotif) && (
+              <View style={styles.detailReasonBox}>
+                <Text style={styles.detailReasonLabel}>REASON FOR REMOVAL</Text>
+                <Text style={styles.detailReasonText}>{extractReasonText(selectedNotif)}</Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.detailOkBtn}
+              onPress={() => setSelectedNotif(null)}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.detailOkText}>Got It</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeScreen>
   );
 }
@@ -445,5 +532,130 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '600',
     color: '#94A3B8',
+  },
+  reasonBox: {
+    marginTop: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  reasonLabel: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#DC2626',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  reasonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#7F1D1D',
+    lineHeight: 17,
+  },
+  detailOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  detailCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    gap: 12,
+  },
+  detailHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  detailIconBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailTitle: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  detailTime: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 2,
+  },
+  detailCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailItemBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  detailFieldLabel: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#64748B',
+    letterSpacing: 0.5,
+  },
+  detailItemName: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 2,
+  },
+  detailBody: {
+    fontSize: 13,
+    color: '#334155',
+    lineHeight: 19,
+  },
+  detailReasonBox: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 14,
+    padding: 12,
+  },
+  detailReasonLabel: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#DC2626',
+    letterSpacing: 0.6,
+    marginBottom: 4,
+  },
+  detailReasonText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#7F1D1D',
+    lineHeight: 19,
+  },
+  detailOkBtn: {
+    marginTop: 4,
+    backgroundColor: '#0F172A',
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  detailOkText: {
+    color: '#FFB703',
+    fontSize: 13.5,
+    fontWeight: '900',
   },
 });

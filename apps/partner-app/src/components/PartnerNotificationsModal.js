@@ -18,6 +18,8 @@ const ICON_BY_TYPE = {
   rider_started: { name: 'navigate', color: '#7C3AED', bg: '#EDE9FE' },
   rider_arrived: { name: 'location', color: '#059669', bg: '#D1FAE5' },
   order_cancelled: { name: 'close-circle', color: '#DC2626', bg: '#FEE2E2' },
+  subscription_activated: { name: 'ribbon', color: '#D97706', bg: '#FEF3C7' },
+  listing_removed: { name: 'alert-circle', color: '#DC2626', bg: '#FEE2E2' },
 };
 
 const formatTime = (iso) => {
@@ -99,6 +101,12 @@ export default function PartnerNotificationsModal({
                         <Text style={styles.timeText}>{n.time || formatTime(n.createdAt)}</Text>
                       </View>
                       {!!n.body && <Text style={styles.cardBody}>{n.body}</Text>}
+                      {!!n.reason && (
+                        <View style={styles.reasonBox}>
+                          <Text style={styles.reasonLabel}>REASON</Text>
+                          <Text style={styles.reasonText}>{n.reason}</Text>
+                        </View>
+                      )}
                     </View>
                   </TouchableOpacity>
                 );
@@ -210,5 +218,25 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 3,
     lineHeight: 17,
+  },
+  reasonBox: {
+    marginTop: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  reasonLabel: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#DC2626',
+    marginBottom: 1,
+  },
+  reasonText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#7F1D1D',
   },
 });

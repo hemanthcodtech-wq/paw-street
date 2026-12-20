@@ -25,6 +25,7 @@ const {
   generateVendorRejectionPDF
 } = require('../utils/pdfService');
 const { sendVendorWelcomeEmail, sendVendorRejectionEmail } = require('../utils/emailService');
+const { dispatchNotification } = require('../utils/notify');
 
 async function getRealVendorFilter() {
   const adminUsers = await User.find({ role: 'admin' }).select('_id');
@@ -1053,6 +1054,54 @@ router.put('/products/:id/tags', async (req, res) => {
 
     res.json({ success: true, message: 'Product tags updated.', product });
   } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Remove a vendor product/service listing and notify the vendor (push + in-app)
+router.delete('/products/:id', async (req, res) => {
+  try {
+    const cleanReason = String(req.body?.reason || '').trim() || 'Removed by Admin during catalog review.';
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      return res.status(404).json({ success: false, message: 'Product listing not found.' });
+    }
+
+    const vendor = product.vendor
+      ? await Vendor.findById(product.vendor).select('_id user owner email storeName').lean().catch(() => null)
+      : null;
+
+    const itemTitle = product.title || 'Listing';
+    const vendorId = product.vendor || vendor?._id || null;
+
+    await Product.findByIdAndDelete(product._id);
+
+    const io = req.app.get('io');
+    await dispatchNotification({
+      io,
+      recipientUserId: vendor?.user || vendor?.owner || null,
+      recipientEmail: vendor?.email || '',
+      recipientRole: 'vendor',
+      vendorId,
+      title: 'Your list has been removed',
+      body: `Listing "${itemTitle}" was removed by Admin.\nReason: ${cleanReason}`,
+      type: 'listing_removed',
+      channelId: 'order-updates',
+      extraData: {
+        reason: cleanReason,
+        itemTitle,
+        productId: product._id.toString(),
+      },
+    });
+
+    res.json({
+      success: true,
+      message: `Listing "${itemTitle}" removed & vendor notified.`,
+      removedId: product._id.toString(),
+      reason: cleanReason,
+    });
+  } catch (error) {
+    console.error('Error removing product listing:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
