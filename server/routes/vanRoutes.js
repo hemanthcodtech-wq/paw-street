@@ -226,12 +226,12 @@ router.post('/book', async (req, res) => {
         timeSlot: timeSlot || VAN_SLOTS[0]
       },
       address: {
-        street: address?.street || 'Road No 12, Banjara Hills',
-        city: address?.city || 'Hyderabad',
-        pincode: address?.pincode || '500034',
+        street: address?.street || '',
+        city: address?.city || '',
+        pincode: address?.pincode || '',
         parkingSpaceAvailable: address?.parkingSpaceAvailable !== false,
-        lat: address?.lat || 17.4156,
-        lng: address?.lng || 78.4350
+        lat: address?.lat ?? null,
+        lng: address?.lng ?? null
       },
       pricing: {
         servicePrice: pkg.price,
@@ -904,10 +904,10 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       status: 'confirmed',
       shippingAddress: {
         street: address || req.user.address || 'Doorstep Location',
-        city: req.user.city || 'Hyderabad',
-        pincode: req.user.pincode || '500034',
-        lat: Number(lat) || req.user.lat || 17.4156,
-        lng: Number(lng) || req.user.lng || 78.4350
+        city: req.user.city || '',
+        pincode: req.user.pincode || '',
+        lat: Number(lat) || req.user.lat || null,
+        lng: Number(lng) || req.user.lng || null
       },
       appointment: {
         mode: 'home_service',

@@ -31,8 +31,8 @@ export default function PartnerAuthScreen({ navigation }) {
     ifscCode: '',
     upiId: '',
     address: '',
-    city: 'Hyderabad',
-    pincode: '500034',
+    city: '',
+    pincode: '',
   });
 
   // Delivery Partner Form State
@@ -44,7 +44,7 @@ export default function PartnerAuthScreen({ navigation }) {
     vehicleType: 'EV Scooter',
     vehicleNumber: '',
     drivingLicense: '',
-    zone: 'Banjara Hills & Jubilee Hills',
+    zone: '',
   });
 
   // Common Login State
@@ -436,7 +436,7 @@ export default function PartnerAuthScreen({ navigation }) {
             <Text style={styles.label}>Store Address</Text>
             <TextInput
               style={styles.inputSimple}
-              placeholder="Road No 12, Banjara Hills"
+              placeholder="Shop / Building, Street, Colony / Area"
               placeholderTextColor="#94A3B8"
               value={vendorForm.address}
               onChangeText={(val) => setVendorForm({ ...vendorForm, address: val })}

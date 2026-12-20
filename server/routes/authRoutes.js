@@ -1331,9 +1331,11 @@ router.post('/resolve-maps-link', async (req, res) => {
     const isCoordsOnlyString = (text) => {
       const s = String(text || '').trim();
       if (!s) return true;
-      // Reject raw decimal coords ("17.373148,78.538621") or DMS ("17°22'23.3\"N 78°32'19.0\"E")
+      // Reject raw decimal coords, DMS coords, Plus Codes, and generic Google pin labels
       if (/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(s)) return true;
       if (/\d+°\d+'[\d.]+"[NS]\s+\d+°\d+'[\d.]+"[EW]/i.test(s)) return true;
+      if (/^[0-9A-Z]{4,8}\+[0-9A-Z]{2,4}(?:\s*,.*)?$/i.test(s)) return true;
+      if (/^(dropped pin|marked location|current location|your location|shared location)$/i.test(s)) return true;
       return false;
     };
 
@@ -1421,7 +1423,7 @@ router.post('/resolve-maps-link', async (req, res) => {
         const q = parts.slice(i).join(', ');
         try {
           const geoRes = await fetch(
-            `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
+            `https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=1&q=${encodeURIComponent(q)}`,
             { headers: { 'User-Agent': 'PawNearApp/1.0' } }
           );
           const geoData = await geoRes.json();

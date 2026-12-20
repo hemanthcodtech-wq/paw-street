@@ -1,18 +1,19 @@
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
+const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || '';
 
-// Popular Delivery / Vendor Hubs in Hyderabad with precise verified coordinates
-export const HYDERABAD_HUBS = [
-  { area: 'Banjara Hills', city: 'Hyderabad', pincode: '500034', lat: 17.4156, lng: 78.4350 },
-  { area: 'Jubilee Hills', city: 'Hyderabad', pincode: '500033', lat: 17.4319, lng: 78.4073 },
-  { area: 'Madhapur / Hitec City', city: 'Hyderabad', pincode: '500081', lat: 17.4483, lng: 78.3915 },
-  { area: 'Gachibowli', city: 'Hyderabad', pincode: '500032', lat: 17.4401, lng: 78.3489 },
-  { area: 'Kondapur', city: 'Hyderabad', pincode: '500084', lat: 17.4699, lng: 78.3578 },
-  { area: 'Kukatpally', city: 'Hyderabad', pincode: '500072', lat: 17.4947, lng: 78.3996 },
-  { area: 'Begumpet', city: 'Hyderabad', pincode: '500016', lat: 17.4447, lng: 78.4664 },
-  { area: 'Secunderabad', city: 'Hyderabad', pincode: '500003', lat: 17.4399, lng: 78.4983 },
-  { area: 'Ameerpet', city: 'Hyderabad', pincode: '500038', lat: 17.4375, lng: 78.4482 },
-  { area: 'Manikonda / Puppalguda', city: 'Hyderabad', pincode: '500089', lat: 17.3990, lng: 78.3758 }
-];
+const fetchJsonWithTimeout = async (url, options = {}, timeoutMs = 4500) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 export const haversineDistanceKm = (lat1, lon1, lat2, lon2) => {
   const p1 = Number(lat1);
@@ -61,8 +62,8 @@ function parseNominatimAddress(item, fallbackLabel = '') {
   const townOrCounty = String(addr.town || addr.county || '')
     .replace(/\bmandal\b/gi, '')
     .trim();
-  const city = addr.city || addr.state_district || 'Hyderabad';
-  const pincode = addr.postcode || '500034';
+  const city = addr.city || addr.state_district || townOrCounty || '';
+  const pincode = addr.postcode || '';
 
   const cleanPoi = poi && poi.toLowerCase() !== road.toLowerCase() ? poi : '';
   const areaParts = dedupeParts([cleanPoi, colony, suburb, townOrCounty]);
@@ -92,9 +93,9 @@ export const geocodeAddress = async (query) => {
         lat: data.lat,
         lng: data.lng,
         area: data.area || trimmed,
-        city: data.city || 'Hyderabad',
-        pincode: data.pincode || '500034',
-        formattedAddress: data.formattedAddress || `${data.area || trimmed}, ${data.city || 'Hyderabad'}`
+        city: data.city || '',
+        pincode: data.pincode || '',
+        formattedAddress: data.formattedAddress || [data.area || trimmed, data.city].filter(Boolean).join(', ')
       };
     }
   } catch (err) {
@@ -116,19 +117,7 @@ export const geocodeAddress = async (query) => {
     console.warn('Nominatim Geocode err:', err);
   }
 
-  // 3. Match against known Hyderabad Hubs
-  const lower = trimmed.toLowerCase();
-  const match = HYDERABAD_HUBS.find(h => lower.includes(h.area.toLowerCase()) || h.area.toLowerCase().includes(lower));
-  if (match) return { ...match, formattedAddress: `${match.area}, ${match.city} (${match.pincode})` };
-
-  return {
-    lat: 17.4156,
-    lng: 78.4350,
-    area: trimmed,
-    city: 'Hyderabad',
-    pincode: '500034',
-    formattedAddress: `${trimmed}, Hyderabad`
-  };
+  return null;
 };
 
 export const reverseGeocodeCoords = async (lat, lng) => {
@@ -137,16 +126,19 @@ export const reverseGeocodeCoords = async (lat, lng) => {
 
   // 1. Backend Hybrid Reverse Geocoding (Nominatim colony + Mapbox fallback)
   try {
-    const res = await fetch(`${API_URL}/platform/reverse-geocode?lat=${pLat}&lng=${pLng}`);
-    const data = await res.json();
+    const data = await fetchJsonWithTimeout(
+      `${API_URL}/platform/reverse-geocode?lat=${pLat}&lng=${pLng}`,
+      {},
+      6000
+    );
     if (data?.success && data.area) {
       return {
         lat: pLat,
         lng: pLng,
         area: data.area,
-        city: data.city || 'Hyderabad',
-        pincode: data.pincode || '500034',
-        formattedAddress: data.formattedAddress || `${data.area}, ${data.city || 'Hyderabad'}`
+        city: data.city || '',
+        pincode: data.pincode || '',
+        formattedAddress: data.formattedAddress || [data.area, data.city].filter(Boolean).join(', ')
       };
     }
   } catch (err) {
@@ -155,11 +147,11 @@ export const reverseGeocodeCoords = async (lat, lng) => {
 
   // 2. Direct OpenStreetMap Nominatim Fallback
   try {
-    const res = await fetch(
+    const data = await fetchJsonWithTimeout(
       `https://nominatim.openstreetmap.org/reverse?lat=${pLat}&lon=${pLng}&addressdetails=1&format=json`,
-      { headers: { 'User-Agent': 'PawNear/1.0' } }
+      { headers: { 'User-Agent': 'PawNear/1.0' } },
+      4500
     );
-    const data = await res.json();
     if (data && data.address) {
       const parsed = parseNominatimAddress(data, 'Current Location');
       if (parsed) {
@@ -174,22 +166,74 @@ export const reverseGeocodeCoords = async (lat, lng) => {
     console.warn('Nominatim reverseGeocode err:', err);
   }
 
-  // 3. Fallback to nearest hub
-  let nearest = HYDERABAD_HUBS[0];
-  let minD = 99999;
-  HYDERABAD_HUBS.forEach(hub => {
-    const d = haversineDistanceKm(pLat, pLng, hub.lat, hub.lng);
-    if (d < minD) {
-      minD = d;
-      nearest = hub;
-    }
-  });
+  // 3. Direct Mapbox Reverse Geocoding fallback
+  if (MAPBOX_TOKEN) {
+    try {
+      const mbData = await fetchJsonWithTimeout(
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${MAPBOX_TOKEN}`,
+        {},
+        3500
+      );
+      const primary = Array.isArray(mbData?.features) ? mbData.features[0] : null;
+      if (primary) {
+        const ctx = primary.context || [];
+        const findCtx = (prefix) => (ctx.find((c) => String(c.id || '').startsWith(`${prefix}.`))?.text || '');
+        const area = findCtx('neighborhood') || findCtx('locality') || primary.text || 'Pinned Location';
+        const city = findCtx('place') || findCtx('locality') || findCtx('region') || '';
+        const pincode = findCtx('postcode') || '';
+        return {
+          lat: pLat,
+          lng: pLng,
+          area,
+          city,
+          pincode,
+          formattedAddress: primary.place_name || [area, city, pincode].filter(Boolean).join(', ')
+        };
+      }
+    } catch (_) {}
+  }
 
+  // 4. On-device Native Geocoder
+  try {
+    const LocationMod = require('expo-location');
+    if (LocationMod?.reverseGeocodeAsync) {
+      const list = await Promise.race([
+        LocationMod.reverseGeocodeAsync({ latitude: pLat, longitude: pLng }),
+        new Promise((resolve) => setTimeout(() => resolve([]), 3500)),
+      ]).catch(() => []);
+      const g = Array.isArray(list) && list[0] ? list[0] : null;
+      if (g) {
+        const isPlusCode = (v) => /^[0-9A-Z]{4,8}\+[0-9A-Z]{2,4}$/i.test(String(v || '').trim());
+        const part1 = [g.sublocality, g.district, g.subregion].find((v) => v && !isPlusCode(v)) || '';
+        const street = [g.name, g.street].find((v) => v && !isPlusCode(v) && !/unnamed/i.test(v)) || '';
+        const city = g.city || g.subregion || g.region || '';
+        const pincode = g.postalCode || '';
+        const area = part1 || street || city;
+        const formatted = [street, g.sublocality, g.district, g.subregion, city, pincode]
+          .filter((v, idx, arr) => v && !isPlusCode(v) && arr.indexOf(v) === idx)
+          .join(', ');
+        if (area && area !== 'Current Location') {
+          return {
+            lat: pLat,
+            lng: pLng,
+            area,
+            city,
+            pincode,
+            formattedAddress: formatted || [area, city].filter(Boolean).join(', ')
+          };
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 5. Coordinate fallback when all geocoders fail (never fake a city/hub)
   return {
-    ...nearest,
+    area: 'Pinned Location',
+    city: '',
+    pincode: '',
     lat: pLat,
     lng: pLng,
-    formattedAddress: `${nearest.area}, ${nearest.city} (${nearest.pincode})`
+    formattedAddress: `${pLat.toFixed(5)}, ${pLng.toFixed(5)}`
   };
 };
 

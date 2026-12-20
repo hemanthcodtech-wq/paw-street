@@ -17,30 +17,6 @@ const fetchJsonWithTimeout = async (url, options = {}, timeoutMs = 4500) => {
   }
 };
 
-// Popular Delivery / Vendor Hubs across Greater Hyderabad with verified coordinates
-export const HYDERABAD_HUBS = [
-  { area: 'Banjara Hills', city: 'Hyderabad', pincode: '500034', lat: 17.4156, lng: 78.4350 },
-  { area: 'Jubilee Hills', city: 'Hyderabad', pincode: '500033', lat: 17.4319, lng: 78.4073 },
-  { area: 'Madhapur / Hitec City', city: 'Hyderabad', pincode: '500081', lat: 17.4483, lng: 78.3915 },
-  { area: 'Gachibowli', city: 'Hyderabad', pincode: '500032', lat: 17.4401, lng: 78.3489 },
-  { area: 'Kondapur', city: 'Hyderabad', pincode: '500084', lat: 17.4699, lng: 78.3578 },
-  { area: 'Kukatpally', city: 'Hyderabad', pincode: '500072', lat: 17.4947, lng: 78.3996 },
-  { area: 'Begumpet', city: 'Hyderabad', pincode: '500016', lat: 17.4447, lng: 78.4664 },
-  { area: 'Secunderabad', city: 'Hyderabad', pincode: '500003', lat: 17.4399, lng: 78.4983 },
-  { area: 'Ameerpet', city: 'Hyderabad', pincode: '500038', lat: 17.4375, lng: 78.4482 },
-  { area: 'Manikonda / Puppalguda', city: 'Hyderabad', pincode: '500089', lat: 17.3990, lng: 78.3758 },
-  { area: 'Dilsukhnagar', city: 'Hyderabad', pincode: '500060', lat: 17.3688, lng: 78.5247 },
-  { area: 'LB Nagar', city: 'Hyderabad', pincode: '500074', lat: 17.3457, lng: 78.5522 },
-  { area: 'Vanasthalipuram', city: 'Hyderabad', pincode: '500070', lat: 17.3302, lng: 78.5678 },
-  { area: 'Almasguda / Badangpet', city: 'Ranga Reddy', pincode: '500097', lat: 17.3131, lng: 78.5453 },
-  { area: 'Hasthinapuram / BN Reddy', city: 'Hyderabad', pincode: '500079', lat: 17.3234, lng: 78.5580 },
-  { area: 'Kharmanghat / Saroornagar', city: 'Hyderabad', pincode: '500079', lat: 17.3418, lng: 78.5318 },
-  { area: 'Uppal', city: 'Hyderabad', pincode: '500039', lat: 17.4058, lng: 78.5591 },
-  { area: 'Neredmet / Sainikpuri', city: 'Hyderabad', pincode: '500056', lat: 17.4695, lng: 78.5354 },
-  { area: 'Miyapur', city: 'Hyderabad', pincode: '500049', lat: 17.4968, lng: 78.3614 },
-  { area: 'Mehdipatnam', city: 'Hyderabad', pincode: '500028', lat: 17.3951, lng: 78.4404 },
-];
-
 export const haversineDistanceKm = (lat1, lon1, lat2, lon2) => {
   const p1 = Number(lat1);
   const l1 = Number(lon1);
@@ -98,8 +74,8 @@ function parseNominatimAddress(item, fallbackLabel = '') {
   const townOrCounty = String(addr.town || addr.county || '')
     .replace(/\bmandal\b/gi, '')
     .trim();
-  const city = addr.city || addr.state_district || 'Hyderabad';
-  const pincode = addr.postcode || '500034';
+  const city = addr.city || addr.state_district || townOrCounty || '';
+  const pincode = addr.postcode || '';
 
   const cleanPoi = poi && poi.toLowerCase() !== road.toLowerCase() ? poi : '';
   const areaParts = dedupeAddressParts([cleanPoi, colony, suburb, townOrCounty]);
@@ -129,9 +105,9 @@ export const geocodeAddress = async (query) => {
         lat: data.lat,
         lng: data.lng,
         area: data.area || trimmed,
-        city: data.city || 'Hyderabad',
-        pincode: data.pincode || '500034',
-        formattedAddress: data.formattedAddress || `${data.area || trimmed}, ${data.city || 'Hyderabad'}`
+        city: data.city || '',
+        pincode: data.pincode || '',
+        formattedAddress: data.formattedAddress || `${data.area || trimmed}${data.city ? ', ' + data.city : ''}`
       };
     }
   } catch (err) {
@@ -153,19 +129,7 @@ export const geocodeAddress = async (query) => {
     console.warn('Nominatim Geocode err:', err);
   }
 
-  // 3. Match against known Hyderabad Hubs
-  const lower = trimmed.toLowerCase();
-  const match = HYDERABAD_HUBS.find(h => lower.includes(h.area.toLowerCase()) || h.area.toLowerCase().includes(lower));
-  if (match) return { ...match, formattedAddress: `${match.area}, ${match.city} (${match.pincode})` };
-
-  return {
-    lat: 17.4156,
-    lng: 78.4350,
-    area: trimmed,
-    city: 'Hyderabad',
-    pincode: '500034',
-    formattedAddress: `${trimmed}, Hyderabad`
-  };
+  return null;
 };
 
 function parseMapboxFeatures(features = [], fallbackLabel = '') {
@@ -184,8 +148,9 @@ function parseMapboxFeatures(features = [], fallbackLabel = '') {
   const street = Array.isArray(primary.place_type) && primary.place_type.includes('address') ? primary.text : '';
   const neighborhood = findLayer('neighborhood') || (Array.isArray(primary.place_type) && primary.place_type.includes('neighborhood') ? primary.text : '');
   const locality = findLayer('locality') || (Array.isArray(primary.place_type) && primary.place_type.includes('locality') ? primary.text : '');
-  const city = findLayer('place') || (Array.isArray(primary.place_type) && primary.place_type.includes('place') ? primary.text : '') || 'Hyderabad';
-  const pincode = findLayer('postcode') || '500034';
+  const region = findLayer('region');
+  const city = findLayer('place') || (Array.isArray(primary.place_type) && primary.place_type.includes('place') ? primary.text : '') || locality || region || '';
+  const pincode = findLayer('postcode') || '';
 
   const areaParts = [neighborhood, locality].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
   const area = areaParts.join(', ') || street || fallbackLabel || city;
@@ -217,9 +182,9 @@ export const reverseGeocodeCoords = async (lat, lng) => {
         lat: pLat,
         lng: pLng,
         area: data.area,
-        city: data.city || 'Hyderabad',
-        pincode: data.pincode || '500034',
-        formattedAddress: data.formattedAddress || `${data.area}, ${data.city || 'Hyderabad'}`
+        city: data.city || '',
+        pincode: data.pincode || '',
+        formattedAddress: data.formattedAddress || `${data.area}${data.city ? ', ' + data.city : ''}`
       };
     }
   } catch (err) {
@@ -279,7 +244,7 @@ export const reverseGeocodeCoords = async (lat, lng) => {
         const isPlusCode = (v) => /^[0-9A-Z]{4,8}\+[0-9A-Z]{2,4}$/i.test(String(v || '').trim());
         const part1 = [g.sublocality, g.district, g.subregion].find((v) => v && !isPlusCode(v)) || '';
         const street = [g.name, g.street].find((v) => v && !isPlusCode(v) && !/unnamed/i.test(v)) || '';
-        const city = g.city || g.region || 'Hyderabad';
+        const city = g.city || g.subregion || g.region || '';
         const pincode = g.postalCode || '';
         const area = part1 || street || city;
         const formatted = [street, g.sublocality, g.district, g.subregion, city, pincode]
@@ -291,41 +256,22 @@ export const reverseGeocodeCoords = async (lat, lng) => {
             lng: pLng,
             area,
             city,
-            pincode: pincode || '500034',
-            formattedAddress: formatted || `${area}, ${city}`,
+            pincode,
+            formattedAddress: formatted || [area, city].filter(Boolean).join(', '),
           };
         }
       }
     }
   } catch (_) {}
 
-  // 5. Hub fallback ONLY if genuinely within 3 km of a hub (never falsely label 15 km away!)
-  let nearest = HYDERABAD_HUBS[0];
-  let minD = 99999;
-  HYDERABAD_HUBS.forEach(hub => {
-    const d = haversineDistanceKm(pLat, pLng, hub.lat, hub.lng);
-    if (d < minD) {
-      minD = d;
-      nearest = hub;
-    }
-  });
-
-  if (minD <= 3.5) {
-    return {
-      ...nearest,
-      lat: pLat,
-      lng: pLng,
-      formattedAddress: `${nearest.area}, ${nearest.city} (${nearest.pincode})`
-    };
-  }
-
+  // 5. Coordinate fallback when all geocoders are unreachable (no dummy city/hub assumptions)
   return {
-    area: `Near ${nearest.area}`,
-    city: nearest.city,
+    area: 'Pinned Location',
+    city: '',
     pincode: '',
     lat: pLat,
     lng: pLng,
-    formattedAddress: `${pLat.toFixed(5)}, ${pLng.toFixed(5)} (Near ${nearest.area})`
+    formattedAddress: `${pLat.toFixed(5)}, ${pLng.toFixed(5)}`
   };
 };
 

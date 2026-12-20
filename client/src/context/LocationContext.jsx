@@ -65,8 +65,8 @@ export function LocationProvider({ children }) {
     label: address.type || address.tag || 'Home',
     street: address.addressLine1 || '',
     apartment: address.apartment || '',
-    city: address.city || 'Hyderabad',
-    state: address.state || 'Telangana',
+    city: address.city || '',
+    state: address.state || '',
     pincode: address.pincode || '',
     landmark: address.area || '',
     lat: address.lat,
@@ -91,7 +91,7 @@ export function LocationProvider({ children }) {
         addressLine1: remotePin.formattedAddress || remotePin.area || '',
         area: remotePin.area || '',
         city: remotePin.city || '',
-        state: 'Telangana',
+        state: remotePin.state || '',
         pincode: remotePin.pincode || '',
         shortDisplay: remotePin.area || remotePin.city || 'Pinned Location',
         formattedAddress: remotePin.formattedAddress || `${remotePin.area || ''}, ${remotePin.city || ''}`,
@@ -187,7 +187,7 @@ export function LocationProvider({ children }) {
           } catch (_) {}
 
           const area = geo?.area || 'Current Location';
-          const city = geo?.city || 'Hyderabad';
+          const city = geo?.city || '';
           const pincode = geo?.pincode || '';
           const formattedAddress = geo?.formattedAddress || `${area}${city ? ', ' + city : ''}`;
 
@@ -198,7 +198,7 @@ export function LocationProvider({ children }) {
             addressLine1: formattedAddress,
             area,
             city,
-            state: 'Telangana',
+            state: geo?.state || '',
             pincode,
             shortDisplay: area,
             formattedAddress,

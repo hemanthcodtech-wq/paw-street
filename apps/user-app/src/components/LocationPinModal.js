@@ -19,7 +19,6 @@ import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import { readFromClipboard } from '../utils/clipboard';
 import {
-  HYDERABAD_HUBS,
   geocodeAddress,
   reverseGeocodeCoords,
   getFreshDeviceCoords
@@ -72,12 +71,12 @@ export default function LocationPinModal({ visible, onClose }) {
       const { lat, lng } = fresh;
       const geo = await reverseGeocodeCoords(lat, lng);
       const generatedUrl = `https://www.google.com/maps?q=${lat},${lng}`;
-      const fullAddr = geo.formattedAddress || `${geo.area || 'Current Location'}, ${geo.city || 'Hyderabad'}`;
+      const fullAddr = geo.formattedAddress || [geo.area || 'Current Location', geo.city].filter(Boolean).join(', ');
       const newLoc = {
         label: 'Current Location',
         area: geo.area || 'Current Location',
-        city: geo.city || 'Hyderabad',
-        pincode: geo.pincode || '500034',
+        city: geo.city || '',
+        pincode: geo.pincode || '',
         lat,
         lng,
         mapsUrl: generatedUrl,
@@ -102,11 +101,11 @@ export default function LocationPinModal({ visible, onClose }) {
         const newLoc = {
           label: 'Pinned Area',
           area: geo.area || searchQuery.trim(),
-          city: geo.city || 'Hyderabad',
-          pincode: geo.pincode || '500034',
+          city: geo.city || '',
+          pincode: geo.pincode || '',
           lat: geo.lat,
           lng: geo.lng,
-          formattedAddress: geo.formattedAddress || `${geo.area}, ${geo.city}`
+          formattedAddress: geo.formattedAddress || [geo.area, geo.city].filter(Boolean).join(', ')
         };
         setCurrentDraft(newLoc);
       } else {
@@ -199,16 +198,17 @@ export default function LocationPinModal({ visible, onClose }) {
       if (!backendAddr || !backendArea || !backendCity || !backendPincode) {
         geo = await reverseGeocodeCoords(coords.lat, coords.lng).catch(() => ({}));
       }
+      const resolvedCity = backendCity || geo?.city || '';
       const fullAddr =
         backendAddr ||
         (!isRawCoordsOnly(geo?.formattedAddress) && geo?.formattedAddress) ||
-        `${backendArea || geo?.area || 'Pinned Location'}, ${backendCity || geo?.city || 'Hyderabad'}`;
+        [backendArea || geo?.area || 'Pinned Location', resolvedCity].filter(Boolean).join(', ');
       const resolvedUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lng}`;
       const newLoc = {
         label: 'Pinned Location',
         area: backendArea || geo?.area || 'Selected Location',
-        city: backendCity || geo?.city || 'Hyderabad',
-        pincode: backendPincode || geo?.pincode || '500034',
+        city: resolvedCity,
+        pincode: backendPincode || geo?.pincode || '',
         lat: coords.lat,
         lng: coords.lng,
         mapsUrl: resolvedUrl,

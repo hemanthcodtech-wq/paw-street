@@ -378,25 +378,38 @@ export default function VendorOnboardingPage() {
     }
 
     try {
-      const nUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`;
-      const res = await fetch(nUrl, { headers: { 'User-Agent': 'PawNear/1.0' } });
-      const data = await res.json();
-      if (data && data.address) {
-        const addr = data.display_name?.split(',').slice(0, 3).join(', ') || '';
-        const city = data.address.city || data.address.town || data.address.suburb || 'Hyderabad';
-        const pincode = data.address.postcode || '500034';
+      let data = null;
+      try {
+        const res = await fetch(`/api/platform/reverse-geocode?lat=${lat}&lng=${lng}`);
+        const d = await res.json();
+        if (d?.success) data = d;
+      } catch (_) {}
+      if (!data) {
+        const nUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&addressdetails=1&format=json`;
+        const res = await fetch(nUrl, { headers: { 'User-Agent': 'PawNear/1.0' } });
+        const raw = await res.json();
+        if (raw && raw.address) {
+          const a = raw.address;
+          data = {
+            formattedAddress: raw.display_name?.split(',').slice(0, 4).join(', ') || '',
+            city: a.city || a.state_district || a.town || a.county || '',
+            pincode: a.postcode || ''
+          };
+        }
+      }
+      if (data) {
         setFormData(prev => ({
           ...prev,
           location: {
             ...prev.location,
-            address: addr || prev.location.address,
-            city: city || prev.location.city,
-            pincode: pincode || prev.location.pincode
+            address: data.formattedAddress || data.area || prev.location.address,
+            city: data.city || prev.location.city,
+            pincode: data.pincode || prev.location.pincode
           }
         }));
       }
     } catch (e) {
-      console.warn('Nominatim reverse geocode error:', e);
+      console.warn('Reverse geocode error:', e);
     }
   };
 
@@ -421,17 +434,8 @@ export default function VendorOnboardingPage() {
           reverseGeocodeCoords(lat, lng);
         },
         () => {
-          // Accurate default fallback
-          setFormData(prev => ({
-            ...prev,
-            location: {
-              ...prev.location,
-              lat: 17.4156,
-              lng: 78.4350
-            }
-          }));
           setGpsLoading(false);
-          setGpsSuccess(true);
+          setGpsSuccess(false);
         },
         { enableHighAccuracy: true, timeout: 5000 }
       );
@@ -1319,28 +1323,64 @@ export default function VendorOnboardingPage() {
                   onKeyDown={async (e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      const val = e.currentTarget.value.trim();
-                      const m = val.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
-                      if (m) {
-                        const lat = parseFloat(m[1]);
-                        const lng = parseFloat(m[2]);
-                        setFormData((prev) => ({ ...prev, location: { ...prev.location, lat, lng } }));
-                        setGpsSuccess(true);
-                      }
+                      const btn = e.currentTarget.nextSibling;
+                      if (btn && typeof btn.click === 'function') btn.click();
                     }
                   }}
                 />
                 <button
                   type="button"
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     const input = e.currentTarget.previousSibling;
                     const val = (input?.value || '').trim();
-                    const m = val.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
-                    if (m) {
-                      const lat = parseFloat(m[1]);
-                      const lng = parseFloat(m[2]);
-                      setFormData((prev) => ({ ...prev, location: { ...prev.location, lat, lng } }));
-                      setGpsSuccess(true);
+                    if (!val) return;
+                    setGpsLoading(true);
+                    try {
+                      let lat = null;
+                      let lng = null;
+                      let resolvedData = null;
+                      try {
+                        const rRes = await fetch('/api/auth/resolve-maps-link', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ url: val })
+                        });
+                        const rData = await rRes.json();
+                        if (rData?.success && rData.lat && rData.lng) {
+                          lat = Number(rData.lat);
+                          lng = Number(rData.lng);
+                          resolvedData = rData;
+                        }
+                      } catch (_) {}
+                      if (lat == null || lng == null) {
+                        const pinM = val.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+                        const qM = val.match(/[?&](?:q|ll|query|center)=(-?\d+\.\d+)[,%2C]+(-?\d+\.\d+)/i);
+                        const atM = val.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
+                        const m = pinM || qM || atM;
+                        if (m) {
+                          lat = parseFloat(m[1]);
+                          lng = parseFloat(m[2]);
+                        }
+                      }
+                      if (lat != null && lng != null) {
+                        setFormData((prev) => ({
+                          ...prev,
+                          location: {
+                            ...prev.location,
+                            lat,
+                            lng,
+                            ...(resolvedData?.formattedAddress ? { address: resolvedData.formattedAddress } : {}),
+                            ...(resolvedData?.city ? { city: resolvedData.city } : {}),
+                            ...(resolvedData?.pincode ? { pincode: resolvedData.pincode } : {})
+                          }
+                        }));
+                        setGpsSuccess(true);
+                        if (!resolvedData?.formattedAddress || !resolvedData?.city) {
+                          reverseGeocodeCoords(lat, lng);
+                        }
+                      }
+                    } finally {
+                      setGpsLoading(false);
                     }
                   }}
                   className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold"

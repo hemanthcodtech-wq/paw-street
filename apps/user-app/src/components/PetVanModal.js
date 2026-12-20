@@ -69,7 +69,7 @@ export default function PetVanModal({ visible, onClose, selectedLocation }) {
       price: selectedPkg.price,
       date: selectedDate,
       slot: selectedSlot,
-      address: `${selectedLocation?.area || 'Banjara Hills'}, ${selectedLocation?.city || 'Hyderabad'}`,
+      address: [selectedLocation?.area, selectedLocation?.city].filter(Boolean).join(', ') || 'Pinned Location',
       vanNumber: 'TS 09 PV 2026 (Force Urbania AC Spa Van)',
       groomer: 'Mahesh Sharma (Certified Master Groomer)',
       status: 'confirmed'
@@ -214,7 +214,7 @@ export default function PetVanModal({ visible, onClose, selectedLocation }) {
                 <View style={styles.locationNotice}>
                   <Ionicons name="pin" size={16} color="#FB8500" />
                   <Text style={styles.locationNoticeText}>
-                    Van will park outside: <Text style={{ fontWeight: '800' }}>{selectedLocation?.area || 'Banjara Hills, Road No 12'}</Text>
+                    Van will park outside: <Text style={{ fontWeight: '800' }}>{selectedLocation?.formattedAddress || selectedLocation?.area || 'Your pinned location'}</Text>
                   </Text>
                 </View>
 

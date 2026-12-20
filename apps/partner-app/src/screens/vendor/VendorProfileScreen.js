@@ -9,7 +9,7 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
 import HeaderGradient from '../../components/HeaderGradient';
-import { reverseGeocodeCoords, extractCoordsFromMapsLink } from '../../services/geocoding';
+import { reverseGeocodeCoords, resolveGoogleMapsLink } from '../../services/geocoding';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 
@@ -196,41 +196,18 @@ export default function VendorProfileScreen({ navigation }) {
     const trimmed = mapsLink.trim();
     if (!trimmed) return;
     try {
-      let coords = extractCoordsFromMapsLink(trimmed);
-      let resolvedAddress = '';
-      let resolvedCity = '';
-      if (!coords) {
-        const res = await fetch(`${API_BASE_URL}/auth/resolve-maps-link`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: trimmed })
-        });
-        const data = await res.json();
-        if (data?.success && data.lat && data.lng) {
-          coords = { lat: data.lat, lng: data.lng };
-          resolvedAddress = isRawCoordsString(data.formattedAddress) ? '' : String(data.formattedAddress).trim();
-          resolvedCity = data.city || '';
-        }
-      }
-      if (!coords) {
+      const resolved = await resolveGoogleMapsLink(trimmed);
+      if (!resolved) {
         Alert.alert('Invalid Link', 'Could not extract coordinates from this Google Maps link.');
         return;
       }
-      const pLat = Number(coords.lat);
-      const pLng = Number(coords.lng);
+      const pLat = Number(resolved.lat);
+      const pLng = Number(resolved.lng);
       setStoreLat(pLat);
       setStoreLng(pLng);
-      let finalAddr = resolvedAddress;
-      let finalCity = resolvedCity;
-      try {
-        const geo = await reverseGeocodeCoords(pLat, pLng);
-        const geoFormatted = geo?.formattedAddress || geo?.area || '';
-        if (geoFormatted && !isRawCoordsString(geoFormatted)) {
-          finalAddr = geoFormatted;
-        }
-        if (geo?.city) finalCity = geo.city;
-      } catch (_) {}
-      setStoreAddress(finalAddr || `${pLat}, ${pLng}`);
+      const finalAddr = !isRawCoordsString(resolved.formattedAddress) ? resolved.formattedAddress : `${pLat}, ${pLng}`;
+      const finalCity = resolved.city || '';
+      setStoreAddress(finalAddr);
       if (finalCity) setStoreCity(finalCity);
       Alert.alert(
         'Pinned!',

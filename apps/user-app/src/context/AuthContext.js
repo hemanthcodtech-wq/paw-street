@@ -119,6 +119,11 @@ export function AuthProvider({ children }) {
       savedLoc.area === 'Current Location' ||
       savedLoc.area.startsWith('Near ');
 
+    // Never silently overwrite a user's manually pasted Google Maps link pin
+    if (!bypassDistanceThreshold && savedLoc?.label === 'Pinned Location' && savedLoc?.lat != null && savedLoc?.lng != null) {
+      return false;
+    }
+
     // Silent auto-pin: first time (distMeters === null), moved >= 100m, or suspect fallback label
     if (!bypassDistanceThreshold && distMeters !== null && distMeters < AUTO_REPIN_DISTANCE_METERS && !hasSuspectLabel) {
       return false;
@@ -130,12 +135,12 @@ export function AuthProvider({ children }) {
     const nextLoc = {
       label: 'Current Location',
       area: geo?.area || 'Current Location',
-      city: geo?.city || 'Hyderabad',
-      pincode: geo?.pincode || '500034',
+      city: geo?.city || '',
+      pincode: geo?.pincode || '',
       lat: curLat,
       lng: curLng,
       mapsUrl,
-      formattedAddress: geo?.formattedAddress || `${geo?.area || 'Current Location'}, ${geo?.city || 'Hyderabad'}`,
+      formattedAddress: geo?.formattedAddress || [geo?.area || 'Current Location', geo?.city].filter(Boolean).join(', '),
     };
 
     lastLocalPinUpdateRef.current = Date.now();

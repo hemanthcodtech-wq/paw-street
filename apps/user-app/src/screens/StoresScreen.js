@@ -65,20 +65,23 @@ export default function StoresScreen({ navigation }) {
     return unsub;
   }, [navigation, loadStores]);
 
-  // Compute dynamic distance from user's current pinned location
+  // Compute dynamic distance from user's current pinned location (no dummy Banjara Hills coords)
   const storesWithDistance = liveStores
     .map((item) => {
-      const dist = getAccurateDistanceKm(
-        selectedLocation || { lat: 17.4156, lng: 78.4350 },
-        item.lat || 17.4156,
-        item.lng || 78.4350
-      );
-      const eta = Math.max(15, Math.round(15 + dist * 3));
+      const hasCoords =
+        selectedLocation?.lat != null &&
+        selectedLocation?.lng != null &&
+        item.lat != null &&
+        item.lng != null;
+      const dist = hasCoords
+        ? getAccurateDistanceKm(selectedLocation, item.lat, item.lng)
+        : 999;
+      const eta = hasCoords ? Math.max(15, Math.round(15 + dist * 3)) : 25;
       return {
         ...item,
         calculatedDistance: dist,
-        dynamicDistance: formatDistanceLabel(dist),
-        dynamicEta: `${eta}-${eta + 5} min`,
+        dynamicDistance: hasCoords ? formatDistanceLabel(dist) : 'Distance N/A',
+        dynamicEta: hasCoords ? `${eta}-${eta + 5} min` : '15-25 min',
       };
     })
     .sort((a, b) => a.calculatedDistance - b.calculatedDistance);

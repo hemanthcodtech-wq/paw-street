@@ -214,8 +214,9 @@ function formatMapboxGeo(features = [], fallbackLabel = '') {
   const street = Array.isArray(primary.place_type) && primary.place_type.includes('address') ? primary.text : '';
   const neighborhood = findLayer('neighborhood') || (Array.isArray(primary.place_type) && primary.place_type.includes('neighborhood') ? primary.text : '');
   const locality = findLayer('locality') || (Array.isArray(primary.place_type) && primary.place_type.includes('locality') ? primary.text : '');
-  const city = findLayer('place') || (Array.isArray(primary.place_type) && primary.place_type.includes('place') ? primary.text : '') || 'Hyderabad';
-  const pincode = findLayer('postcode') || '500034';
+  const region = findLayer('region');
+  const city = findLayer('place') || (Array.isArray(primary.place_type) && primary.place_type.includes('place') ? primary.text : '') || locality || region || '';
+  const pincode = findLayer('postcode') || '';
 
   const areaParts = [neighborhood, locality].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
   const area = areaParts.join(', ') || street || fallbackLabel || city;
@@ -478,7 +479,7 @@ app.get('/api/stores', async (req, res) => {
           profilePic: profilePicUrl,
         },
         storeImages,
-        address: addressParts.join(', ') || v.user?.address || v.user?.city || 'Hyderabad',
+        address: addressParts.join(', ') || v.user?.address || v.user?.city || '',
         lat,
         lng,
         isOnline: isOpen,
@@ -506,9 +507,9 @@ app.get('/api/stores', async (req, res) => {
         image:
           resolveMediaUrl(u.storeImage, `${apiBase}/api/media/user/${uId}/storeImage`) ||
           resolveMediaUrl(u.avatar, `${apiBase}/api/media/user/${uId}/avatar`),
-        address: u.address || u.city || 'Hyderabad',
-        lat: typeof u.lat === 'number' ? u.lat : 17.4156,
-        lng: typeof u.lng === 'number' ? u.lng : 78.4350,
+        address: u.address || u.city || '',
+        lat: typeof u.lat === 'number' ? u.lat : null,
+        lng: typeof u.lng === 'number' ? u.lng : null,
         isOnline: u.isOnline !== false,
         verified: true,
         categories: ['Pet Store'],

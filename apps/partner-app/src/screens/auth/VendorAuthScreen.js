@@ -8,7 +8,7 @@ import { usePartnerAuth } from '../../context/PartnerAuthContext';
 import { partnerApi } from '../../services/api';
 import { colors } from '../../theme/colors';
 import SafeScreen from '../../components/SafeScreen';
-import { reverseGeocodeCoords, resolveGoogleMapsLink, HYDERABAD_HUBS } from '../../services/geocoding';
+import { reverseGeocodeCoords, resolveGoogleMapsLink } from '../../services/geocoding';
 
 export default function VendorAuthScreen({ navigation }) {
   const { switchRole, loginPartner, registerPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();

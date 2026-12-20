@@ -75,12 +75,12 @@ export default function CheckoutScreen({ navigation }) {
       const { lat, lng } = fresh;
       const geo = await reverseGeocodeCoords(lat, lng);
       const generatedUrl = `https://www.google.com/maps?q=${lat},${lng}`;
-      const fullAddr = geo.formattedAddress || `${geo.area || 'Current Location'}, ${geo.city || 'Hyderabad'}`;
+      const fullAddr = geo.formattedAddress || [geo.area || 'Current Location', geo.city].filter(Boolean).join(', ');
       const nextLoc = {
         label: 'Current Location',
         area: geo.area || 'Current Location',
-        city: geo.city || 'Hyderabad',
-        pincode: geo.pincode || '500034',
+        city: geo.city || '',
+        pincode: geo.pincode || '',
         lat,
         lng,
         mapsUrl: generatedUrl,
@@ -105,11 +105,13 @@ export default function CheckoutScreen({ navigation }) {
     setPinningLink(true);
     try {
       let coords = null;
-      const mAt = trimmed.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+      const mPin = trimmed.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
       const mQ = trimmed.match(/[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i);
+      const mAt = trimmed.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
       const mPlace = trimmed.match(/place\/[^@]+@(-?\d+\.\d+),(-?\d+\.\d+)/);
-      if (mAt) coords = { lat: parseFloat(mAt[1]), lng: parseFloat(mAt[2]) };
+      if (mPin) coords = { lat: parseFloat(mPin[1]), lng: parseFloat(mPin[2]) };
       else if (mQ) coords = { lat: parseFloat(mQ[1]), lng: parseFloat(mQ[2]) };
+      else if (mAt) coords = { lat: parseFloat(mAt[1]), lng: parseFloat(mAt[2]) };
       else if (mPlace) coords = { lat: parseFloat(mPlace[1]), lng: parseFloat(mPlace[2]) };
 
       let backendAddr = '';
@@ -142,16 +144,17 @@ export default function CheckoutScreen({ navigation }) {
       }
 
       const geo = await reverseGeocodeCoords(coords.lat, coords.lng).catch(() => ({}));
+      const resolvedCity = geo?.city || backendCity || '';
       const fullAddr =
         (geo?.formattedAddress && !/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(geo.formattedAddress) && geo.formattedAddress) ||
         backendAddr ||
-        `${geo?.area || backendArea || 'Pinned Location'}, ${geo?.city || backendCity || 'Hyderabad'}`;
+        [geo?.area || backendArea || 'Pinned Location', resolvedCity].filter(Boolean).join(', ');
       const resolvedUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lng}`;
       const nextLoc = {
         label: 'Pinned Location',
         area: geo?.area || backendArea || 'Pinned Location',
-        city: geo?.city || backendCity || 'Hyderabad',
-        pincode: geo?.pincode || backendPincode || '500034',
+        city: resolvedCity,
+        pincode: geo?.pincode || backendPincode || '',
         lat: coords.lat,
         lng: coords.lng,
         mapsUrl: resolvedUrl,
@@ -222,12 +225,12 @@ export default function CheckoutScreen({ navigation }) {
         walletUsed: walletUsedAmount,
         total: finalPayable,
         items: cartItems,
-        deliveryAddress: `${addressLine.trim()}, ${selectedLocation?.area || ''}, ${selectedLocation?.city || 'Hyderabad'}`,
+        deliveryAddress: [addressLine.trim(), selectedLocation?.area, selectedLocation?.city].filter(Boolean).join(', '),
         shippingAddress: {
           label: selectedLocation?.label || 'Home',
           street: addressLine.trim(),
-          city: selectedLocation?.city || 'Hyderabad',
-          pincode: selectedLocation?.pincode || '500034',
+          city: selectedLocation?.city || '',
+          pincode: selectedLocation?.pincode || '',
           lat: selectedLocation?.lat ?? undefined,
           lng: selectedLocation?.lng ?? undefined
         },
@@ -279,7 +282,8 @@ export default function CheckoutScreen({ navigation }) {
             </View>
           </View>
           <Text style={styles.cityText}>
-            {selectedLocation?.city || 'Hyderabad'} ({selectedLocation?.pincode || '500034'})
+            {[selectedLocation?.area, selectedLocation?.city].filter(Boolean).join(', ') || 'Select Location'}
+            {selectedLocation?.pincode ? ` (${selectedLocation.pincode})` : ''}
           </Text>
           <TextInput
             style={styles.addressInput}

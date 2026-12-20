@@ -166,7 +166,7 @@ export default function VendorStoreProfilePage() {
               </span>
             </div>
             <p className="text-xs text-slate-600">
-              Pet parents bring their dogs & cats directly to your Banjara Hills center for salon styling & doctor consultation.
+              Pet parents bring their dogs & cats directly to your clinic or store center for salon styling & doctor consultation.
             </p>
             <div className="flex items-center gap-2 text-xs text-slate-700 font-medium pt-1">
               <span>Appointment Slots: <strong>10:00 AM - 07:00 PM</strong></span>

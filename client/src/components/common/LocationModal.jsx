@@ -15,14 +15,14 @@ import { useLocationContext } from '../../context/LocationContext';
 
 function extractCoordsFromMapsLink(rawUrl) {
   const url = String(rawUrl || '').trim();
-  const atMatch = url.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (atMatch) return { lat: Number(atMatch[1]), lng: Number(atMatch[2]) };
-
   const dMatch = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
   if (dMatch) return { lat: Number(dMatch[1]), lng: Number(dMatch[2]) };
 
   const qMatch = url.match(/[?&](?:q|ll|query|center)=(-?\d+\.\d+)[,%2C]+(-?\d+\.\d+)/i);
   if (qMatch) return { lat: Number(qMatch[1]), lng: Number(qMatch[2]) };
+
+  const atMatch = url.match(/[@?=](-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (atMatch) return { lat: Number(atMatch[1]), lng: Number(atMatch[2]) };
 
   return null;
 }
@@ -61,8 +61,9 @@ export default function LocationModal() {
   if (!isLocationModalOpen) return null;
 
   const resolveLinkToLocation = async (rawUrl) => {
-    let coords = extractCoordsFromMapsLink(rawUrl);
-    if (!coords) {
+    let coords = null;
+    let resolvedGeo = null;
+    try {
       const res = await fetch('/api/auth/resolve-maps-link', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -71,19 +72,34 @@ export default function LocationModal() {
       const data = await res.json();
       if (data?.success && data?.lat && data?.lng) {
         coords = { lat: Number(data.lat), lng: Number(data.lng) };
+        resolvedGeo = data;
       }
+    } catch (_) {}
+
+    if (!coords) {
+      coords = extractCoordsFromMapsLink(rawUrl);
     }
     if (!coords || isNaN(coords.lat) || isNaN(coords.lng)) return null;
 
-    let geo = null;
-    try {
-      const revRes = await fetch(`/api/platform/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}`);
-      const revData = await revRes.json();
-      if (revData?.success) geo = revData;
-    } catch (_) {}
+    let geo = resolvedGeo;
+    if (!geo?.formattedAddress || !geo?.city || !geo?.pincode) {
+      try {
+        const revRes = await fetch(`/api/platform/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}`);
+        const revData = await revRes.json();
+        if (revData?.success) {
+          geo = {
+            ...revData,
+            area: geo?.area || revData.area,
+            formattedAddress: geo?.formattedAddress || revData.formattedAddress,
+            city: geo?.city || revData.city,
+            pincode: geo?.pincode || revData.pincode,
+          };
+        }
+      } catch (_) {}
+    }
 
     const area = geo?.area || 'Pinned Location';
-    const city = geo?.city || 'Hyderabad';
+    const city = geo?.city || '';
     const pincode = geo?.pincode || '';
     const formattedAddress = geo?.formattedAddress || `${area}${city ? ', ' + city : ''}`;
 
@@ -94,7 +110,7 @@ export default function LocationModal() {
       addressLine1: formattedAddress,
       area,
       city,
-      state: 'Telangana',
+      state: '',
       pincode,
       shortDisplay: area,
       formattedAddress,
@@ -109,7 +125,7 @@ export default function LocationModal() {
     if (!data?.success || !data.lat || !data.lng) return null;
 
     const area = data.area || query;
-    const city = data.city || 'Hyderabad';
+    const city = data.city || '';
     const pincode = data.pincode || '';
     const formattedAddress = data.formattedAddress || `${area}${city ? ', ' + city : ''}`;
 
@@ -120,7 +136,7 @@ export default function LocationModal() {
       addressLine1: formattedAddress,
       area,
       city,
-      state: 'Telangana',
+      state: '',
       pincode,
       shortDisplay: area,
       formattedAddress,

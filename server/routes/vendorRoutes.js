@@ -403,7 +403,7 @@ router.get('/nearby', async (req, res) => {
           lat: vLat,
           lng: vLng,
           address: v.location?.address || v.user?.address || '',
-          city: v.location?.city || v.user?.city || 'Hyderabad',
+          city: v.location?.city || v.user?.city || '',
         },
         distanceKm: dist,
         distanceText: `${dist} km away`,

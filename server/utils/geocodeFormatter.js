@@ -31,8 +31,8 @@ function formatNominatimGeo(item, fallbackLabel = '') {
   const townOrCounty = String(addr.town || addr.county || '')
     .replace(/\bmandal\b/gi, '')
     .trim();
-  const city = addr.city || addr.state_district || 'Hyderabad';
-  const pincode = addr.postcode || '500034';
+  const city = addr.city || addr.state_district || townOrCounty || '';
+  const pincode = addr.postcode || '';
 
   const cleanPoi = poi && poi.toLowerCase() !== road.toLowerCase() ? poi : '';
   const areaParts = dedupeAddressParts([cleanPoi, colony, suburb, townOrCounty]);

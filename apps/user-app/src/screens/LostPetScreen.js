@@ -311,8 +311,8 @@ export default function LostPetScreen({ navigation }) {
     }
     setSubmitting(true);
     try {
-      const lat = lostCoords.lat || userCoords.lat || selectedLocation?.lat || 17.4156;
-      const lng = lostCoords.lng || userCoords.lng || selectedLocation?.lng || 78.4350;
+      const lat = lostCoords.lat || userCoords.lat || selectedLocation?.lat || null;
+      const lng = lostCoords.lng || userCoords.lng || selectedLocation?.lng || null;
       const cleanType = petType.trim();
       const liveToken = authToken || (await getActiveAuthToken());
       const res = await fetch(`${API_URL}/lost-pets/report`, {

@@ -114,7 +114,7 @@ export function PartnerAuthProvider({ children }) {
         ...res.user,
         storeName: formData.storeName || res.user?.name || 'My Pet Store',
         ownerName: formData.fullName || formData.name || res.user?.name || 'Store Owner',
-        city: formData.city || 'Hyderabad'
+        city: formData.city || ''
       };
     } else {
       newUser = {
