@@ -20,6 +20,8 @@ import {
   FileText,
   ShieldCheck,
   Eye,
+  EyeOff,
+  Lock,
   Check,
   Sparkles,
   AlertCircle,
@@ -58,6 +60,7 @@ export default function VendorOnboardingPage() {
   const [submittedApplication, setSubmittedApplication] = useState(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsSuccess, setGpsSuccess] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -118,8 +121,8 @@ export default function VendorOnboardingPage() {
   const [onboardingConfig, setOnboardingConfig] = useState(null);
 
   React.useEffect(() => {
-    const base = import.meta.env.VITE_API_URL || 'https://pawsnear.com/api';
-    fetch(`${base}/platform/onboarding-config`)
+    const base = import.meta.env.VITE_API_URL || '/api';
+    fetch(`${base}/platform/onboarding-config?t=${Date.now()}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (d?.success && d.config) {
@@ -462,10 +465,13 @@ export default function VendorOnboardingPage() {
   };
 
   const validateStep = (step) => {
+    const deletedFields = Array.isArray(onboardingConfig?.deletedFields) ? onboardingConfig.deletedFields : [];
+    const deletedSecs = Array.isArray(onboardingConfig?.deletedSections) ? onboardingConfig.deletedSections : [];
     const isReq = (key, fallbackReq) => {
+      if (deletedFields.includes(key)) return false;
       const m = fieldMeta(key, '', '', fallbackReq);
       const secKey = onboardingConfig?.fields?.find((x) => x.key === key)?.section;
-      if (secKey && !sectionMeta(secKey, '', '').enabled) return false;
+      if (secKey && (deletedSecs.includes(secKey) || !sectionMeta(secKey, '', '').enabled)) return false;
       return m.enabled && m.required;
     };
 
@@ -476,10 +482,16 @@ export default function VendorOnboardingPage() {
           (isReq('fullName', true) && !formData.fullName) ||
           (isReq('email', true) && !formData.email) ||
           (isReq('phone', true) && !formData.phone) ||
+          (isReq('password', false) && !formData.password) ||
           (isReq('storeName', true) && !formData.storeName) ||
+          (isReq('profilePic', false) && !formData.photos?.profilePic) ||
           (isReq('businessTypes', true) && formData.businessTypes.length === 0)
         ) {
           alert('Please fill all required store & owner information fields in Step 1.');
+          return false;
+        }
+        if (formData.password && formData.password.length < 6) {
+          alert('Account password must be at least 6 characters.');
           return false;
         }
         for (const cf of (onboardingConfig?.customFields || [])) {
@@ -789,11 +801,15 @@ export default function VendorOnboardingPage() {
         </div>
 
         {/* Wizard Form Card */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 border border-slate-200/90 shadow-xl shadow-slate-200/50">
-
-          {/* STEP 1: Store & Owner Basic Info */}
-          {sectionMeta('basic', 'Step 1: Store & Owner Information', 'Provide your official business identity and registered authorized manager contact.').enabled && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 border border-slate-200/90 shadow-xl shadow-slate-200/50 space-y-8">
+          {(Array.isArray(onboardingConfig?.sectionOrder) && onboardingConfig.sectionOrder.length > 0
+            ? onboardingConfig.sectionOrder
+            : ['basic', 'kyc', 'bank', 'location', 'photos']
+          ).map((secKey) => {
+            if (secKey === 'basic') {
+              if (!sectionMeta('basic', '', '').enabled) return null;
+              return (
+            <div key="basic" className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
                   {sectionMeta('basic', 'Step 1: Store & Owner Information', '').title}
@@ -945,6 +961,32 @@ export default function VendorOnboardingPage() {
                   </div>
                 </div>
                 )}
+
+                {fieldMeta('password', 'Account Password', 'Min 6 characters', true).enabled && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {fieldMeta('password', 'Account Password', '', true).label}{fieldMeta('password', '', '', true).required ? ' *' : ''}
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required={fieldMeta('password', '', '', true).required}
+                      value={formData.password}
+                      onChange={(e) => handleChange('password', e.target.value)}
+                      placeholder={fieldMeta('password', '', 'Min 6 characters', true).placeholder}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 focus:bg-white transition-all font-medium"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                )}
               </div>
 
               {renderCustomFields('basic')}
@@ -960,11 +1002,13 @@ export default function VendorOnboardingPage() {
                 </button>
               </div>
             </div>
-          )}
+              );
+            }
 
-          {/* STEP 2: Store Licence, PAN & Aadhaar (Section 4.1) */}
-          {sectionMeta('kyc', 'Step 2: Store Licence Details, PAN & Aadhaar', '').enabled && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+            if (secKey === 'kyc') {
+              if (!sectionMeta('kyc', '', '').enabled) return null;
+              return (
+            <div key="kyc" className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
                   <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
@@ -1046,6 +1090,9 @@ export default function VendorOnboardingPage() {
               {renderCustomFields('kyc')}
 
               {/* Upload Dropzones */}
+              {(fieldMeta('kycDocs.tradeLicenceUrl', 'Trade Licence Document', '', true).enabled ||
+                fieldMeta('kycDocs.panCardUrl', 'PAN Card Proof', '', true).enabled ||
+                fieldMeta('kycDocs.aadhaarUrl', 'Aadhaar Document Proof', '', true).enabled) && (
               <div className="space-y-3 pt-2">
                 <label className="block text-xs font-bold text-slate-700">
                   Supporting Verification Proofs
@@ -1053,69 +1100,85 @@ export default function VendorOnboardingPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {/* Trade Licence */}
-                  <div
-                    onClick={() => tradeRef.current?.click()}
-                    className="bg-slate-50 hover:bg-amber-50/50 border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-2xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer relative"
-                  >
-                    <input type="file" ref={tradeRef} onChange={(e) => handleFileUpload(e, 'tradeLicenceUrl', true)} className="hidden" accept=".pdf,image/*" />
-                    {uploadingDoc === 'tradeLicenceUrl' ? (
-                      <span className="inline-block w-6 h-6 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        <FileText className="w-6 h-6 text-amber-600" />
-                        <span className="text-xs font-bold text-slate-900">Trade Licence PDF</span>
-                        {formData.kycDocs.tradeLicenceUrl ? (
-                          <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 font-bold">Click to upload</span>
-                        )}
-                      </>
-                    )}
-                  </div>
+                  {fieldMeta('kycDocs.tradeLicenceUrl', 'Trade Licence Document', 'Upload Trade Licence proof', true).enabled && (() => {
+                    const m = fieldMeta('kycDocs.tradeLicenceUrl', 'Trade Licence Document', 'Click to upload', true);
+                    return (
+                    <div
+                      onClick={() => tradeRef.current?.click()}
+                      className="bg-slate-50 hover:bg-amber-50/50 border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-2xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer relative"
+                    >
+                      <input type="file" ref={tradeRef} onChange={(e) => handleFileUpload(e, 'tradeLicenceUrl', true)} className="hidden" accept=".pdf,image/*" />
+                      {uploadingDoc === 'tradeLicenceUrl' ? (
+                        <span className="inline-block w-6 h-6 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          <FileText className="w-6 h-6 text-amber-600" />
+                          <span className="text-xs font-bold text-slate-900">{m.label}{m.required ? ' *' : ''}</span>
+                          {formData.kycDocs.tradeLicenceUrl ? (
+                            <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-bold">{m.placeholder || 'Click to upload'}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    );
+                  })()}
 
                   {/* PAN Card */}
-                  <div
-                    onClick={() => panRef.current?.click()}
-                    className="bg-slate-50 hover:bg-amber-50/50 border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-2xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer relative"
-                  >
-                    <input type="file" ref={panRef} onChange={(e) => handleFileUpload(e, 'panCardUrl', true)} className="hidden" accept="image/*" />
-                    {uploadingDoc === 'panCardUrl' ? (
-                      <span className="inline-block w-6 h-6 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        <ShieldCheck className="w-6 h-6 text-emerald-600" />
-                        <span className="text-xs font-bold text-slate-900">PAN Card Image</span>
-                        {formData.kycDocs.panCardUrl ? (
-                          <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 font-bold">Click to upload</span>
-                        )}
-                      </>
-                    )}
-                  </div>
+                  {fieldMeta('kycDocs.panCardUrl', 'PAN Card Proof', 'Upload PAN Card image', true).enabled && (() => {
+                    const m = fieldMeta('kycDocs.panCardUrl', 'PAN Card Proof', 'Click to upload', true);
+                    return (
+                    <div
+                      onClick={() => panRef.current?.click()}
+                      className="bg-slate-50 hover:bg-amber-50/50 border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-2xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer relative"
+                    >
+                      <input type="file" ref={panRef} onChange={(e) => handleFileUpload(e, 'panCardUrl', true)} className="hidden" accept="image/*" />
+                      {uploadingDoc === 'panCardUrl' ? (
+                        <span className="inline-block w-6 h-6 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          <ShieldCheck className="w-6 h-6 text-emerald-600" />
+                          <span className="text-xs font-bold text-slate-900">{m.label}{m.required ? ' *' : ''}</span>
+                          {formData.kycDocs.panCardUrl ? (
+                            <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-bold">{m.placeholder || 'Click to upload'}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    );
+                  })()}
 
                   {/* Aadhaar */}
-                  <div
-                    onClick={() => aadhaarRef.current?.click()}
-                    className="bg-slate-50 hover:bg-amber-50/50 border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-2xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer relative"
-                  >
-                    <input type="file" ref={aadhaarRef} onChange={(e) => handleFileUpload(e, 'aadhaarUrl', true)} className="hidden" accept=".pdf,image/*" />
-                    {uploadingDoc === 'aadhaarUrl' ? (
-                      <span className="inline-block w-6 h-6 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        <Upload className="w-6 h-6 text-blue-600" />
-                        <span className="text-xs font-bold text-slate-900">Aadhaar Document</span>
-                        {formData.kycDocs.aadhaarUrl ? (
-                          <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 font-bold">Click to upload</span>
-                        )}
-                      </>
-                    )}
-                  </div>
+                  {fieldMeta('kycDocs.aadhaarUrl', 'Aadhaar Document Proof', 'Upload Aadhaar proof', true).enabled && (() => {
+                    const m = fieldMeta('kycDocs.aadhaarUrl', 'Aadhaar Document Proof', 'Click to upload', true);
+                    return (
+                    <div
+                      onClick={() => aadhaarRef.current?.click()}
+                      className="bg-slate-50 hover:bg-amber-50/50 border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-2xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer relative"
+                    >
+                      <input type="file" ref={aadhaarRef} onChange={(e) => handleFileUpload(e, 'aadhaarUrl', true)} className="hidden" accept=".pdf,image/*" />
+                      {uploadingDoc === 'aadhaarUrl' ? (
+                        <span className="inline-block w-6 h-6 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          <Upload className="w-6 h-6 text-blue-600" />
+                          <span className="text-xs font-bold text-slate-900">{m.label}{m.required ? ' *' : ''}</span>
+                          {formData.kycDocs.aadhaarUrl ? (
+                            <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-bold">{m.placeholder || 'Click to upload'}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    );
+                  })()}
                 </div>
               </div>
+              )}
 
               <div className="flex justify-between pt-4 border-t border-slate-100">
                 <button
@@ -1136,11 +1199,13 @@ export default function VendorOnboardingPage() {
                 </button>
               </div>
             </div>
-          )}
+              );
+            }
 
-          {/* STEP 3: Bank Account & UPI Settlement Information (Section 4.1) */}
-          {sectionMeta('bank', 'Step 3: Bank Account & Payout Settlement Information', '').enabled && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+            if (secKey === 'bank') {
+              if (!sectionMeta('bank', '', '').enabled) return null;
+              return (
+            <div key="bank" className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
                   <CreditCard className="w-6 h-6 text-amber-500" />
@@ -1177,89 +1242,117 @@ export default function VendorOnboardingPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Account Holder Name (As per Bank Records) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.bankDetails.accountHolderName || formData.fullName}
-                    onChange={(e) => handleBankChange('accountHolderName', e.target.value)}
-                    placeholder="e.g. Venkata Ramaraju"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-medium"
-                  />
-                </div>
+                {fieldMeta('bankDetails.accountHolderName', 'Account Holder Name', 'e.g. Venkata Ramaraju', true).enabled && (() => {
+                  const m = fieldMeta('bankDetails.accountHolderName', 'Account Holder Name', 'e.g. Venkata Ramaraju', true);
+                  return (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required={m.required}
+                      value={formData.bankDetails.accountHolderName || formData.fullName}
+                      onChange={(e) => handleBankChange('accountHolderName', e.target.value)}
+                      placeholder={m.placeholder}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-medium"
+                    />
+                  </div>
+                  );
+                })()}
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Bank Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.bankDetails.bankName}
-                    onChange={(e) => handleBankChange('bankName', e.target.value)}
-                    placeholder="e.g. HDFC Bank Ltd."
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-medium"
-                  />
-                </div>
+                {fieldMeta('bankDetails.bankName', 'Bank Name', 'e.g. HDFC Bank Ltd.', true).enabled && (() => {
+                  const m = fieldMeta('bankDetails.bankName', 'Bank Name', 'e.g. HDFC Bank Ltd.', true);
+                  return (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required={m.required}
+                      value={formData.bankDetails.bankName}
+                      onChange={(e) => handleBankChange('bankName', e.target.value)}
+                      placeholder={m.placeholder}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-medium"
+                    />
+                  </div>
+                  );
+                })()}
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Bank Account Number *
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={formData.bankDetails.accountNumber}
-                    onChange={(e) => handleBankChange('accountNumber', e.target.value)}
-                    placeholder="Enter Bank Account Number"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-mono"
-                  />
-                </div>
+                {fieldMeta('bankDetails.accountNumber', 'Bank Account Number', 'Enter Bank Account Number', true).enabled && (() => {
+                  const m = fieldMeta('bankDetails.accountNumber', 'Bank Account Number', 'Enter Bank Account Number', true);
+                  return (
+                  <>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        {m.label}{m.required ? ' *' : ''}
+                      </label>
+                      <input
+                        type="password"
+                        required={m.required}
+                        value={formData.bankDetails.accountNumber}
+                        onChange={(e) => handleBankChange('accountNumber', e.target.value)}
+                        placeholder={m.placeholder}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-mono"
+                      />
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Re-Enter Account Number (Confirm) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.bankDetails.confirmAccountNumber || ''}
-                    onChange={(e) => handleBankChange('confirmAccountNumber', e.target.value)}
-                    placeholder="Re-enter to confirm account number"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-mono"
-                  />
-                </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Re-Enter Account Number (Confirm){m.required ? ' *' : ''}
+                      </label>
+                      <input
+                        type="text"
+                        required={m.required}
+                        value={formData.bankDetails.confirmAccountNumber || ''}
+                        onChange={(e) => handleBankChange('confirmAccountNumber', e.target.value)}
+                        placeholder="Re-enter to confirm account number"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-mono"
+                      />
+                    </div>
+                  </>
+                  );
+                })()}
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Bank IFSC Code *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={11}
-                    value={formData.bankDetails.ifscCode}
-                    onChange={(e) => handleBankChange('ifscCode', e.target.value.toUpperCase())}
-                    placeholder="e.g. HDFC0001248"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 uppercase font-mono"
-                  />
-                </div>
+                {fieldMeta('bankDetails.ifscCode', 'Bank IFSC Code', 'e.g. HDFC0001248', true).enabled && (() => {
+                  const m = fieldMeta('bankDetails.ifscCode', 'Bank IFSC Code', 'e.g. HDFC0001248', true);
+                  return (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required={m.required}
+                      maxLength={11}
+                      value={formData.bankDetails.ifscCode}
+                      onChange={(e) => handleBankChange('ifscCode', e.target.value.toUpperCase())}
+                      placeholder={m.placeholder}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 uppercase font-mono"
+                    />
+                  </div>
+                  );
+                })()}
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    UPI VPA ID (For Instant Settlements)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.bankDetails.upiId}
-                    onChange={(e) => handleBankChange('upiId', e.target.value)}
-                    placeholder="e.g. yourname@okhdfcbank"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-medium"
-                  />
-                </div>
+                {fieldMeta('bankDetails.upiId', 'UPI VPA ID', 'e.g. yourname@okhdfcbank', false).enabled && (() => {
+                  const m = fieldMeta('bankDetails.upiId', 'UPI VPA ID', 'e.g. yourname@okhdfcbank', false);
+                  return (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required={m.required}
+                      value={formData.bankDetails.upiId}
+                      onChange={(e) => handleBankChange('upiId', e.target.value)}
+                      placeholder={m.placeholder}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400 font-medium"
+                    />
+                  </div>
+                  );
+                })()}
               </div>
 
               {renderCustomFields('bank')}
@@ -1291,11 +1384,13 @@ export default function VendorOnboardingPage() {
                 </button>
               </div>
             </div>
-          )}
+              );
+            }
 
-          {/* STEP 4: Real-Time Store Location Capture (Google Maps GPS) */}
-          {sectionMeta('location', 'Step 4: Real-Time Store Location Capture (Google Maps / GPS)', '').enabled && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+            if (secKey === 'location') {
+              if (!sectionMeta('location', '', '').enabled) return null;
+              return (
+            <div key="location" className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
                   <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
@@ -1415,57 +1510,81 @@ export default function VendorOnboardingPage() {
 
               {/* Address Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Store Street Address *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.location.address}
-                    onChange={(e) => handleLocationChange('address', e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
-                  />
-                </div>
+                {fieldMeta('location.address', 'Full Street Address', 'Complete shop address & building', true).enabled && (() => {
+                  const m = fieldMeta('location.address', 'Full Street Address', 'Complete shop address & building', true);
+                  return (
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required={m.required}
+                      placeholder={m.placeholder}
+                      value={formData.location.address}
+                      onChange={(e) => handleLocationChange('address', e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  );
+                })()}
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    City *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.location.city}
-                    onChange={(e) => handleLocationChange('city', e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
-                  />
-                </div>
+                {fieldMeta('location.city', 'City', 'e.g. Hyderabad', true).enabled && (() => {
+                  const m = fieldMeta('location.city', 'City', 'e.g. Hyderabad', true);
+                  return (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required={m.required}
+                      placeholder={m.placeholder}
+                      value={formData.location.city}
+                      onChange={(e) => handleLocationChange('city', e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  );
+                })()}
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Pincode *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.location.pincode}
-                    onChange={(e) => handleLocationChange('pincode', e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
-                  />
-                </div>
+                {fieldMeta('location.pincode', 'Pincode', 'e.g. 500034', true).enabled && (() => {
+                  const m = fieldMeta('location.pincode', 'Pincode', 'e.g. 500034', true);
+                  return (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required={m.required}
+                      placeholder={m.placeholder}
+                      value={formData.location.pincode}
+                      onChange={(e) => handleLocationChange('pincode', e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  );
+                })()}
 
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Landmark / Store Location Note
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.location.landmark}
-                    onChange={(e) => handleLocationChange('landmark', e.target.value)}
-                    placeholder="e.g. Opposite Park, Beside State Bank"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
-                  />
-                </div>
+                {fieldMeta('location.landmark', 'Nearby Landmark', 'e.g. Opposite Park, Beside State Bank', false).enabled && (() => {
+                  const m = fieldMeta('location.landmark', 'Nearby Landmark', 'e.g. Opposite Park, Beside State Bank', false);
+                  return (
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required={m.required}
+                      value={formData.location.landmark}
+                      onChange={(e) => handleLocationChange('landmark', e.target.value)}
+                      placeholder={m.placeholder}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  );
+                })()}
 
               </div>
 
@@ -1490,11 +1609,13 @@ export default function VendorOnboardingPage() {
                 </button>
               </div>
             </div>
-          )}
+              );
+            }
 
-          {/* STEP 5: Store Photographs */}
-          {sectionMeta('photos', 'Step 5: Store Photographs & Branding', '').enabled && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+            if (secKey === 'photos') {
+              if (!sectionMeta('photos', '', '').enabled) return null;
+              return (
+            <div key="photos" className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
                   {sectionMeta('photos', 'Step 5: Store Photographs & Branding', '').title}
@@ -1507,100 +1628,115 @@ export default function VendorOnboardingPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
                 {/* Storefront */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Storefront Exterior (Signboard) *
-                  </label>
-                  <div 
-                    onClick={() => storeFrontRef.current?.click()}
-                    className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group shadow-xs cursor-pointer flex items-center justify-center"
-                  >
-                    {uploadingDoc === 'storeFront' ? (
-                      <span className="inline-block w-8 h-8 border-4 border-amber-600 border-t-transparent rounded-full animate-spin" />
-                    ) : formData.photos.storeFront ? (
-                      <img
-                        src={formData.photos.storeFront}
-                        alt="Storefront"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
-                    ) : (
-                      <div className="flex flex-col items-center text-slate-400">
-                        <Upload className="w-8 h-8 mb-2" />
-                        <span className="text-xs font-bold">Upload Image</span>
-                      </div>
+                {fieldMeta('photos.storeFront', 'Storefront Exterior (Signboard)', 'Upload storefront photo', true).enabled && (() => {
+                  const m = fieldMeta('photos.storeFront', 'Storefront Exterior (Signboard)', 'Upload Image', true);
+                  return (
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <div 
+                      onClick={() => storeFrontRef.current?.click()}
+                      className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group shadow-xs cursor-pointer flex items-center justify-center"
+                    >
+                      {uploadingDoc === 'storeFront' ? (
+                        <span className="inline-block w-8 h-8 border-4 border-amber-600 border-t-transparent rounded-full animate-spin" />
+                      ) : formData.photos.storeFront ? (
+                        <img
+                          src={formData.photos.storeFront}
+                          alt="Storefront"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center text-slate-400 px-2 text-center">
+                          <Upload className="w-8 h-8 mb-2" />
+                          <span className="text-xs font-bold">{m.placeholder || 'Upload Image'}</span>
+                        </div>
+                      )}
+                    </div>
+                    <input type="file" ref={storeFrontRef} onChange={(e) => handleFileUpload(e, 'storeFront', false)} className="hidden" accept="image/*" />
+                    {formData.photos.storeFront && (
+                      <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> Photo Attached
+                      </span>
                     )}
                   </div>
-                  <input type="file" ref={storeFrontRef} onChange={(e) => handleFileUpload(e, 'storeFront', false)} className="hidden" accept="image/*" />
-                  {formData.photos.storeFront && (
-                    <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Photo Attached
-                    </span>
-                  )}
-                </div>
+                  );
+                })()}
 
                 {/* Interior */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Store Interior & Shelves *
-                  </label>
-                  <div 
-                    onClick={() => interiorRef.current?.click()}
-                    className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group shadow-xs cursor-pointer flex items-center justify-center"
-                  >
-                    {uploadingDoc === 'interior' ? (
-                      <span className="inline-block w-8 h-8 border-4 border-amber-600 border-t-transparent rounded-full animate-spin" />
-                    ) : formData.photos.interior ? (
-                      <img
-                        src={formData.photos.interior}
-                        alt="Interior"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
-                    ) : (
-                      <div className="flex flex-col items-center text-slate-400">
-                        <Upload className="w-8 h-8 mb-2" />
-                        <span className="text-xs font-bold">Upload Image</span>
-                      </div>
+                {fieldMeta('photos.interior', 'Store Interior & Shelves', 'Upload interior photo', true).enabled && (() => {
+                  const m = fieldMeta('photos.interior', 'Store Interior & Shelves', 'Upload Image', true);
+                  return (
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <div 
+                      onClick={() => interiorRef.current?.click()}
+                      className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group shadow-xs cursor-pointer flex items-center justify-center"
+                    >
+                      {uploadingDoc === 'interior' ? (
+                        <span className="inline-block w-8 h-8 border-4 border-amber-600 border-t-transparent rounded-full animate-spin" />
+                      ) : formData.photos.interior ? (
+                        <img
+                          src={formData.photos.interior}
+                          alt="Interior"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center text-slate-400 px-2 text-center">
+                          <Upload className="w-8 h-8 mb-2" />
+                          <span className="text-xs font-bold">{m.placeholder || 'Upload Image'}</span>
+                        </div>
+                      )}
+                    </div>
+                    <input type="file" ref={interiorRef} onChange={(e) => handleFileUpload(e, 'interior', false)} className="hidden" accept="image/*" />
+                    {formData.photos.interior && (
+                      <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> Photo Attached
+                      </span>
                     )}
                   </div>
-                  <input type="file" ref={interiorRef} onChange={(e) => handleFileUpload(e, 'interior', false)} className="hidden" accept="image/*" />
-                  {formData.photos.interior && (
-                    <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Photo Attached
-                    </span>
-                  )}
-                </div>
+                  );
+                })()}
 
                 {/* Logo */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Store Brand Logo Icon
-                  </label>
-                  <div 
-                    onClick={() => logoRef.current?.click()}
-                    className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 group shadow-xs cursor-pointer flex items-center justify-center"
-                  >
-                    {uploadingDoc === 'logo' ? (
-                      <span className="inline-block w-8 h-8 border-4 border-amber-600 border-t-transparent rounded-full animate-spin" />
-                    ) : formData.photos.logo ? (
-                      <img
-                        src={formData.photos.logo}
-                        alt="Logo"
-                        className="w-full h-full object-cover border-2 border-amber-400 group-hover:scale-105 transition-transform"
-                      />
-                    ) : (
-                      <div className="flex flex-col items-center text-slate-400">
-                        <Upload className="w-8 h-8 mb-2" />
-                        <span className="text-xs font-bold">Upload Logo</span>
-                      </div>
+                {fieldMeta('photos.logo', 'Store Brand Logo Icon', 'Upload store logo', false).enabled && (() => {
+                  const m = fieldMeta('photos.logo', 'Store Brand Logo Icon', 'Upload Logo', false);
+                  return (
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      {m.label}{m.required ? ' *' : ''}
+                    </label>
+                    <div 
+                      onClick={() => logoRef.current?.click()}
+                      className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 group shadow-xs cursor-pointer flex items-center justify-center"
+                    >
+                      {uploadingDoc === 'logo' ? (
+                        <span className="inline-block w-8 h-8 border-4 border-amber-600 border-t-transparent rounded-full animate-spin" />
+                      ) : formData.photos.logo ? (
+                        <img
+                          src={formData.photos.logo}
+                          alt="Logo"
+                          className="w-full h-full object-cover border-2 border-amber-400 group-hover:scale-105 transition-transform"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center text-slate-400 px-2 text-center">
+                          <Upload className="w-8 h-8 mb-2" />
+                          <span className="text-xs font-bold">{m.placeholder || 'Upload Logo'}</span>
+                        </div>
+                      )}
+                    </div>
+                    <input type="file" ref={logoRef} onChange={(e) => handleFileUpload(e, 'logo', false)} className="hidden" accept="image/*" />
+                    {formData.photos.logo && (
+                      <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> Logo Attached
+                      </span>
                     )}
                   </div>
-                  <input type="file" ref={logoRef} onChange={(e) => handleFileUpload(e, 'logo', false)} className="hidden" accept="image/*" />
-                  {formData.photos.logo && (
-                    <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Logo Attached
-                    </span>
-                  )}
-                </div>
+                  );
+                })()}
               </div>
 
               {renderCustomFields('photos')}
@@ -1624,30 +1760,28 @@ export default function VendorOnboardingPage() {
                 </button>
               </div>
             </div>
-          )}
+              );
+            }
 
-          {/* CUSTOM ADMIN-ADDED SECTIONS */}
-          {(onboardingConfig?.sectionOrder || Object.keys(onboardingConfig?.sections || {}))
-            .filter((k) => !['basic', 'kyc', 'bank', 'location', 'photos'].includes(k))
-            .map((secKey) => {
-              const sec = onboardingConfig?.sections?.[secKey];
-              if (!sec || sec.enabled === false) return null;
-              return (
-                <div key={secKey} className="space-y-4 animate-in fade-in duration-200 pt-2">
-                  <div className="border-b border-slate-100 pb-3">
-                    <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                      {sec.title || 'Additional Information'}
-                    </h3>
-                    {sec.subtitle && (
-                      <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{sec.subtitle}</p>
-                    )}
-                  </div>
-                  {renderCustomFields(secKey) || (
-                    <p className="text-xs text-slate-400 italic">No active questions in this section.</p>
+            // Custom Admin-Added Section in exact sectionOrder
+            const customSec = onboardingConfig?.sections?.[secKey];
+            if (!customSec || customSec.enabled === false) return null;
+            return (
+              <div key={secKey} className="space-y-4 animate-in fade-in duration-200 pt-2">
+                <div className="border-b border-slate-100 pb-3">
+                  <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
+                    {customSec.title || 'Additional Information'}
+                  </h3>
+                  {customSec.subtitle && (
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{customSec.subtitle}</p>
                   )}
                 </div>
-              );
-            })}
+                {renderCustomFields(secKey) || (
+                  <p className="text-xs text-slate-400 italic">No active questions in this section.</p>
+                )}
+              </div>
+            );
+          })}
 
           {/* STEP 6: Final Review & Application Submission */}
           {true && (

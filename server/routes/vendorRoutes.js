@@ -184,10 +184,17 @@ router.post('/onboarding', async (req, res) => {
     } catch (_) {
       obCfg = buildNormalizedOnboardingConfig(null);
     }
+    const deletedFields = Array.isArray(obCfg?.deletedFields) ? obCfg.deletedFields : [];
+    const deletedSecs = Array.isArray(obCfg?.deletedSections) ? obCfg.deletedSections : [];
     const isFieldReq = (key, fallbackReq) => {
+      if (deletedFields.includes(key)) return false;
       const f = (obCfg?.fields || []).find((x) => x.key === key);
-      if (!f) return fallbackReq;
+      if (!f) {
+        if (Array.isArray(obCfg?.fields) && obCfg.fields.length > 0) return false;
+        return fallbackReq;
+      }
       if (f.enabled === false) return false;
+      if (deletedSecs.includes(f.section)) return false;
       const sec = obCfg?.sections?.[f.section];
       if (sec && sec.enabled === false) return false;
       return Boolean(f.required);
@@ -219,6 +226,9 @@ router.post('/onboarding', async (req, res) => {
     if (isFieldReq('photos.logo', false) && !photos?.logo) missingFields.push('photos.logo');
 
     for (const cf of (obCfg?.customFields || [])) {
+      if (cf.section && (deletedSecs.includes(cf.section) || obCfg?.sections?.[cf.section]?.enabled === false)) {
+        continue;
+      }
       if (cf.enabled !== false && cf.required) {
         const val = customOnboardingFields?.[cf.id];
         if (!val || (typeof val === 'string' && !val.trim())) {

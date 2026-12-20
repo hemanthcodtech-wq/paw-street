@@ -83,6 +83,9 @@ router.get('/cms', async (req, res) => {
 
 // Get full editable vendor onboarding form configuration & active services
 router.get('/onboarding-config', async (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
   try {
     const cms = await ensurePlatformCmsDoc();
     const config = buildNormalizedOnboardingConfig(cms);
@@ -140,6 +143,9 @@ router.put('/onboarding-config', protect, authorizeRoles('admin'), async (req, r
 });
 
 router.get('/services', async (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
   try {
     const cms = await ensurePlatformCmsDoc();
     const config = buildNormalizedOnboardingConfig(cms);

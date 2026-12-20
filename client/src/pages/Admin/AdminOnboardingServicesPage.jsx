@@ -256,17 +256,22 @@ export default function AdminOnboardingServicesPage() {
     return out;
   })();
 
-  const updateSection = (secKey, patch) => {
-    setConfig((prev) => ({
-      ...prev,
+  const updateSection = (secKey, patch, persistNow = false, msg = 'Section updated live!') => {
+    if (!config) return;
+    const nextConfig = {
+      ...config,
       sections: {
-        ...prev.sections,
+        ...config.sections,
         [secKey]: {
-          ...prev.sections[secKey],
+          ...config.sections?.[secKey],
           ...patch
         }
       }
-    }));
+    };
+    setConfig(nextConfig);
+    if (persistNow) {
+      persistConfig(nextConfig, msg);
+    }
   };
 
   const openAddSectionModal = () => {
@@ -731,12 +736,14 @@ export default function AdminOnboardingServicesPage() {
                 type="text"
                 value={config.heroTitle || ''}
                 onChange={(e) => setConfig({ ...config, heroTitle: e.target.value })}
+                onBlur={() => persistConfig(config, 'Registration title saved live!')}
                 className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-1.5 text-lg font-heading font-black text-white focus:outline-none focus:border-amber-400"
               />
               <input
                 type="text"
                 value={config.heroSubtitle || ''}
                 onChange={(e) => setConfig({ ...config, heroSubtitle: e.target.value })}
+                onBlur={() => persistConfig(config, 'Registration subtitle saved live!')}
                 className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
               />
             </div>
@@ -793,6 +800,7 @@ export default function AdminOnboardingServicesPage() {
                             type="text"
                             value={sec.title || ''}
                             onChange={(e) => updateSection(secKey, { title: e.target.value })}
+                            onBlur={() => persistConfig(config, 'Section heading saved live!')}
                             className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900"
                           />
                         </div>
@@ -804,6 +812,7 @@ export default function AdminOnboardingServicesPage() {
                             type="text"
                             value={sec.subtitle || ''}
                             onChange={(e) => updateSection(secKey, { subtitle: e.target.value })}
+                            onBlur={() => persistConfig(config, 'Section subtitle saved live!')}
                             className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700"
                           />
                         </div>
@@ -831,7 +840,15 @@ export default function AdminOnboardingServicesPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => updateSection(secKey, { enabled: sec.enabled === false })}
+                        disabled={saving}
+                        onClick={() =>
+                          updateSection(
+                            secKey,
+                            { enabled: sec.enabled === false },
+                            true,
+                            `Section "${sec.title || secKey}" is now ${sec.enabled === false ? 'visible' : 'hidden'}!`
+                          )
+                        }
                         className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
                           sec.enabled !== false
                             ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
@@ -1054,6 +1071,7 @@ export default function AdminOnboardingServicesPage() {
               rows={2}
               value={config.declarationText || ''}
               onChange={(e) => setConfig({ ...config, declarationText: e.target.value })}
+              onBlur={() => persistConfig(config, 'Declaration text saved live!')}
               className="w-full text-xs text-slate-700 bg-white rounded-xl p-3 border border-amber-200/80 focus:outline-none focus:border-amber-400"
             />
           </div>

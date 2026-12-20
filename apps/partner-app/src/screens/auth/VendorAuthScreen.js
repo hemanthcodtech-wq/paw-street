@@ -340,8 +340,11 @@ export default function VendorAuthScreen({ navigation }) {
     { id: 'Mobile Pet Van Services', name: 'Mobile Pet Van Services', description: 'Doorstep Grooming Van', supportsDeliveryChannels: false }
   ]);
 
-  useEffect(() => {
-    fetch('https://pawsnear.com/api/platform/onboarding-config')
+  const fetchOnboardingConfig = useCallback(() => {
+    fetch(`https://pawsnear.com/api/platform/onboarding-config?t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
+    })
       .then((r) => r.json())
       .then((d) => {
         if (d?.success && d.config) {
@@ -352,7 +355,7 @@ export default function VendorAuthScreen({ navigation }) {
         }
       })
       .catch(() => {
-        fetch('https://pawsnear.com/api/platform/services')
+        fetch(`https://pawsnear.com/api/platform/services?t=${Date.now()}`)
           .then((r) => r.json())
           .then((d) => {
             if (d?.success && Array.isArray(d.services) && d.services.length > 0) {
@@ -369,6 +372,16 @@ export default function VendorAuthScreen({ navigation }) {
           .catch(() => {});
       });
   }, []);
+
+  useEffect(() => {
+    fetchOnboardingConfig();
+  }, [fetchOnboardingConfig]);
+
+  useEffect(() => {
+    if (mode === 'signup') {
+      fetchOnboardingConfig();
+    }
+  }, [mode, fetchOnboardingConfig]);
 
   const fieldMeta = (key, fallbackLabel, fallbackPlaceholder = '', fallbackRequired = false) => {
     const deletedFields = Array.isArray(onboardingConfig?.deletedFields) ? onboardingConfig.deletedFields : [];
@@ -390,19 +403,20 @@ export default function VendorAuthScreen({ navigation }) {
     };
   };
 
-  const sectionMeta = (secKey, fallbackTitle) => {
+  const sectionMeta = (secKey, fallbackTitle, fallbackSubtitle = '') => {
     const deletedSecs = Array.isArray(onboardingConfig?.deletedSections) ? onboardingConfig.deletedSections : [];
-    if (deletedSecs.includes(secKey)) return { enabled: false, title: fallbackTitle };
+    if (deletedSecs.includes(secKey)) return { enabled: false, title: fallbackTitle, subtitle: fallbackSubtitle };
     const s = onboardingConfig?.sections?.[secKey];
     if (!s) {
       if (onboardingConfig?.sections && Object.keys(onboardingConfig.sections).length > 0) {
-        return { enabled: false, title: fallbackTitle };
+        return { enabled: false, title: fallbackTitle, subtitle: fallbackSubtitle };
       }
-      return { enabled: true, title: fallbackTitle };
+      return { enabled: true, title: fallbackTitle, subtitle: fallbackSubtitle };
     }
     return {
       enabled: s.enabled !== false,
-      title: s.title || fallbackTitle
+      title: s.title || fallbackTitle,
+      subtitle: s.subtitle !== undefined ? s.subtitle : fallbackSubtitle
     };
   };
 
@@ -505,8 +519,8 @@ export default function VendorAuthScreen({ navigation }) {
               autoComplete="off"
               importantForAutofill="no"
               style={[styles.inputSimple, cf.fieldType === 'textarea' && styles.addressTextArea]}
-              placeholder=""
-              placeholderTextColor="#4B5563"
+              placeholder={cf.placeholder || ''}
+              placeholderTextColor="#64748B"
               keyboardType={cf.fieldType === 'number' ? 'numeric' : 'default'}
               multiline={cf.fieldType === 'textarea'}
               numberOfLines={cf.fieldType === 'textarea' ? 3 : 1}
@@ -715,20 +729,22 @@ export default function VendorAuthScreen({ navigation }) {
   };
 
   const handleOnboardingSubmit = async () => {
-    const reqCheck = (key, fb) => {
+    const reqCheck = (key, fb, secKey = null) => {
+      if (secKey && !sectionMeta(secKey, '').enabled) return false;
       const m = fieldMeta(key, '', '', fb);
       return m.enabled && m.required;
     };
     if (
-      (reqCheck('fullName', true) && !formData.fullName) ||
-      (reqCheck('email', true) && !formData.email) ||
-      (reqCheck('storeName', true) && !formData.storeName) ||
-      (reqCheck('password', true) && !formData.password)
+      (reqCheck('fullName', true, 'basic') && !formData.fullName?.trim()) ||
+      (reqCheck('email', true, 'basic') && !formData.email?.trim()) ||
+      (reqCheck('phone', true, 'basic') && !formData.phone?.trim()) ||
+      (reqCheck('storeName', true, 'basic') && !formData.storeName?.trim()) ||
+      (reqCheck('password', true, 'basic') && !formData.password)
     ) {
-      Alert.alert('Required Fields', 'Please fill in Owner Name, Email, Password, and Store Display Name.');
+      Alert.alert('Required Fields', 'Please fill all required store & owner account fields.');
       return;
     }
-    if (!emailVerified || !emailVerificationToken) {
+    if (fieldMeta('email', '', '', true).enabled && sectionMeta('basic', '').enabled && (!emailVerified || !emailVerificationToken)) {
       Alert.alert('Email Verification Required', 'Please verify your Owner Email Address with OTP before submitting.');
       return;
     }
@@ -736,8 +752,47 @@ export default function VendorAuthScreen({ navigation }) {
       Alert.alert('Weak Password', 'Password must be at least 6 characters long.');
       return;
     }
-    if (reqCheck('businessTypes', true) && formData.businessTypes.length === 0) {
+    if (reqCheck('businessTypes', true, 'basic') && formData.businessTypes.length === 0) {
       Alert.alert('Business Type Required', 'Please select at least one business service type.');
+      return;
+    }
+    if (
+      (reqCheck('storeLicenceNumber', true, 'kyc') && !formData.tradeLicenceNumber?.trim()) ||
+      (reqCheck('gstin', false, 'kyc') && !formData.gstin?.trim()) ||
+      (reqCheck('panNumber', true, 'kyc') && !formData.panNumber?.trim()) ||
+      (reqCheck('aadhaarNumber', true, 'kyc') && !formData.aadhaarNumber?.trim()) ||
+      (reqCheck('kycDocs.tradeLicenceUrl', true, 'kyc') && !formData.tradeLicenceUrl) ||
+      (reqCheck('kycDocs.panCardUrl', true, 'kyc') && !formData.panCardUrl) ||
+      (reqCheck('kycDocs.aadhaarUrl', true, 'kyc') && !formData.aadhaarUrl)
+    ) {
+      Alert.alert('Required KYC Details', 'Please complete all required KYC fields and document uploads.');
+      return;
+    }
+    if (
+      (reqCheck('bankDetails.accountHolderName', true, 'bank') && !(formData.accountHolderName || formData.fullName)?.trim()) ||
+      (reqCheck('bankDetails.bankName', true, 'bank') && !formData.bankName?.trim()) ||
+      (reqCheck('bankDetails.accountNumber', true, 'bank') && !formData.accountNumber?.trim()) ||
+      (reqCheck('bankDetails.ifscCode', true, 'bank') && !formData.ifscCode?.trim()) ||
+      (reqCheck('bankDetails.upiId', false, 'bank') && !formData.upiId?.trim())
+    ) {
+      Alert.alert('Required Bank Details', 'Please fill all required banking & settlement details.');
+      return;
+    }
+    if (
+      (reqCheck('location.address', true, 'location') && !formData.address?.trim()) ||
+      (reqCheck('location.city', true, 'location') && !formData.city?.trim()) ||
+      (reqCheck('location.pincode', true, 'location') && !formData.pincode?.trim()) ||
+      (reqCheck('location.landmark', false, 'location') && !formData.landmark?.trim())
+    ) {
+      Alert.alert('Required Store Location', 'Please complete all required store location fields.');
+      return;
+    }
+    if (
+      (reqCheck('photos.storeFront', true, 'photos') && !formData.exteriorPhoto) ||
+      (reqCheck('photos.interior', true, 'photos') && !formData.interiorPhoto) ||
+      (reqCheck('photos.logo', false, 'photos') && !formData.logoPhoto)
+    ) {
+      Alert.alert('Required Store Photos', 'Please upload all required store photos.');
       return;
     }
     for (const cf of (onboardingConfig?.customFields || [])) {
@@ -929,12 +984,14 @@ export default function VendorAuthScreen({ navigation }) {
       ) : (
       <View style={styles.card}>
         <Text style={styles.cardHeading}>
-          {mode === 'signin' ? 'Store Vendor Sign In' : 'Vendor Onboarding Form'}
+          {mode === 'signin'
+            ? 'Store Vendor Sign In'
+            : onboardingConfig?.heroTitle || 'Vendor Onboarding Form'}
         </Text>
         <Text style={styles.cardSubtitle}>
           {mode === 'signin'
             ? 'Access your pet store catalog, stock manager & orders hub'
-            : 'Register your pet shop, clinic, spa or boarding with verified KYC'}
+            : onboardingConfig?.heroSubtitle || 'Register your pet shop, clinic, spa or boarding with verified KYC'}
         </Text>
 
         {/* -------------------- 1. VENDOR SIGN IN -------------------- */}
@@ -1021,542 +1078,787 @@ export default function VendorAuthScreen({ navigation }) {
           </View>
         )}
 
-        {/* -------------------- 2. VENDOR ONBOARDING (5 SECTIONS) -------------------- */}
+        {/* -------------------- 2. DYNAMIC VENDOR ONBOARDING (MATCHES ADMIN CONFIG) -------------------- */}
         {mode === 'signup' && (
           <View style={styles.formSection}>
-            {/* Section 1 */}
-            <View style={styles.sectionBadge}>
-              <Text style={styles.sectionBadgeText}>SECTION 1: OWNER & ACCOUNT</Text>
-            </View>
+            {(() => {
+              const secKeys =
+                Array.isArray(onboardingConfig?.sectionOrder) && onboardingConfig.sectionOrder.length > 0
+                  ? onboardingConfig.sectionOrder
+                  : ['basic', 'kyc', 'bank', 'location', 'photos'];
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <TouchableOpacity
-                onPress={() => pickOnboardingPhoto('ownerPhoto')}
-                style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 32,
-                  backgroundColor: '#FFFBEB',
-                  borderWidth: 1.5,
-                  borderStyle: 'dashed',
-                  borderColor: '#F59E0B',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                }}
-              >
-                {formData.ownerPhoto ? (
-                  <Image source={{ uri: formData.ownerPhoto }} style={{ width: '100%', height: '100%' }} />
-                ) : (
-                  <Ionicons name="camera-outline" size={24} color="#D97706" />
-                )}
-              </TouchableOpacity>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
-                  Vendor Profile / Store Image
-                </Text>
-                <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-                  Tap to upload a clear photo of store owner or storefront
-                </Text>
-              </View>
-            </View>
+              return secKeys.map((secKey) => {
+                if (secKey === 'basic') {
+                  const sec = sectionMeta('basic', 'Step 1: Store & Owner Information');
+                  if (!sec.enabled) return null;
+                  const mProfile = fieldMeta('profilePic', 'Vendor Profile Picture', 'Upload store owner photo', false);
+                  const mFullName = fieldMeta('fullName', 'Owner Full Legal Name', '', true);
+                  const mEmail = fieldMeta('email', 'Official Email Address', '', true);
+                  const mPhone = fieldMeta('phone', 'Primary Phone Number', '', true);
+                  const mPassword = fieldMeta('password', 'Account Password', '', true);
+                  const mStore = fieldMeta('storeName', 'Registered Store / Clinic Name', '', true);
+                  const mBiz = fieldMeta('businessTypes', 'Business Services (Select all that apply)', '', true);
 
-            <Text style={styles.label}>Owner Full Legal Name *</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              value={formData.fullName}
-              onChangeText={(val) => setFormData({ ...formData, fullName: val })}
-            />
+                  return (
+                    <View key="basic">
+                      <View style={styles.sectionBadge}>
+                        <Text style={styles.sectionBadgeText}>{String(sec.title).toUpperCase()}</Text>
+                      </View>
+                      {!!sec.subtitle && (
+                        <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>{sec.subtitle}</Text>
+                      )}
 
-            <Text style={styles.label}>Owner Email Address *</Text>
-            <View style={styles.emailVerifyRow}>
-              <TextInput
-                autoComplete="off"
-                importantForAutofill="no"
-                style={[
-                  styles.inputSimple,
-                  { flex: 1, minWidth: 0 },
-                  emailVerified && styles.inputVerifiedBorder,
-                ]}
-                placeholder=""
-                placeholderTextColor="#4B5563"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={formData.email}
-                onChangeText={(val) => {
-                  setFormData({ ...formData, email: val });
-                  if (emailVerified || otpSent) {
-                    resetVendorEmailVerification();
-                  }
-                }}
-              />
-              <TouchableOpacity
-                onPress={handleSendVendorEmailOtp}
-                disabled={sendingOtp || emailVerified || !formData.email.trim()}
-                activeOpacity={0.85}
-                style={[
-                  styles.inlineVerifyBtn,
-                  emailVerified && styles.inlineVerifyBtnDone,
-                  (!formData.email.trim() && !emailVerified) && { opacity: 0.55 },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  style={[styles.inlineVerifyBtnText, emailVerified && { color: '#059669' }]}
-                >
-                  {emailVerified ? 'Verified ✓' : sendingOtp ? 'Sending...' : otpSent ? 'Resend' : 'Verify'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                      {mProfile.enabled && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                          <TouchableOpacity
+                            onPress={() => pickOnboardingPhoto('ownerPhoto')}
+                            style={{
+                              width: 64,
+                              height: 64,
+                              borderRadius: 32,
+                              backgroundColor: '#FFFBEB',
+                              borderWidth: 1.5,
+                              borderStyle: 'dashed',
+                              borderColor: '#F59E0B',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            {formData.ownerPhoto ? (
+                              <Image source={{ uri: formData.ownerPhoto }} style={{ width: '100%', height: '100%' }} />
+                            ) : (
+                              <Ionicons name="camera-outline" size={24} color="#D97706" />
+                            )}
+                          </TouchableOpacity>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+                              {mProfile.label}{mProfile.required ? ' *' : ''}
+                            </Text>
+                            <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                              {mProfile.placeholder || 'Tap to upload a clear photo of store owner or storefront'}
+                            </Text>
+                          </View>
+                        </View>
+                      )}
 
-            {otpSent && !emailVerified && (
-              <View style={styles.otpBox}>
-                <Text style={styles.otpTitle}>
-                  Enter 6-digit OTP sent to {formData.email.trim()}
-                </Text>
-                <View style={styles.otpActionRow}>
-                  <TextInput
-                    style={styles.otpInput}
-                    placeholder="6-digit code"
-                    placeholderTextColor="#94A3B8"
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    value={emailOtp}
-                    onChangeText={(val) => setEmailOtp(val.replace(/[^0-9]/g, ''))}
-                  />
-                  <TouchableOpacity
-                    onPress={handleVerifyVendorEmailOtp}
-                    disabled={!emailOtp.trim() || verifyingOtp}
-                    activeOpacity={0.85}
-                    style={[styles.otpVerifyBtn, (!emailOtp.trim() || verifyingOtp) && { opacity: 0.6 }]}
-                  >
-                    <Text numberOfLines={1} style={styles.otpVerifyBtnText}>
-                      {verifyingOtp ? 'Checking...' : 'Verify OTP'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.otpFooterRow}>
-                  <Text style={styles.otpHintText}>Valid for 10 mins</Text>
-                  <TouchableOpacity
-                    onPress={handleSendVendorEmailOtp}
-                    disabled={resendCooldown > 0 || sendingOtp}
-                  >
-                    <Text style={[styles.otpResendText, resendCooldown > 0 && { color: '#94A3B8' }]}>
-                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
+                      {mFullName.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mFullName.label}{mFullName.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mFullName.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            value={formData.fullName}
+                            onChangeText={(val) => setFormData({ ...formData, fullName: val })}
+                          />
+                        </>
+                      )}
 
-            <Text style={styles.label}>Mobile Phone Number *</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              keyboardType="phone-pad"
-              value={formData.phone}
-              onChangeText={(val) => setFormData({ ...formData, phone: val })}
-            />
+                      {mEmail.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mEmail.label}{mEmail.required ? ' *' : ''}
+                          </Text>
+                          <View style={styles.emailVerifyRow}>
+                            <TextInput
+                              autoComplete="off"
+                              importantForAutofill="no"
+                              style={[
+                                styles.inputSimple,
+                                { flex: 1, minWidth: 0 },
+                                emailVerified && styles.inputVerifiedBorder,
+                              ]}
+                              placeholder={mEmail.placeholder || ''}
+                              placeholderTextColor="#64748B"
+                              keyboardType="email-address"
+                              autoCapitalize="none"
+                              value={formData.email}
+                              onChangeText={(val) => {
+                                setFormData({ ...formData, email: val });
+                                if (emailVerified || otpSent) {
+                                  resetVendorEmailVerification();
+                                }
+                              }}
+                            />
+                            <TouchableOpacity
+                              onPress={handleSendVendorEmailOtp}
+                              disabled={sendingOtp || emailVerified || !formData.email.trim()}
+                              activeOpacity={0.85}
+                              style={[
+                                styles.inlineVerifyBtn,
+                                emailVerified && styles.inlineVerifyBtnDone,
+                                (!formData.email.trim() && !emailVerified) && { opacity: 0.55 },
+                              ]}
+                            >
+                              <Text
+                                numberOfLines={1}
+                                style={[styles.inlineVerifyBtnText, emailVerified && { color: '#059669' }]}
+                              >
+                                {emailVerified ? 'Verified ✓' : sendingOtp ? 'Sending...' : otpSent ? 'Resend' : 'Verify'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
 
-            <Text style={styles.label}>Account Password *</Text>
-            <View style={styles.inputBox}>
-              <TextInput
-                autoComplete="off"
-                importantForAutofill="no"
-                style={styles.input}
-                placeholder=""
-                placeholderTextColor="#4B5563"
-                secureTextEntry={!showSignupPassword}
-                value={formData.password}
-                onChangeText={(val) => setFormData({ ...formData, password: val })}
-              />
-              <TouchableOpacity
-                onPress={() => setShowSignupPassword((prev) => !prev)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name={showSignupPassword ? 'eye-off' : 'eye'} size={18} color="#64748B" />
-              </TouchableOpacity>
-            </View>
+                          {otpSent && !emailVerified && (
+                            <View style={styles.otpBox}>
+                              <Text style={styles.otpTitle}>
+                                Enter 6-digit OTP sent to {formData.email.trim()}
+                              </Text>
+                              <View style={styles.otpActionRow}>
+                                <TextInput
+                                  style={styles.otpInput}
+                                  placeholder="6-digit code"
+                                  placeholderTextColor="#94A3B8"
+                                  keyboardType="number-pad"
+                                  maxLength={6}
+                                  value={emailOtp}
+                                  onChangeText={(val) => setEmailOtp(val.replace(/[^0-9]/g, ''))}
+                                />
+                                <TouchableOpacity
+                                  onPress={handleVerifyVendorEmailOtp}
+                                  disabled={!emailOtp.trim() || verifyingOtp}
+                                  activeOpacity={0.85}
+                                  style={[styles.otpVerifyBtn, (!emailOtp.trim() || verifyingOtp) && { opacity: 0.6 }]}
+                                >
+                                  <Text numberOfLines={1} style={styles.otpVerifyBtnText}>
+                                    {verifyingOtp ? 'Checking...' : 'Verify OTP'}
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                              <View style={styles.otpFooterRow}>
+                                <Text style={styles.otpHintText}>Valid for 10 mins</Text>
+                                <TouchableOpacity
+                                  onPress={handleSendVendorEmailOtp}
+                                  disabled={resendCooldown > 0 || sendingOtp}
+                                >
+                                  <Text style={[styles.otpResendText, resendCooldown > 0 && { color: '#94A3B8' }]}>
+                                    {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          )}
+                        </>
+                      )}
 
-            {/* Section 2 */}
-            <View style={styles.sectionBadge}>
-              <Text style={styles.sectionBadgeText}>SECTION 2: STORE DETAILS & BUSINESS TYPE</Text>
-            </View>
+                      {mPhone.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mPhone.label}{mPhone.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mPhone.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            keyboardType="phone-pad"
+                            value={formData.phone}
+                            onChangeText={(val) => setFormData({ ...formData, phone: val })}
+                          />
+                        </>
+                      )}
 
-            <Text style={styles.label}>Store Display Name *</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              value={formData.storeName}
-              onChangeText={(val) => setFormData({ ...formData, storeName: val })}
-            />
+                      {mPassword.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mPassword.label}{mPassword.required ? ' *' : ''}
+                          </Text>
+                          <View style={styles.inputBox}>
+                            <TextInput
+                              autoComplete="off"
+                              importantForAutofill="no"
+                              style={styles.input}
+                              placeholder={mPassword.placeholder || ''}
+                              placeholderTextColor="#64748B"
+                              secureTextEntry={!showSignupPassword}
+                              value={formData.password}
+                              onChangeText={(val) => setFormData({ ...formData, password: val })}
+                            />
+                            <TouchableOpacity
+                              onPress={() => setShowSignupPassword((prev) => !prev)}
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                              <Ionicons name={showSignupPassword ? 'eye-off' : 'eye'} size={18} color="#64748B" />
+                            </TouchableOpacity>
+                          </View>
+                        </>
+                      )}
 
-            <Text style={styles.label}>Business Services (Select all that apply)</Text>
-            <View style={styles.typeSelectorRow}>
-              {businessTypes.map((btObj) => {
-                const btId = typeof btObj === 'string' ? btObj : (btObj.id || btObj.name);
-                const btLabel = typeof btObj === 'string' ? btObj : (btObj.name || btObj.id);
-                const isSelected = formData.businessTypes.includes(btId);
-                return (
-                  <TouchableOpacity
-                    key={btId}
-                    style={[styles.typeChip, isSelected && styles.typeChipActive]}
-                    onPress={() => toggleBusinessType(btId)}
-                  >
-                    <Ionicons 
-                      name={isSelected ? "checkmark-circle" : "ellipse-outline"} 
-                      size={14} 
-                      color={isSelected ? "#FFFFFF" : "#64748B"} 
-                      style={{ marginRight: 4 }}
-                    />
-                    <Text style={[styles.typeChipText, isSelected && styles.typeChipTextActive]}>
-                      {btLabel}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                      {mStore.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mStore.label}{mStore.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mStore.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            value={formData.storeName}
+                            onChangeText={(val) => setFormData({ ...formData, storeName: val })}
+                          />
+                        </>
+                      )}
 
-            {renderMobileCustomFields('basic')}
+                      {mBiz.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mBiz.label}{mBiz.required ? ' *' : ''}
+                          </Text>
+                          <View style={styles.typeSelectorRow}>
+                            {businessTypes.map((btObj) => {
+                              const btId = typeof btObj === 'string' ? btObj : (btObj.id || btObj.name);
+                              const btLabel = typeof btObj === 'string' ? btObj : (btObj.name || btObj.id);
+                              const isSelected = formData.businessTypes.includes(btId);
+                              return (
+                                <TouchableOpacity
+                                  key={btId}
+                                  style={[styles.typeChip, isSelected && styles.typeChipActive]}
+                                  onPress={() => toggleBusinessType(btId)}
+                                >
+                                  <Ionicons
+                                    name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+                                    size={14}
+                                    color={isSelected ? '#FFFFFF' : '#64748B'}
+                                    style={{ marginRight: 4 }}
+                                  />
+                                  <Text style={[styles.typeChipText, isSelected && styles.typeChipTextActive]}>
+                                    {btLabel}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </>
+                      )}
 
-            {/* Section 3 */}
-            <View style={styles.sectionBadge}>
-              <Text style={styles.sectionBadgeText}>SECTION 3: KYC, GST & LICENCE (SECTION 4.1)</Text>
-            </View>
-
-            <Text style={styles.label}>Trade Licence / Municipal Registration No.</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              value={formData.tradeLicenceNumber}
-              onChangeText={(val) => setFormData({ ...formData, tradeLicenceNumber: val })}
-            />
-
-            <Text style={styles.label}>GSTIN (Goods & Services Tax ID)</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              autoCapitalize="characters"
-              value={formData.gstin}
-              onChangeText={(val) => setFormData({ ...formData, gstin: val })}
-            />
-
-            <View style={styles.twoCol}>
-              <View style={{ flex: 1, marginRight: 6 }}>
-                <Text style={styles.label}>Business PAN</Text>
-                <TextInput
-                  autoComplete="off"
-                  importantForAutofill="no"
-                  style={styles.inputSimple}
-                  placeholder=""
-                  placeholderTextColor="#4B5563"
-                  autoCapitalize="characters"
-                  value={formData.panNumber}
-                  onChangeText={(val) => setFormData({ ...formData, panNumber: val })}
-                />
-              </View>
-              <View style={{ flex: 1, marginLeft: 6 }}>
-                <Text style={styles.label}>Aadhaar No</Text>
-                <TextInput
-                  autoComplete="off"
-                  importantForAutofill="no"
-                  style={styles.inputSimple}
-                  placeholder=""
-                  placeholderTextColor="#4B5563"
-                  keyboardType="numeric"
-                  value={formData.aadhaarNumber}
-                  onChangeText={(val) => setFormData({ ...formData, aadhaarNumber: val })}
-                />
-              </View>
-            </View>
-
-            <Text style={[styles.label, { marginTop: 8 }]}>Upload KYC Documents (Trade Licence, PAN & Aadhaar)</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-              {[
-                { key: 'tradeLicenceUrl', label: 'Trade Licence' },
-                { key: 'panCardUrl', label: 'PAN Card' },
-                { key: 'aadhaarUrl', label: 'Aadhaar Card' },
-              ].map((doc) => (
-                <TouchableOpacity
-                  key={doc.key}
-                  onPress={() => pickOnboardingPhoto(doc.key)}
-                  style={{
-                    flex: 1,
-                    borderRadius: 12,
-                    borderWidth: 1.5,
-                    borderStyle: 'dashed',
-                    borderColor: formData[doc.key] ? '#10B981' : '#CBD5E1',
-                    backgroundColor: formData[doc.key] ? '#ECFDF5' : '#F8FAFC',
-                    padding: 8,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minHeight: 88,
-                    overflow: 'hidden',
-                  }}
-                >
-                  {formData[doc.key] ? (
-                    <>
-                      <Image
-                        source={{ uri: formData[doc.key] }}
-                        style={{ width: '100%', height: 52, borderRadius: 8, marginBottom: 4 }}
-                        resizeMode="cover"
-                      />
-                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#059669' }} numberOfLines={1}>
-                        ✓ {doc.label}
-                      </Text>
-                    </>
-                  ) : (
-                    <>
-                      <Ionicons name="cloud-upload-outline" size={20} color="#64748B" />
-                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569', textAlign: 'center', marginTop: 4 }}>
-                        Upload {doc.label}
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {renderMobileCustomFields('kyc')}
-
-            {/* Section 4 */}
-            <View style={styles.sectionBadge}>
-              <Text style={styles.sectionBadgeText}>SECTION 4: BANKING & SETTLEMENTS</Text>
-            </View>
-
-            <Text style={styles.label}>Bank Name & Account Holder</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              value={formData.bankName}
-              onChangeText={(val) => setFormData({ ...formData, bankName: val })}
-            />
-
-            <View style={styles.twoCol}>
-              <View style={{ flex: 1, marginRight: 6 }}>
-                <Text style={styles.label}>Account Number</Text>
-                <TextInput
-                  autoComplete="off"
-                  importantForAutofill="no"
-                  style={styles.inputSimple}
-                  placeholder=""
-                  placeholderTextColor="#4B5563"
-                  keyboardType="numeric"
-                  value={formData.accountNumber}
-                  onChangeText={(val) => setFormData({ ...formData, accountNumber: val })}
-                />
-              </View>
-              <View style={{ flex: 1, marginLeft: 6 }}>
-                <Text style={styles.label}>IFSC Code</Text>
-                <TextInput
-                  autoComplete="off"
-                  importantForAutofill="no"
-                  style={styles.inputSimple}
-                  placeholder=""
-                  placeholderTextColor="#4B5563"
-                  autoCapitalize="characters"
-                  value={formData.ifscCode}
-                  onChangeText={(val) => setFormData({ ...formData, ifscCode: val })}
-                />
-              </View>
-            </View>
-
-            <Text style={styles.label}>UPI ID (Instant Payouts)</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={styles.inputSimple}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              autoCapitalize="none"
-              value={formData.upiId}
-              onChangeText={(val) => setFormData({ ...formData, upiId: val })}
-            />
-
-            {renderMobileCustomFields('bank')}
-
-            {/* Section 5 */}
-            <View style={styles.sectionBadge}>
-              <Text style={styles.sectionBadgeText}>SECTION 5: STORE LOCATION & GPS PIN</Text>
-            </View>
-
-            {/* GPS Detection Button */}
-            <TouchableOpacity
-              style={styles.gpsDetectBtn}
-              onPress={handleDetectStoreGPS}
-              disabled={detectingGps}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="location" size={18} color="#FFF" />
-              <Text style={styles.gpsDetectBtnText}>
-                {detectingGps ? 'Detecting Store GPS...' : '📍 Detect Current Store GPS Location'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Google Maps Link Paste Section */}
-            <Text style={styles.label}>Or Paste Google Maps Link 🔗</Text>
-            <View style={styles.mapsLinkContainer}>
-              <TextInput
-                autoComplete="off"
-                importantForAutofill="no"
-                style={styles.mapsLinkInput}
-                placeholder=""
-                placeholderTextColor="#4B5563"
-                value={mapsLinkInput}
-                onChangeText={setMapsLinkInput}
-                autoCapitalize="none"
-                multiline
-              />
-              <TouchableOpacity
-                style={styles.mapsLinkBtn}
-                onPress={handlePasteMapsLink}
-                disabled={detectingGps || !mapsLinkInput.trim()}
-              >
-                <Ionicons name="link" size={16} color="#FFF" />
-                <Text style={styles.mapsLinkBtnText}>Extract</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Full Address Field */}
-            <Text style={styles.label}>Complete Store Address (Auto-filled with detailed location) *</Text>
-            <TextInput
-              autoComplete="off"
-              importantForAutofill="no"
-              style={[styles.inputSimple, styles.addressTextArea]}
-              placeholder=""
-              placeholderTextColor="#4B5563"
-              value={formData.address}
-              onChangeText={(val) => setFormData({ ...formData, address: val })}
-              multiline
-              numberOfLines={3}
-            />
-
-            {/* GPS Coordinates (Lat / Lng) */}
-            <View style={styles.twoCol}>
-              <View style={{ flex: 1, marginRight: 6 }}>
-                <Text style={styles.label}>GPS Latitude</Text>
-                <TextInput
-                  autoComplete="off"
-                  importantForAutofill="no"
-                  style={[styles.inputSimple, styles.monoInput]}
-                  value={formData.lat}
-                  onChangeText={(val) => setFormData({ ...formData, lat: val })}
-                  placeholder=""
-                  keyboardType="numeric"
-                />
-              </View>
-              <View style={{ flex: 1, marginLeft: 6 }}>
-                <Text style={styles.label}>GPS Longitude</Text>
-                <TextInput
-                  autoComplete="off"
-                  importantForAutofill="no"
-                  style={[styles.inputSimple, styles.monoInput]}
-                  value={formData.lng}
-                  onChangeText={(val) => setFormData({ ...formData, lng: val })}
-                  placeholder=""
-                  keyboardType="numeric"
-                />
-              </View>
-            </View>
-
-            {renderMobileCustomFields('location')}
-
-            {/* Section 6: Store Photographs & Branding */}
-            <View style={[styles.sectionBadge, { marginTop: 18 }]}>
-              <Text style={styles.sectionBadgeText}>SECTION 6: STORE PHOTOGRAPHS & BRANDING</Text>
-            </View>
-            <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>
-              Upload storefront exterior, interior shelves & store logo to build customer trust.
-            </Text>
-            <View style={{ gap: 10, marginBottom: 16 }}>
-              {[
-                { key: 'exteriorPhoto', label: 'Storefront Exterior (Signboard) *' },
-                { key: 'interiorPhoto', label: 'Store Interior & Shelves *' },
-                { key: 'logoPhoto', label: 'Store Brand Logo Icon' },
-              ].map((slot) => (
-                <TouchableOpacity
-                  key={slot.key}
-                  onPress={() => pickOnboardingPhoto(slot.key)}
-                  style={{
-                    borderWidth: 1.5,
-                    borderStyle: 'dashed',
-                    borderColor: formData[slot.key] ? '#10B981' : '#CBD5E1',
-                    backgroundColor: '#F8FAFC',
-                    borderRadius: 14,
-                    padding: 12,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 12,
-                  }}
-                >
-                  {formData[slot.key] ? (
-                    <Image
-                      source={{ uri: formData[slot.key] }}
-                      style={{ width: 52, height: 52, borderRadius: 10 }}
-                    />
-                  ) : (
-                    <View
-                      style={{
-                        width: 52,
-                        height: 52,
-                        borderRadius: 10,
-                        backgroundColor: '#FFFBEB',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <Ionicons name="cloud-upload-outline" size={22} color="#D97706" />
+                      {renderMobileCustomFields('basic')}
                     </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>{slot.label}</Text>
-                    <Text style={{ fontSize: 11, color: formData[slot.key] ? '#059669' : '#64748B', marginTop: 2 }}>
-                      {formData[slot.key] ? 'Uploaded ✓ (Tap to change)' : 'Tap to upload image'}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
+                  );
+                }
 
-            {renderMobileCustomFields('photos')}
+                if (secKey === 'kyc') {
+                  const sec = sectionMeta('kyc', 'Step 2: KYC, GST & Licence');
+                  if (!sec.enabled) return null;
+                  const mLic = fieldMeta('storeLicenceNumber', 'Store Licence / Trade Certificate No.', '', true);
+                  const mGstin = fieldMeta('gstin', 'GSTIN (Goods & Services Tax ID)', '', false);
+                  const mPan = fieldMeta('panNumber', 'Individual / Business PAN Number', '', true);
+                  const mAadhaar = fieldMeta('aadhaarNumber', 'Owner Aadhaar Number', '', true);
+                  const docSlots = [
+                    { key: 'tradeLicenceUrl', cfgKey: 'kycDocs.tradeLicenceUrl', fb: 'Trade Licence' },
+                    { key: 'panCardUrl', cfgKey: 'kycDocs.panCardUrl', fb: 'PAN Card' },
+                    { key: 'aadhaarUrl', cfgKey: 'kycDocs.aadhaarUrl', fb: 'Aadhaar Card' },
+                  ]
+                    .map((d) => ({ ...d, meta: fieldMeta(d.cfgKey, d.fb, '', true) }))
+                    .filter((d) => d.meta.enabled);
 
-            {/* Custom Admin-Added Sections */}
-            {(onboardingConfig?.sectionOrder || Object.keys(onboardingConfig?.sections || {}))
-              .filter((k) => !['basic', 'kyc', 'bank', 'location', 'photos'].includes(k))
-              .map((secKey) => {
-                const sec = onboardingConfig?.sections?.[secKey];
-                if (!sec || sec.enabled === false) return null;
+                  return (
+                    <View key="kyc">
+                      <View style={styles.sectionBadge}>
+                        <Text style={styles.sectionBadgeText}>{String(sec.title).toUpperCase()}</Text>
+                      </View>
+                      {!!sec.subtitle && (
+                        <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>{sec.subtitle}</Text>
+                      )}
+
+                      {mLic.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mLic.label}{mLic.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mLic.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            value={formData.tradeLicenceNumber}
+                            onChangeText={(val) => setFormData({ ...formData, tradeLicenceNumber: val })}
+                          />
+                        </>
+                      )}
+
+                      {mGstin.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mGstin.label}{mGstin.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mGstin.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            autoCapitalize="characters"
+                            value={formData.gstin}
+                            onChangeText={(val) => setFormData({ ...formData, gstin: val })}
+                          />
+                        </>
+                      )}
+
+                      {(mPan.enabled || mAadhaar.enabled) && (
+                        <View style={styles.twoCol}>
+                          {mPan.enabled && (
+                            <View style={{ flex: 1, marginRight: mAadhaar.enabled ? 6 : 0 }}>
+                              <Text style={styles.label}>
+                                {mPan.label}{mPan.required ? ' *' : ''}
+                              </Text>
+                              <TextInput
+                                autoComplete="off"
+                                importantForAutofill="no"
+                                style={styles.inputSimple}
+                                placeholder={mPan.placeholder || ''}
+                                placeholderTextColor="#64748B"
+                                autoCapitalize="characters"
+                                value={formData.panNumber}
+                                onChangeText={(val) => setFormData({ ...formData, panNumber: val })}
+                              />
+                            </View>
+                          )}
+                          {mAadhaar.enabled && (
+                            <View style={{ flex: 1, marginLeft: mPan.enabled ? 6 : 0 }}>
+                              <Text style={styles.label}>
+                                {mAadhaar.label}{mAadhaar.required ? ' *' : ''}
+                              </Text>
+                              <TextInput
+                                autoComplete="off"
+                                importantForAutofill="no"
+                                style={styles.inputSimple}
+                                placeholder={mAadhaar.placeholder || ''}
+                                placeholderTextColor="#64748B"
+                                keyboardType="numeric"
+                                value={formData.aadhaarNumber}
+                                onChangeText={(val) => setFormData({ ...formData, aadhaarNumber: val })}
+                              />
+                            </View>
+                          )}
+                        </View>
+                      )}
+
+                      {docSlots.length > 0 && (
+                        <>
+                          <Text style={[styles.label, { marginTop: 8 }]}>
+                            Upload KYC Documents ({docSlots.map((d) => d.meta.label).join(', ')})
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                            {docSlots.map((doc) => (
+                              <TouchableOpacity
+                                key={doc.key}
+                                onPress={() => pickOnboardingPhoto(doc.key)}
+                                style={{
+                                  flex: 1,
+                                  borderRadius: 12,
+                                  borderWidth: 1.5,
+                                  borderStyle: 'dashed',
+                                  borderColor: formData[doc.key] ? '#10B981' : '#CBD5E1',
+                                  backgroundColor: formData[doc.key] ? '#ECFDF5' : '#F8FAFC',
+                                  padding: 8,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  minHeight: 88,
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                {formData[doc.key] ? (
+                                  <>
+                                    <Image
+                                      source={{ uri: formData[doc.key] }}
+                                      style={{ width: '100%', height: 52, borderRadius: 8, marginBottom: 4 }}
+                                      resizeMode="cover"
+                                    />
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#059669' }} numberOfLines={1}>
+                                      ✓ {doc.meta.label}
+                                    </Text>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Ionicons name="cloud-upload-outline" size={20} color="#64748B" />
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569', textAlign: 'center', marginTop: 4 }}>
+                                      {doc.meta.label}{doc.meta.required ? ' *' : ''}
+                                    </Text>
+                                  </>
+                                )}
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </>
+                      )}
+
+                      {renderMobileCustomFields('kyc')}
+                    </View>
+                  );
+                }
+
+                if (secKey === 'bank') {
+                  const sec = sectionMeta('bank', 'Step 3: Banking & Settlements');
+                  if (!sec.enabled) return null;
+                  const mHolder = fieldMeta('bankDetails.accountHolderName', 'Account Holder Name', '', true);
+                  const mBank = fieldMeta('bankDetails.bankName', 'Bank Name', '', true);
+                  const mAcct = fieldMeta('bankDetails.accountNumber', 'Bank Account Number', '', true);
+                  const mIfsc = fieldMeta('bankDetails.ifscCode', 'Bank IFSC Code', '', true);
+                  const mUpi = fieldMeta('bankDetails.upiId', 'UPI VPA ID (Instant Payouts)', '', false);
+
+                  return (
+                    <View key="bank">
+                      <View style={styles.sectionBadge}>
+                        <Text style={styles.sectionBadgeText}>{String(sec.title).toUpperCase()}</Text>
+                      </View>
+                      {!!sec.subtitle && (
+                        <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>{sec.subtitle}</Text>
+                      )}
+
+                      {mHolder.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mHolder.label}{mHolder.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mHolder.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            value={formData.accountHolderName}
+                            onChangeText={(val) => setFormData({ ...formData, accountHolderName: val })}
+                          />
+                        </>
+                      )}
+
+                      {mBank.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mBank.label}{mBank.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mBank.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            value={formData.bankName}
+                            onChangeText={(val) => setFormData({ ...formData, bankName: val })}
+                          />
+                        </>
+                      )}
+
+                      {(mAcct.enabled || mIfsc.enabled) && (
+                        <View style={styles.twoCol}>
+                          {mAcct.enabled && (
+                            <View style={{ flex: 1, marginRight: mIfsc.enabled ? 6 : 0 }}>
+                              <Text style={styles.label}>
+                                {mAcct.label}{mAcct.required ? ' *' : ''}
+                              </Text>
+                              <TextInput
+                                autoComplete="off"
+                                importantForAutofill="no"
+                                style={styles.inputSimple}
+                                placeholder={mAcct.placeholder || ''}
+                                placeholderTextColor="#64748B"
+                                keyboardType="numeric"
+                                value={formData.accountNumber}
+                                onChangeText={(val) => setFormData({ ...formData, accountNumber: val })}
+                              />
+                            </View>
+                          )}
+                          {mIfsc.enabled && (
+                            <View style={{ flex: 1, marginLeft: mAcct.enabled ? 6 : 0 }}>
+                              <Text style={styles.label}>
+                                {mIfsc.label}{mIfsc.required ? ' *' : ''}
+                              </Text>
+                              <TextInput
+                                autoComplete="off"
+                                importantForAutofill="no"
+                                style={styles.inputSimple}
+                                placeholder={mIfsc.placeholder || ''}
+                                placeholderTextColor="#64748B"
+                                autoCapitalize="characters"
+                                value={formData.ifscCode}
+                                onChangeText={(val) => setFormData({ ...formData, ifscCode: val })}
+                              />
+                            </View>
+                          )}
+                        </View>
+                      )}
+
+                      {mUpi.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mUpi.label}{mUpi.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mUpi.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            autoCapitalize="none"
+                            value={formData.upiId}
+                            onChangeText={(val) => setFormData({ ...formData, upiId: val })}
+                          />
+                        </>
+                      )}
+
+                      {renderMobileCustomFields('bank')}
+                    </View>
+                  );
+                }
+
+                if (secKey === 'location') {
+                  const sec = sectionMeta('location', 'Step 4: Store Location & GPS Pin');
+                  if (!sec.enabled) return null;
+                  const mAddress = fieldMeta('location.address', 'Full Street Address', '', true);
+                  const mLandmark = fieldMeta('location.landmark', 'Nearby Landmark', '', false);
+                  const mCity = fieldMeta('location.city', 'City', '', true);
+                  const mPin = fieldMeta('location.pincode', 'Pincode', '', true);
+
+                  return (
+                    <View key="location">
+                      <View style={styles.sectionBadge}>
+                        <Text style={styles.sectionBadgeText}>{String(sec.title).toUpperCase()}</Text>
+                      </View>
+                      {!!sec.subtitle && (
+                        <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>{sec.subtitle}</Text>
+                      )}
+
+                      <TouchableOpacity
+                        style={styles.gpsDetectBtn}
+                        onPress={handleDetectStoreGPS}
+                        disabled={detectingGps}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="location" size={18} color="#FFF" />
+                        <Text style={styles.gpsDetectBtnText}>
+                          {detectingGps ? 'Detecting Store GPS...' : '📍 Detect Current Store GPS Location'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      <Text style={styles.label}>Or Paste Google Maps Link 🔗</Text>
+                      <View style={styles.mapsLinkContainer}>
+                        <TextInput
+                          autoComplete="off"
+                          importantForAutofill="no"
+                          style={styles.mapsLinkInput}
+                          placeholder=""
+                          placeholderTextColor="#64748B"
+                          value={mapsLinkInput}
+                          onChangeText={setMapsLinkInput}
+                          autoCapitalize="none"
+                          multiline
+                        />
+                        <TouchableOpacity
+                          style={styles.mapsLinkBtn}
+                          onPress={handlePasteMapsLink}
+                          disabled={detectingGps || !mapsLinkInput.trim()}
+                        >
+                          <Ionicons name="link" size={16} color="#FFF" />
+                          <Text style={styles.mapsLinkBtnText}>Extract</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {mAddress.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mAddress.label}{mAddress.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={[styles.inputSimple, styles.addressTextArea]}
+                            placeholder={mAddress.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            value={formData.address}
+                            onChangeText={(val) => setFormData({ ...formData, address: val })}
+                            multiline
+                            numberOfLines={3}
+                          />
+                        </>
+                      )}
+
+                      {mLandmark.enabled && (
+                        <>
+                          <Text style={styles.label}>
+                            {mLandmark.label}{mLandmark.required ? ' *' : ''}
+                          </Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={styles.inputSimple}
+                            placeholder={mLandmark.placeholder || ''}
+                            placeholderTextColor="#64748B"
+                            value={formData.landmark}
+                            onChangeText={(val) => setFormData({ ...formData, landmark: val })}
+                          />
+                        </>
+                      )}
+
+                      {(mCity.enabled || mPin.enabled) && (
+                        <View style={styles.twoCol}>
+                          {mCity.enabled && (
+                            <View style={{ flex: 1, marginRight: mPin.enabled ? 6 : 0 }}>
+                              <Text style={styles.label}>
+                                {mCity.label}{mCity.required ? ' *' : ''}
+                              </Text>
+                              <TextInput
+                                autoComplete="off"
+                                importantForAutofill="no"
+                                style={styles.inputSimple}
+                                placeholder={mCity.placeholder || ''}
+                                placeholderTextColor="#64748B"
+                                value={formData.city}
+                                onChangeText={(val) => setFormData({ ...formData, city: val })}
+                              />
+                            </View>
+                          )}
+                          {mPin.enabled && (
+                            <View style={{ flex: 1, marginLeft: mCity.enabled ? 6 : 0 }}>
+                              <Text style={styles.label}>
+                                {mPin.label}{mPin.required ? ' *' : ''}
+                              </Text>
+                              <TextInput
+                                autoComplete="off"
+                                importantForAutofill="no"
+                                style={styles.inputSimple}
+                                placeholder={mPin.placeholder || ''}
+                                placeholderTextColor="#64748B"
+                                keyboardType="numeric"
+                                value={formData.pincode}
+                                onChangeText={(val) => setFormData({ ...formData, pincode: val })}
+                              />
+                            </View>
+                          )}
+                        </View>
+                      )}
+
+                      <View style={styles.twoCol}>
+                        <View style={{ flex: 1, marginRight: 6 }}>
+                          <Text style={styles.label}>GPS Latitude</Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={[styles.inputSimple, styles.monoInput]}
+                            value={formData.lat}
+                            onChangeText={(val) => setFormData({ ...formData, lat: val })}
+                            placeholder=""
+                            keyboardType="numeric"
+                          />
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 6 }}>
+                          <Text style={styles.label}>GPS Longitude</Text>
+                          <TextInput
+                            autoComplete="off"
+                            importantForAutofill="no"
+                            style={[styles.inputSimple, styles.monoInput]}
+                            value={formData.lng}
+                            onChangeText={(val) => setFormData({ ...formData, lng: val })}
+                            placeholder=""
+                            keyboardType="numeric"
+                          />
+                        </View>
+                      </View>
+
+                      {renderMobileCustomFields('location')}
+                    </View>
+                  );
+                }
+
+                if (secKey === 'photos') {
+                  const sec = sectionMeta('photos', 'Step 5: Store Photographs & Branding');
+                  if (!sec.enabled) return null;
+                  const slots = [
+                    { key: 'exteriorPhoto', cfgKey: 'photos.storeFront', fb: 'Storefront Exterior (Signboard)', reqFb: true },
+                    { key: 'interiorPhoto', cfgKey: 'photos.interior', fb: 'Store Interior & Shelves', reqFb: true },
+                    { key: 'logoPhoto', cfgKey: 'photos.logo', fb: 'Store Brand Logo Icon', reqFb: false },
+                  ]
+                    .map((s) => ({ ...s, meta: fieldMeta(s.cfgKey, s.fb, 'Tap to upload image', s.reqFb) }))
+                    .filter((s) => s.meta.enabled);
+
+                  return (
+                    <View key="photos">
+                      <View style={[styles.sectionBadge, { marginTop: 18 }]}>
+                        <Text style={styles.sectionBadgeText}>{String(sec.title).toUpperCase()}</Text>
+                      </View>
+                      {!!sec.subtitle && (
+                        <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>
+                          {sec.subtitle}
+                        </Text>
+                      )}
+                      {slots.length > 0 && (
+                        <View style={{ gap: 10, marginBottom: 16 }}>
+                          {slots.map((slot) => (
+                            <TouchableOpacity
+                              key={slot.key}
+                              onPress={() => pickOnboardingPhoto(slot.key)}
+                              style={{
+                                borderWidth: 1.5,
+                                borderStyle: 'dashed',
+                                borderColor: formData[slot.key] ? '#10B981' : '#CBD5E1',
+                                backgroundColor: '#F8FAFC',
+                                borderRadius: 14,
+                                padding: 12,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 12,
+                              }}
+                            >
+                              {formData[slot.key] ? (
+                                <Image
+                                  source={{ uri: formData[slot.key] }}
+                                  style={{ width: 52, height: 52, borderRadius: 10 }}
+                                />
+                              ) : (
+                                <View
+                                  style={{
+                                    width: 52,
+                                    height: 52,
+                                    borderRadius: 10,
+                                    backgroundColor: '#FFFBEB',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  <Ionicons name="cloud-upload-outline" size={22} color="#D97706" />
+                                </View>
+                              )}
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>
+                                  {slot.meta.label}{slot.meta.required ? ' *' : ''}
+                                </Text>
+                                <Text style={{ fontSize: 11, color: formData[slot.key] ? '#059669' : '#64748B', marginTop: 2 }}>
+                                  {formData[slot.key] ? 'Uploaded ✓ (Tap to change)' : (slot.meta.placeholder || 'Tap to upload image')}
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      )}
+                      {renderMobileCustomFields('photos')}
+                    </View>
+                  );
+                }
+
+                // Custom Admin-Added Section in exact sectionOrder
+                const customSec = onboardingConfig?.sections?.[secKey];
+                if (!customSec || customSec.enabled === false) return null;
                 return (
                   <View key={secKey}>
-                    <View style={styles.sectionBadge}>
-                      <Text style={styles.sectionBadgeText}>{String(sec.title || 'Additional Details').toUpperCase()}</Text>
+                    <View style={[styles.sectionBadge, { marginTop: 14 }]}>
+                      <Text style={styles.sectionBadgeText}>{String(customSec.title || 'Additional Details').toUpperCase()}</Text>
                     </View>
-                    {!!sec.subtitle && (
-                      <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>{sec.subtitle}</Text>
+                    {!!customSec.subtitle && (
+                      <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 10 }}>{customSec.subtitle}</Text>
                     )}
                     {renderMobileCustomFields(secKey)}
                   </View>
                 );
-              })}
+              });
+            })()}
 
             {/* Section 7: Final Review & Submission */}
             <View style={styles.sectionBadge}>
