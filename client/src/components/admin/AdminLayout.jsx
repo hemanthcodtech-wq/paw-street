@@ -6,7 +6,6 @@ import {
   Users,
   PackageCheck, 
   DollarSign, 
-  Sliders, 
   Menu, 
   X, 
   Bell, 
@@ -141,15 +140,6 @@ export default function AdminLayout({ children }) {
       icon: DollarSign,
       badge: null,
       section: '3.2 Finance'
-    },
-    {
-      name: 'Platform CMS & Content',
-      shortName: 'CMS',
-      path: '/admin/platform',
-      icon: Sliders,
-      badge: 'Live',
-      badgeColor: 'bg-emerald-500 text-white font-bold',
-      section: '3.3 App Control'
     },
     {
       name: 'PawBot FAQs',
