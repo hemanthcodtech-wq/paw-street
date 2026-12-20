@@ -624,28 +624,6 @@ router.put('/vendors/:id/toggle-status', async (req, res) => {
   }
 });
 
-// Revert an approved/suspended vendor back to Pending Review (Cancel Approval)
-router.put('/vendors/:id/cancel-approval', async (req, res) => {
-  try {
-    const vendor = await Vendor.findById(req.params.id);
-    if (!vendor) {
-      return res.status(404).json({ success: false, message: 'Vendor not found' });
-    }
-
-    vendor.status = 'pending';
-    vendor.isApproved = false;
-    await vendor.save();
-
-    res.json({
-      success: true,
-      message: `Approval cancelled for "${vendor.storeName}". Store moved back to Pending Review.`,
-      vendor
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
 // Toggle Mobile Pet Van Services access for any existing vendor store
 router.put('/vendors/:id/toggle-pet-van', async (req, res) => {
   try {

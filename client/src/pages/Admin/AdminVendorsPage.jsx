@@ -34,8 +34,7 @@ import {
   Maximize2,
   Trash2,
   Upload,
-  FileEdit,
-  RotateCcw
+  FileEdit
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 
@@ -45,7 +44,6 @@ export default function AdminVendorsPage() {
     approveVendor, 
     rejectVendor, 
     toggleVendorStatus, 
-    cancelVendorApproval,
     updateVendorCommission 
   } = useAdmin();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -305,21 +303,6 @@ export default function AdminVendorsPage() {
     }
   };
 
-  const handleCancelApproval = async (vendor) => {
-    const targetId = vendor?.id || vendor?._id;
-    if (!targetId) return;
-    if (!window.confirm(`Cancel approval for "${vendor.storeName}"? The store will return to Pending Review so you can Reject or re-Approve it later.`)) return;
-    setIsActionProcessing(true);
-    try {
-      await cancelVendorApproval(targetId);
-      handleCloseAudit();
-    } catch (err) {
-      alert('Error cancelling approval: ' + err.message);
-    } finally {
-      setIsActionProcessing(false);
-    }
-  };
-
   const handleCardApprove = async (vendor) => {
     const targetId = vendor?.id || vendor?._id;
     if (!targetId) return;
@@ -480,19 +463,6 @@ export default function AdminVendorsPage() {
                 }`}
               >
                 {isApproved ? 'Deactivate Vendor' : 'Reactivate Vendor'}
-              </button>
-            )}
-
-            {!isPending && !isRejected && (
-              <button
-                type="button"
-                disabled={isActionProcessing}
-                title="Cancel store approval and revert to Pending Review (Approve / Reject)"
-                onClick={() => handleCancelApproval(v)}
-                className="px-4 py-2.5 font-bold rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 text-xs transition-colors flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Cancel Approval</span>
               </button>
             )}
 
@@ -1144,18 +1114,6 @@ export default function AdminVendorsPage() {
                   </button>
                 )}
 
-                {!isPending && !isRejected && (
-                  <button
-                    type="button"
-                    disabled={isActionProcessing}
-                    onClick={() => handleCancelApproval(v)}
-                    className="w-full py-2.5 font-bold rounded-2xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 text-xs transition-colors flex items-center justify-center gap-1.5"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Cancel Approval</span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   onClick={handleCloseAudit}
@@ -1578,19 +1536,6 @@ export default function AdminVendorsPage() {
                         {isApproved ? 'Deactivate' : 'Reactivate'}
                       </button>
                     </div>
-
-                    {vendor.status !== 'rejected' && (
-                      <button
-                        type="button"
-                        disabled={isActionProcessing}
-                        title="Revert approval back to Pending Review so you can Reject or re-Approve"
-                        onClick={(e) => { e.stopPropagation(); handleCancelApproval(vendor); }}
-                        className="w-full px-3 py-2 font-bold rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                        <span>Cancel Approval</span>
-                      </button>
-                    )}
 
                     <button
                       type="button"

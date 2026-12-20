@@ -432,23 +432,6 @@ export function AdminProvider({ children }) {
     }
   };
 
-  const cancelVendorApproval = async (vendorId) => {
-    setVendors(prev => prev.map(v => {
-      if (v.id === vendorId || v._id === vendorId) {
-        return { ...v, status: 'pending', isApproved: false };
-      }
-      return v;
-    }));
-
-    try {
-      await api.cancelVendorApproval(vendorId);
-      const metricsRes = await api.getAdminMetrics();
-      if (metricsRes?.success) setRevenueMetrics(prev => ({ ...prev, ...metricsRes.metrics }));
-    } catch (err) {
-      console.warn('Vendor cancel approval sync notice:', err.message);
-    }
-  };
-
   const updateVendorCommission = async (vendorId, newRate) => {
     setVendors(prev => prev.map(v => {
       if (v.id === vendorId || v._id === vendorId) {
@@ -744,7 +727,6 @@ export function AdminProvider({ children }) {
         approveVendor,
         rejectVendor,
         toggleVendorStatus,
-        cancelVendorApproval,
         updateVendorCommission,
         totalVendorsCount,
         approvedVendorsCount,
