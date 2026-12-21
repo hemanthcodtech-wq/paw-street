@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, Image, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, Image, Platform, KeyboardAvoidingView, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -26,6 +26,7 @@ export default function VendorEarningsScreen({ navigation }) {
   const [accountNumber, setAccountNumber] = useState('');
   const [ifscCode, setIfscCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState('');
 
   const fallbackCredited = vendorOrders
     .filter(o => (o.status || '').toLowerCase() === 'delivered')
@@ -189,7 +190,7 @@ export default function VendorEarningsScreen({ navigation }) {
             </Text>
           )}
           <Text style={styles.balanceSub}>
-            Withdraw Limit: ₹{limits.minAmount} - ₹{limits.maxAmount.toLocaleString('en-IN')}
+            Min Withdraw: ₹{limits.minAmount}
           </Text>
           <TouchableOpacity
             style={styles.withdrawBtn}
@@ -226,6 +227,39 @@ export default function VendorEarningsScreen({ navigation }) {
                     <Text style={styles.txSub}>
                       {tx.createdAt ? new Date(tx.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : ''} • {tx.subtitle}
                     </Text>
+                    {!!tx.proofReceipt && (
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          const url = String(tx.proofReceipt || '').trim();
+                          if (/^data:image\//i.test(url) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url) || url.includes('cloudinary.com') || url.includes('/api/upload')) {
+                            setProofPreviewUrl(url);
+                          } else if (/^https?:\/\//i.test(url)) {
+                            Linking.openURL(url).catch(() => {});
+                          } else {
+                            Alert.alert('Payment Proof', url);
+                          }
+                        }}
+                        style={{
+                          alignSelf: 'flex-start',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          backgroundColor: '#ECFDF5',
+                          borderWidth: 1,
+                          borderColor: '#A7F3D0',
+                          paddingHorizontal: 8,
+                          paddingVertical: 4,
+                          borderRadius: 8,
+                          marginTop: 6,
+                        }}
+                      >
+                        <Ionicons name="receipt-outline" size={12} color="#15803D" />
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>
+                          View Payment Proof
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                   <Text style={[styles.txAmount, { color: amountColor }]}>{amountText}</Text>
                 </View>
@@ -385,6 +419,33 @@ export default function VendorEarningsScreen({ navigation }) {
               </TouchableOpacity>
             </View>
           </KeyboardAvoidingView>
+        </Modal>
+
+        {/* Payment Proof Preview Modal */}
+        <Modal visible={Boolean(proofPreviewUrl)} transparent animationType="fade" onRequestClose={() => setProofPreviewUrl('')}>
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalCard, { alignItems: 'center' }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', marginBottom: 12 }}>
+                <Text style={styles.modalTitle}>Payment Proof</Text>
+                <TouchableOpacity onPress={() => setProofPreviewUrl('')}>
+                  <Ionicons name="close" size={22} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              {!!proofPreviewUrl && (
+                <Image
+                  source={{ uri: proofPreviewUrl }}
+                  style={{ width: '100%', height: 340, borderRadius: 12, backgroundColor: '#F1F5F9' }}
+                  resizeMode="contain"
+                />
+              )}
+              <TouchableOpacity
+                style={[styles.withdrawBtn, { width: '100%', marginTop: 14 }]}
+                onPress={() => setProofPreviewUrl('')}
+              >
+                <Text style={styles.withdrawBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </Modal>
       </ScrollView>
     </SafeScreen>

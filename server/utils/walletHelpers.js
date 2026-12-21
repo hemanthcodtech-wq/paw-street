@@ -262,8 +262,15 @@ async function computeVendorWalletData(vendor) {
       category: 'withdrawal_debit',
       amount: Number(p.amount || 0),
       status: p.status,
+      proofReceipt: p.proofReceipt || '',
+      adminNote: p.adminNote || '',
       title: `Withdrawal (${String(p.method || 'UPI').toUpperCase()})`,
-      subtitle: p.status === 'approved' ? 'Approved & Debited' : String(p.status || 'pending').toUpperCase(),
+      subtitle:
+        p.status === 'approved'
+          ? (p.adminNote || 'Approved & Debited')
+          : p.status === 'rejected'
+            ? (p.adminNote || 'Rejected')
+            : 'Pending Admin Approval',
       createdAt: p.createdAt,
     });
   }
