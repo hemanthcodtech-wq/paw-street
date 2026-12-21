@@ -262,7 +262,7 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
                   Admin Commission Wallet
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-slate-950 text-[#FFB703] text-[10px] font-black">
-                  {transactions.length} Txns • {w.globalCommissionRate ?? globalCommission}% Fee
+                  {transactions.length} Txns
                 </span>
               </div>
               <p className="text-3xl font-black">₹{fmt(w.adminWalletBalance)}</p>
@@ -319,38 +319,6 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
                 <span className="text-rose-700 font-bold">Filter Debited →</span>
               </p>
             </button>
-          </div>
-
-          {/* Commission % Control */}
-          <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="font-heading font-black text-sm text-slate-900 flex items-center gap-2">
-                <Percent className="w-4 h-4 text-amber-600" />
-                Platform Commission Rate (Admin Split)
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Current commission rate deducted from each store order into Admin Wallet.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min="0"
-                max="80"
-                value={globalCommission}
-                onChange={(e) => setGlobalCommission(e.target.value)}
-                className="w-20 px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-900"
-              />
-              <span className="text-sm font-bold text-slate-600">%</span>
-              <button
-                type="button"
-                onClick={() => updateCommission('all', globalCommission)}
-                disabled={savingComm === 'all'}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl"
-              >
-                {savingComm === 'all' ? 'Saving...' : 'Update Rate'}
-              </button>
-            </div>
           </div>
 
           {/* Admin Wallet Credited & Debited Transactions List */}

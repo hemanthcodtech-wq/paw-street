@@ -97,9 +97,9 @@ export default function AdminRefundsPage() {
             <RotateCcw className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="font-heading font-black text-xl sm:text-2xl">User Refund Requests</h1>
+            <h1 className="font-heading font-black text-xl sm:text-2xl">User Withdrawal &amp; Refund Requests</h1>
             <p className="text-xs text-slate-300">
-              Verify Order ID, Payment Proof &amp; User UPI/Bank/QR details, then approve refunds
+              Verify User Wallet Withdrawals, Order ID, Payment Proof &amp; UPI/Bank/QR details, then approve or reject
             </p>
           </div>
         </div>
