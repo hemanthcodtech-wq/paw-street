@@ -26,8 +26,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Veterinary Clinic',
     description: 'Doctor consult & medical care',
     icon: 'medkit',
-    iconBg: '#FEF3C7',
-    iconColor: '#D97706',
+    iconBg: '#D1FAE5',
+    iconColor: '#059669',
     badgeText: 'Book Clinic →',
     actionType: 'category',
   },
@@ -37,8 +37,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Pet Grooming',
     description: 'Wash, haircut, bath & spa',
     icon: 'cut',
-    iconBg: '#FEF3C7',
-    iconColor: '#D97706',
+    iconBg: '#EDE9FE',
+    iconColor: '#7C3AED',
     badgeText: 'Packages →',
     actionType: 'category',
   },
@@ -48,8 +48,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Pet Boarding',
     description: 'AC/Non-AC hostel & sitting',
     icon: 'home',
-    iconBg: '#FEF3C7',
-    iconColor: '#D97706',
+    iconBg: '#DBEAFE',
+    iconColor: '#2563EB',
     badgeText: 'Check Hostels →',
     actionType: 'category',
   },
@@ -58,8 +58,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Mobile Pet Van Services',
     description: 'Doorstep AC spa & vet van',
     icon: 'bus',
-    iconBg: '#FEF3C7',
-    iconColor: '#D97706',
+    iconBg: '#FFEDD5',
+    iconColor: '#EA580C',
     badgeText: 'Book Slot →',
     actionType: 'route',
     routeName: 'MobilePetVanStores',
@@ -69,8 +69,8 @@ const BASE_PLATFORM_SERVICES = [
     title: 'Lost Pet Alert',
     description: '10km radius community SOS',
     icon: 'megaphone',
-    iconBg: '#FEF3C7',
-    iconColor: '#D97706',
+    iconBg: '#FEE2E2',
+    iconColor: '#DC2626',
     badgeText: 'SOS Alert →',
     actionType: 'route',
     routeName: 'LostPet',
@@ -100,8 +100,8 @@ function mapAdminServiceToTile(svc) {
     title: rawName,
     description: svc?.description ? String(svc.description) : 'Specialized pet care service',
     icon: 'paw',
-    iconBg: '#FEF3C7',
-    iconColor: '#D97706',
+    iconBg: '#F1F5F9',
+    iconColor: '#023047',
     badgeText: 'Explore →',
     actionType: 'category',
   };
@@ -118,7 +118,7 @@ export default function ServicesScreen({ navigation }) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed)) setPrefetchedServices(parsed);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const loadServicesConfig = useCallback(() => {
@@ -139,16 +139,16 @@ export default function ServicesScreen({ navigation }) {
           setPlatformServices(enabledTiles);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(`${API_URL}/products?type=service&t=${bust}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
         const list = Array.isArray(data?.products) ? data.products : [];
         setPrefetchedServices(list);
-        AsyncStorage.setItem('paw_services_cache', JSON.stringify(list)).catch(() => {});
+        AsyncStorage.setItem('paw_services_cache', JSON.stringify(list)).catch(() => { });
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
