@@ -734,19 +734,6 @@ export default function ServiceDetailScreen({ navigation, route }) {
               resolvedLocation &&
               !(isGroomingService && (service.deliveryChannel === 'home' || (service.deliveryChannel === 'both' && chosenChannel === 'home'))) && (
               <View style={[styles.infoCard, { paddingVertical: 12 }]}>
-                {!!resolvedLocation.storeImage && (
-                  <Image
-                    source={{ uri: resolvedLocation.storeImage }}
-                    style={{
-                      width: '100%',
-                      height: 150,
-                      borderRadius: 12,
-                      marginBottom: 10,
-                      backgroundColor: '#F1F5F9',
-                    }}
-                    resizeMode="cover"
-                  />
-                )}
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.infoLabel}>

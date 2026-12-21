@@ -3532,28 +3532,11 @@ export default function VendorProductsPage() {
                         Pinned GPS: {Number(serviceFormData.serviceLocation.lat).toFixed(5)}, {Number(serviceFormData.serviceLocation.lng).toFixed(5)}
                       </p>
                     )}
-                    <div className="pt-1">
-                      <ImageUploadField
-                        label={
-                          /vet|clinic|vaccin/i.test(String(serviceFormData.category || ''))
-                            ? 'Clinic Photo (Optional)'
-                            : /groom|spa/i.test(String(serviceFormData.category || ''))
-                              ? 'Salon / Store Photo (Optional)'
-                              : 'Hostel Photo (Optional)'
-                        }
-                        folder="pawnear/stores"
-                        value={serviceFormData.serviceLocation?.storeImage || ''}
-                        onChange={(url) => setServiceFormData((p) => ({
-                          ...p,
-                          serviceLocation: { ...p.serviceLocation, storeImage: url }
-                        }))}
-                      />
-                    </div>
                   </div>
                 )}
 
                 <ImageUploadField
-                  label="Service Image"
+                  label="Store Image"
                   folder="pawnear/services"
                   value={serviceFormData.image}
                   onChange={(url) => setServiceFormData(prev => ({ ...prev, image: url }))}

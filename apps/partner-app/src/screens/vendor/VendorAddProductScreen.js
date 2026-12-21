@@ -2071,37 +2071,6 @@ export default function VendorAddProductScreen({ navigation, route }) {
                       </View>
                     )}
                   </View>
-
-                  <Text style={[styles.label, { marginTop: 10, fontSize: 11.5 }]}>
-                    {isVetService
-                      ? 'Clinic Photo (Optional)'
-                      : isGroomingService
-                        ? 'Salon / Store Photo (Optional)'
-                        : 'Hostel Photo (Optional)'}
-                  </Text>
-                  <TouchableOpacity
-                    style={[styles.uploadBox, { height: serviceStoreImage ? 150 : 96, marginTop: 4, backgroundColor: '#FFFFFF', borderColor: '#86EFAC' }]}
-                    onPress={handlePickStoreImage}
-                  >
-                    {serviceStoreImage ? (
-                      <Image source={{ uri: serviceStoreImage }} style={{ width: '100%', height: '100%', borderRadius: 12 }} resizeMode="cover" />
-                    ) : (
-                      <View style={{ alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                        <Ionicons name="storefront-outline" size={24} color="#15803D" />
-                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#166534' }}>
-                          Tap to upload storefront / salon photo
-                        </Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                  {!!serviceStoreImage && (
-                    <TouchableOpacity
-                      onPress={() => setServiceStoreImage('')}
-                      style={{ alignSelf: 'flex-end', marginTop: 4 }}
-                    >
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Remove Photo</Text>
-                    </TouchableOpacity>
-                  )}
                 </View>
               )}
             </>
@@ -2350,7 +2319,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
           {!isPetSaleSelected && (
             <>
               <Text style={styles.label}>
-                {mode === 'services' ? 'Service Image *' : 'Product Image *'}
+                {mode === 'services' ? 'Store Image *' : 'Product Image *'}
               </Text>
               <TouchableOpacity style={styles.uploadBox} onPress={handlePickImage}>
                 {image ? (
