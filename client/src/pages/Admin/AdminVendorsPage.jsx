@@ -1375,18 +1375,11 @@ export default function AdminVendorsPage() {
                   </span>
                 </div>
 
-                {/* Informative Grid: 4 Metric Blocks */}
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                {/* Informative Grid: 3 Metric Blocks */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                     <span className="text-slate-400 font-bold block text-[10px] uppercase tracking-wider">Take-Rate</span>
                     <span className="font-black text-slate-900 text-xs mt-0.5 block">{vendor.commissionRate}% Commission</span>
-                  </div>
-
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 font-bold block text-[10px] uppercase tracking-wider">Onboarding Fee</span>
-                    <span className="font-bold text-emerald-700 text-xs mt-0.5 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> ₹{vendor.onboardingFeeAmount || 2499} (UPI)
-                    </span>
                   </div>
 
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
@@ -1608,15 +1601,9 @@ export default function AdminVendorsPage() {
                     <label className="block text-xs font-bold text-slate-700 mb-1">Operating Hours</label>
                     <input type="text" value={editForm.operatingHours} onChange={(e) => setEditForm({ ...editForm, operatingHours: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Commission (%)</label>
-                      <input type="number" value={editForm.commissionRate} onChange={(e) => setEditForm({ ...editForm, commissionRate: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Onboarding Fee (₹)</label>
-                      <input type="number" value={editForm.onboardingFeeAmount} onChange={(e) => setEditForm({ ...editForm, onboardingFeeAmount: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold" />
-                    </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Commission (%)</label>
+                    <input type="number" value={editForm.commissionRate} onChange={(e) => setEditForm({ ...editForm, commissionRate: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold" />
                   </div>
                 </div>
               </div>
