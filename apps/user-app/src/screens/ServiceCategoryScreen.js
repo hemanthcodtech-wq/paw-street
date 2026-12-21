@@ -27,8 +27,9 @@ function getCategoryTheme(categoryName) {
       title: 'Veterinary Clinic',
       subtitle: 'Book clinic appointments, vaccinations & doctor consultations',
       icon: 'medkit',
-      accent: '#059669',
-      accentBg: '#D1FAE5',
+      accent: '#023047',
+      iconColor: '#D97706',
+      accentBg: '#FEF3C7',
       ctaText: 'Book Appointment →',
       emptyHint: 'Veterinary clinics have not added any packages yet. Check back soon.',
     };
@@ -38,8 +39,9 @@ function getCategoryTheme(categoryName) {
       title: 'Pet Grooming',
       subtitle: 'Compare grooming packages, baths, haircuts & doorstep spa',
       icon: 'cut',
-      accent: '#7C3AED',
-      accentBg: '#EDE9FE',
+      accent: '#023047',
+      iconColor: '#D97706',
+      accentBg: '#FEF3C7',
       ctaText: 'View & Book →',
       emptyHint: 'Pet groomers have not added any grooming packages yet. Check back soon.',
     };
@@ -49,8 +51,9 @@ function getCategoryTheme(categoryName) {
       title: 'Pet Boarding',
       subtitle: 'Compare pet hostels, AC/Non-AC rooms & daily rates',
       icon: 'home',
-      accent: '#2563EB',
-      accentBg: '#DBEAFE',
+      accent: '#023047',
+      iconColor: '#D97706',
+      accentBg: '#FEF3C7',
       ctaText: 'Check Slots & Book →',
       emptyHint: 'Pet boarding hostels have not added any packages yet. Check back soon.',
     };
@@ -60,7 +63,8 @@ function getCategoryTheme(categoryName) {
     subtitle: 'Compare verified partner packages & book directly',
     icon: 'paw',
     accent: '#023047',
-    accentBg: '#E2E8F0',
+    iconColor: '#D97706',
+    accentBg: '#FEF3C7',
     ctaText: 'View & Book →',
     emptyHint: `No ${categoryName || 'service'} packages listed yet. Check back soon.`,
   };
@@ -248,8 +252,8 @@ export default function ServiceCategoryScreen({ navigation, route }) {
           </View>
         )}
         {acDay > 0 && (
-          <View style={[styles.metaChip, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
-            <Text style={[styles.metaChipText, { color: '#1D4ED8' }]}>AC ₹{acDay}/day</Text>
+          <View style={[styles.metaChip, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+            <Text style={[styles.metaChipText, { color: '#B45309' }]}>AC ₹{acDay}/day</Text>
           </View>
         )}
         {nonAcDay === 0 && acDay === 0 && (nonAcHour > 0 || acHour > 0) && (
@@ -258,8 +262,8 @@ export default function ServiceCategoryScreen({ navigation, route }) {
           </View>
         )}
         {totalSlots > 0 && (
-          <View style={[styles.metaChip, { backgroundColor: freeSlots > 0 ? '#ECFDF5' : '#FEF2F2', borderColor: freeSlots > 0 ? '#A7F3D0' : '#FECACA' }]}>
-            <Text style={[styles.metaChipText, { color: freeSlots > 0 ? '#047857' : '#DC2626' }]}>
+          <View style={[styles.metaChip, { backgroundColor: freeSlots > 0 ? '#FFFBEB' : '#FEF2F2', borderColor: freeSlots > 0 ? '#FDE68A' : '#FECACA' }]}>
+            <Text style={[styles.metaChipText, { color: freeSlots > 0 ? '#B45309' : '#DC2626' }]}>
               {freeSlots > 0 ? `${freeSlots} slots free` : 'Booking Filled'}
             </Text>
           </View>
@@ -272,8 +276,8 @@ export default function ServiceCategoryScreen({ navigation, route }) {
     const slotsCount = Array.isArray(item.availableSlots) ? item.availableSlots.length : 0;
     return (
       <View style={styles.extraMetaRow}>
-        <View style={[styles.metaChip, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
-          <Text style={[styles.metaChipText, { color: '#047857' }]}>
+        <View style={[styles.metaChip, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+          <Text style={[styles.metaChipText, { color: '#B45309' }]}>
             {slotsCount > 0 ? `${slotsCount} Appointment Slots` : 'Appointment Booking'}
           </Text>
         </View>
@@ -294,8 +298,8 @@ export default function ServiceCategoryScreen({ navigation, route }) {
     const vars = Array.isArray(item.variants) ? item.variants.filter((v) => v && v.label && Number(v.price) > 0) : [];
     return (
       <View style={styles.extraMetaRow}>
-        <View style={[styles.metaChip, { backgroundColor: '#F5F3FF', borderColor: '#DDD6FE' }]}>
-          <Text style={[styles.metaChipText, { color: '#6D28D9' }]}>
+        <View style={[styles.metaChip, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+          <Text style={[styles.metaChipText, { color: '#B45309' }]}>
             {item.deliveryChannel === 'clinic'
               ? 'Salon / In-Clinic'
               : item.deliveryChannel === 'both'
@@ -374,7 +378,7 @@ export default function ServiceCategoryScreen({ navigation, route }) {
         ListEmptyComponent={
           <View style={styles.emptyBox}>
             <View style={[styles.emptyIconCircle, { backgroundColor: theme.accentBg }]}>
-              <Ionicons name={theme.icon} size={28} color={theme.accent} />
+              <Ionicons name={theme.icon} size={28} color={theme.iconColor} />
             </View>
             <Text style={styles.emptyTitle}>No {theme.title} Packages Listed Yet</Text>
             <Text style={styles.emptySub}>{theme.emptyHint}</Text>
@@ -416,7 +420,7 @@ export default function ServiceCategoryScreen({ navigation, route }) {
                   <Image source={{ uri: item.image }} style={styles.thumb} />
                 ) : (
                   <View style={[styles.thumb, styles.thumbFallback, { backgroundColor: theme.accentBg }]}>
-                    <Ionicons name={theme.icon} size={24} color={theme.accent} />
+                    <Ionicons name={theme.icon} size={24} color={theme.iconColor} />
                   </View>
                 )}
 

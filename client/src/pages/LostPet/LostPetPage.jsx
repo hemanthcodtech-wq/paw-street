@@ -358,25 +358,25 @@ export default function LostPetPage() {
   return (
     <div className="max-w-6xl mx-auto pb-12 space-y-6">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-rose-700 via-rose-600 to-orange-600 text-white rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-md">
+      <div className="bg-gradient-to-r from-[#0F172A] via-[#18242B] to-[#023047] text-white rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-md">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 bg-white/15 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider">
+          <div className="inline-flex items-center gap-2 bg-amber-400/20 text-amber-300 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider">
             <ShieldAlert className="w-3.5 h-3.5" />
             <span>Live Community SOS • 10 km Radius</span>
           </div>
           <h1 className="font-heading font-black text-2xl sm:text-3xl">🚨 Lost Pet Alert</h1>
-          <p className="text-xs sm:text-sm text-rose-100 max-w-xl">
+          <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
             View active lost pet alerts strictly within 10 km of your location or broadcast an instant community SOS.
           </p>
         </div>
 
         {/* Mode Switcher Tabs */}
-        <div className="flex items-center bg-black/20 p-1.5 rounded-2xl gap-1.5 self-start md:self-center">
+        <div className="flex items-center bg-white/10 p-1.5 rounded-2xl gap-1.5 self-start md:self-center">
           <button
             type="button"
             onClick={() => setMode('browse')}
             className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${
-              mode === 'browse' ? 'bg-white text-rose-700 shadow-xs' : 'text-white hover:bg-white/10'
+              mode === 'browse' ? 'bg-[#FFB703] text-slate-950 shadow-xs' : 'text-white hover:bg-white/10'
             }`}
           >
             Lost Near You ({alerts.length})
@@ -385,7 +385,7 @@ export default function LostPetPage() {
             type="button"
             onClick={() => setMode('report')}
             className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1 ${
-              mode === 'report' ? 'bg-white text-rose-700 shadow-xs' : 'text-white hover:bg-white/10'
+              mode === 'report' ? 'bg-[#FFB703] text-slate-950 shadow-xs' : 'text-white hover:bg-white/10'
             }`}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -395,7 +395,7 @@ export default function LostPetPage() {
       </div>
 
       {statusMessage && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between">
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between">
           <span>{statusMessage}</span>
           <button onClick={() => setStatusMessage('')} className="underline text-[11px]">Dismiss</button>
         </div>
@@ -411,7 +411,7 @@ export default function LostPetPage() {
             <button
               type="button"
               onClick={() => fetchNearbyAlerts()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-rose-300"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-amber-400"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -430,7 +430,7 @@ export default function LostPetPage() {
             </div>
           ) : alerts.length === 0 ? (
             <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-7 h-7" />
               </div>
               <h3 className="font-heading font-black text-slate-900 text-lg">No Active Lost Pet Alerts Within 10 km</h3>
@@ -440,7 +440,7 @@ export default function LostPetPage() {
               <button
                 type="button"
                 onClick={() => setMode('report')}
-                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs inline-flex items-center gap-1.5"
+                className="px-5 py-2.5 rounded-xl bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs inline-flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 <span>Report a Lost Pet</span>
@@ -454,7 +454,7 @@ export default function LostPetPage() {
                 return (
                   <div
                     key={pet._id || pet.id}
-                    className="bg-white rounded-3xl border border-rose-200/80 shadow-xs overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow"
+                    className="bg-white rounded-3xl border border-amber-200/90 shadow-xs overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow"
                   >
                     <div>
                       <div className="relative h-52 bg-slate-100">
@@ -465,7 +465,7 @@ export default function LostPetPage() {
                             No Photo Provided
                           </div>
                         )}
-                        <span className="absolute top-3 left-3 bg-rose-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-xs">
+                        <span className="absolute top-3 left-3 bg-[#023047] text-amber-300 text-[10px] font-black px-2.5 py-1 rounded-full shadow-xs">
                           🚨 LOST {String(pet.petType || 'PET').toUpperCase()}
                         </span>
                         {pet.distanceKm != null && (
@@ -488,7 +488,7 @@ export default function LostPetPage() {
                         </div>
 
                         <p className="text-xs text-slate-600 flex items-start gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+                          <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                           <span>{pet.lastSeenAddress}</span>
                         </p>
 
@@ -503,7 +503,7 @@ export default function LostPetPage() {
                     <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                       <a
                         href={`tel:${pet.contactPhone}`}
-                        className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black flex items-center justify-center gap-1.5"
+                        className="flex-1 py-2 px-3 rounded-xl bg-[#023047] hover:bg-slate-800 text-white text-xs font-black flex items-center justify-center gap-1.5"
                       >
                         <Phone className="w-3.5 h-3.5" />
                         <span>{pet.contactPhone}</span>
@@ -538,18 +538,18 @@ export default function LostPetPage() {
             {/* Photo Upload */}
             <div>
               <label className="block font-bold text-slate-700 mb-1.5">Pet Photo</label>
-              <label className="flex items-center justify-center border-2 border-dashed border-slate-200 hover:border-rose-300 rounded-2xl p-4 cursor-pointer bg-slate-50/70 transition-colors">
+              <label className="flex items-center justify-center border-2 border-dashed border-slate-200 hover:border-amber-400 rounded-2xl p-4 cursor-pointer bg-slate-50/70 transition-colors">
                 {petImage ? (
                   <div className="flex items-center gap-4 w-full">
                     <img src={petImage} alt="Preview" className="w-24 h-24 rounded-xl object-cover border border-slate-200" />
                     <div className="space-y-1">
                       <p className="font-bold text-slate-800">Photo Selected</p>
-                      <p className="text-[11px] text-rose-600 font-bold">Click to choose a different photo</p>
+                      <p className="text-[11px] text-amber-700 font-bold">Click to choose a different photo</p>
                     </div>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-slate-500 font-bold">
-                    <Upload className="w-4 h-4 text-rose-500" />
+                    <Upload className="w-4 h-4 text-amber-600" />
                     <span>Click to Upload Pet Photo</span>
                   </div>
                 )}
@@ -567,7 +567,7 @@ export default function LostPetPage() {
                   value={petType}
                   onChange={(e) => setPetType(e.target.value)}
                   placeholder="Enter Pet Type (e.g. Dog, Cat, Bird)"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-semibold bg-slate-50 focus:bg-white focus:border-rose-400 outline-none"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-semibold bg-slate-50 focus:bg-white focus:border-amber-400 outline-none"
                 />
               </div>
               <div>
@@ -577,7 +577,7 @@ export default function LostPetPage() {
                   value={breed}
                   onChange={(e) => setBreed(e.target.value)}
                   placeholder="e.g. Golden Retriever / Bruno"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-semibold bg-slate-50 focus:bg-white focus:border-rose-400 outline-none"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-semibold bg-slate-50 focus:bg-white focus:border-amber-400 outline-none"
                 />
               </div>
             </div>
@@ -591,7 +591,7 @@ export default function LostPetPage() {
                   value={rewardPrice}
                   onChange={(e) => setRewardPrice(e.target.value)}
                   placeholder="e.g. 5000"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-semibold bg-slate-50 focus:bg-white focus:border-rose-400 outline-none"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-semibold bg-slate-50 focus:bg-white focus:border-amber-400 outline-none"
                 />
               </div>
               <div>
@@ -602,7 +602,7 @@ export default function LostPetPage() {
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
                   placeholder="10-digit mobile number"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-semibold bg-slate-50 focus:bg-white focus:border-rose-400 outline-none"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-semibold bg-slate-50 focus:bg-white focus:border-amber-400 outline-none"
                 />
               </div>
             </div>
@@ -646,7 +646,7 @@ export default function LostPetPage() {
                 value={lastSeenAddress}
                 onChange={(e) => setLastSeenAddress(e.target.value)}
                 placeholder="Colony, Plot No, Road, Area, City, Pincode"
-                className="w-full border border-slate-200 rounded-xl px-3 py-2 font-semibold bg-slate-50 focus:bg-white focus:border-rose-400 outline-none"
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 font-semibold bg-slate-50 focus:bg-white focus:border-amber-400 outline-none"
               />
             </div>
 
@@ -657,14 +657,14 @@ export default function LostPetPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Collar color, coat markings, last seen timing..."
-                className="w-full border border-slate-200 rounded-xl px-3 py-2 font-medium bg-slate-50 focus:bg-white focus:border-rose-400 outline-none"
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 font-medium bg-slate-50 focus:bg-white focus:border-amber-400 outline-none"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-black text-sm shadow-sm transition-colors"
+              className="w-full py-3 rounded-2xl bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-sm shadow-sm transition-colors"
             >
               {submitting ? 'Broadcasting...' : '🚨 Broadcast 10 km Lost Pet Alert'}
             </button>
@@ -677,7 +677,7 @@ export default function LostPetPage() {
                 <h2 className="font-heading font-black text-slate-900 text-base">📋 Your Reported List</h2>
                 <p className="text-[11px] text-slate-500">Alerts posted by you (hidden from your Lost Near You feed)</p>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 text-xs font-black">{myAlerts.length}</span>
+              <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">{myAlerts.length}</span>
             </div>
 
             {myAlerts.length === 0 ? (
@@ -704,7 +704,7 @@ export default function LostPetPage() {
                     <button
                       type="button"
                       onClick={() => handleMarkFound(pet)}
-                      className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-1.5"
+                      className="w-full py-2 rounded-xl bg-[#023047] hover:bg-slate-800 text-white font-black text-xs flex items-center justify-center gap-1.5"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Mark as Found / Hide Alert</span>

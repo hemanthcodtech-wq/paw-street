@@ -156,8 +156,8 @@ export default function MobilePetVanStoresScreen({ navigation }) {
                   <Ionicons name="navigate" size={12} color="#B45309" />
                   <Text style={styles.pillText}>{item.distanceText || 'Nearby'}</Text>
                 </View>
-                <View style={[styles.pill, { backgroundColor: '#ECFDF5' }]}>
-                  <Text style={[styles.pillText, { color: '#047857' }]}>
+                <View style={[styles.pill, { backgroundColor: '#FFFBEB' }]}>
+                  <Text style={[styles.pillText, { color: '#B45309' }]}>
                     {(item.petVanServices || []).length} Sub-Services
                   </Text>
                 </View>

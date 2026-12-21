@@ -402,7 +402,7 @@ export default function LostPetScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {mode === 'browse' ? (
           loading ? (
-            <ActivityIndicator size="large" color="#DC2626" style={{ marginTop: 40 }} />
+            <ActivityIndicator size="large" color="#F59E0B" style={{ marginTop: 40 }} />
           ) : alerts.length === 0 ? (
             <View style={styles.emptyBox}>
               <Ionicons name="paw-outline" size={44} color="#94A3B8" />
@@ -628,8 +628,8 @@ const styles = StyleSheet.create({
   headerSub: { fontSize: 12, color: '#1F2937', fontWeight: '600' },
   tabRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   tabBtn: { flex: 1, paddingVertical: 11, borderRadius: 12, backgroundColor: '#F1F5F9', alignItems: 'center' },
-  tabBtnActive: { backgroundColor: '#0F172A' },
-  tabBtnAlert: { backgroundColor: '#DC2626' },
+  tabBtnActive: { backgroundColor: '#023047' },
+  tabBtnAlert: { backgroundColor: '#023047' },
   tabText: { fontSize: 13, fontWeight: '800', color: '#475569' },
   body: { padding: 16, paddingBottom: 140 },
   emptyBox: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 20 },
@@ -643,10 +643,10 @@ const styles = StyleSheet.create({
   petTitle: { fontSize: 15, fontWeight: '900', color: '#0F172A', flex: 1 },
   rewardBadge: { backgroundColor: '#FEF3C7', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
   rewardText: { fontSize: 11, fontWeight: '800', color: '#B45309' },
-  distText: { fontSize: 12, fontWeight: '800', color: '#DC2626', marginTop: 4 },
+  distText: { fontSize: 12, fontWeight: '800', color: '#D97706', marginTop: 4 },
   locText: { fontSize: 12.5, color: '#334155', marginTop: 3, fontWeight: '600' },
   notesText: { fontSize: 12, color: '#64748B', marginTop: 5, lineHeight: 17 },
-  callBtn: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#059669', borderRadius: 10, paddingVertical: 10 },
+  callBtn: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#023047', borderRadius: 10, paddingVertical: 10 },
   callText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   label: { fontSize: 12.5, fontWeight: '800', color: '#334155', marginBottom: 6, marginTop: 12 },
   input: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13.5, color: '#0F172A' },
@@ -659,6 +659,6 @@ const styles = StyleSheet.create({
   locHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 },
   locateBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F59E0B', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
   locateText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  submitBtn: { marginTop: 20, backgroundColor: '#DC2626', borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+  submitBtn: { marginTop: 20, backgroundColor: '#023047', borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
   submitText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
 });

@@ -709,14 +709,14 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                       !clinicVisitAvailable ? 'opacity-45 cursor-not-allowed bg-slate-50' : 'cursor-pointer'
                     } ${
                       serviceType === 'clinic'
-                        ? 'border-blue-500 bg-blue-500 text-white shadow-sm ring-2 ring-blue-300'
+                        ? 'border-[#023047] bg-[#023047] text-white shadow-sm ring-2 ring-amber-300'
                         : 'border-slate-200 bg-slate-50/80 hover:bg-slate-100 text-slate-700'
                     }`}
                   >
-                    <Building className={`w-5 h-5 mt-0.5 shrink-0 ${serviceType === 'clinic' ? 'text-white' : 'text-slate-500'}`} />
+                    <Building className={`w-5 h-5 mt-0.5 shrink-0 ${serviceType === 'clinic' ? 'text-amber-300' : 'text-slate-500'}`} />
                     <div>
                       <div className="text-xs font-black">🏥 In-Clinic Visit</div>
-                      <div className={`text-[10px] leading-tight mt-0.5 ${serviceType === 'clinic' ? 'text-blue-100 font-medium' : 'text-slate-500'}`}>
+                      <div className={`text-[10px] leading-tight mt-0.5 ${serviceType === 'clinic' ? 'text-amber-100 font-medium' : 'text-slate-500'}`}>
                         {clinicVisitAvailable ? 'Visit salon / hospital room (₹0 Visiting fee)' : 'Not available for this service'}
                       </div>
                     </div>

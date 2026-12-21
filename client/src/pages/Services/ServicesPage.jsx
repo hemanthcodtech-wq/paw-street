@@ -139,7 +139,7 @@ const TAB_THEME = {
     title: 'Veterinary Clinic',
     subtitle: 'Book clinic appointments, vaccinations & doctor consultations from verified clinics near you.',
     badge: 'Live Veterinary Clinics',
-    gradient: 'from-emerald-800 to-teal-700',
+    gradient: 'from-[#0F172A] via-[#18242B] to-[#023047]',
     Icon: Stethoscope,
     emptyText: 'Veterinary clinics have not added any consultation packages yet.'
   },
@@ -147,7 +147,7 @@ const TAB_THEME = {
     title: 'Pet Grooming',
     subtitle: 'Compare grooming packages, breed-wise baths, haircuts & doorstep spa near you.',
     badge: 'Verified Grooming Centers',
-    gradient: 'from-violet-800 to-purple-700',
+    gradient: 'from-[#0F172A] via-[#18242B] to-[#023047]',
     Icon: Scissors,
     emptyText: 'Pet groomers have not added any grooming packages yet.'
   },
@@ -155,7 +155,7 @@ const TAB_THEME = {
     title: 'Pet Boarding',
     subtitle: 'Compare pet hostels, AC/Non-AC kennels & hourly/daily/monthly boarding slots.',
     badge: 'Live Pet Boarding Slots',
-    gradient: 'from-blue-800 to-indigo-700',
+    gradient: 'from-[#0F172A] via-[#18242B] to-[#023047]',
     Icon: Building,
     emptyText: 'Pet boarding hostels have not added any boarding packages yet.'
   }
@@ -167,7 +167,7 @@ const BASE_HUB_TILES = [
     title: 'Pet Store',
     description: 'Food, accessories, meds & pets',
     Icon: Store,
-    bg: 'bg-amber-100/80 border-amber-200',
+    bg: 'bg-amber-50/90 border-amber-200',
     iconBg: 'bg-amber-600',
     titleColor: 'text-amber-950',
     badgeText: 'Visit Shop →',
@@ -178,9 +178,9 @@ const BASE_HUB_TILES = [
     title: 'Veterinary Clinic',
     description: 'Doctor consult & medical care',
     Icon: Stethoscope,
-    bg: 'bg-emerald-100/80 border-emerald-200',
-    iconBg: 'bg-emerald-600',
-    titleColor: 'text-emerald-950',
+    bg: 'bg-amber-50/90 border-amber-200',
+    iconBg: 'bg-amber-600',
+    titleColor: 'text-amber-950',
     badgeText: 'Book Clinic →',
     to: '/services?tab=clinic',
   },
@@ -189,9 +189,9 @@ const BASE_HUB_TILES = [
     title: 'Pet Grooming',
     description: 'Wash, haircut, bath & spa',
     Icon: Scissors,
-    bg: 'bg-violet-100/80 border-violet-200',
-    iconBg: 'bg-violet-600',
-    titleColor: 'text-violet-950',
+    bg: 'bg-amber-50/90 border-amber-200',
+    iconBg: 'bg-amber-600',
+    titleColor: 'text-amber-950',
     badgeText: 'Packages →',
     to: '/services?tab=grooming',
   },
@@ -200,9 +200,9 @@ const BASE_HUB_TILES = [
     title: 'Pet Boarding',
     description: 'AC/Non-AC hostel & sitting',
     Icon: Home,
-    bg: 'bg-blue-100/80 border-blue-200',
-    iconBg: 'bg-blue-600',
-    titleColor: 'text-blue-950',
+    bg: 'bg-amber-50/90 border-amber-200',
+    iconBg: 'bg-amber-600',
+    titleColor: 'text-amber-950',
     badgeText: 'Check Hostels →',
     to: '/services?tab=boarding',
   },
@@ -211,9 +211,9 @@ const BASE_HUB_TILES = [
     title: 'Mobile Pet Van Services',
     description: 'Doorstep AC spa & vet van',
     Icon: Truck,
-    bg: 'bg-orange-100/80 border-orange-200',
-    iconBg: 'bg-orange-600',
-    titleColor: 'text-orange-950',
+    bg: 'bg-amber-50/90 border-amber-200',
+    iconBg: 'bg-amber-600',
+    titleColor: 'text-amber-950',
     badgeText: 'Book Slot →',
     to: '/mobile-pet-van',
   },
@@ -222,9 +222,9 @@ const BASE_HUB_TILES = [
     title: 'Lost Pet Alert',
     description: '10km radius community SOS',
     Icon: Megaphone,
-    bg: 'bg-rose-100/80 border-rose-200',
-    iconBg: 'bg-rose-600',
-    titleColor: 'text-rose-950',
+    bg: 'bg-amber-50/90 border-amber-200',
+    iconBg: 'bg-amber-600',
+    titleColor: 'text-amber-950',
     badgeText: 'SOS Alert →',
     to: '/lost-pet',
   },
@@ -365,9 +365,9 @@ export default function ServicesPage() {
 
         <div className="flex items-center overflow-x-auto max-w-full bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0 self-start md:self-center">
           {[
-            { id: 'clinic', label: 'Veterinary Clinic', Icon: Stethoscope, color: 'text-emerald-600' },
-            { id: 'grooming', label: 'Pet Grooming', Icon: Scissors, color: 'text-violet-600' },
-            { id: 'boarding', label: 'Pet Boarding', Icon: Building, color: 'text-blue-600' }
+            { id: 'clinic', label: 'Veterinary Clinic', Icon: Stethoscope, color: 'text-amber-600' },
+            { id: 'grooming', label: 'Pet Grooming', Icon: Scissors, color: 'text-amber-600' },
+            { id: 'boarding', label: 'Pet Boarding', Icon: Building, color: 'text-amber-600' }
           ].map((tab) => {
             const TabIcon = tab.Icon;
             const active = activeCategoryTab === tab.id;

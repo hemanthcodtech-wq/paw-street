@@ -44,17 +44,17 @@ export default function SalonCard({ salon, onBook }) {
               {service?.name || salon.name}
             </h3>
             {salon.type === 'clinic' && (
-              <span className="bg-blue-50 text-blue-800 text-[10px] font-black px-2 py-0.5 rounded-full border border-blue-200/60">
+              <span className="bg-amber-50 text-amber-900 text-[10px] font-black px-2 py-0.5 rounded-full border border-amber-200/70">
                 🩺 Vet Clinic
               </span>
             )}
             {salon.type === 'boarding' && (
-              <span className="bg-sky-50 text-sky-800 text-[10px] font-black px-2 py-0.5 rounded-full border border-sky-200/60">
+              <span className="bg-amber-50 text-amber-900 text-[10px] font-black px-2 py-0.5 rounded-full border border-amber-200/70">
                 🏠 Pet Boarding
               </span>
             )}
             {salon.type === 'grooming' && (
-              <span className="bg-violet-50 text-violet-900 text-[10px] font-black px-2 py-0.5 rounded-full border border-violet-200/60">
+              <span className="bg-amber-50 text-amber-900 text-[10px] font-black px-2 py-0.5 rounded-full border border-amber-200/70">
                 ✂️ Pet Grooming
               </span>
             )}
@@ -87,8 +87,8 @@ export default function SalonCard({ salon, onBook }) {
               </span>
             )}
             {salon.clinicVisitEnabled && (
-              <span className="bg-blue-50 text-blue-900 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 border border-blue-200">
-                <Building className="w-2.5 h-2.5 text-blue-700" />
+              <span className="bg-amber-50 text-amber-900 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 border border-amber-200">
+                <Building className="w-2.5 h-2.5 text-amber-700" />
                 <span>🏥 In-Clinic Appointment</span>
               </span>
             )}
