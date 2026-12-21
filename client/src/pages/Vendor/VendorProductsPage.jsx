@@ -3148,10 +3148,46 @@ export default function VendorProductsPage() {
 
                 {/groom|spa/i.test(String(serviceFormData.category || '')) ? (
                   <div className="space-y-3">
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+                      <p className="font-bold text-slate-900 text-xs">Salon / Groomer Contact Details</p>
+                      <input
+                        type="text"
+                        value={serviceFormData.consultationContact?.name || ''}
+                        onChange={(e) => setServiceFormData((p) => ({
+                          ...p,
+                          consultationContact: { ...p.consultationContact, name: e.target.value }
+                        }))}
+                        placeholder="Salon / Groomer Name (Optional)"
+                        className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs focus:outline-none focus:border-amber-400"
+                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="tel"
+                          value={serviceFormData.consultationContact?.phone || ''}
+                          onChange={(e) => setServiceFormData((p) => ({
+                            ...p,
+                            consultationContact: { ...p.consultationContact, phone: e.target.value }
+                          }))}
+                          placeholder="Phone Number (e.g. +91 9876543210)"
+                          className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                        <input
+                          type="email"
+                          value={serviceFormData.consultationContact?.email || ''}
+                          onChange={(e) => setServiceFormData((p) => ({
+                            ...p,
+                            consultationContact: { ...p.consultationContact, email: e.target.value }
+                          }))}
+                          placeholder="Email ID (Optional)"
+                          className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+                    </div>
+
                     {serviceFormData.deliveryMode !== 'clinic_visit' && (
                       <div>
                         <label className="block font-bold text-slate-700 mb-1">
-                          Visiting Fee (₹)
+                          At-Home Extra Fee / Visiting Fee (₹)
                         </label>
                         <input
                           type="number"

@@ -732,16 +732,16 @@ export default function VendorAddProductScreen({ navigation, route }) {
         features: [],
         description: description.trim(),
         image: image || '',
-        ...(isVetService
+        ...(isVetService || isGroomingService
           ? {
               consultationContact: {
-                name: vetName.trim(),
+                name: vetName.trim() || name.trim(),
                 phone: vetPhone.trim(),
                 email: vetEmail.trim(),
               },
-              availableSlots,
             }
           : {}),
+        ...(isVetService ? { availableSlots } : {}),
         ...(isBoardingService
           ? {
               boardingConfig: {
@@ -1565,6 +1565,41 @@ export default function VendorAddProductScreen({ navigation, route }) {
 
                   {isGroomingService ? (
                     <>
+                      <Text style={styles.label}>Salon / Groomer Name (Optional)</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. PawSpa Grooming Studio"
+                        placeholderTextColor="#9CA3AF"
+                        value={vetName}
+                        onChangeText={setVetName}
+                      />
+
+                      <View style={styles.row}>
+                        <View style={[styles.col, { marginRight: 8 }]}>
+                          <Text style={styles.label}>Phone Number (Call Button)</Text>
+                          <TextInput
+                            style={styles.input}
+                            placeholder="+91 9876543210"
+                            placeholderTextColor="#9CA3AF"
+                            keyboardType="phone-pad"
+                            value={vetPhone}
+                            onChangeText={setVetPhone}
+                          />
+                        </View>
+                        <View style={styles.col}>
+                          <Text style={styles.label}>Email ID (Optional)</Text>
+                          <TextInput
+                            style={styles.input}
+                            placeholder="salon@domain.com"
+                            placeholderTextColor="#9CA3AF"
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            value={vetEmail}
+                            onChangeText={setVetEmail}
+                          />
+                        </View>
+                      </View>
+
                       {isChannelEligibleService && deliveryChannel !== 'clinic' && (
                         <>
                           <Text style={styles.label}>At-Home Extra Fee / Visiting Fee (₹)</Text>

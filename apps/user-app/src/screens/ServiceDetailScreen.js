@@ -675,25 +675,46 @@ export default function ServiceDetailScreen({ navigation, route }) {
               </View>
             )}
 
-            {/* Veterinary Consultancy Contact Details */}
-            {isVetService && service.consultationContact && (service.consultationContact.name || service.consultationContact.phone || service.consultationContact.email) && (
+            {/* Veterinary / Grooming Contact Details + Direct Call Button */}
+            {(isVetService || isGroomingService) && service.consultationContact && (service.consultationContact.name || service.consultationContact.phone || service.consultationContact.email) && (
               <View style={styles.infoCard}>
                 {!!service.consultationContact.name && (
                   <View style={styles.infoItem}>
-                    <Ionicons name="medkit-outline" size={18} color="#D97706" />
+                    <Ionicons name={isGroomingService ? 'cut-outline' : 'medkit-outline'} size={18} color="#D97706" />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.infoLabel}>Doctor / Clinic Name</Text>
+                      <Text style={styles.infoLabel}>
+                        {isGroomingService ? 'Salon / Groomer Name' : 'Doctor / Clinic Name'}
+                      </Text>
                       <Text style={styles.infoValue}>{service.consultationContact.name}</Text>
                     </View>
                   </View>
                 )}
                 {!!service.consultationContact.phone && (
-                  <View style={styles.infoItem}>
+                  <View style={[styles.infoItem, !service.consultationContact.email && { borderBottomWidth: 0 }]}>
                     <Ionicons name="call-outline" size={18} color="#D97706" />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.infoLabel}>Phone Number</Text>
                       <Text style={styles.infoValue}>{service.consultationContact.phone}</Text>
                     </View>
+                    <TouchableOpacity
+                      onPress={() => {
+                        const cleanPhone = String(service.consultationContact.phone || '').replace(/[^+\d]/g, '');
+                        if (cleanPhone) Linking.openURL(`tel:${cleanPhone}`).catch(() => {});
+                      }}
+                      activeOpacity={0.8}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        backgroundColor: '#16A34A',
+                        paddingHorizontal: 12,
+                        paddingVertical: 7,
+                        borderRadius: 10,
+                      }}
+                    >
+                      <Ionicons name="call" size={13} color="#FFFFFF" />
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#FFFFFF' }}>Call</Text>
+                    </TouchableOpacity>
                   </View>
                 )}
                 {!!service.consultationContact.email && (

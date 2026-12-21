@@ -437,23 +437,53 @@ export default function MyOrdersScreen({ navigation }) {
                 )}
 
                 {clinicLoc && (
-                  <TouchableOpacity
-                    style={styles.clinicLocCard}
-                    onPress={() => handleOpenClinicMap(clinicLoc)}
-                    activeOpacity={0.82}
-                  >
-                    <Ionicons name="location" size={17} color="#15803D" style={{ marginTop: 1 }} />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.clinicLocTitle}>{clinicLoc.label}</Text>
-                      <Text style={styles.clinicLocAddress} numberOfLines={2}>
-                        {clinicLoc.address}
-                      </Text>
+                  <View style={styles.clinicLocCard}>
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, flex: 1, minWidth: 0 }}
+                      onPress={() => handleOpenClinicMap(clinicLoc)}
+                      activeOpacity={0.82}
+                    >
+                      <Ionicons name="location" size={17} color="#15803D" style={{ marginTop: 1 }} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.clinicLocTitle}>{clinicLoc.label}</Text>
+                        <Text style={styles.clinicLocAddress} numberOfLines={2}>
+                          {clinicLoc.address}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      {!!(ord?.appointment?.consultationContact?.phone || ord?.store?.phone) && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            const rawPhone = ord?.appointment?.consultationContact?.phone || ord?.store?.phone || '';
+                            const cleanPhone = String(rawPhone).replace(/[^+\d]/g, '');
+                            if (cleanPhone) Linking.openURL(`tel:${cleanPhone}`).catch(() => {});
+                          }}
+                          activeOpacity={0.82}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: '#16A34A',
+                            paddingHorizontal: 9,
+                            paddingVertical: 6,
+                            borderRadius: 9,
+                          }}
+                        >
+                          <Ionicons name="call" size={12} color="#FFFFFF" />
+                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#FFFFFF' }}>Call</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        style={styles.clinicMapBadge}
+                        onPress={() => handleOpenClinicMap(clinicLoc)}
+                        activeOpacity={0.82}
+                      >
+                        <Ionicons name="map-outline" size={13} color="#15803D" />
+                        <Text style={styles.clinicMapBadgeText}>Map ↗</Text>
+                      </TouchableOpacity>
                     </View>
-                    <View style={styles.clinicMapBadge}>
-                      <Ionicons name="map-outline" size={13} color="#15803D" />
-                      <Text style={styles.clinicMapBadgeText}>Map ↗</Text>
-                    </View>
-                  </TouchableOpacity>
+                  </View>
                 )}
 
                 <View style={styles.metaRow}>
