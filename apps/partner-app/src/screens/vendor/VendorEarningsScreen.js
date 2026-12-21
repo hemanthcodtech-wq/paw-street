@@ -76,20 +76,35 @@ export default function VendorEarningsScreen({ navigation }) {
       Alert.alert('Permission Needed', 'Please allow photo library access to upload your QR code.');
       return;
     }
-    const res = await ImagePicker.launchImageLibraryAsync({
+    const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.7
+      allowsEditing: false,
+      quality: 0.6,
+      base64: true,
     });
-    if (!res.canceled && res.assets?.[0]?.uri) {
-      setQrImage(res.assets[0].uri);
+    if (!result.canceled && result.assets?.[0]) {
+      const asset = result.assets[0];
+      const fallbackUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      setQrImage(fallbackUri);
+      try {
+        const formData = new FormData();
+        formData.append('image', {
+          uri: asset.uri,
+          type: asset.mimeType || 'image/jpeg',
+          name: `qr_${Date.now()}.jpg`,
+        });
+        const upRes = await fetch('https://pawsnear.com/api/upload', { method: 'POST', body: formData });
+        const upData = await upRes.json();
+        const cloudUrl = upData?.url || upData?.imageUrl || upData?.secure_url;
+        if (cloudUrl) setQrImage(cloudUrl);
+      } catch (_) {}
     }
   };
 
   const handleSubmitWithdraw = async () => {
     const amt = Number(amount);
-    if (!amt || amt < limits.minAmount || amt > limits.maxAmount) {
-      Alert.alert('Invalid Amount', `Please enter an amount between ₹${limits.minAmount} and ₹${limits.maxAmount}.`);
+    if (!amt || amt < limits.minAmount) {
+      Alert.alert('Invalid Amount', `Minimum withdrawal amount is ₹${limits.minAmount}.`);
       return;
     }
     if (amt > walletBalance) {
@@ -234,17 +249,129 @@ export default function VendorEarningsScreen({ navigation }) {
                 <Text style={styles.inputLabel}>Amount (₹)</Text>
                 <TextInput
                   style={[styles.input, { color: '#111827' }]}
-                  placeholder={`₹${limits.minAmount} - ₹${limits.maxAmount}`}
+                  placeholder={`Min ₹${limits.minAmount}`}
                   placeholderTextColor="#4B5563"
                   keyboardType="numeric"
                   value={amount}
                   onChangeText={setAmount}
                 />
 
-                <View style={{ backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>Registered Payout Account</Text>
-                  <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                    Funds will be transferred to your verified bank / UPI account on file. Admin will verify and upload payment proof.
+                <Text style={styles.inputLabel}>Payout Method</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                  {[
+                    { id: 'upi', label: 'UPI ID', icon: 'at-outline' },
+                    { id: 'qr', label: 'QR Code', icon: 'qr-code-outline' },
+                    { id: 'bank', label: 'Bank', icon: 'business-outline' },
+                  ].map((m) => {
+                    const active = method === m.id;
+                    return (
+                      <TouchableOpacity
+                        key={m.id}
+                        onPress={() => setMethod(m.id)}
+                        style={{
+                          flex: 1,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 5,
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                          borderWidth: 1.5,
+                          borderColor: active ? colors.primaryDark : '#CBD5E1',
+                          backgroundColor: active ? '#FFFBEB' : '#F8FAFC',
+                        }}
+                      >
+                        <Ionicons name={m.icon} size={15} color={active ? '#B45309' : '#64748B'} />
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#0F172A' : '#475569' }}>
+                          {m.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {method === 'upi' && (
+                  <>
+                    <Text style={styles.inputLabel}>UPI ID *</Text>
+                    <TextInput
+                      style={[styles.input, { color: '#111827' }]}
+                      placeholder="e.g. storename@upi"
+                      placeholderTextColor="#6B7280"
+                      autoCapitalize="none"
+                      value={upiId}
+                      onChangeText={setUpiId}
+                    />
+                  </>
+                )}
+
+                {method === 'qr' && (
+                  <>
+                    <Text style={styles.inputLabel}>Upload Payment QR Code *</Text>
+                    <TouchableOpacity style={styles.qrUploadBtn} onPress={handlePickQr}>
+                      {qrImage ? (
+                        <Image source={{ uri: qrImage }} style={{ width: 160, height: 160, borderRadius: 10 }} resizeMode="contain" />
+                      ) : (
+                        <>
+                          <Ionicons name="qr-code-outline" size={32} color={colors.primaryDark} />
+                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A', marginTop: 6 }}>
+                            Tap to upload QR Code image
+                          </Text>
+                          <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                            PhonePe / GPay / Paytm QR
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                    {!!qrImage && (
+                      <TouchableOpacity onPress={() => setQrImage('')} style={{ alignSelf: 'flex-end', marginTop: 6 }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#DC2626' }}>Remove QR</Text>
+                      </TouchableOpacity>
+                    )}
+                  </>
+                )}
+
+                {method === 'bank' && (
+                  <>
+                    <Text style={styles.inputLabel}>Account Holder Name *</Text>
+                    <TextInput
+                      style={[styles.input, { color: '#111827' }]}
+                      placeholder="Full Name as per Bank"
+                      placeholderTextColor="#6B7280"
+                      value={accountHolder}
+                      onChangeText={setAccountHolder}
+                    />
+                    <Text style={styles.inputLabel}>Bank Name *</Text>
+                    <TextInput
+                      style={[styles.input, { color: '#111827' }]}
+                      placeholder="e.g. HDFC Bank, SBI"
+                      placeholderTextColor="#6B7280"
+                      value={bankName}
+                      onChangeText={setBankName}
+                    />
+                    <Text style={styles.inputLabel}>Account Number *</Text>
+                    <TextInput
+                      style={[styles.input, { color: '#111827' }]}
+                      placeholder="Enter Bank Account Number"
+                      placeholderTextColor="#6B7280"
+                      keyboardType="numeric"
+                      value={accountNumber}
+                      onChangeText={setAccountNumber}
+                    />
+                    <Text style={styles.inputLabel}>IFSC Code *</Text>
+                    <TextInput
+                      style={[styles.input, { color: '#111827' }]}
+                      placeholder="e.g. HDFC0001234"
+                      placeholderTextColor="#6B7280"
+                      autoCapitalize="characters"
+                      value={ifscCode}
+                      onChangeText={setIfscCode}
+                    />
+                  </>
+                )}
+
+                <View style={{ backgroundColor: '#ECFDF5', borderRadius: 12, padding: 10, marginTop: 12, marginBottom: 4, borderWidth: 1, borderColor: '#A7F3D0' }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#065F46' }}>
+                    Wallet balance will NOT be deducted until Admin approves and transfers funds.
                   </Text>
                 </View>
               </ScrollView>

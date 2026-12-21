@@ -228,7 +228,7 @@ async function computeVendorWalletData(vendor) {
     const isCancelledOrRefunded =
       ordStatus === 'cancelled' ||
       payStatus === 'refunded' ||
-      Boolean(refReq && refReq.status !== 'rejected');
+      Boolean(refReq && refReq.status !== 'rejected' && refReq.status !== 'pending_admin');
 
     if (isCancelledOrRefunded) {
       const debAmt = Number(refReq?.vendorShareAmount ?? split.vendorNetAmount) || 0;
@@ -270,16 +270,17 @@ async function computeVendorWalletData(vendor) {
 
   transactions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  const availableBalance = Math.max(0, netCredited - refundDebited - withdrawnAmount);
+  const round2 = (n) => Number(Number(n || 0).toFixed(2));
+  const availableBalance = round2(Math.max(0, netCredited - refundDebited - withdrawnAmount));
 
   return {
     availableBalance,
-    grossCredited,
-    commissionDeducted,
-    netCredited,
-    refundDebited,
-    withdrawnAmount,
-    pendingWithdrawals,
+    grossCredited: round2(grossCredited),
+    commissionDeducted: round2(commissionDeducted),
+    netCredited: round2(netCredited),
+    refundDebited: round2(refundDebited),
+    withdrawnAmount: round2(withdrawnAmount),
+    pendingWithdrawals: round2(pendingWithdrawals),
     commissionRate: Number(vendor.commissionRate ?? 15),
     transactions,
     payouts,
@@ -392,7 +393,7 @@ async function computeAdminWalletData() {
     const isCancelledOrRefunded =
       ordStatus === 'cancelled' ||
       payStatus === 'refunded' ||
-      Boolean(refReq && refReq.status !== 'rejected');
+      Boolean(refReq && refReq.status !== 'rejected' && refReq.status !== 'pending_admin');
 
     const vRow = vId ? perVendor.get(vId) : null;
     if (vRow) {
