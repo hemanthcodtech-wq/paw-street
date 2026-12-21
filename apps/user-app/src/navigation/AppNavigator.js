@@ -17,8 +17,6 @@ import HomeScreen from '../screens/HomeScreen';
 import CatalogScreen from '../screens/CatalogScreen';
 import ProductDetailScreen from '../screens/ProductDetailScreen';
 import ServicesScreen from '../screens/ServicesScreen';
-import StoresScreen from '../screens/StoresScreen';
-import StoreDetailScreen from '../screens/StoreDetailScreen';
 import MyOrdersScreen from '../screens/MyOrdersScreen';
 import CartScreen from '../screens/CartScreen';
 import CheckoutScreen from '../screens/CheckoutScreen';
@@ -81,7 +79,6 @@ function CustomBottomTabBar({ state, descriptors, navigation }) {
           else if (route.name === 'CatalogTab') iconName = isFocused ? 'grid' : 'grid-outline';
           else if (route.name === 'ServicesTab') iconName = isFocused ? 'cut' : 'cut-outline';
           else if (route.name === 'OrdersTab') iconName = isFocused ? 'receipt' : 'receipt-outline';
-          else if (route.name === 'StoresTab') iconName = isFocused ? 'storefront' : 'storefront-outline';
           else if (route.name === 'CartTab') iconName = isFocused ? 'bag-handle' : 'bag-handle-outline';
           else if (route.name === 'AccountTab') iconName = isFocused ? 'person' : 'person-outline';
 
@@ -142,7 +139,6 @@ function MainTabNavigator({ navigation }) {
         <Tab.Screen name="CatalogTab" component={CatalogScreen} options={{ tabBarLabel: 'Shop' }} />
         <Tab.Screen name="ServicesTab" component={ServicesScreen} options={{ tabBarLabel: 'Services' }} />
         <Tab.Screen name="OrdersTab" component={MyOrdersScreen} options={{ tabBarLabel: 'My Orders' }} />
-        <Tab.Screen name="StoresTab" component={StoresScreen} options={{ tabBarLabel: 'Stores' }} />
         <Tab.Screen name="CartTab" component={CartScreen} options={{ tabBarLabel: 'Cart' }} />
         <Tab.Screen name="AccountTab" component={AccountScreen} options={{ tabBarLabel: 'Profile' }} />
       </Tab.Navigator>
@@ -263,7 +259,6 @@ export default function AppNavigator() {
         <Stack.Screen name="LostPet" component={LostPetScreen} />
         <Stack.Screen name="ServiceDetail" component={ServiceDetailScreen} />
         <Stack.Screen name="ServiceCategory" component={ServiceCategoryScreen} />
-        <Stack.Screen name="StoreDetail" component={StoreDetailScreen} />
         <Stack.Screen name="Legal" component={LegalScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         <Stack.Screen name="Wallet" component={WalletScreen} />
