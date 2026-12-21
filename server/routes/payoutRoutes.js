@@ -45,10 +45,10 @@ router.post('/request', protect, async (req, res) => {
     const isDelivery = req.user?.role === 'delivery';
     const minLimit = isDelivery ? (withdrawLimits.deliveryMinAmount || 10) : withdrawLimits.minAmount;
 
-    if (!amt || amt < minLimit || amt > withdrawLimits.maxAmount) {
+    if (!amt || amt < minLimit) {
       return res.status(400).json({
         success: false,
-        message: `Withdrawal amount must be between ₹${minLimit} and ₹${withdrawLimits.maxAmount}.`
+        message: `Minimum withdrawal amount is ₹${minLimit}.`
       });
     }
 

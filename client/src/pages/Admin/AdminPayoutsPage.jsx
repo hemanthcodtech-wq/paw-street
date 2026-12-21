@@ -7,7 +7,6 @@ export default function AdminPayoutsPage() {
   const [payouts, setPayouts] = useState([]);
   const [minAmount, setMinAmount] = useState(100);
   const [deliveryMinAmount, setDeliveryMinAmount] = useState(10);
-  const [maxAmount, setMaxAmount] = useState(50000);
   const [proofUrls, setProofUrls] = useState({});
   const [adminNotes, setAdminNotes] = useState({});
   const [uploadingId, setUploadingId] = useState(null);
@@ -28,7 +27,6 @@ export default function AdminPayoutsPage() {
         if (data.limits) {
           setMinAmount(data.limits.minAmount ?? 100);
           setDeliveryMinAmount(data.limits.deliveryMinAmount ?? 10);
-          setMaxAmount(data.limits.maxAmount ?? 50000);
         }
       }
     } finally {
@@ -47,8 +45,7 @@ export default function AdminPayoutsPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
       body: JSON.stringify({
         minAmount: Number(minAmount),
-        deliveryMinAmount: Number(deliveryMinAmount),
-        maxAmount: Number(maxAmount)
+        deliveryMinAmount: Number(deliveryMinAmount)
       })
     });
     const data = await res.json();
@@ -153,10 +150,6 @@ export default function AdminPayoutsPage() {
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">Captain Min Withdraw (₹)</label>
           <input type="number" value={deliveryMinAmount} onChange={(e) => setDeliveryMinAmount(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm w-36" />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Max Withdraw (₹)</label>
-          <input type="number" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm w-40" />
         </div>
         <button type="submit" className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5">
           <Save className="w-3.5 h-3.5" /> Update Limits
