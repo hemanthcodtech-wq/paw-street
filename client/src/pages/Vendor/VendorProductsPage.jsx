@@ -166,7 +166,16 @@ function ImageUploadField({ value, onChange, folder = 'pawnear/products', label 
               </button>
             </div>
 
-            {(!petSubStatus?.plans || petSubStatus.plans.length === 0) ? (
+            {petSubStatus?.hasActiveSubscription ? (
+              <div className="p-5 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-1.5">
+                <p className="text-sm font-black text-emerald-900">
+                  Plan Active: {petSubStatus.subscription?.planName}
+                </p>
+                <p className="text-xs font-semibold text-emerald-700">
+                  Valid till {new Date(petSubStatus.subscription?.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} ({petSubStatus.daysRemaining || 0}d left). You can subscribe to a new plan once your current subscription expires.
+                </p>
+              </div>
+            ) : (!petSubStatus?.plans || petSubStatus.plans.length === 0) ? (
               <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-200 text-xs font-bold text-slate-600">
                 No subscription plans are configured by Admin yet. Please ask Admin to create plans under Admin Panel → Subscriptions.
               </div>
@@ -3344,7 +3353,16 @@ export default function VendorProductsPage() {
               </button>
             </div>
 
-            {(!petSubStatus?.plans || petSubStatus.plans.length === 0) ? (
+            {petSubStatus?.hasActiveSubscription ? (
+              <div className="p-5 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-1.5">
+                <p className="text-sm font-black text-emerald-900">
+                  Plan Active: {petSubStatus.subscription?.planName}
+                </p>
+                <p className="text-xs font-semibold text-emerald-700">
+                  Valid till {new Date(petSubStatus.subscription?.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} ({petSubStatus.daysRemaining || 0}d left). You can subscribe to a new plan once your current subscription expires.
+                </p>
+              </div>
+            ) : (!petSubStatus?.plans || petSubStatus.plans.length === 0) ? (
               <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-200 text-xs font-bold text-slate-600">
                 No subscription plans are configured by Admin yet. Please ask Admin to create plans under Admin Panel → Subscriptions.
               </div>

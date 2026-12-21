@@ -177,12 +177,12 @@ export default function PetSaleSubscriptionScreen({ navigation, route }) {
                   ? `Valid for ${valNum} ${valNum === 1 ? 'Day' : 'Days'}`
                   : `Valid for ${valNum} ${valNum === 1 ? 'Month' : 'Months'} (${valNum * 30} Days)`;
               const priceNum = Number(pl.price) || 0;
-              const btnText =
-                priceNum <= 0
+              const isLockedByActive = Boolean(activeSub);
+              const btnText = isLockedByActive
+                ? 'Active Plan Running'
+                : priceNum <= 0
                   ? 'Activate Free Plan'
-                  : activeSub
-                    ? `Extend Plan · ₹${priceNum}`
-                    : `Subscribe & Pay ₹${priceNum}`;
+                  : `Subscribe & Pay ₹${priceNum}`;
 
               return (
                 <View key={pl._id} style={styles.planCard}>
@@ -215,8 +215,8 @@ export default function PetSaleSubscriptionScreen({ navigation, route }) {
                   )}
 
                   <TouchableOpacity
-                    style={[styles.payBtn, Boolean(payingPlanId) && styles.payBtnDisabled]}
-                    disabled={Boolean(payingPlanId)}
+                    style={[styles.payBtn, (Boolean(payingPlanId) || isLockedByActive) && styles.payBtnDisabled]}
+                    disabled={Boolean(payingPlanId) || isLockedByActive}
                     onPress={() => handleSubscribe(pl)}
                     activeOpacity={0.85}
                   >

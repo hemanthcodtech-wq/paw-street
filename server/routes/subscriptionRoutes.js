@@ -133,6 +133,18 @@ router.post('/create-order', protect, authorizeRoles('vendor', 'admin'), async (
     if (!vendor) {
       return res.status(404).json({ success: false, message: 'Vendor store profile not found.' });
     }
+    const existingActive = await getActivePetSaleSubscription(vendor._id);
+    if (existingActive) {
+      const validTill = new Date(existingActive.endDate).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+      return res.status(409).json({
+        success: false,
+        message: `You already have an active plan (${existingActive.planName}) valid until ${validTill}. A new subscription can only be purchased after expiry.`
+      });
+    }
     if (!isMongoObjectId(planId)) {
       return res.status(400).json({ success: false, message: 'Please select a valid subscription plan.' });
     }
@@ -263,11 +275,16 @@ router.post('/verify-and-activate', protect, authorizeRoles('vendor', 'admin'), 
       return res.status(400).json({ success: false, message: 'Calculated subscription end date is in the past.' });
     }
 
-    // Retire previous active pet_sale subscriptions cleanly
-    await VendorSubscription.updateMany(
-      { vendor: vendor._id, subscriptionType: 'pet_sale', status: 'active' },
-      { $set: { status: 'expired' } }
-    );
+    // Only expire records whose endDate actually passed; single active plan rule
+    await syncExpiredPetSaleSubscriptions(vendor._id);
+    const existingActive = await getActivePetSaleSubscription(vendor._id);
+    if (existingActive) {
+      return res.status(200).json({
+        success: true,
+        message: `Your subscription "${existingActive.planName}" is already active.`,
+        subscription: existingActive
+      });
+    }
 
     const subscription = await VendorSubscription.create({
       vendor: vendor._id,
@@ -564,9 +581,10 @@ router.post('/admin/assign', protect, authorizeRoles('admin'), async (req, res) 
     const resolvedVal = Math.max(1, Math.floor(Number(durationValue || plan?.durationValue) || 1));
     const end = calculateSubscriptionEndDate(start, resolvedVal, resolvedUnit, endDate || null);
 
+    await syncExpiredPetSaleSubscriptions(vendor._id);
     await VendorSubscription.updateMany(
-      { vendor: vendor._id, subscriptionType: 'pet_sale', status: 'active' },
-      { $set: { status: 'expired' } }
+      { vendor: vendor._id, subscriptionType: 'pet_sale', status: 'active', endDate: { $gt: new Date() } },
+      { $set: { status: 'cancelled' } }
     );
 
     const now = new Date();
