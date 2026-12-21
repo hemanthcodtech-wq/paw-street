@@ -689,7 +689,7 @@ export default function VendorProductsPage() {
       occupied: { nonAc: 0, ac: 0 },
       slots: []
     },
-    serviceLocation: { address: '', city: '', lat: null, lng: null, mapLink: '' }
+    serviceLocation: { address: '', city: '', lat: null, lng: null, mapLink: '', storeImage: '' }
   });
   const [vetSlotFrom, setVetSlotFrom] = useState('');
   const [vetSlotTo, setVetSlotTo] = useState('');
@@ -1104,7 +1104,7 @@ export default function VendorProductsPage() {
         occupied: { nonAc: 0, ac: 0 },
         slots: []
       },
-      serviceLocation: { address: '', city: '', lat: null, lng: null, mapLink: '' }
+      serviceLocation: { address: '', city: '', lat: null, lng: null, mapLink: '', storeImage: '' }
     });
     setShowAddServiceModal(true);
   };
@@ -1176,7 +1176,8 @@ export default function VendorProductsPage() {
         city: srv.serviceLocation?.city || '',
         lat: srv.serviceLocation?.lat ?? null,
         lng: srv.serviceLocation?.lng ?? null,
-        mapLink: srv.serviceLocation?.mapLink || ''
+        mapLink: srv.serviceLocation?.mapLink || '',
+        storeImage: srv.serviceLocation?.storeImage || ''
       }
     });
     setShowAddServiceModal(true);
@@ -3398,6 +3399,23 @@ export default function VendorProductsPage() {
                         Pinned GPS: {Number(serviceFormData.serviceLocation.lat).toFixed(5)}, {Number(serviceFormData.serviceLocation.lng).toFixed(5)}
                       </p>
                     )}
+                    <div className="pt-1">
+                      <ImageUploadField
+                        label={
+                          /vet|clinic|vaccin/i.test(String(serviceFormData.category || ''))
+                            ? 'Clinic Photo (Optional)'
+                            : /groom|spa/i.test(String(serviceFormData.category || ''))
+                              ? 'Salon / Store Photo (Optional)'
+                              : 'Hostel Photo (Optional)'
+                        }
+                        folder="pawnear/stores"
+                        value={serviceFormData.serviceLocation?.storeImage || ''}
+                        onChange={(url) => setServiceFormData((p) => ({
+                          ...p,
+                          serviceLocation: { ...p.serviceLocation, storeImage: url }
+                        }))}
+                      />
+                    </div>
                   </div>
                 )}
 

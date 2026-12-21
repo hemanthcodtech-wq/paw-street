@@ -198,7 +198,8 @@ const productSchema = new mongoose.Schema({
     city: { type: String, default: '' },
     lat: { type: Number, default: null },
     lng: { type: Number, default: null },
-    mapLink: { type: String, default: '' }
+    mapLink: { type: String, default: '' },
+    storeImage: { type: String, default: '' }
   },
   rejectionReason: {
     type: String,

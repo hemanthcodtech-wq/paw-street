@@ -457,6 +457,9 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [serviceMapsLink, setServiceMapsLink] = useState(
     editingProduct?.serviceLocation?.mapLink || ''
   );
+  const [serviceStoreImage, setServiceStoreImage] = useState(
+    editingProduct?.serviceLocation?.storeImage || ''
+  );
   const [locatingGps, setLocatingGps] = useState(false);
 
   const handleLocateServiceGPS = async () => {
@@ -554,6 +557,41 @@ export default function VendorAddProductScreen({ navigation, route }) {
       const data = await res.json();
       const cloudUrl = data?.url || data?.imageUrl || data?.secure_url;
       if (cloudUrl) setImage(cloudUrl);
+    } catch (_) {}
+  };
+
+  const handlePickStoreImage = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission Needed', 'Please allow photo library access to upload a store/salon image.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [16, 10],
+      quality: 0.5,
+      base64: true,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    const fallbackDataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+    setServiceStoreImage(fallbackDataUri);
+
+    try {
+      const formData = new FormData();
+      formData.append('image', {
+        uri: asset.uri,
+        type: asset.mimeType || 'image/jpeg',
+        name: `store_${Date.now()}.jpg`,
+      });
+      const res = await fetch('https://pawsnear.com/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      const cloudUrl = data?.url || data?.imageUrl || data?.secure_url;
+      if (cloudUrl) setServiceStoreImage(cloudUrl);
     } catch (_) {}
   };
 
@@ -777,6 +815,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 lat: serviceLocLat !== null && serviceLocLat !== '' ? Number(serviceLocLat) : null,
                 lng: serviceLocLng !== null && serviceLocLng !== '' ? Number(serviceLocLng) : null,
                 mapLink: serviceMapsLink.trim(),
+                storeImage: serviceStoreImage || '',
               },
             }
           : {}),
@@ -1813,6 +1852,37 @@ export default function VendorAddProductScreen({ navigation, route }) {
                       </View>
                     )}
                   </View>
+
+                  <Text style={[styles.label, { marginTop: 10, fontSize: 11.5 }]}>
+                    {isVetService
+                      ? 'Clinic Photo (Optional)'
+                      : isGroomingService
+                        ? 'Salon / Store Photo (Optional)'
+                        : 'Hostel Photo (Optional)'}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.uploadBox, { height: serviceStoreImage ? 150 : 96, marginTop: 4, backgroundColor: '#FFFFFF', borderColor: '#86EFAC' }]}
+                    onPress={handlePickStoreImage}
+                  >
+                    {serviceStoreImage ? (
+                      <Image source={{ uri: serviceStoreImage }} style={{ width: '100%', height: '100%', borderRadius: 12 }} resizeMode="cover" />
+                    ) : (
+                      <View style={{ alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                        <Ionicons name="storefront-outline" size={24} color="#15803D" />
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#166534' }}>
+                          Tap to upload storefront / salon photo
+                        </Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                  {!!serviceStoreImage && (
+                    <TouchableOpacity
+                      onPress={() => setServiceStoreImage('')}
+                      style={{ alignSelf: 'flex-end', marginTop: 4 }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Remove Photo</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               )}
             </>
