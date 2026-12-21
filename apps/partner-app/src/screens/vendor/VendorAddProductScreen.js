@@ -97,6 +97,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
     Array.isArray(editingProduct?.suitableBreeds) ? editingProduct.suitableBreeds : []
   );
   const [adminBreeds, setAdminBreeds] = useState([]);
+  const [adminPetTypes, setAdminPetTypes] = useState([]);
   const [adminSubCategoriesMap, setAdminSubCategoriesMap] = useState({});
   const isPetSaleSelected =
     mode === 'pets' ||
@@ -125,6 +126,25 @@ export default function VendorAddProductScreen({ navigation, route }) {
               if (!editingProduct?.category && paramMode !== 'pets') {
                 setCategory((prev) =>
                   filtered.some((c) => c.toLowerCase() === String(prev || '').toLowerCase()) ? prev : filtered[0]
+                );
+              }
+            }
+          }
+          if (Array.isArray(res?.petCategories) && res.petCategories.length > 0) {
+            const seen = new Set();
+            const petNames = [];
+            res.petCategories.forEach((p) => {
+              const label = String(p?.name || p?.label || (typeof p === 'string' ? p : '')).trim();
+              const lower = label.toLowerCase();
+              if (!label || lower === 'all' || lower === 'all pets' || seen.has(lower)) return;
+              seen.add(lower);
+              petNames.push(label);
+            });
+            if (petNames.length > 0) {
+              setAdminPetTypes(petNames);
+              if (!editingProduct?.petType) {
+                setPetType((prev) =>
+                  petNames.some((n) => n.toLowerCase() === String(prev || '').toLowerCase()) ? prev : petNames[0]
                 );
               }
             }
@@ -2413,7 +2433,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
             <Text style={styles.modalTitle}>
               {mode === 'services' ? 'Select Supported Pet Type' : 'Select Pet Type'}
             </Text>
-            {(mode === 'services' ? SERVICE_PET_TYPES : PET_TYPES).map((item) => (
+            {(mode === 'services' ? SERVICE_PET_TYPES : adminPetTypes).map((item) => (
               <TouchableOpacity
                 key={item}
                 style={styles.modalOption}

@@ -322,6 +322,7 @@ export default function VendorProductsPage() {
   const [editingService, setEditingService] = useState(null);
   const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']);
   const [adminBreeds, setAdminBreeds] = useState([]);
+  const [adminPetTypes, setAdminPetTypes] = useState([]);
   const [adminSubCategoriesMap, setAdminSubCategoriesMap] = useState({});
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [productPricingMode, setProductPricingMode] = useState(null); // null | 'manual' | 'sizes'
@@ -595,6 +596,18 @@ export default function VendorProductsPage() {
               clean.push('Accessories');
             }
             if (clean.length > 0) setAdminCategories(clean);
+          }
+          if (Array.isArray(res?.petCategories) && res.petCategories.length > 0) {
+            const seen = new Set();
+            const petNames = [];
+            res.petCategories.forEach((p) => {
+              const label = String(p?.name || p?.label || (typeof p === 'string' ? p : '')).trim();
+              const lower = label.toLowerCase();
+              if (!label || lower === 'all' || lower === 'all pets' || seen.has(lower)) return;
+              seen.add(lower);
+              petNames.push(label);
+            });
+            if (petNames.length > 0) setAdminPetTypes(petNames);
           }
           if (Array.isArray(res?.shopByBreeds)) {
             setAdminBreeds(res.shopByBreeds.filter((b) => b && b.isActive !== false));
@@ -2337,10 +2350,16 @@ export default function VendorProductsPage() {
                         onChange={(e) => setProductFormData({ ...productFormData, petType: e.target.value })}
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
                       >
-                        <option value="Dog">Dog</option>
-                        <option value="Cat">Cat</option>
-                        <option value="Puppy">Puppy / Kitten</option>
-                        <option value="All">All Pets</option>
+                        {adminPetTypes.length > 0 ? (
+                          adminPetTypes.map((pt) => (
+                            <option key={pt} value={pt}>{pt}</option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="Dogs">Dogs</option>
+                            <option value="Cats">Cats</option>
+                          </>
+                        )}
                       </select>
                     </div>
                   </div>
