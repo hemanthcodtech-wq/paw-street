@@ -549,7 +549,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
               <View style={[styles.section, { marginTop: 14 }]}>
                 <Text style={styles.sectionTitle}>Select Breed / Size Packages (Multi-Select)</Text>
                 <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: -6, marginBottom: 10 }}>
-                  Select one or more breed sizes based on how many pets need grooming.
+                  Select one or more breed sizes needed for grooming.
                 </Text>
                 <View style={{ gap: 8 }}>
                   {serviceVariants.map((v, idx) => {
@@ -587,26 +587,6 @@ export default function ServiceDetailScreen({ navigation, route }) {
                             </Text>
                           </View>
                         </View>
-
-                        {isSel && (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                            <TouchableOpacity
-                              onPress={() => adjustVariantQty(idx, -1)}
-                              style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center' }}
-                            >
-                              <Text style={{ fontSize: 16, fontWeight: '900', color: '#92400E' }}>-</Text>
-                            </TouchableOpacity>
-                            <Text style={{ fontSize: 13.5, fontWeight: '900', color: '#0F172A', minWidth: 18, textAlign: 'center' }}>
-                              {qty}
-                            </Text>
-                            <TouchableOpacity
-                              onPress={() => adjustVariantQty(idx, 1)}
-                              style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#F59E0B', alignItems: 'center', justifyContent: 'center' }}
-                            >
-                              <Text style={{ fontSize: 16, fontWeight: '900', color: '#FFFFFF' }}>+</Text>
-                            </TouchableOpacity>
-                          </View>
-                        )}
                       </TouchableOpacity>
                     );
                   })}
