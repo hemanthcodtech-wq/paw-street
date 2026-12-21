@@ -127,6 +127,10 @@ const platformCmsSchema = new mongoose.Schema({
     type: [String],
     default: undefined
   },
+  homeProductCategories: {
+    type: [String],
+    default: undefined
+  },
   appBanners: {
     type: mongoose.Schema.Types.Mixed,
     default: undefined

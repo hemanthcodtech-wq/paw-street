@@ -7,6 +7,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 export default function AdminCategoriesPage() {
   const [petCategories, setPetCategories] = useState([]);
   const [productCategories, setProductCategories] = useState([]);
+  const [homeProductCategories, setHomeProductCategories] = useState([]);
   const [banners, setBanners] = useState([]);
   const [newPetName, setNewPetName] = useState('');
   const [newProdCat, setNewProdCat] = useState('');
@@ -34,6 +35,7 @@ export default function AdminCategoriesPage() {
           setPetCategories(d.petCategories || []);
           const pCats = d.productCategories || [];
           setProductCategories(pCats);
+          setHomeProductCategories(Array.isArray(d.homeProductCategories) ? d.homeProductCategories : []);
           const firstNonAll = pCats.find((c) => String(c || '').toLowerCase() !== 'all' && !String(c || '').toLowerCase().includes('pets for sale'));
           if (firstNonAll) setSelectedParentCat(firstNonAll);
           setBanners(d.banners || []);
@@ -51,13 +53,14 @@ export default function AdminCategoriesPage() {
       .catch(() => {});
   }, []);
 
-  const saveAll = async (nextPets, nextProds, nextBanners) => {
+  const saveAll = async (nextPets, nextProds, nextBanners, nextHomeCats) => {
     const res = await fetch(`${API_BASE_URL}/platform/app-categories`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
       body: JSON.stringify({
         petCategories: nextPets ?? petCategories,
         productCategories: nextProds ?? productCategories,
+        homeProductCategories: nextHomeCats ?? homeProductCategories,
         banners: nextBanners ?? banners
       })
     });
@@ -65,6 +68,7 @@ export default function AdminCategoriesPage() {
     if (data.success) {
       setPetCategories(data.petCategories);
       setProductCategories(data.productCategories);
+      setHomeProductCategories(Array.isArray(data.homeProductCategories) ? data.homeProductCategories : []);
       setBanners(data.banners);
     } else {
       alert(data?.message || 'Could not save categories and banners.');
@@ -126,22 +130,63 @@ export default function AdminCategoriesPage() {
 
       {/* Product / Food Categories */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-3">
-        <h2 className="font-bold text-slate-900 text-sm">Food & Product Categories</h2>
+        <div>
+          <h2 className="font-bold text-slate-900 text-sm">Food & Product Categories</h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Check <strong>Show on Home Page</strong> only for the categories you want displayed as sections on the User App Home page.
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2">
-          {productCategories.map((cat) => (
-            <span key={cat} className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold flex items-center gap-2">
-              {cat}
-              <button
-                onClick={() => {
-                  const next = productCategories.filter(x => x !== cat);
-                  saveAll(null, next, null);
-                }}
-                className="text-red-500 hover:text-red-700"
+          {productCategories.map((cat) => {
+            const lower = String(cat || '').trim().toLowerCase();
+            const isSystem = lower === 'all' || lower.includes('pets for sale') || lower.includes('pet-sale');
+            const isShownOnHome = homeProductCategories.some(
+              (h) => String(h || '').trim().toLowerCase() === lower
+            );
+            return (
+              <div
+                key={cat}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-2.5 ${
+                  isShownOnHome && !isSystem
+                    ? 'bg-amber-50 border-amber-300 text-slate-900'
+                    : 'bg-slate-100 border-slate-200 text-slate-700'
+                }`}
               >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </span>
-          ))}
+                <span>{cat}</span>
+                {!isSystem && (
+                  <label className="flex items-center gap-1 cursor-pointer text-[11px] font-semibold text-slate-600 select-none border-l border-slate-300 pl-2">
+                    <input
+                      type="checkbox"
+                      checked={isShownOnHome}
+                      onChange={() => {
+                        const nextHome = isShownOnHome
+                          ? homeProductCategories.filter(
+                              (h) => String(h || '').trim().toLowerCase() !== lower
+                            )
+                          : [...homeProductCategories, cat];
+                        saveAll(null, null, null, nextHome);
+                      }}
+                      className="w-3.5 h-3.5 accent-amber-500 rounded cursor-pointer"
+                    />
+                    Show on Home
+                  </label>
+                )}
+                <button
+                  onClick={() => {
+                    const nextProds = productCategories.filter(x => x !== cat);
+                    const nextHome = homeProductCategories.filter(
+                      (h) => String(h || '').trim().toLowerCase() !== lower
+                    );
+                    saveAll(null, nextProds, null, nextHome);
+                  }}
+                  className="text-red-500 hover:text-red-700"
+                  title={`Delete ${cat}`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
         </div>
         <div className="flex gap-2">
           <input
@@ -153,10 +198,15 @@ export default function AdminCategoriesPage() {
           />
           <button
             onClick={() => {
-              if (!newProdCat.trim()) return;
-              const next = [...productCategories, newProdCat.trim()];
+              const clean = newProdCat.trim();
+              if (!clean) return;
+              if (productCategories.some((c) => String(c || '').trim().toLowerCase() === clean.toLowerCase())) {
+                setNewProdCat('');
+                return;
+              }
+              const next = [...productCategories, clean];
               setNewProdCat('');
-              saveAll(null, next, null);
+              saveAll(null, next, null, homeProductCategories);
             }}
             className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl flex items-center gap-1"
           >

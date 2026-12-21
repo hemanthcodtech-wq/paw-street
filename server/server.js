@@ -157,10 +157,21 @@ app.get('/api/platform/app-categories', async (req, res) => {
       cms?.productSubCategories && typeof cms.productSubCategories === 'object'
         ? cms.productSubCategories
         : {};
+    const resolvedProductCategories =
+      (Array.isArray(cms?.appProductCategories) && cms.appProductCategories.length > 0)
+        ? cms.appProductCategories
+        : appCategories.productCategories;
+    const resolvedHomeProductCategories = Array.isArray(cms?.homeProductCategories)
+      ? cms.homeProductCategories
+      : resolvedProductCategories.filter((c) => {
+          const lower = String(c || '').trim().toLowerCase();
+          return lower && lower !== 'all' && !lower.includes('pets for sale') && !lower.includes('pet-sale');
+        });
     res.json({
       success: true,
       petCategories: (Array.isArray(cms?.appPetCategories) && cms.appPetCategories.length > 0) ? cms.appPetCategories : appCategories.petCategories,
-      productCategories: (Array.isArray(cms?.appProductCategories) && cms.appProductCategories.length > 0) ? cms.appProductCategories : appCategories.productCategories,
+      productCategories: resolvedProductCategories,
+      homeProductCategories: resolvedHomeProductCategories,
       banners: Array.isArray(cms?.appBanners) ? cms.appBanners : appCategories.banners,
       shopByBreeds,
       productSubCategories
@@ -172,7 +183,7 @@ app.get('/api/platform/app-categories', async (req, res) => {
 
 app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async (req, res) => {
   try {
-    const { petCategories, productCategories, banners, shopByBreeds, productSubCategories } = req.body;
+    const { petCategories, productCategories, homeProductCategories, banners, shopByBreeds, productSubCategories } = req.body;
     if (Array.isArray(petCategories)) appCategories.petCategories = petCategories;
     if (Array.isArray(productCategories)) appCategories.productCategories = productCategories;
     if (Array.isArray(banners)) appCategories.banners = banners;
@@ -188,6 +199,10 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async 
       cms.appProductCategories = productCategories;
       cms.markModified('appProductCategories');
     }
+    if (Array.isArray(homeProductCategories)) {
+      cms.homeProductCategories = homeProductCategories;
+      cms.markModified('homeProductCategories');
+    }
     if (Array.isArray(banners)) {
       cms.appBanners = banners;
       cms.markModified('appBanners');
@@ -202,10 +217,19 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async 
     }
     await cms.save();
 
+    const savedProdCats = cms.appProductCategories || appCategories.productCategories;
+    const savedHomeCats = Array.isArray(cms.homeProductCategories)
+      ? cms.homeProductCategories
+      : savedProdCats.filter((c) => {
+          const lower = String(c || '').trim().toLowerCase();
+          return lower && lower !== 'all' && !lower.includes('pets for sale') && !lower.includes('pet-sale');
+        });
+
     res.json({
       success: true,
       petCategories: cms.appPetCategories || appCategories.petCategories,
-      productCategories: cms.appProductCategories || appCategories.productCategories,
+      productCategories: savedProdCats,
+      homeProductCategories: savedHomeCats,
       banners: Array.isArray(cms.appBanners) ? cms.appBanners : appCategories.banners,
       shopByBreeds: Array.isArray(cms.shopByBreeds) ? cms.shopByBreeds : [],
       productSubCategories: (cms.productSubCategories && typeof cms.productSubCategories === 'object') ? cms.productSubCategories : {}

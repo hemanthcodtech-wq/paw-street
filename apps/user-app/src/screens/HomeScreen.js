@@ -47,6 +47,9 @@ export default function HomeScreen({ navigation }) {
   const [productCategories, setProductCategories] = useState(
     () => warmHome?.productCategories || ['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']
   );
+  const [homeProductCategories, setHomeProductCategories] = useState(
+    () => (Array.isArray(warmHome?.homeProductCategories) ? warmHome.homeProductCategories : null)
+  );
   const [shopByBreeds, setShopByBreeds] = useState(() => warmHome?.shopByBreeds || []);
   const [subCategoriesMap, setSubCategoriesMap] = useState(() => warmHome?.subCategoriesMap || {});
   const [banners, setBanners] = useState(() => warmHome?.banners || []);
@@ -91,6 +94,10 @@ export default function HomeScreen({ navigation }) {
           const cleanProdCats = extractProductCategories(data.productCategories);
           setProductCategories(cleanProdCats);
           partial.productCategories = cleanProdCats;
+        }
+        if (Array.isArray(data.homeProductCategories)) {
+          setHomeProductCategories(data.homeProductCategories);
+          partial.homeProductCategories = data.homeProductCategories;
         }
         if (Array.isArray(data.banners)) {
           setBanners(data.banners);
@@ -151,6 +158,7 @@ export default function HomeScreen({ navigation }) {
         if (!h) return;
         if (Array.isArray(h.petCategories) && h.petCategories.length > 0) setPetCategories(h.petCategories);
         if (Array.isArray(h.productCategories) && h.productCategories.length > 0) setProductCategories(h.productCategories);
+        if (Array.isArray(h.homeProductCategories)) setHomeProductCategories(h.homeProductCategories);
         if (Array.isArray(h.banners)) setBanners(h.banners);
         if (Array.isArray(h.shopByBreeds)) setShopByBreeds(h.shopByBreeds);
         if (h.subCategoriesMap && typeof h.subCategoriesMap === 'object') setSubCategoriesMap(h.subCategoriesMap);
@@ -280,20 +288,30 @@ export default function HomeScreen({ navigation }) {
     selectedLocation
   ).slice(0, 6);
 
-  // Build ordered dynamic list of Admin categories + any extra category found in live vendor products
+  // Build ordered dynamic list ONLY from Admin-configured categories checked "Show on Home Page"
+  // (Never auto-create sections from arbitrary vendor product category strings)
   const dynamicCategories = (() => {
     const out = [];
     const seen = new Set();
-    const pushUnique = (raw) => {
+    const adminCatSet = new Set(
+      (Array.isArray(productCategories) ? productCategories : [])
+        .map((c) => String(c || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const source = Array.isArray(homeProductCategories)
+      ? homeProductCategories.filter((c) => {
+          const lower = String(c || '').trim().toLowerCase();
+          return lower && (adminCatSet.size === 0 || adminCatSet.has(lower));
+        })
+      : (Array.isArray(productCategories) ? productCategories : []);
+    source.forEach((raw) => {
       const clean = String(raw || '').trim();
       const lower = clean.toLowerCase();
       if (!clean || lower === 'all' || lower.includes('pets for sale') || lower.includes('pet-sale')) return;
       if (seen.has(lower)) return;
       seen.add(lower);
       out.push(clean);
-    };
-    (Array.isArray(productCategories) ? productCategories : []).forEach(pushUnique);
-    nonPetSaleProducts.forEach((p) => pushUnique(p.category));
+    });
     return out;
   })();
 
