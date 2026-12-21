@@ -426,13 +426,22 @@ export default function ActiveDeliveryScreen({ navigation }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.nameText}>{activeTask.customerName}</Text>
             <Text style={styles.addressText}>{activeTask.dropAddress}</Text>
+            {!!activeTask.customerPhone && (
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0F172A', marginTop: 4 }}>
+                📞 {activeTask.customerPhone}
+              </Text>
+            )}
           </View>
           {!!activeTask.customerPhone && (
             <TouchableOpacity
-              style={styles.callBtn}
-              onPress={() => Linking.openURL(`tel:${activeTask.customerPhone}`)}
+              style={[styles.callBtn, { width: 'auto', paddingHorizontal: 14, flexDirection: 'row', gap: 5 }]}
+              onPress={() => {
+                const clean = String(activeTask.customerPhone).replace(/[^+\d]/g, '');
+                if (clean) Linking.openURL(`tel:${clean}`).catch(() => {});
+              }}
             >
-              <Ionicons name="call" size={18} color={colors.white} />
+              <Ionicons name="call" size={16} color={colors.white} />
+              <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>Call</Text>
             </TouchableOpacity>
           )}
         </View>
