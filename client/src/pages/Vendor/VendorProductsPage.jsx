@@ -2167,7 +2167,7 @@ export default function VendorProductsPage() {
                     {adminBreeds.length > 0 && (
                       <div className="mt-3">
                         <label className="block font-bold text-slate-700 mb-1.5">
-                          Suitable Breeds <span className="text-slate-400 font-medium">(Optional — leave as All Breeds for normal products)</span>
+                          Suitable Breeds <span className="text-slate-400 font-medium">(Optional — leave as None if not needed)</span>
                         </label>
                         <div className="flex flex-wrap gap-1.5">
                           <button
@@ -2179,7 +2179,7 @@ export default function VendorProductsPage() {
                                 : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
                             }`}
                           >
-                            All Breeds
+                            None
                           </button>
                           {adminBreeds.map((b) => {
                             const bName = String(b.name || '').trim();

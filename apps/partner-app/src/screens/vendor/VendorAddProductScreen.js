@@ -1138,10 +1138,10 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 );
               })()}
 
-              {/* Optional Suitable Breeds Multi-Select (defaults to All Breeds) */}
+              {/* Optional Suitable Breeds Multi-Select (defaults to None) */}
               {adminBreeds.length > 0 && (
                 <View style={{ marginTop: 12 }}>
-                  <Text style={styles.label}>Suitable Breeds (Optional — leave empty for All Breeds)</Text>
+                  <Text style={styles.label}>Suitable Breeds (Optional — leave as None if not needed)</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
                     <TouchableOpacity
                       style={{
@@ -1155,7 +1155,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                       onPress={() => setSuitableBreeds([])}
                     >
                       <Text style={{ fontSize: 12, fontWeight: '800', color: suitableBreeds.length === 0 ? '#FFFFFF' : '#475569' }}>
-                        All Breeds
+                        None
                       </Text>
                     </TouchableOpacity>
                     {adminBreeds.map((b) => {
