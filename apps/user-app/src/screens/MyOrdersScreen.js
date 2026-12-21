@@ -148,18 +148,43 @@ export default function MyOrdersScreen({ navigation }) {
     const apptMode = String(ord?.appointment?.mode || '').toLowerCase();
     const apptCat = String(ord?.appointment?.serviceCategory || '').toLowerCase();
     const firstSvcMode = String(ord?.items?.[0]?.serviceMode || '').toLowerCase();
+    const isAtHomeService =
+      apptMode === 'home_service' || firstSvcMode.includes('at-home') || firstSvcMode.includes('home service');
+    const isGrooming = apptCat.includes('groom') || apptCat.includes('spa') || /groom|spa/i.test(String(ord?.items?.[0]?.name || ''));
     const isClinicVisit =
-      apptMode === 'vet_consultation' ||
-      apptMode === 'clinic_visit' ||
-      apptMode === 'pet_boarding' ||
-      firstSvcMode.includes('clinic') ||
-      (apptCat.includes('vet') && apptMode !== 'home_service' && !firstSvcMode.includes('at-home'));
+      !isAtHomeService &&
+      (apptMode === 'vet_consultation' ||
+        apptMode === 'clinic_visit' ||
+        apptMode === 'pet_boarding' ||
+        firstSvcMode.includes('clinic') ||
+        firstSvcMode.includes('salon') ||
+        apptCat.includes('vet') ||
+        isGrooming);
 
-    if (!isClinicVisit) return null;
+    if (!isClinicVisit && !isAtHomeService) return null;
 
     const sLoc = ord?.appointment?.serviceLocation;
     const storeLoc = ord?.store;
     const shipLoc = ord?.shippingAddress;
+
+    if (isAtHomeService) {
+      const lat = Number(shipLoc?.lat);
+      const lng = Number(shipLoc?.lng);
+      const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+      const address = [shipLoc?.street, shipLoc?.city, shipLoc?.pincode].filter(Boolean).join(', ');
+      const mapLink = hasCoords
+        ? `https://www.google.com/maps?q=${lat},${lng}`
+        : address
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+          : '';
+      if (!mapLink && !address) return null;
+      return {
+        label: isGrooming ? 'At-Home Grooming Address' : 'At-Home Service Address',
+        address: address || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        mapLink,
+      };
+    }
+
     const lat = Number(sLoc?.lat ?? storeLoc?.lat ?? shipLoc?.lat);
     const lng = Number(sLoc?.lng ?? storeLoc?.lng ?? shipLoc?.lng);
     const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
@@ -182,7 +207,9 @@ export default function MyOrdersScreen({ navigation }) {
     const label =
       apptMode === 'pet_boarding'
         ? 'Hostel Drop-off Location'
-        : 'Veterinary Clinic Location';
+        : isGrooming
+          ? 'Grooming Salon Location'
+          : 'Veterinary Clinic Location';
 
     return {
       label,

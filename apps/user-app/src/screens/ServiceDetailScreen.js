@@ -83,6 +83,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
 
   const isVetService = /vet|clinic|vaccin/i.test(String(service.category || service.title || ''));
   const isBoardingService = /board|hostel|daycare/i.test(String(service.category || service.title || ''));
+  const isGroomingService = /groom|spa/i.test(String(service.category || service.title || ''));
   const dateOptions = useMemo(() => buildDateOptions(), []);
 
   const vetSlotsList = useMemo(() => {
@@ -298,9 +299,9 @@ export default function ServiceDetailScreen({ navigation, route }) {
 
   const channelLabel =
     service.deliveryChannel === 'clinic'
-      ? 'In-Clinic Visit'
+      ? (isGroomingService ? 'At Salon / Store Visit' : 'In-Clinic Visit')
       : service.deliveryChannel === 'both'
-        ? 'At-Home Doorstep & In-Clinic Visit'
+        ? (isGroomingService ? 'At-Home Doorstep & At Salon / Store' : 'At-Home Doorstep & In-Clinic Visit')
         : 'At-Home Doorstep Service';
 
   const isServicePaused =
@@ -618,8 +619,17 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 <Text style={styles.sectionTitle}>Choose Service Mode</Text>
                 <View style={styles.chipRow}>
                   {[
-                    { id: 'home', label: '🏡 At-Home Doorstep' },
-                    { id: 'clinic', label: '🏥 In-Clinic Visit' },
+                    {
+                      id: 'home',
+                      label:
+                        Number(service.visitingFee || 0) > 0
+                          ? `🏡 At-Home (+₹${Number(service.visitingFee)})`
+                          : '🏡 At-Home Doorstep',
+                    },
+                    {
+                      id: 'clinic',
+                      label: isGroomingService ? '🏪 At Salon / Store' : '🏥 In-Clinic Visit',
+                    },
                   ].map((opt) => (
                     <TouchableOpacity
                       key={opt.id}
@@ -698,13 +708,19 @@ export default function ServiceDetailScreen({ navigation, route }) {
               </View>
             )}
 
-            {/* Dedicated Clinic / Boarding Location Card */}
-            {(isVetService || isBoardingService) && resolvedLocation && (
+            {/* Dedicated Clinic / Boarding / Grooming Salon Location Card */}
+            {(isVetService || isBoardingService || isGroomingService) &&
+              resolvedLocation &&
+              !(isGroomingService && (service.deliveryChannel === 'home' || (service.deliveryChannel === 'both' && chosenChannel === 'home'))) && (
               <View style={[styles.infoCard, { paddingVertical: 12 }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.infoLabel}>
-                      {isBoardingService ? '📍 Pet Boarding Hostel Location (Drop-Off)' : '📍 Veterinary Clinic Location'}
+                      {isBoardingService
+                        ? '📍 Pet Boarding Hostel Location (Drop-Off)'
+                        : isGroomingService
+                          ? '📍 Grooming Salon / Store Location'
+                          : '📍 Veterinary Clinic Location'}
                     </Text>
                     <Text style={[styles.infoValue, { fontSize: 13 }]}>
                       {[resolvedLocation.address, resolvedLocation.city].filter(Boolean).join(', ')}
@@ -714,7 +730,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
                     onPress={openGoogleMaps}
                     style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 }}
                   >
-                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#15803D' }}>Open Map</Text>
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#15803D' }}>View Map</Text>
                   </TouchableOpacity>
                 </View>
               </View>

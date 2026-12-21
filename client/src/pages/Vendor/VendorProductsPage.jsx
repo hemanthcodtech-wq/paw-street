@@ -3292,13 +3292,17 @@ export default function VendorProductsPage() {
                   </>
                 )}
 
-                {/vet|clinic|vaccin|board|hostel|daycare/i.test(String(serviceFormData.category || '')) && (
+                {/vet|clinic|vaccin|board|hostel|daycare|groom|spa/i.test(String(serviceFormData.category || '')) && (
                   <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <p className="font-bold text-emerald-950 text-xs flex items-center gap-1.5">
                           <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                          {/vet|clinic|vaccin/i.test(String(serviceFormData.category || '')) ? 'Clinic Location (Can differ from Store)' : 'Boarding Hostel Location (Can differ from Store)'}
+                          {/vet|clinic|vaccin/i.test(String(serviceFormData.category || ''))
+                            ? 'Clinic Location (Can differ from Store)'
+                            : /groom|spa/i.test(String(serviceFormData.category || ''))
+                              ? 'Grooming Salon / Store Location (Can differ from Store)'
+                              : 'Boarding Hostel Location (Can differ from Store)'}
                         </p>
                       </div>
                       <button

@@ -364,7 +364,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const isVetService = mode === 'services' && /vet|clinic|vaccin/i.test(String(serviceCategory || ''));
   const isBoardingService = mode === 'services' && /board|hostel|daycare/i.test(String(serviceCategory || ''));
   const isGroomingService = mode === 'services' && /groom|spa/i.test(String(serviceCategory || ''));
-  const needsServiceLocation = isVetService || isBoardingService;
+  const needsServiceLocation = isVetService || isBoardingService || isGroomingService;
   const [groomingVariants, setGroomingVariants] = useState(() => {
     if (editingProduct && Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0) {
       return editingProduct.variants.map((v) => ({
@@ -1567,7 +1567,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     <>
                       {isChannelEligibleService && deliveryChannel !== 'clinic' && (
                         <>
-                          <Text style={styles.label}>Visiting Fee (₹)</Text>
+                          <Text style={styles.label}>At-Home Extra Fee / Visiting Fee (₹)</Text>
                           <TextInput
                             style={styles.input}
                             placeholder="99"
@@ -1689,7 +1689,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
                       </View>
                       {isChannelEligibleService && deliveryChannel !== 'clinic' && (
                         <View style={styles.col}>
-                          <Text style={styles.label}>Visiting Fee (₹)</Text>
+                          <Text style={styles.label}>At-Home Extra Fee / Visiting Fee (₹)</Text>
                           <TextInput
                             style={styles.input}
                             placeholder="99"
@@ -1708,10 +1708,14 @@ export default function VendorAddProductScreen({ navigation, route }) {
               {needsServiceLocation && (
                 <View style={[styles.variantsSection, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}>
                   <Text style={styles.variantsTitle}>
-                    {isVetService ? '📍 Veterinary Clinic Location' : '📍 Pet Boarding Hostel Location'}
+                    {isVetService
+                      ? '📍 Veterinary Clinic Location'
+                      : isGroomingService
+                        ? '📍 Grooming Salon / Store Location'
+                        : '📍 Pet Boarding Hostel Location'}
                   </Text>
                   <Text style={styles.variantsSub}>
-                    Pin your exact {isVetService ? 'clinic' : 'hostel'} address using GPS or paste a Google Maps link (can differ from your Pet Store).
+                    Pin your exact {isVetService ? 'clinic' : isGroomingService ? 'grooming salon / store' : 'hostel'} address using GPS or paste a Google Maps link (can differ from your Pet Store).
                   </Text>
 
                   <TouchableOpacity

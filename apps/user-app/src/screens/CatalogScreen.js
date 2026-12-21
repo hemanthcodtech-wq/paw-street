@@ -64,7 +64,9 @@ export default function CatalogScreen({ navigation, route }) {
     return sb === 'price_asc' || sb === 'price_desc' ? sb : 'popular';
   }); // 'popular' | 'price_asc' | 'price_desc'
   const [sortModalVisible, setSortModalVisible] = useState(false);
-  const [nearbyOnly, setNearbyOnly] = useState(() => Boolean(route?.params?.nearbyOnly));
+  const [nearbyOnly, setNearbyOnly] = useState(() =>
+    route?.params?.nearbyOnly === undefined ? true : Boolean(route?.params?.nearbyOnly)
+  );
   const [searchQuery, setSearchQuery] = useState(() => String(route?.params?.searchQuery || ''));
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
   const [categories, setCategories] = useState(['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories']);
@@ -286,9 +288,9 @@ export default function CatalogScreen({ navigation, route }) {
     .sort((a, b) => {
       if (sortBy === 'price_asc') return Number(a.price || 0) - Number(b.price || 0);
       if (sortBy === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);
-      if (nearbyOnly && a._distanceKm !== b._distanceKm) {
-        return a._distanceKm - b._distanceKm;
-      }
+      const aDist = Number.isFinite(a._distanceKm) ? a._distanceKm : Number.POSITIVE_INFINITY;
+      const bDist = Number.isFinite(b._distanceKm) ? b._distanceKm : Number.POSITIVE_INFINITY;
+      if (aDist !== bDist) return aDist - bDist;
       return 0;
     });
 
@@ -521,7 +523,7 @@ export default function CatalogScreen({ navigation, route }) {
                     numberOfLines={1}
                     style={[styles.nearbyPillText, nearbyOnly && { color: '#0F172A' }]}
                   >
-                    Nearby
+                    {nearbyOnly ? 'Nearby' : 'All'}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -547,7 +549,7 @@ export default function CatalogScreen({ navigation, route }) {
                 </Text>
                 <Text style={styles.emptySub}>
                   {nearbyOnly
-                    ? 'Tap Nearby again to show listings from all stores.'
+                    ? 'Tap Nearby to switch to All listings sorted by distance.'
                     : shopTab === 'pets'
                     ? 'Switch pet type on the left or check back soon.'
                     : 'Try selecting another category on the left sidebar.'}
@@ -586,7 +588,7 @@ export default function CatalogScreen({ navigation, route }) {
                           <Text style={styles.cardOfferBadgeText}>{discountPct}% OFF</Text>
                         </View>
                       )}
-                      {nearbyOnly && Number.isFinite(item._distanceKm) && item._distanceKm < 200 && (
+                      {Number.isFinite(item._distanceKm) && item._distanceKm < 200 && (
                         <View style={styles.cardDistPill}>
                           <Text style={styles.cardDistText} numberOfLines={1}>
                             {formatDistanceLabel(item._distanceKm)}
