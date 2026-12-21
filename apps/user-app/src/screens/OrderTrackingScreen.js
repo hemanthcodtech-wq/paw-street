@@ -1044,13 +1044,22 @@ export default function OrderTrackingScreen({ route, navigation }) {
               <Text style={styles.riderSub}>
                 {isVanService ? 'Mobile Pet Van Captain' : vehicleInfo}
               </Text>
+              {riderPhone ? (
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A', marginTop: 2 }}>
+                  📞 {riderPhone}
+                </Text>
+              ) : null}
             </View>
             {riderPhone ? (
               <TouchableOpacity
-                style={styles.callBtn}
-                onPress={() => Linking.openURL(`tel:${riderPhone}`)}
+                style={[styles.callBtn, { width: 'auto', paddingHorizontal: 14, flexDirection: 'row', gap: 5 }]}
+                onPress={() => {
+                  const clean = String(riderPhone).replace(/[^+\d]/g, '');
+                  if (clean) Linking.openURL(`tel:${clean}`).catch(() => {});
+                }}
               >
-                <Ionicons name="call" size={18} color="#FFF" />
+                <Ionicons name="call" size={16} color="#FFF" />
+                <Text style={{ color: '#FFF', fontSize: 12.5, fontWeight: '800' }}>Call</Text>
               </TouchableOpacity>
             ) : null}
           </View>
