@@ -37,7 +37,20 @@ export default function WalletScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
 
   const [withdrawVisible, setWithdrawVisible] = useState(false);
+  const [userMinWithdraw, setUserMinWithdraw] = useState(10);
   const [amount, setAmount] = useState('');
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/payouts/limits`, { headers: { 'Cache-Control': 'no-cache' } })
+      .then((r) => r.json())
+      .then((d) => {
+        const minVal = d?.userLimits?.minAmount ?? d?.limits?.userMinAmount;
+        if (d?.success && Number.isFinite(Number(minVal))) {
+          setUserMinWithdraw(Number(minVal));
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [payoutMethod, setPayoutMethod] = useState('upi'); // 'upi' | 'bank' | 'qr'
   const [upiId, setUpiId] = useState('');
   const [qrImage, setQrImage] = useState('');
@@ -116,6 +129,10 @@ export default function WalletScreen({ navigation }) {
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) {
       Alert.alert('Invalid Amount', 'Please enter a valid amount to withdraw.');
+      return;
+    }
+    if (amt < userMinWithdraw) {
+      Alert.alert('Minimum Amount', `Minimum withdrawal amount is ₹${userMinWithdraw}.`);
       return;
     }
     if (amt > maxWithdrawable) {
@@ -319,10 +336,10 @@ export default function WalletScreen({ navigation }) {
             </View>
 
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 430 }}>
-              <Text style={styles.inputLabel}>Withdrawal Amount (₹)</Text>
+              <Text style={styles.inputLabel}>Withdrawal Amount (₹) • Min ₹{userMinWithdraw}</Text>
               <TextInput
                 style={styles.input}
-                placeholder={`Max ₹${maxWithdrawable}`}
+                placeholder={`Min ₹${userMinWithdraw} • Max ₹${maxWithdrawable}`}
                 placeholderTextColor="#64748B"
                 keyboardType="numeric"
                 value={amount}

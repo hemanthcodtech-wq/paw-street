@@ -147,6 +147,11 @@ const platformCmsSchema = new mongoose.Schema({
   productSubCategories: {
     type: mongoose.Schema.Types.Mixed,
     default: {}
+  },
+  withdrawLimits: {
+    minAmount: { type: Number, default: 100 },
+    deliveryMinAmount: { type: Number, default: 10 },
+    userMinAmount: { type: Number, default: 10 }
   }
 }, {
   timestamps: true

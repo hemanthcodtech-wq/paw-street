@@ -7,6 +7,7 @@ export default function AdminPayoutsPage() {
   const [payouts, setPayouts] = useState([]);
   const [minAmount, setMinAmount] = useState(100);
   const [deliveryMinAmount, setDeliveryMinAmount] = useState(10);
+  const [userMinAmount, setUserMinAmount] = useState(10);
   const [proofUrls, setProofUrls] = useState({});
   const [adminNotes, setAdminNotes] = useState({});
   const [uploadingId, setUploadingId] = useState(null);
@@ -27,6 +28,7 @@ export default function AdminPayoutsPage() {
         if (data.limits) {
           setMinAmount(data.limits.minAmount ?? 100);
           setDeliveryMinAmount(data.limits.deliveryMinAmount ?? 10);
+          setUserMinAmount(data.limits.userMinAmount ?? 10);
         }
       }
     } finally {
@@ -45,11 +47,21 @@ export default function AdminPayoutsPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
       body: JSON.stringify({
         minAmount: Number(minAmount),
-        deliveryMinAmount: Number(deliveryMinAmount)
+        deliveryMinAmount: Number(deliveryMinAmount),
+        userMinAmount: Number(userMinAmount)
       })
     });
     const data = await res.json();
-    if (data.success) alert('Withdrawal limits updated!');
+    if (data.success) {
+      if (data.limits) {
+        setMinAmount(data.limits.minAmount);
+        setDeliveryMinAmount(data.limits.deliveryMinAmount);
+        setUserMinAmount(data.limits.userMinAmount);
+      }
+      alert('Withdrawal limits saved permanently!');
+    } else {
+      alert(data?.message || 'Could not update withdrawal limits.');
+    }
   };
 
   const handleUploadProofImage = async (payoutId, file) => {
@@ -149,7 +161,11 @@ export default function AdminPayoutsPage() {
         </div>
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">Captain Min Withdraw (₹)</label>
-          <input type="number" value={deliveryMinAmount} onChange={(e) => setDeliveryMinAmount(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm w-36" />
+          <input type="number" min="1" value={deliveryMinAmount} onChange={(e) => setDeliveryMinAmount(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm w-36" />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">User Min Withdraw (₹)</label>
+          <input type="number" min="1" value={userMinAmount} onChange={(e) => setUserMinAmount(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm w-36" />
         </div>
         <button type="submit" className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5">
           <Save className="w-3.5 h-3.5" /> Update Limits

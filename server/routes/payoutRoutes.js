@@ -5,6 +5,7 @@ const Vendor = require('../models/Vendor');
 const DeliveryPartner = require('../models/DeliveryPartner');
 const WalletTransaction = require('../models/WalletTransaction');
 const Notification = require('../models/Notification');
+const PlatformCMS = require('../models/PlatformCMS');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const {
   computeVendorWalletData,
@@ -13,28 +14,52 @@ const {
 } = require('../utils/walletHelpers');
 const { dispatchNotification } = require('../utils/notify');
 
-// In-memory / configurable withdraw limits (persisted per server lifetime or env)
-let withdrawLimits = { minAmount: 100, maxAmount: 50000, deliveryMinAmount: 10 };
+const DEFAULT_WITHDRAW_LIMITS = { minAmount: 100, deliveryMinAmount: 10, userMinAmount: 10 };
+
+async function getPersistedWithdrawLimits() {
+  const cms = await PlatformCMS.findOne().select('withdrawLimits').lean().catch(() => null);
+  const stored = cms?.withdrawLimits || {};
+  return {
+    minAmount: stored.minAmount != null && Number.isFinite(Number(stored.minAmount)) ? Number(stored.minAmount) : DEFAULT_WITHDRAW_LIMITS.minAmount,
+    deliveryMinAmount: stored.deliveryMinAmount != null && Number.isFinite(Number(stored.deliveryMinAmount)) ? Number(stored.deliveryMinAmount) : DEFAULT_WITHDRAW_LIMITS.deliveryMinAmount,
+    userMinAmount: stored.userMinAmount != null && Number.isFinite(Number(stored.userMinAmount)) ? Number(stored.userMinAmount) : DEFAULT_WITHDRAW_LIMITS.userMinAmount,
+  };
+}
 
 // GET /api/payouts/limits
-router.get('/limits', (req, res) => {
+router.get('/limits', async (req, res) => {
+  const withdrawLimits = await getPersistedWithdrawLimits();
   res.json({
     success: true,
     limits: withdrawLimits,
     deliveryLimits: {
-      minAmount: withdrawLimits.deliveryMinAmount || 10,
-      maxAmount: withdrawLimits.maxAmount || 50000,
+      minAmount: withdrawLimits.deliveryMinAmount,
+    },
+    userLimits: {
+      minAmount: withdrawLimits.userMinAmount,
     },
   });
 });
 
 // PUT /api/payouts/limits (Admin)
-router.put('/limits', protect, authorizeRoles('admin'), (req, res) => {
-  const { minAmount, maxAmount, deliveryMinAmount } = req.body;
-  if (minAmount != null) withdrawLimits.minAmount = Number(minAmount);
-  if (maxAmount != null) withdrawLimits.maxAmount = Number(maxAmount);
-  if (deliveryMinAmount != null) withdrawLimits.deliveryMinAmount = Number(deliveryMinAmount);
-  res.json({ success: true, limits: withdrawLimits });
+router.put('/limits', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const { minAmount, deliveryMinAmount, userMinAmount } = req.body;
+    let cms = await PlatformCMS.findOne();
+    if (!cms) cms = new PlatformCMS();
+    const current = cms.withdrawLimits || {};
+    const next = {
+      minAmount: minAmount != null && Number.isFinite(Number(minAmount)) ? Math.max(1, Number(minAmount)) : (Number(current.minAmount) || DEFAULT_WITHDRAW_LIMITS.minAmount),
+      deliveryMinAmount: deliveryMinAmount != null && Number.isFinite(Number(deliveryMinAmount)) ? Math.max(1, Number(deliveryMinAmount)) : (Number(current.deliveryMinAmount) || DEFAULT_WITHDRAW_LIMITS.deliveryMinAmount),
+      userMinAmount: userMinAmount != null && Number.isFinite(Number(userMinAmount)) ? Math.max(1, Number(userMinAmount)) : (Number(current.userMinAmount) || DEFAULT_WITHDRAW_LIMITS.userMinAmount),
+    };
+    cms.withdrawLimits = next;
+    cms.markModified('withdrawLimits');
+    await cms.save();
+    res.json({ success: true, limits: next });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // POST /api/payouts/request (Vendor OR Delivery Captain)
@@ -43,7 +68,8 @@ router.post('/request', protect, async (req, res) => {
     const { amount, method, upiId, qrImage, bankDetails, vendorName } = req.body;
     const amt = Number(amount);
     const isDelivery = req.user?.role === 'delivery';
-    const minLimit = isDelivery ? (withdrawLimits.deliveryMinAmount || 10) : withdrawLimits.minAmount;
+    const withdrawLimits = await getPersistedWithdrawLimits();
+    const minLimit = isDelivery ? withdrawLimits.deliveryMinAmount : withdrawLimits.minAmount;
 
     if (!amt || amt < minLimit) {
       return res.status(400).json({
@@ -233,6 +259,7 @@ router.get('/admin', protect, authorizeRoles('admin'), async (req, res) => {
       })
     );
 
+    const withdrawLimits = await getPersistedWithdrawLimits();
     res.json({ success: true, payouts: enrichedPayouts, limits: withdrawLimits });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

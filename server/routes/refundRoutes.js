@@ -8,6 +8,7 @@ const Vendor = require('../models/Vendor');
 const RefundRequest = require('../models/RefundRequest');
 const WalletTransaction = require('../models/WalletTransaction');
 const Notification = require('../models/Notification');
+const PlatformCMS = require('../models/PlatformCMS');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { dispatchNotification } = require('../utils/notify');
 const { computeOrderVendorSplit, resolveVendorForOrder } = require('../utils/walletHelpers');
@@ -438,6 +439,14 @@ router.post('/wallet-withdraw', protect, async (req, res) => {
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) {
       return res.status(400).json({ success: false, message: 'Please enter a valid withdrawal amount.' });
+    }
+    const cms = await PlatformCMS.findOne().select('withdrawLimits').lean().catch(() => null);
+    const userMinLimit = Number(cms?.withdrawLimits?.userMinAmount ?? 10);
+    if (amt < userMinLimit) {
+      return res.status(400).json({
+        success: false,
+        message: `Minimum withdrawal amount is ₹${userMinLimit}.`,
+      });
     }
     if (!['upi', 'bank', 'qr'].includes(payoutMethod)) {
       return res.status(400).json({ success: false, message: 'Select UPI ID, Bank Account, or QR Code.' });
