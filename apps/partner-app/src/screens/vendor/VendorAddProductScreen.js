@@ -1377,7 +1377,11 @@ export default function VendorAddProductScreen({ navigation, route }) {
                     value={serviceMapsLink}
                     onChangeText={setServiceMapsLink}
                   />
-                  <TouchableOpacity style={styles.addVariantBtn} onPress={handleResolveServiceMapsLink}>
+                  <TouchableOpacity
+                    style={[styles.addVariantBtn, { backgroundColor: '#0F172A' }]}
+                    onPress={handlePinServiceMapsLink}
+                    disabled={locatingGps}
+                  >
                     <Text style={styles.addVariantText}>Pin</Text>
                   </TouchableOpacity>
                 </View>
