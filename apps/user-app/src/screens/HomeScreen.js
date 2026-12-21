@@ -188,47 +188,68 @@ export default function HomeScreen({ navigation }) {
     return matchPet && matchSearch;
   });
 
-  const petsForSaleList = filteredProducts.filter((p) => {
-    const c = String(p.category || '').toLowerCase();
-    return c.includes('pets for sale') || c.includes('pet-sale');
-  });
-  const petSaleRows = [
-    petsForSaleList.slice(0, 5),
-    petsForSaleList.slice(5, 10),
-  ].filter((row) => row.length > 0);
+  const NEARBY_RADIUS_KM = 5;
+  const hasUserCoords =
+    Number.isFinite(Number(selectedLocation?.lat)) &&
+    Number.isFinite(Number(selectedLocation?.lng)) &&
+    !(Number(selectedLocation?.lat) === 0 && Number(selectedLocation?.lng) === 0);
 
-  const essentialCardWidth = Math.floor((bannerWidth - 10) / 2);
+  const filterNearbyIfLocated = (list) => {
+    const sorted = sortProductsNearestFirst(list, selectedLocation);
+    if (!hasUserCoords) return sorted;
+    return sorted.filter((p) => Number.isFinite(p._distanceKm) && p._distanceKm <= NEARBY_RADIUS_KM);
+  };
 
-  const trendingNearYouList = sortProductsNearestFirst(
+  const petsForSaleList = filterNearbyIfLocated(
     filteredProducts.filter((p) => {
       const c = String(p.category || '').toLowerCase();
-      return !c.includes('pets for sale') && !c.includes('pet-sale');
-    }),
+      return c.includes('pets for sale') || c.includes('pet-sale');
+    })
+  ).slice(0, 6);
+
+  const nonPetSaleProducts = filteredProducts.filter((p) => {
+    const c = String(p.category || '').toLowerCase();
+    return !c.includes('pets for sale') && !c.includes('pet-sale');
+  });
+
+  const trendingNearYouList = sortProductsNearestFirst(
+    nonPetSaleProducts,
     selectedLocation
   ).slice(0, 6);
 
-  const popularEssentialsList = filteredProducts
-    .filter((p) => {
-      const c = String(p.category || '').toLowerCase();
-      if (c.includes('pets for sale') || c.includes('pet-sale')) return false;
-      return Boolean(p.isPopularEssential);
-    })
-    .sort((a, b) => {
-      const tA = new Date(a.popularEssentialAddedAt || a.updatedAt || a.createdAt || 0).getTime() || 0;
-      const tB = new Date(b.popularEssentialAddedAt || b.updatedAt || b.createdAt || 0).getTime() || 0;
-      return tB - tA;
-    });
-
-  const popularEssentialRows = (() => {
-    if (popularEssentialsList.length === 0) return [];
-    const maxRows = 5;
-    const perRow = Math.max(2, Math.ceil(popularEssentialsList.length / maxRows));
-    const rows = [];
-    for (let i = 0; i < popularEssentialsList.length && rows.length < maxRows; i += perRow) {
-      rows.push(popularEssentialsList.slice(i, i + perRow));
-    }
-    return rows;
+  // Build ordered dynamic list of Admin categories + any extra category found in live vendor products
+  const dynamicCategories = (() => {
+    const out = [];
+    const seen = new Set();
+    const pushUnique = (raw) => {
+      const clean = String(raw || '').trim();
+      const lower = clean.toLowerCase();
+      if (!clean || lower === 'all' || lower.includes('pets for sale') || lower.includes('pet-sale')) return;
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      out.push(clean);
+    };
+    (Array.isArray(productCategories) ? productCategories : []).forEach(pushUnique);
+    nonPetSaleProducts.forEach((p) => pushUnique(p.category));
+    return out;
   })();
+
+  const categorySections = dynamicCategories
+    .map((catName) => {
+      const selCat = catName.toLowerCase();
+      const matched = nonPetSaleProducts.filter((p) => {
+        const prodCat = String(p.category || '').toLowerCase();
+        return (
+          prodCat === selCat ||
+          (selCat !== 'all' && prodCat.includes(selCat)) ||
+          (selCat.includes('food') && prodCat.includes('food')) ||
+          (selCat === 'accessories' && prodCat.includes('accessor'))
+        );
+      });
+      const items = filterNearbyIfLocated(matched).slice(0, 6);
+      return { name: catName, items };
+    })
+    .filter((sec) => sec.items.length > 0);
 
   return (
     <SafeScreen backgroundColor={colors.background} rawTop>
@@ -712,141 +733,158 @@ export default function HomeScreen({ navigation }) {
         </View>
       )}
 
-      {/* Popular Pet Essentials (Vendor-marked products, newest first, up to 5 horizontal rows of 2+ visible) */}
-      {popularEssentialRows.length > 0 && (
-        <View style={[styles.productsSection, { marginTop: 18 }]}>
+      {/* Dynamic Category Sections (3 items per row x 2 rows = up to 6 nearby store products each) */}
+      {categorySections.map((sec) => (
+        <View key={`home-cat-sec-${sec.name}`} style={[styles.productsSection, { marginTop: 18 }]}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Popular Pet Essentials</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: 'All' })}>
-              <Text style={styles.seeAllText}>See All →</Text>
+            <Text style={styles.sectionTitle}>{sec.name}</Text>
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate('CatalogTab', {
+                  categoryFilter: sec.name,
+                  nearbyOnly: true,
+                  sortBy: 'popular',
+                  navTs: Date.now(),
+                })
+              }
+            >
+              <Text style={styles.seeAllText}>View All →</Text>
             </TouchableOpacity>
           </View>
 
-          {popularEssentialRows.map((rowItems, rowIdx) => (
-            <ScrollView
-              key={`popular-essential-row-${rowIdx}`}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 10, paddingRight: 16, marginTop: rowIdx === 0 ? 10 : 10 }}
-            >
-              {rowItems.map((prod) => (
-                <TouchableOpacity
-                  key={prod.id}
-                  style={[styles.productCard, { width: essentialCardWidth, marginBottom: 0 }]}
-                  activeOpacity={0.85}
-                  onPress={() => navigation.navigate('ProductDetail', { product: prod })}
-                >
-                  {prod.image ? (
-                    <Image source={{ uri: prod.image }} style={styles.productImg} fadeDuration={0} />
-                  ) : (
-                    <View style={[styles.productImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
-                      <Ionicons name="cube-outline" size={28} color="#CBD5E1" />
-                    </View>
-                  )}
-                  <Text style={styles.productBrand} numberOfLines={1}>
-                    {prod.category ? `${prod.category}${prod.brand ? ` • ${prod.brand}` : ''}` : prod.brand}
-                  </Text>
-                  <Text style={styles.productName} numberOfLines={2}>{prod.name}</Text>
-                  {!!prod.weight && (
-                    <Text style={[styles.weightText, { marginTop: 2 }]} numberOfLines={1}>{prod.weight}</Text>
-                  )}
-                  <View style={[styles.priceRow, { marginTop: 6 }]}>
-                    <View>
-                      <Text style={styles.price}>₹{prod.price}</Text>
-                      {Number(prod.originalPrice || prod.mrp || 0) > Number(prod.price) && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
-                          <Text style={styles.oldPrice}>₹{Number(prod.originalPrice || prod.mrp)}</Text>
-                          <Text style={styles.discountPctBadge}>
-                            {Math.round(((Number(prod.originalPrice || prod.mrp) - Number(prod.price)) / Number(prod.originalPrice || prod.mrp)) * 100)}% OFF
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <AnimatedAddButton
-                      variant="compact"
-                      label="+ ADD"
-                      addedLabel="✓ Added"
-                      onPress={() => {
-                        if (Array.isArray(prod.variants) && prod.variants.length > 0) {
-                          navigation.navigate('ProductDetail', { product: prod });
-                          return;
-                        }
-                        addToCart(prod);
-                      }}
-                    />
+          <View style={styles.trendingGrid}>
+            {sec.items.map((prod) => (
+              <TouchableOpacity
+                key={`cat-${sec.name}-${prod.id}`}
+                style={styles.trendingCard}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('ProductDetail', { product: prod })}
+              >
+                {Number.isFinite(prod._distanceKm) && prod._distanceKm < 200 && (
+                  <View style={styles.trendingDistPill}>
+                    <Text style={styles.trendingDistText} numberOfLines={1}>
+                      {formatDistanceLabel(prod._distanceKm)}
+                    </Text>
                   </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          ))}
-        </View>
-      )}
+                )}
 
-      {/* Pets for Sale (2 horizontal scrollable rows of up to 5 pets each + View More -> Shop) */}
-      {petSaleRows.length > 0 && (
+                {prod.image ? (
+                  <Image source={{ uri: prod.image }} style={styles.trendingImg} fadeDuration={0} />
+                ) : (
+                  <View style={[styles.trendingImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
+                    <Ionicons name="cube-outline" size={24} color="#CBD5E1" />
+                  </View>
+                )}
+
+                <Text style={styles.trendingStore} numberOfLines={1}>
+                  {prod.storeName || prod.brand}
+                </Text>
+                <Text style={styles.trendingName} numberOfLines={2}>
+                  {prod.name}
+                </Text>
+
+                <View style={styles.trendingFooter}>
+                  <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
+                    <Text style={styles.trendingPrice} numberOfLines={1}>
+                      ₹{prod.price}
+                    </Text>
+                    {Number(prod.originalPrice || prod.mrp || 0) > Number(prod.price) && (
+                      <Text style={styles.oldPrice} numberOfLines={1}>
+                        ₹{Number(prod.originalPrice || prod.mrp)}
+                      </Text>
+                    )}
+                  </View>
+                  <AnimatedAddButton
+                    variant="compact"
+                    label="ADD"
+                    addedLabel="✓"
+                    style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 }}
+                    textStyle={{ fontSize: 10, fontWeight: '900' }}
+                    onPress={() => {
+                      if (Array.isArray(prod.variants) && prod.variants.length > 0) {
+                        navigation.navigate('ProductDetail', { product: prod });
+                        return;
+                      }
+                      addToCart(prod);
+                    }}
+                  />
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      ))}
+
+      {/* Pets for Sale (3 items per row x 2 rows = up to 6 nearby pets + View All -> Shop) */}
+      {petsForSaleList.length > 0 && (
         <View style={[styles.productsSection, { marginTop: 18 }]}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>🐾 Pets for Sale</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('CatalogTab', { categoryFilter: 'Pets for Sale' })}>
-              <Text style={styles.seeAllText}>View More →</Text>
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate('CatalogTab', {
+                  categoryFilter: 'Pets for Sale',
+                  nearbyOnly: true,
+                  navTs: Date.now(),
+                })
+              }
+            >
+              <Text style={styles.seeAllText}>View All →</Text>
             </TouchableOpacity>
           </View>
 
-          {petSaleRows.map((rowItems, rowIdx) => (
-            <ScrollView
-              key={`pet-sale-row-${rowIdx}`}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 10, paddingRight: 16, marginTop: rowIdx === 0 ? 10 : 12 }}
-            >
-              {rowItems.map((petItem) => (
-                <TouchableOpacity
-                  key={petItem.id}
-                  style={[styles.productCard, { width: 158, marginBottom: 0 }]}
-                  activeOpacity={0.85}
-                  onPress={() => navigation.navigate('ProductDetail', { product: petItem })}
-                >
-                  {petItem.image ? (
-                    <Image source={{ uri: petItem.image }} style={styles.productImg} fadeDuration={0} />
-                  ) : (
-                    <View style={[styles.productImg, { backgroundColor: '#FFFBEB', alignItems: 'center', justifyContent: 'center' }]}>
-                      <Ionicons name="paw" size={28} color="#F59E0B" />
-                    </View>
-                  )}
-                  <Text style={styles.productBrand} numberOfLines={1}>
-                    {petItem.breed || petItem.brand || 'Verified Pet'}
-                  </Text>
-                  <Text style={styles.productName} numberOfLines={2}>{petItem.name}</Text>
-                  {!!(petItem.age || petItem.petType) && (
-                    <Text style={[styles.weightText, { marginTop: 2 }]} numberOfLines={1}>
-                      {[petItem.petType && petItem.petType !== 'all' ? petItem.petType.toUpperCase() : '', petItem.age ? `Age: ${petItem.age}` : '']
-                        .filter(Boolean)
-                        .join(' • ')}
+          <View style={styles.trendingGrid}>
+            {petsForSaleList.map((petItem) => (
+              <TouchableOpacity
+                key={`pet-sale-${petItem.id}`}
+                style={styles.trendingCard}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('ProductDetail', { product: petItem })}
+              >
+                {Number.isFinite(petItem._distanceKm) && petItem._distanceKm < 200 && (
+                  <View style={styles.trendingDistPill}>
+                    <Text style={styles.trendingDistText} numberOfLines={1}>
+                      {formatDistanceLabel(petItem._distanceKm)}
                     </Text>
-                  )}
-                  <View style={[styles.priceRow, { marginTop: 6 }]}>
-                    <View>
-                      <Text style={styles.price}>₹{petItem.price}</Text>
-                      {Number(petItem.originalPrice || petItem.mrp || 0) > Number(petItem.price) && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
-                          <Text style={styles.oldPrice}>₹{Number(petItem.originalPrice || petItem.mrp)}</Text>
-                          <Text style={styles.discountPctBadge}>
-                            {Math.round(((Number(petItem.originalPrice || petItem.mrp) - Number(petItem.price)) / Number(petItem.originalPrice || petItem.mrp)) * 100)}% OFF
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <TouchableOpacity
-                      style={styles.addCartBtn}
-                      onPress={() => navigation.navigate('ProductDetail', { product: petItem })}
-                    >
-                      <Text style={styles.addCartText}>VIEW</Text>
-                    </TouchableOpacity>
                   </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          ))}
+                )}
+
+                {petItem.image ? (
+                  <Image source={{ uri: petItem.image }} style={styles.trendingImg} fadeDuration={0} />
+                ) : (
+                  <View style={[styles.trendingImg, { backgroundColor: '#FFFBEB', alignItems: 'center', justifyContent: 'center' }]}>
+                    <Ionicons name="paw" size={24} color="#F59E0B" />
+                  </View>
+                )}
+
+                <Text style={styles.trendingStore} numberOfLines={1}>
+                  {petItem.breed || petItem.storeName || petItem.brand || 'Verified Pet'}
+                </Text>
+                <Text style={styles.trendingName} numberOfLines={2}>
+                  {petItem.name}
+                </Text>
+
+                <View style={styles.trendingFooter}>
+                  <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
+                    <Text style={styles.trendingPrice} numberOfLines={1}>
+                      ₹{petItem.price}
+                    </Text>
+                    {Number(petItem.originalPrice || petItem.mrp || 0) > Number(petItem.price) && (
+                      <Text style={styles.oldPrice} numberOfLines={1}>
+                        ₹{Number(petItem.originalPrice || petItem.mrp)}
+                      </Text>
+                    )}
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.addCartBtn, { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 }]}
+                    onPress={() => navigation.navigate('ProductDetail', { product: petItem })}
+                  >
+                    <Text style={[styles.addCartText, { fontSize: 10, fontWeight: '900' }]}>VIEW</Text>
+                  </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
       )}
 
