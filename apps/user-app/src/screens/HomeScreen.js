@@ -878,6 +878,7 @@ export default function HomeScreen({ navigation }) {
                 </View>
               </TouchableOpacity>
             ))}
+            {trendingNearYouList.length % 3 === 2 && <View style={styles.trendingSpacer} />}
           </View>
         </View>
       )}
@@ -961,6 +962,7 @@ export default function HomeScreen({ navigation }) {
                   </View>
                 </TouchableOpacity>
               ))}
+              {sec.items.length % 3 === 2 && <View style={styles.trendingSpacer} />}
             </View>
           ) : (
             <TouchableOpacity
@@ -1079,6 +1081,7 @@ export default function HomeScreen({ navigation }) {
                 </View>
               </TouchableOpacity>
             ))}
+            {petsForSaleList.length % 3 === 2 && <View style={styles.trendingSpacer} />}
           </View>
         ) : (
           <TouchableOpacity
@@ -1650,6 +1653,9 @@ const styles = StyleSheet.create({
     borderColor: colors.borderLight,
     justifyContent: 'space-between',
     position: 'relative',
+  },
+  trendingSpacer: {
+    width: '31.6%',
   },
   trendingDistPill: {
     position: 'absolute',
