@@ -115,13 +115,13 @@ export default function CatalogScreen({ navigation, route }) {
       const lower = String(cf).toLowerCase();
       if (lower.includes('pets for sale') || lower.includes('pet-sale')) {
         setShopTab('pets');
-        setSelectedPet('all');
+        setSelectedPet(route?.params?.petTypeFilter || 'all');
       } else {
         setShopTab('essentials');
         setSelectedCategory(cf);
       }
     }
-  }, [route?.params?.categoryFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.searchQuery, route?.params?.sortBy, route?.params?.nearbyOnly, route?.params?.navTs]);
+  }, [route?.params?.categoryFilter, route?.params?.petTypeFilter, route?.params?.storeId, route?.params?.storeName, route?.params?.searchQuery, route?.params?.sortBy, route?.params?.nearbyOnly, route?.params?.navTs]);
 
   useEffect(() => {
     AsyncStorage.getItem('paw_catalog_cache')
