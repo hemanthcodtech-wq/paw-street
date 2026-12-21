@@ -276,18 +276,32 @@ export default function WalletScreen({ navigation }) {
           ) : (
             walletTransactions.map((tx, idx) => {
               const isCredit = tx.type === 'credit';
+              const isRejected = tx.status === 'rejected';
+              const isPending = tx.status === 'pending';
               const isProofImg = Boolean(
                 tx.proofReceipt &&
                   (String(tx.proofReceipt).startsWith('http') || String(tx.proofReceipt).startsWith('data:'))
               );
+              const iconBg = isCredit ? '#DCFCE7' : isRejected ? '#F1F5F9' : isPending ? '#FEF3C7' : '#FEE2E2';
+              const iconColor = isCredit ? '#16A34A' : isRejected ? '#64748B' : isPending ? '#D97706' : '#DC2626';
+              const iconName = isCredit
+                ? 'arrow-down-outline'
+                : isRejected
+                ? 'close-circle-outline'
+                : isPending
+                ? 'time-outline'
+                : 'arrow-up-outline';
+              const amountText = isCredit
+                ? `+₹${tx.amount}`
+                : isRejected
+                ? `₹${tx.amount} Not Debited`
+                : isPending
+                ? `₹${tx.amount} Pending`
+                : `-₹${tx.amount}`;
               return (
                 <View key={tx._id || idx} style={styles.txRow}>
-                  <View style={[styles.txIconWrap, { backgroundColor: isCredit ? '#DCFCE7' : '#FEE2E2' }]}>
-                    <Ionicons
-                      name={isCredit ? 'arrow-down-outline' : 'arrow-up-outline'}
-                      size={16}
-                      color={isCredit ? '#16A34A' : '#DC2626'}
-                    />
+                  <View style={[styles.txIconWrap, { backgroundColor: iconBg }]}>
+                    <Ionicons name={iconName} size={16} color={iconColor} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.txTitle} numberOfLines={2}>{tx.title}</Text>
@@ -306,9 +320,7 @@ export default function WalletScreen({ navigation }) {
                       </TouchableOpacity>
                     )}
                   </View>
-                  <Text style={[styles.txAmount, { color: isCredit ? '#16A34A' : '#DC2626' }]}>
-                    {isCredit ? `+₹${tx.amount}` : `-₹${tx.amount}`}
-                  </Text>
+                  <Text style={[styles.txAmount, { color: iconColor }]}>{amountText}</Text>
                 </View>
               );
             })

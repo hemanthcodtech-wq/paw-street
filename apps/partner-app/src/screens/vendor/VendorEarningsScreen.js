@@ -212,13 +212,22 @@ export default function VendorEarningsScreen({ navigation }) {
               const isCredit = tx.type === 'credit';
               const isRefund = tx.category === 'refund_debit';
               const isPendingWithdraw = tx.category === 'withdrawal_debit' && tx.status === 'pending';
-              const amountColor = isCredit ? '#15803D' : isPendingWithdraw ? '#D97706' : '#DC2626';
+              const isRejectedWithdraw = tx.category === 'withdrawal_debit' && tx.status === 'rejected';
+              const amountColor = isCredit
+                ? '#15803D'
+                : isPendingWithdraw
+                ? '#D97706'
+                : isRejectedWithdraw
+                ? '#64748B'
+                : '#DC2626';
               const amountText = isCredit
                 ? `+₹${tx.amount}`
                 : isRefund
                 ? `-₹${tx.amount} Refunded`
                 : isPendingWithdraw
                 ? `₹${tx.amount} Pending`
+                : isRejectedWithdraw
+                ? `₹${tx.amount} Not Debited`
                 : `-₹${tx.amount} Debited`;
               return (
                 <View key={tx.id} style={styles.txRow}>

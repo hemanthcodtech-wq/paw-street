@@ -21,14 +21,41 @@ const isObjId = (id) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id);
 // @desc    Get logged-in customer wallet balance and transaction history
 router.get('/user', protect, async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('walletBalance name email').lean();
-    const transactions = await WalletTransaction.find({
-      ownerRole: 'customer',
-      user: req.user._id,
-    })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .lean();
+    const [user, walletTxs, rejectedWithdraws] = await Promise.all([
+      User.findById(req.user._id).select('walletBalance name email').lean(),
+      WalletTransaction.find({
+        ownerRole: 'customer',
+        user: req.user._id,
+      })
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean(),
+      RefundRequest.find({
+        user: req.user._id,
+        requestType: 'wallet_withdraw',
+        status: 'rejected',
+      })
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .lean(),
+    ]);
+
+    const rejectedEntries = rejectedWithdraws.map((rw) => ({
+      _id: `rej-withdraw-${rw._id}`,
+      orderCode: rw.orderCode || '',
+      type: 'debit',
+      category: 'withdrawal_debit',
+      status: 'rejected',
+      amount: Number(rw.refundAmount || 0),
+      title: `Wallet Withdrawal Rejected (${String(rw.payoutMethod || 'UPI').toUpperCase()})`,
+      description: `Not Debited • ${rw.adminNote || 'Rejected by Admin after verification'}`,
+      proofReceipt: '',
+      createdAt: rw.processedAt || rw.updatedAt || rw.createdAt,
+    }));
+
+    const transactions = [...walletTxs, ...rejectedEntries]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 60);
 
     res.json({
       success: true,

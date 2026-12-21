@@ -269,8 +269,8 @@ async function computeVendorWalletData(vendor) {
         p.status === 'approved'
           ? (p.adminNote || 'Approved & Debited')
           : p.status === 'rejected'
-            ? (p.adminNote || 'Rejected')
-            : 'Pending Admin Approval',
+            ? `Rejected • Not Debited${p.adminNote ? ` • ${p.adminNote}` : ''}`
+            : 'Pending Admin Approval (Not Debited yet)',
       createdAt: p.createdAt,
     });
   }
@@ -744,8 +744,8 @@ async function computeDeliveryWalletData(rider) {
         p.status === 'approved'
           ? `Approved & Debited${p.adminNote ? ` • ${p.adminNote}` : ''}`
           : p.status === 'rejected'
-          ? `Rejected${p.adminNote ? ` • ${p.adminNote}` : ''}`
-          : 'Pending Admin Approval',
+          ? `Rejected • Not Debited${p.adminNote ? ` • ${p.adminNote}` : ''}`
+          : 'Pending Admin Approval (Not Debited yet)',
       createdAt: p.createdAt,
     });
   }
