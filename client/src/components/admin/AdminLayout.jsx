@@ -198,8 +198,8 @@ export default function AdminLayout({ children }) {
       section: '3.4 Legal'
     },
     {
-      name: 'User Refund Requests',
-      shortName: 'User Refunds',
+      name: 'User Withdrawal & Refund Requests',
+      shortName: 'Withdraw/Refund',
       path: '/admin/refunds',
       icon: RotateCcw,
       badge: null,
