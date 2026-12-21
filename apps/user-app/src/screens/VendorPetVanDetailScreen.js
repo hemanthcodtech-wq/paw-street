@@ -72,10 +72,13 @@ const TIER_OPTIONS = [
   { k: 'extraLarge', l: 'Extra Large', full: 'Extra Large Breed' },
 ];
 
+const isFlatPricing = (svc) =>
+  svc?.pricingType === 'flat' ||
+  (Number(svc?.prices?.flat) > 0 && !Number(svc?.prices?.small) && !Number(svc?.prices?.medium));
+
 const getDefaultItemForService = (svc) => {
   if (!svc?.prices) return null;
-  const isFlat = Number(svc.prices.flat) > 0 && !Number(svc.prices.small) && !Number(svc.prices.medium);
-  if (isFlat) {
+  if (isFlatPricing(svc) && Number(svc.prices.flat) > 0) {
     return {
       key: `${svc.subServiceId || svc.name}::flat`,
       serviceName: svc.name,
@@ -341,7 +344,7 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
                     const prefix = getSvcPrefix(svc);
                     const svcSelections = selectedItems.filter((it) => it.key.startsWith(prefix));
                     const isSelected = svcSelections.length > 0;
-                    const isFlat = svc.prices?.flat > 0 && !svc.prices?.small && !svc.prices?.medium;
+                    const isFlat = isFlatPricing(svc);
                     return (
                       <TouchableOpacity
                         key={`${svc.subServiceId || svc.name}-${idx}`}

@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Truck, CheckCircle2, Save, Plus, X, Clock } from 'lucide-react';
 import api from '../../services/api';
 
-const CATEGORIES = ['Baths', 'Trims', 'Add-Ons', 'Grooming Packages', 'Body Oiling'];
+const DEFAULT_CATEGORIES = ['Baths', 'Trims', 'Add-Ons', 'Grooming Packages', 'Body Oiling'];
 
 export default function VendorPetVanServicesPage() {
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [rows, setRows] = useState([]);
   const [customRequests, setCustomRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -29,6 +30,9 @@ export default function VendorPetVanServicesPage() {
       try {
         const res = await api.request('/van-services/vendor/my-services');
         if (res?.success) {
+          if (Array.isArray(res.categories) && res.categories.length > 0) {
+            setCategories(res.categories);
+          }
           const savedMap = new Map(
             (res.vendorServices || []).map((v) => [v.subServiceId || v.name, v])
           );
@@ -199,6 +203,12 @@ export default function VendorPetVanServicesPage() {
   };
 
   const enabledCount = rows.filter((r) => r.enabled).length;
+  const allCategories = [
+    ...new Set([
+      ...(Array.isArray(categories) ? categories : DEFAULT_CATEGORIES),
+      ...rows.map((r) => r.category || 'Baths'),
+    ]),
+  ];
 
   return (
     <div className="space-y-6">
@@ -216,7 +226,13 @@ export default function VendorPetVanServicesPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setCustomModalOpen(true)}
+            onClick={() => {
+              setCustomForm((prev) => ({
+                ...prev,
+                category: allCategories.includes(prev.category) ? prev.category : (allCategories[0] || 'Baths'),
+              }));
+              setCustomModalOpen(true);
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm border border-white/20 transition"
           >
             <Plus className="w-4 h-4" />
@@ -276,11 +292,29 @@ export default function VendorPetVanServicesPage() {
           Loading sub-services...
         </div>
       ) : (
-        [...new Set([...CATEGORIES, ...rows.map((r) => r.category || 'Baths')])].map((cat) => {
+        [...new Set([...allCategories, ...rows.map((r) => r.category || 'Baths')])].map((cat) => {
           const catRows = rows
             .map((r, index) => ({ ...r, _index: index }))
             .filter((r) => (r.category || 'Baths') === cat);
-          if (catRows.length === 0) return null;
+          if (catRows.length === 0) return (
+            <div key={cat} className="bg-white rounded-3xl border border-slate-200 p-5 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">{cat}</h2>
+                <p className="text-xs font-medium text-slate-500 mt-0.5">No admin sub-services in this category yet. You can submit a custom service request for it.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomForm((prev) => ({ ...prev, category: cat }));
+                  setCustomModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-extrabold text-xs shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Request Service
+              </button>
+            </div>
+          );
           return (
             <div key={cat} className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
               <h2 className="text-base font-extrabold text-slate-900 border-b border-slate-100 pb-2">
@@ -390,7 +424,7 @@ export default function VendorPetVanServicesPage() {
                     onChange={(e) => setCustomForm({ ...customForm, category: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"
                   >
-                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    {allCategories.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
               </div>

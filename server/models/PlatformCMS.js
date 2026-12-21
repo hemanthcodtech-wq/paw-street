@@ -68,6 +68,10 @@ const platformCmsSchema = new mongoose.Schema({
     }],
     default: []
   },
+  petVanCategories: {
+    type: [String],
+    default: ['Baths', 'Trims', 'Add-Ons', 'Grooming Packages', 'Body Oiling']
+  },
   petVanSubServices: [{
     name: { type: String, required: true, trim: true },
     category: { type: String, default: 'Baths' },

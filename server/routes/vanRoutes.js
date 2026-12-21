@@ -33,6 +33,14 @@ const haversineKm = (lat1, lon1, lat2, lon2) => {
   return Math.round(R * c * 10) / 10;
 };
 
+const DEFAULT_PET_VAN_CATEGORIES = [
+  'Baths',
+  'Trims',
+  'Add-Ons',
+  'Grooming Packages',
+  'Body Oiling'
+];
+
 const DEFAULT_PET_VAN_SUB_SERVICES = [
   // Baths
   { name: 'Basic Bath', category: 'Baths', description: 'Aroma Therapy Bath, Blow Dry, Brush Out, Ear Cleaning, Nail Trimming & Filing', pricingType: 'breed_tiers', defaultPrices: { small: 800, medium: 1000, large: 1150, extraLarge: 1350 } },
@@ -59,12 +67,46 @@ const DEFAULT_PET_VAN_SUB_SERVICES = [
   { name: 'Body Oiling – Medicated', category: 'Body Oiling', description: 'Relaxing Body Massage with Flematic-Pro Skin Oil for 20-30 Mins (Suitable for Skin Issues)', pricingType: 'breed_tiers', defaultPrices: { small: 300, medium: 350, large: 400, extraLarge: 500 } },
 ];
 
+const mergePetVanCategories = (cms) => {
+  const base = Array.isArray(cms?.petVanCategories) && cms.petVanCategories.length > 0
+    ? cms.petVanCategories
+    : [];
+  const fromSubs = (cms?.petVanSubServices || []).map((s) => String(s?.category || '').trim()).filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  for (const cat of [...base, ...fromSubs]) {
+    const clean = String(cat || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out.length > 0 ? out : [...DEFAULT_PET_VAN_CATEGORIES];
+};
+
 const ensurePetVanSubServices = async () => {
   let cms = await PlatformCMS.findOne();
   if (!cms) {
-    cms = await PlatformCMS.create({ petVanSubServices: DEFAULT_PET_VAN_SUB_SERVICES });
-  } else if (!Array.isArray(cms.petVanSubServices) || cms.petVanSubServices.length === 0) {
+    cms = await PlatformCMS.create({
+      petVanCategories: [...DEFAULT_PET_VAN_CATEGORIES],
+      petVanSubServices: DEFAULT_PET_VAN_SUB_SERVICES
+    });
+    return cms;
+  }
+  let dirty = false;
+  if (!Array.isArray(cms.petVanSubServices) || cms.petVanSubServices.length === 0) {
     cms.petVanSubServices = DEFAULT_PET_VAN_SUB_SERVICES;
+    dirty = true;
+  }
+  if (!Array.isArray(cms.petVanCategories) || cms.petVanCategories.length === 0) {
+    cms.petVanCategories = mergePetVanCategories({
+      petVanCategories: DEFAULT_PET_VAN_CATEGORIES,
+      petVanSubServices: cms.petVanSubServices
+    });
+    dirty = true;
+  }
+  if (dirty) {
     await cms.save();
   }
   return cms;
@@ -310,11 +352,133 @@ router.patch('/booking/:id/status', async (req, res) => {
 // ADMIN & VENDOR: MOBILE PET VAN SUB-SERVICES MANAGEMENT
 // ========================================================
 
-// GET all Admin-configured Mobile Pet Van sub-services
+// GET all Admin-configured Mobile Pet Van categories & sub-services
 router.get('/sub-services', async (req, res) => {
   try {
     const cms = await ensurePetVanSubServices();
-    res.json({ success: true, subServices: cms.petVanSubServices || [] });
+    res.json({
+      success: true,
+      categories: mergePetVanCategories(cms),
+      subServices: cms.petVanSubServices || []
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Add new Mobile Pet Van category
+router.post('/categories', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const cleanName = String(req.body?.name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ success: false, message: 'Category name is required' });
+    }
+    const existingCats = mergePetVanCategories(cms);
+    if (existingCats.some((c) => c.toLowerCase() === cleanName.toLowerCase())) {
+      return res.status(409).json({ success: false, message: `Category "${cleanName}" already exists` });
+    }
+    cms.petVanCategories = [...existingCats, cleanName];
+    await cms.save();
+    res.status(201).json({
+      success: true,
+      categories: mergePetVanCategories(cms),
+      subServices: cms.petVanSubServices || []
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Edit / rename Mobile Pet Van category
+router.put('/categories', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const oldName = String(req.body?.oldName || '').trim();
+    const newName = String(req.body?.newName || '').trim();
+    if (!oldName || !newName) {
+      return res.status(400).json({ success: false, message: 'Both existing and new category names are required' });
+    }
+    const existingCats = mergePetVanCategories(cms);
+    const oldKey = oldName.toLowerCase();
+    const newKey = newName.toLowerCase();
+    if (oldKey !== newKey && existingCats.some((c) => c.toLowerCase() === newKey)) {
+      return res.status(409).json({ success: false, message: `Category "${newName}" already exists` });
+    }
+
+    const updatedCats = existingCats.map((c) => (c.toLowerCase() === oldKey ? newName : c));
+    if (!updatedCats.some((c) => c.toLowerCase() === newKey)) {
+      updatedCats.push(newName);
+    }
+    cms.petVanCategories = updatedCats;
+
+    (cms.petVanSubServices || []).forEach((s) => {
+      if (String(s.category || '').trim().toLowerCase() === oldKey) {
+        s.category = newName;
+      }
+    });
+    (cms.petVanCustomRequests || []).forEach((r) => {
+      if (String(r.category || '').trim().toLowerCase() === oldKey) {
+        r.category = newName;
+      }
+    });
+    await cms.save();
+
+    // Keep vendor-saved petVanServices synced so Vendor & User apps show the renamed category
+    const vendors = await Vendor.find({ 'petVanServices.0': { $exists: true } });
+    for (const v of vendors) {
+      let changed = false;
+      v.petVanServices.forEach((svc) => {
+        if (String(svc.category || '').trim().toLowerCase() === oldKey) {
+          svc.category = newName;
+          changed = true;
+        }
+      });
+      if (changed) await v.save();
+    }
+
+    res.json({
+      success: true,
+      categories: mergePetVanCategories(cms),
+      subServices: cms.petVanSubServices || []
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Delete Mobile Pet Van category (and remove sub-services under it)
+router.delete('/categories/:name', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const cms = await ensurePetVanSubServices();
+    const targetName = decodeURIComponent(String(req.params.name || '')).trim();
+    if (!targetName) {
+      return res.status(400).json({ success: false, message: 'Category name is required' });
+    }
+    const targetKey = targetName.toLowerCase();
+    cms.petVanCategories = (cms.petVanCategories || []).filter(
+      (c) => String(c || '').trim().toLowerCase() !== targetKey
+    );
+    cms.petVanSubServices = (cms.petVanSubServices || []).filter(
+      (s) => String(s.category || '').trim().toLowerCase() !== targetKey
+    );
+    await cms.save();
+
+    // Remove deleted category's services from vendors so deleted services don't appear in User App
+    const vendors = await Vendor.find({ 'petVanServices.0': { $exists: true } });
+    for (const v of vendors) {
+      const before = v.petVanServices.length;
+      v.petVanServices = v.petVanServices.filter(
+        (svc) => String(svc.category || '').trim().toLowerCase() !== targetKey
+      );
+      if (v.petVanServices.length !== before) await v.save();
+    }
+
+    res.json({
+      success: true,
+      categories: cms.petVanCategories || [],
+      subServices: cms.petVanSubServices || []
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -328,15 +492,24 @@ router.post('/sub-services', protect, authorizeRoles('admin'), async (req, res) 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Sub-service name is required' });
     }
+    const cleanCat = String(category || '').trim() || 'Baths';
+    const currentCats = mergePetVanCategories(cms);
+    if (!currentCats.some((c) => c.toLowerCase() === cleanCat.toLowerCase())) {
+      cms.petVanCategories = [...currentCats, cleanCat];
+    }
     cms.petVanSubServices.push({
       name: name.trim(),
-      category: category || 'Baths',
+      category: cleanCat,
       description: description || '',
       pricingType: pricingType === 'flat' ? 'flat' : 'breed_tiers',
       defaultPrices: defaultPrices || {}
     });
     await cms.save();
-    res.status(201).json({ success: true, subServices: cms.petVanSubServices });
+    res.status(201).json({
+      success: true,
+      categories: mergePetVanCategories(cms),
+      subServices: cms.petVanSubServices
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -348,14 +521,48 @@ router.put('/sub-services/:id', protect, authorizeRoles('admin'), async (req, re
     const cms = await ensurePetVanSubServices();
     const item = cms.petVanSubServices.id(req.params.id);
     if (!item) return res.status(404).json({ success: false, message: 'Sub-service not found' });
+    const prevName = String(item.name || '');
     const { name, category, description, pricingType, defaultPrices } = req.body;
     if (name !== undefined) item.name = name.trim();
-    if (category !== undefined) item.category = category;
+    if (category !== undefined) {
+      const cleanCat = String(category || '').trim() || 'Baths';
+      item.category = cleanCat;
+      const currentCats = mergePetVanCategories(cms);
+      if (!currentCats.some((c) => c.toLowerCase() === cleanCat.toLowerCase())) {
+        cms.petVanCategories = [...currentCats, cleanCat];
+      }
+    }
     if (description !== undefined) item.description = description;
-    if (pricingType !== undefined) item.pricingType = pricingType;
+    if (pricingType !== undefined) item.pricingType = pricingType === 'flat' ? 'flat' : 'breed_tiers';
     if (defaultPrices !== undefined) item.defaultPrices = defaultPrices;
     await cms.save();
-    res.json({ success: true, subServices: cms.petVanSubServices });
+
+    // Sync edited sub-service fields to vendors so Vendor & User apps reflect the update immediately
+    const targetId = String(req.params.id);
+    const vendors = await Vendor.find({ 'petVanServices.0': { $exists: true } });
+    for (const v of vendors) {
+      let changed = false;
+      v.petVanServices.forEach((svc) => {
+        const matches =
+          String(svc.subServiceId || '') === targetId ||
+          (!svc.isCustom && String(svc.name || '').trim().toLowerCase() === prevName.trim().toLowerCase());
+        if (matches) {
+          svc.subServiceId = targetId;
+          svc.name = item.name;
+          svc.category = item.category;
+          svc.description = item.description;
+          svc.pricingType = item.pricingType;
+          changed = true;
+        }
+      });
+      if (changed) await v.save();
+    }
+
+    res.json({
+      success: true,
+      categories: mergePetVanCategories(cms),
+      subServices: cms.petVanSubServices
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -365,17 +572,39 @@ router.put('/sub-services/:id', protect, authorizeRoles('admin'), async (req, re
 router.delete('/sub-services/:id', protect, authorizeRoles('admin'), async (req, res) => {
   try {
     const cms = await ensurePetVanSubServices();
+    const targetId = String(req.params.id);
+    const removed = cms.petVanSubServices.id(targetId);
+    const removedName = removed ? String(removed.name || '').trim().toLowerCase() : '';
     cms.petVanSubServices = cms.petVanSubServices.filter(
-      (s) => s._id.toString() !== req.params.id
+      (s) => s._id.toString() !== targetId
     );
     await cms.save();
-    res.json({ success: true, subServices: cms.petVanSubServices });
+
+    const vendors = await Vendor.find({ 'petVanServices.0': { $exists: true } });
+    for (const v of vendors) {
+      const before = v.petVanServices.length;
+      v.petVanServices = v.petVanServices.filter((svc) => {
+        const matchById = String(svc.subServiceId || '') === targetId;
+        const matchByName =
+          removedName &&
+          !svc.isCustom &&
+          String(svc.name || '').trim().toLowerCase() === removedName;
+        return !(matchById || matchByName);
+      });
+      if (v.petVanServices.length !== before) await v.save();
+    }
+
+    res.json({
+      success: true,
+      categories: cms.petVanCategories || [],
+      subServices: cms.petVanSubServices
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 });
 
-// VENDOR: Get master sub-services + vendor's own saved pricing/enabled choices + custom requests
+// VENDOR: Get master categories + sub-services + vendor's own saved pricing/enabled choices + custom requests
 router.get('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), async (req, res) => {
   try {
     const cms = await ensurePetVanSubServices();
@@ -395,6 +624,7 @@ router.get('/vendor/my-services', protect, authorizeRoles('vendor', 'admin'), as
     res.json({
       success: true,
       hasPetVan,
+      categories: mergePetVanCategories(cms),
       masterSubServices: cms.petVanSubServices || [],
       vendorServices: vendor?.petVanServices || [],
       customRequests
@@ -536,6 +766,13 @@ router.put('/admin/custom-requests/:reqId/approve', protect, authorizeRoles('adm
     reqDoc.status = 'approved';
     reqDoc.rejectionReason = '';
     reqDoc.reviewedAt = new Date();
+    const reqCat = String(reqDoc.category || '').trim();
+    if (reqCat) {
+      const cats = mergePetVanCategories(cms);
+      if (!cats.some((c) => c.toLowerCase() === reqCat.toLowerCase())) {
+        cms.petVanCategories = [...cats, reqCat];
+      }
+    }
     await cms.save();
 
     const vendor = await Vendor.findById(reqDoc.vendorId);

@@ -21,10 +21,13 @@ const TIER_OPTIONS = [
   { k: 'extraLarge', l: 'Extra Large', full: 'Extra Large Breed' },
 ];
 
+const isFlatPricing = (svc) =>
+  svc?.pricingType === 'flat' ||
+  (Number(svc?.prices?.flat) > 0 && !Number(svc?.prices?.small) && !Number(svc?.prices?.medium));
+
 const getDefaultItemForSvc = (svc) => {
   if (!svc?.prices) return null;
-  const isFlat = Number(svc.prices.flat) > 0 && !Number(svc.prices.small) && !Number(svc.prices.medium);
-  if (isFlat) {
+  if (isFlatPricing(svc) && Number(svc.prices.flat) > 0) {
     return {
       key: `${svc.subServiceId || svc.name}::flat`,
       serviceName: svc.name,
@@ -251,7 +254,7 @@ export default function MobilePetVanPage() {
                     .map((svc, idx) => {
                       const prefix = `${svc.subServiceId || svc.name}::`;
                       const active = selectedItems.some((it) => it.key.startsWith(prefix));
-                      const isFlat = svc.prices?.flat > 0 && !svc.prices?.small && !svc.prices?.medium;
+                      const isFlat = isFlatPricing(svc);
                       return (
                         <div
                           key={idx}

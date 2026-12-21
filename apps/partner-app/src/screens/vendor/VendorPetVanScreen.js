@@ -18,9 +18,10 @@ import SafeScreen from '../../components/SafeScreen';
 import HeaderGradient from '../../components/HeaderGradient';
 
 const API_URL = 'https://pawsnear.com/api';
-const CATEGORIES = ['Baths', 'Trims', 'Add-Ons', 'Grooming Packages', 'Body Oiling'];
+const DEFAULT_CATEGORIES = ['Baths', 'Trims', 'Add-Ons', 'Grooming Packages', 'Body Oiling'];
 
 export default function VendorPetVanScreen({ navigation }) {
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [rows, setRows] = useState([]);
   const [customRequests, setCustomRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -56,6 +57,9 @@ export default function VendorPetVanScreen({ navigation }) {
       });
       const data = await res.json();
       if (data?.success) {
+        if (Array.isArray(data.categories) && data.categories.length > 0) {
+          setCategories(data.categories);
+        }
         const savedMap = new Map(
           (data.vendorServices || []).map((v) => [v.subServiceId || v.name, v])
         );
@@ -296,7 +300,13 @@ export default function VendorPetVanScreen({ navigation }) {
             </Text>
             <TouchableOpacity
               style={styles.addCustomBtn}
-              onPress={() => setCustomModalVisible(true)}
+              onPress={() => {
+                setCustomForm((prev) => ({
+                  ...prev,
+                  category: categories.includes(prev.category) ? prev.category : (categories[0] || 'Baths'),
+                }));
+                setCustomModalVisible(true);
+              }}
               activeOpacity={0.85}
             >
               <Ionicons name="add-circle" size={17} color="#0F172A" />
@@ -333,11 +343,35 @@ export default function VendorPetVanScreen({ navigation }) {
             </View>
           )}
 
-          {[...new Set([...CATEGORIES, ...rows.map((r) => r.category || 'Baths')])].map((cat) => {
+          {[...new Set([...categories, ...rows.map((r) => r.category || 'Baths')])].map((cat) => {
             const items = rows
               .map((r, index) => ({ ...r, _index: index }))
               .filter((r) => (r.category || 'Baths') === cat);
-            if (items.length === 0) return null;
+            if (items.length === 0) {
+              return (
+                <View key={cat} style={styles.group}>
+                  <Text style={styles.groupTitle}>{cat}</Text>
+                  <View style={styles.card}>
+                    <Text style={styles.serviceDesc}>
+                      No admin sub-services added under "{cat}" yet.
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.addCustomBtn, { marginTop: 10, paddingVertical: 8 }]}
+                      onPress={() => {
+                        setCustomForm((prev) => ({ ...prev, category: cat }));
+                        setCustomModalVisible(true);
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="add-circle" size={15} color="#0F172A" />
+                      <Text style={[styles.addCustomBtnText, { fontSize: 12 }]}>
+                        Request Service in {cat}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            }
             return (
               <View key={cat} style={styles.group}>
                 <Text style={styles.groupTitle}>{cat}</Text>
@@ -441,7 +475,7 @@ export default function VendorPetVanScreen({ navigation }) {
               <Text style={styles.priceLabel}>Category</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
-                  {CATEGORIES.map((cat) => {
+                  {[...new Set([...categories, ...rows.map((r) => r.category || 'Baths')])].map((cat) => {
                     const active = customForm.category === cat;
                     return (
                       <TouchableOpacity
