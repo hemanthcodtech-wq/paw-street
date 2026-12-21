@@ -460,6 +460,13 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [serviceStoreImage, setServiceStoreImage] = useState(
     editingProduct?.serviceLocation?.storeImage || ''
   );
+  const [petImages, setPetImages] = useState(() => {
+    const arr = Array.isArray(editingProduct?.images)
+      ? editingProduct.images.filter((u) => typeof u === 'string' && u.trim())
+      : [];
+    if (arr.length === 0 && editingProduct?.image) arr.push(editingProduct.image);
+    return arr.slice(0, 3);
+  });
   const [locatingGps, setLocatingGps] = useState(false);
 
   const handleLocateServiceGPS = async () => {
@@ -595,6 +602,56 @@ export default function VendorAddProductScreen({ navigation, route }) {
     } catch (_) {}
   };
 
+  const handlePickPetImage = async (slotIdx) => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission Needed', 'Please allow photo library access to upload pet photos.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.5,
+      base64: true,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    const fallbackDataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+
+    setPetImages((prev) => {
+      const next = [...prev];
+      next[slotIdx] = fallbackDataUri;
+      const cleaned = next.filter(Boolean).slice(0, 3);
+      if (cleaned[0]) setImage(cleaned[0]);
+      return cleaned;
+    });
+
+    try {
+      const formData = new FormData();
+      formData.append('image', {
+        uri: asset.uri,
+        type: asset.mimeType || 'image/jpeg',
+        name: `pet_${slotIdx}_${Date.now()}.jpg`,
+      });
+      const res = await fetch('https://pawsnear.com/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      const cloudUrl = data?.url || data?.imageUrl || data?.secure_url;
+      if (cloudUrl) {
+        setPetImages((prev) => {
+          const next = [...prev];
+          next[slotIdx] = cloudUrl;
+          const cleaned = next.filter(Boolean).slice(0, 3);
+          if (cleaned[0]) setImage(cleaned[0]);
+          return cleaned;
+        });
+      }
+    } catch (_) {}
+  };
+
   const handleDelete = () => {
     if (!editingProduct?.id || typeof deleteProduct !== 'function') return;
     Alert.alert(
@@ -641,6 +698,8 @@ export default function VendorAddProductScreen({ navigation, route }) {
         Alert.alert('Required', 'Please enter Amount, Breed, and Age (years).');
         return;
       }
+      const cleanedPetImages = petImages.filter((u) => typeof u === 'string' && u.trim()).slice(0, 3);
+      const mainPetImg = cleanedPetImages[0] || image || '';
       payload = {
         name: `${breed.trim()} (${petType})`,
         type: 'product',
@@ -653,7 +712,22 @@ export default function VendorAddProductScreen({ navigation, route }) {
         age: ageYears.trim(),
         ageYears: Number(ageYears) || 0,
         description: description.trim(),
-        image: image || '',
+        image: mainPetImg,
+        primaryImage: mainPetImg,
+        images: cleanedPetImages.length > 0 ? cleanedPetImages : (mainPetImg ? [mainPetImg] : []),
+        consultationContact: {
+          name: vetName.trim(),
+          phone: vetPhone.trim(),
+          email: vetEmail.trim(),
+        },
+        serviceLocation: {
+          address: serviceLocAddress.trim(),
+          city: serviceLocCity.trim(),
+          lat: serviceLocLat !== null && serviceLocLat !== '' ? Number(serviceLocLat) : null,
+          lng: serviceLocLng !== null && serviceLocLng !== '' ? Number(serviceLocLng) : null,
+          mapLink: serviceMapsLink.trim(),
+          storeImage: serviceStoreImage || '',
+        },
       };
     } else if (mode === 'services') {
       const isCustomSvc = serviceCategory === '__custom__';
@@ -1192,6 +1266,151 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 'Paste or type vaccination, temperament, diet — use 1. Numbered, • Bullets, or ¶ Para...',
                 4
               )}
+
+              {/* Up to 3 Pet Photos */}
+              <View style={[styles.variantsSection, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+                <Text style={styles.variantsTitle}>📸 Pet Photos (Up to 3 Photos)</Text>
+                <Text style={styles.variantsSub}>
+                  Photo 1 appears on Home/Shop cards. Photos 2 &amp; 3 appear in the scrollable gallery inside the Pet Details page.
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  {[0, 1, 2].map((slotIdx) => {
+                    const uri = petImages[slotIdx];
+                    return (
+                      <View key={`pet-slot-${slotIdx}`} style={{ flex: 1 }}>
+                        <TouchableOpacity
+                          style={{
+                            height: 92,
+                            borderRadius: 12,
+                            borderWidth: 1.5,
+                            borderStyle: uri ? 'solid' : 'dashed',
+                            borderColor: uri ? '#F59E0B' : '#CBD5E1',
+                            backgroundColor: '#FFFFFF',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden',
+                          }}
+                          onPress={() => handlePickPetImage(slotIdx)}
+                        >
+                          {uri ? (
+                            <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                          ) : (
+                            <View style={{ alignItems: 'center', gap: 2 }}>
+                              <Ionicons name="camera-outline" size={20} color="#D97706" />
+                              <Text style={{ fontSize: 10, fontWeight: '700', color: '#64748B' }}>
+                                {slotIdx === 0 ? 'Main Photo' : `Photo ${slotIdx + 1}`}
+                              </Text>
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                        {!!uri && (
+                          <TouchableOpacity
+                            onPress={() =>
+                              setPetImages((prev) => {
+                                const next = prev.filter((_, i) => i !== slotIdx);
+                                setImage(next[0] || '');
+                                return next;
+                              })
+                            }
+                            style={{ alignItems: 'center', marginTop: 3 }}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#DC2626' }}>Remove</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Seller Contact Details (for direct Call button) */}
+              <View style={[styles.variantsSection, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}>
+                <Text style={styles.variantsTitle}>📞 Seller Contact (Call Button)</Text>
+                <Text style={styles.variantsSub}>
+                  Buyers will call this number directly (no online payment for Pets for Sale).
+                </Text>
+                <View style={[styles.row, { marginTop: 8 }]}>
+                  <View style={[styles.col, { marginRight: 8 }]}>
+                    <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>Store / Seller Name</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: '#FFFFFF' }]}
+                      placeholder="e.g. Kiran Pet Store"
+                      placeholderTextColor="#9CA3AF"
+                      value={vetName}
+                      onChangeText={setVetName}
+                    />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>Phone Number *</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: '#FFFFFF' }]}
+                      placeholder="+91 9876543210"
+                      placeholderTextColor="#9CA3AF"
+                      keyboardType="phone-pad"
+                      value={vetPhone}
+                      onChangeText={setVetPhone}
+                    />
+                  </View>
+                </View>
+
+                <Text style={[styles.variantsTitle, { marginTop: 14 }]}>📍 Pet Store / Pickup Location</Text>
+                <TouchableOpacity
+                  style={[styles.addVariantBtn, { marginTop: 8, justifyContent: 'center', paddingVertical: 10 }]}
+                  onPress={handleLocateServiceGPS}
+                  disabled={locatingGps}
+                >
+                  {locatingGps ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="locate" size={16} color="#FFFFFF" />
+                      <Text style={styles.addVariantText}>Locate Me (Current GPS)</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <View style={[styles.row, { marginTop: 8, alignItems: 'center' }]}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, marginRight: 8, backgroundColor: '#FFFFFF' }]}
+                    placeholder="Paste Google Maps Link"
+                    placeholderTextColor="#9CA3AF"
+                    value={serviceMapsLink}
+                    onChangeText={setServiceMapsLink}
+                  />
+                  <TouchableOpacity style={styles.addVariantBtn} onPress={handleResolveServiceMapsLink}>
+                    <Text style={styles.addVariantText}>Pin</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={[styles.label, { marginTop: 8, fontSize: 11 }]}>Full Address</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: '#FFFFFF' }]}
+                  placeholder="Street, Area, Landmark"
+                  placeholderTextColor="#9CA3AF"
+                  value={serviceLocAddress}
+                  onChangeText={setServiceLocAddress}
+                />
+
+                <View style={[styles.row, { marginTop: 6, gap: 8 }]}>
+                  <View style={styles.col}>
+                    <Text style={[styles.label, { marginTop: 2, fontSize: 11 }]}>City</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: '#FFFFFF' }]}
+                      placeholder="Hyderabad"
+                      placeholderTextColor="#9CA3AF"
+                      value={serviceLocCity}
+                      onChangeText={setServiceLocCity}
+                    />
+                  </View>
+                  {serviceLocLat !== null && serviceLocLng !== null && (
+                    <View style={[styles.col, { justifyContent: 'flex-end', paddingBottom: 10 }]}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803D' }}>
+                        GPS: {Number(serviceLocLat).toFixed(4)}, {Number(serviceLocLng).toFixed(4)}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
             </>
           )}
 
@@ -2128,22 +2347,26 @@ export default function VendorAddProductScreen({ navigation, route }) {
             </>
           )}
 
-          <Text style={styles.label}>
-            {mode === 'services' ? 'Service Image *' : 'Product Image *'}
-          </Text>
-          <TouchableOpacity style={styles.uploadBox} onPress={handlePickImage}>
-            {image ? (
-              <Image source={{ uri: image }} style={styles.previewImg} />
-            ) : (
-              <View style={styles.uploadEmpty}>
-                <View style={styles.uploadIconCircle}>
-                  <Ionicons name="image-outline" size={24} color="#D97706" />
-                </View>
-                <Text style={styles.uploadTitle}>Tap to upload from gallery</Text>
-                <Text style={styles.uploadSub}>JPG, PNG · Saved to Cloudinary</Text>
-              </View>
-            )}
-          </TouchableOpacity>
+          {!isPetSaleSelected && (
+            <>
+              <Text style={styles.label}>
+                {mode === 'services' ? 'Service Image *' : 'Product Image *'}
+              </Text>
+              <TouchableOpacity style={styles.uploadBox} onPress={handlePickImage}>
+                {image ? (
+                  <Image source={{ uri: image }} style={styles.previewImg} />
+                ) : (
+                  <View style={styles.uploadEmpty}>
+                    <View style={styles.uploadIconCircle}>
+                      <Ionicons name="image-outline" size={24} color="#D97706" />
+                    </View>
+                    <Text style={styles.uploadTitle}>Tap to upload from gallery</Text>
+                    <Text style={styles.uploadSub}>JPG, PNG · Saved to Cloudinary</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
 
           {mode === 'services' && (
             <>

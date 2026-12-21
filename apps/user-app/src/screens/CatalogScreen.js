@@ -636,7 +636,7 @@ export default function CatalogScreen({ navigation, route }) {
                         onPress={() => navigation.navigate('ProductDetail', { product: item })}
                       >
                         <Ionicons name="paw" size={12} color="#FFF" />
-                        <Text style={styles.fullAddText}>View & Adopt</Text>
+                        <Text style={styles.fullAddText}>View Details</Text>
                       </TouchableOpacity>
                     ) : (
                       (() => {

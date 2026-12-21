@@ -652,6 +652,9 @@ export default function VendorProductsPage() {
     mrp: '',
     stockCount: 20,
     image: '',
+    images: ['', '', ''],
+    consultationContact: { name: '', phone: '', email: '' },
+    serviceLocation: { address: '', city: '', lat: null, lng: null, mapLink: '', storeImage: '' },
     description: '',
     breed: '',
     ageYears: '',
@@ -850,6 +853,25 @@ export default function VendorProductsPage() {
       mrp: prod.mrp || prod.price,
       stockCount: prod.stockCount ?? 10,
       image: prod.image,
+      images: (() => {
+        const arr = Array.isArray(prod.images) ? prod.images.filter(Boolean).slice(0, 3) : [];
+        if (arr.length === 0 && prod.image) arr.push(prod.image);
+        while (arr.length < 3) arr.push('');
+        return arr;
+      })(),
+      consultationContact: {
+        name: prod.consultationContact?.name || '',
+        phone: prod.consultationContact?.phone || '',
+        email: prod.consultationContact?.email || ''
+      },
+      serviceLocation: {
+        address: prod.serviceLocation?.address || '',
+        city: prod.serviceLocation?.city || '',
+        lat: prod.serviceLocation?.lat ?? null,
+        lng: prod.serviceLocation?.lng ?? null,
+        mapLink: prod.serviceLocation?.mapLink || '',
+        storeImage: prod.serviceLocation?.storeImage || ''
+      },
       description: prod.description || '',
       breed: prod.breed || '',
       ageYears: prod.ageYears ?? '',
@@ -876,11 +898,21 @@ export default function VendorProductsPage() {
         alert('Please enter a valid Amount.');
         return;
       }
+      const cleanedImgs = (Array.isArray(productFormData.images) ? productFormData.images : [])
+        .map((u) => String(u || '').trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      const mainImg = cleanedImgs[0] || productFormData.image || '';
       payload = {
         ...productFormData,
         name: `${productFormData.petType} - ${productFormData.breed}`,
         mrp: productFormData.price,
-        stockCount: editingProduct ? productFormData.stockCount : 1
+        stockCount: editingProduct ? productFormData.stockCount : 1,
+        image: mainImg,
+        primaryImage: mainImg,
+        images: cleanedImgs.length > 0 ? cleanedImgs : (mainImg ? [mainImg] : []),
+        consultationContact: productFormData.consultationContact || { name: '', phone: '', email: '' },
+        serviceLocation: productFormData.serviceLocation || { address: '', city: '', lat: null, lng: null, mapLink: '', storeImage: '' }
       };
     } else {
       if (!productPricingMode) {
@@ -2343,12 +2375,113 @@ export default function VendorProductsPage() {
                   </div>
                 )}
 
-                <ImageUploadField
-                  label="Product Image"
-                  folder="pawnear/products"
-                  value={productFormData.image}
-                  onChange={(url) => setProductFormData(prev => ({ ...prev, image: url }))}
-                />
+                {isPetSaleForm ? (
+                  <div className="space-y-3">
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 space-y-2.5">
+                      <p className="font-bold text-amber-950 text-xs">📸 Pet Photos (Up to 3 Photos)</p>
+                      <p className="text-[11px] text-amber-800">
+                        Photo 1 appears on Home/Shop cards. Photos 2 &amp; 3 appear in the scrollable gallery inside the Pet Details page.
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {[0, 1, 2].map((idx) => (
+                          <ImageUploadField
+                            key={`pet-img-${idx}`}
+                            label={idx === 0 ? 'Photo 1 (Main)' : `Photo ${idx + 1} (Optional)`}
+                            folder="pawnear/pets"
+                            value={(productFormData.images && productFormData.images[idx]) || (idx === 0 ? productFormData.image : '')}
+                            onChange={(url) =>
+                              setProductFormData((prev) => {
+                                const arr = Array.isArray(prev.images) ? [...prev.images] : ['', '', ''];
+                                while (arr.length < 3) arr.push('');
+                                arr[idx] = url;
+                                return {
+                                  ...prev,
+                                  images: arr,
+                                  image: arr.find(Boolean) || ''
+                                };
+                              })
+                            }
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
+                      <p className="font-bold text-emerald-950 text-xs">📞 Seller Contact &amp; Pickup Location (No Online Payment)</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          value={productFormData.consultationContact?.name || ''}
+                          onChange={(e) =>
+                            setProductFormData((p) => ({
+                              ...p,
+                              consultationContact: { ...(p.consultationContact || {}), name: e.target.value }
+                            }))
+                          }
+                          placeholder="Store / Seller Name"
+                          className="bg-white border border-emerald-200 rounded-xl px-3 py-2 text-xs"
+                        />
+                        <input
+                          type="tel"
+                          value={productFormData.consultationContact?.phone || ''}
+                          onChange={(e) =>
+                            setProductFormData((p) => ({
+                              ...p,
+                              consultationContact: { ...(p.consultationContact || {}), phone: e.target.value }
+                            }))
+                          }
+                          placeholder="Phone Number (for Call button)"
+                          className="bg-white border border-emerald-200 rounded-xl px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={productFormData.serviceLocation?.mapLink || ''}
+                        onChange={(e) =>
+                          setProductFormData((p) => ({
+                            ...p,
+                            serviceLocation: { ...(p.serviceLocation || {}), mapLink: e.target.value }
+                          }))
+                        }
+                        placeholder="Google Maps Link (for View Map button)"
+                        className="w-full bg-white border border-emerald-200 rounded-xl px-3 py-2 text-xs"
+                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          value={productFormData.serviceLocation?.address || ''}
+                          onChange={(e) =>
+                            setProductFormData((p) => ({
+                              ...p,
+                              serviceLocation: { ...(p.serviceLocation || {}), address: e.target.value }
+                            }))
+                          }
+                          placeholder="Full Store / Pickup Address"
+                          className="bg-white border border-emerald-200 rounded-xl px-3 py-2 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={productFormData.serviceLocation?.city || ''}
+                          onChange={(e) =>
+                            setProductFormData((p) => ({
+                              ...p,
+                              serviceLocation: { ...(p.serviceLocation || {}), city: e.target.value }
+                            }))
+                          }
+                          placeholder="City"
+                          className="bg-white border border-emerald-200 rounded-xl px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <ImageUploadField
+                    label="Product Image"
+                    folder="pawnear/products"
+                    value={productFormData.image}
+                    onChange={(url) => setProductFormData(prev => ({ ...prev, image: url }))}
+                  />
+                )}
 
                 {!isPetSaleForm && productPricingMode === 'sizes' && (
                   <div className="bg-amber-50/60 border border-amber-200/80 rounded-2xl p-3.5 space-y-2.5">
