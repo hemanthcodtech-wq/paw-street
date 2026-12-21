@@ -26,11 +26,11 @@ function computeOrderVendorSplit(order, vendorCommissionRate = 15) {
     order?.settlement?.commissionRate != null && order.settlement.commissionRate >= 0 && order?.settlement?.vendorGrossAmount > 0
       ? Number(order.settlement.commissionRate)
       : Number(vendorCommissionRate ?? 15);
-  const platformCommission = Math.round((gross * commissionRate) / 100);
-  const vendorNetAmount = Math.max(0, gross - platformCommission);
+  const platformCommission = Number(((gross * commissionRate) / 100).toFixed(2));
+  const vendorNetAmount = Number(Math.max(0, gross - platformCommission).toFixed(2));
 
   return {
-    grossAmount: Math.max(0, gross),
+    grossAmount: Number(Math.max(0, gross).toFixed(2)),
     commissionRate,
     platformCommission: Math.max(0, platformCommission),
     vendorNetAmount: Math.max(0, vendorNetAmount),

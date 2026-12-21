@@ -225,23 +225,29 @@ router.post('/request', protect, async (req, res) => {
     const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 15);
     const onlinePaid = Math.max(0, refundableAmt - walletUsed);
 
-    // 1. Cancel order & restore stock / slots
-    await releaseOrderInventoryAndSlots(order);
-    order.status = 'cancelled';
-    order.payment.refundMode = refundMode;
-    order.payment.refundedAmount = refundableAmt;
-    order.payment.refundStatus = refundMode === 'wallet' ? 'refunded' : 'pending_admin';
+    // 1. For instant Wallet refund: cancel order & restore stock immediately.
+    //    For Account refund (Admin verification): keep order ACTIVE & DO NOT debit vendor/admin until Admin approves!
     if (refundMode === 'wallet') {
+      await releaseOrderInventoryAndSlots(order);
+      order.status = 'cancelled';
+      order.payment.refundMode = 'wallet';
+      order.payment.refundedAmount = refundableAmt;
+      order.payment.refundStatus = 'refunded';
       order.payment.status = 'refunded';
+      order.statusTimeline.push({
+        status: 'cancelled',
+        timestamp: new Date(),
+        notes: `Cancelled by customer • ₹${refundableAmt} credited to Paws Near Wallet`,
+      });
+    } else {
+      order.payment.refundMode = 'account';
+      order.payment.refundStatus = 'pending_admin';
+      order.statusTimeline.push({
+        status: order.status,
+        timestamp: new Date(),
+        notes: `Account refund requested (${String(payoutMethod).toUpperCase()}) • Awaiting Admin approval (order stays active until approved)`,
+      });
     }
-    order.statusTimeline.push({
-      status: 'cancelled',
-      timestamp: new Date(),
-      notes:
-        refundMode === 'wallet'
-          ? `Cancelled by customer • ₹${refundableAmt} credited to Paws Near Wallet`
-          : `Cancelled by customer • Account refund requested (${String(payoutMethod).toUpperCase()})`,
-    });
     await order.save();
 
     // 2. Create RefundRequest record
@@ -288,8 +294,9 @@ router.post('/request', protect, async (req, res) => {
       processedAt: refundMode === 'wallet' ? new Date() : null,
     });
 
-    // 3. Debit Vendor Wallet immediately for the vendor share of this cancelled order
-    if (vendor && split.vendorNetAmount > 0) {
+    // 3. Debit Vendor Wallet immediately ONLY for instant Wallet refund.
+    //    For Account refund, Vendor Wallet is debited ONLY when Admin approves.
+    if (refundMode === 'wallet' && vendor && split.vendorNetAmount > 0) {
       await WalletTransaction.create({
         ownerRole: 'vendor',
         vendor: vendor._id,
@@ -307,7 +314,7 @@ router.post('/request', protect, async (req, res) => {
     }
 
     const io = req.app.get('io');
-    if (io) {
+    if (io && refundMode === 'wallet') {
       const statusPayload = {
         orderId: order._id.toString(),
         code: order.orderId,
@@ -382,12 +389,12 @@ router.post('/request', protect, async (req, res) => {
         orderId: order._id,
         orderCode: order.orderId,
         title: 'Refund Request Submitted',
-        body: `Order ${order.orderId} cancelled. Your ₹${refundableAmt} account refund request was sent to Admin.`,
+        body: `Your ₹${refundableAmt} account refund request for ${order.orderId} was sent to Admin. Order stays active until approved.`,
         type: 'order_cancelled',
       }).catch(() => {});
     }
 
-    if (vendor?._id) {
+    if (vendor?._id && refundMode === 'wallet') {
       dispatchNotification({
         io,
         recipientRole: 'vendor',
@@ -405,7 +412,7 @@ router.post('/request', protect, async (req, res) => {
       message:
         refundMode === 'wallet'
           ? `Order ${order.orderId} cancelled and ₹${refundableAmt} credited to your Wallet!`
-          : `Order ${order.orderId} cancelled and refund request sent to Admin!`,
+          : `Refund request for ${order.orderId} sent to Admin! Order will be cancelled once approved.`,
       refundRequest: refundDoc,
       order,
       walletBalance: updatedWalletBalance,
@@ -628,14 +635,59 @@ router.put('/admin/:id/approve', protect, authorizeRoles('admin'), async (req, r
     refund.processedAt = new Date();
     await refund.save();
 
+    const io = req.app.get('io');
+
     if (refund.requestType !== 'wallet_withdraw' && refund.order) {
-      await Order.findByIdAndUpdate(refund.order, {
-        $set: {
-          'payment.status': 'refunded',
-          'payment.refundStatus': 'refunded',
-          'payment.refundedAmount': refund.refundAmount,
-        },
-      }).catch(() => {});
+      const orderDoc = await Order.findById(refund.order).catch(() => null);
+      if (orderDoc) {
+        if (orderDoc.status !== 'cancelled') {
+          await releaseOrderInventoryAndSlots(orderDoc).catch(() => {});
+          orderDoc.status = 'cancelled';
+          orderDoc.statusTimeline.push({
+            status: 'cancelled',
+            timestamp: new Date(),
+            notes: `Account refund approved by Admin (₹${refund.refundAmount})`,
+          });
+        }
+        orderDoc.payment.status = 'refunded';
+        orderDoc.payment.refundStatus = 'refunded';
+        orderDoc.payment.refundedAmount = refund.refundAmount;
+        await orderDoc.save().catch(() => {});
+
+        if (io) {
+          const statusPayload = {
+            orderId: orderDoc._id.toString(),
+            code: orderDoc.orderId,
+            status: 'cancelled',
+            updatedAt: new Date().toISOString(),
+          };
+          io.to(`order_${orderDoc._id.toString()}`).emit('order_status_changed', statusPayload);
+          if (orderDoc.orderId) io.to(`order_${orderDoc.orderId}`).emit('order_status_changed', statusPayload);
+        }
+      }
+
+      if (refund.vendor && refund.vendorShareAmount > 0) {
+        const existingVendorDebit = await WalletTransaction.findOne({
+          ownerRole: 'vendor',
+          orderCode: refund.orderCode,
+          category: 'refund_debit',
+        }).lean();
+        if (!existingVendorDebit) {
+          await WalletTransaction.create({
+            ownerRole: 'vendor',
+            vendor: refund.vendor,
+            order: refund.order,
+            orderCode: refund.orderCode,
+            type: 'debit',
+            amount: refund.vendorShareAmount,
+            commissionAmount: refund.adminCommissionAmount,
+            vendorShareAmount: refund.vendorShareAmount,
+            category: 'refund_debit',
+            title: 'Order Cancelled - Refunded',
+            description: `${refund.orderCode} • Deducted on Admin refund approval`,
+          }).catch(() => {});
+        }
+      }
 
       if (refund.adminCommissionAmount > 0) {
         const existingRev = await WalletTransaction.findOne({
@@ -659,9 +711,21 @@ router.put('/admin/:id/approve', protect, authorizeRoles('admin'), async (req, r
           }).catch(() => {});
         }
       }
+
+      if (refund.vendor) {
+        dispatchNotification({
+          io,
+          recipientRole: 'vendor',
+          vendorId: refund.vendor,
+          orderId: refund.order,
+          orderCode: refund.orderCode,
+          title: 'Order Refund Approved',
+          body: `Order ${refund.orderCode} refund approved by Admin • ₹${refund.vendorShareAmount} debited from wallet.`,
+          type: 'order_cancelled',
+        }).catch(() => {});
+      }
     }
 
-    const io = req.app.get('io');
     dispatchNotification({
       io,
       recipientUserId: refund.user || null,
@@ -698,9 +762,29 @@ router.put('/admin/:id/reject', protect, authorizeRoles('admin'), async (req, re
     await refund.save();
 
     if (refund.requestType !== 'wallet_withdraw' && refund.order) {
-      await Order.findByIdAndUpdate(refund.order, {
-        $set: { 'payment.refundStatus': 'rejected' },
-      }).catch(() => {});
+      const orderDoc = await Order.findById(refund.order).catch(() => null);
+      if (orderDoc) {
+        orderDoc.payment.refundStatus = 'rejected';
+        // If an older request had prematurely cancelled the order before Admin rejected, restore it so
+        // Vendor & Admin keep their rightful shares and order stays active.
+        if (orderDoc.status === 'cancelled' && String(orderDoc.payment?.status || '').toLowerCase() === 'paid') {
+          orderDoc.status = 'confirmed';
+          orderDoc.statusTimeline.push({
+            status: 'confirmed',
+            timestamp: new Date(),
+            notes: `Refund request rejected by Admin — order restored & remains active.`,
+          });
+        }
+        await orderDoc.save().catch(() => {});
+      }
+
+      // Remove any premature refund_debit / commission_reversal so Vendor & Admin keep their exact shares
+      if (refund.orderCode) {
+        await WalletTransaction.deleteMany({
+          orderCode: refund.orderCode,
+          category: { $in: ['refund_debit', 'commission_reversal'] },
+        }).catch(() => {});
+      }
     }
 
     const io = req.app.get('io');
@@ -712,8 +796,8 @@ router.put('/admin/:id/reject', protect, authorizeRoles('admin'), async (req, re
       vendorId: refund.vendor || null,
       orderId: refund.order,
       orderCode: refund.orderCode,
-      title: 'Refund Request Update',
-      body: `Refund request for ${refund.orderCode}: ${refund.adminNote}`,
+      title: 'Refund Request Rejected',
+      body: `Refund request for ${refund.orderCode} was rejected (${refund.adminNote}). Your order remains active.`,
       type: 'order_cancelled',
     }).catch(() => {});
 
