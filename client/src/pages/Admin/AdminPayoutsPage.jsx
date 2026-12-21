@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Wallet, CheckCircle2, XCircle, RefreshCw, Save, Upload, ExternalLink, Bike, Store } from 'lucide-react';
+import { Wallet, CheckCircle2, XCircle, RefreshCw, Save, Upload, ExternalLink, Bike, Store, Eye, X, QrCode } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -12,6 +12,7 @@ export default function AdminPayoutsPage() {
   const [adminNotes, setAdminNotes] = useState({});
   const [uploadingId, setUploadingId] = useState(null);
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'delivery' | 'vendor'
+  const [previewModal, setPreviewModal] = useState(null); // { url, title, subtitle }
   const [loading, setLoading] = useState(true);
 
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
@@ -220,10 +221,37 @@ export default function AdminPayoutsPage() {
                 )}
                 {!!p.qrImage && (
                   <div className="pt-1">
-                    <span className="text-[11px] font-bold text-slate-500 block mb-1">Uploaded QR Code:</span>
-                    <a href={p.qrImage} target="_blank" rel="noreferrer" className="inline-block">
-                      <img src={p.qrImage} alt="Payout QR" className="w-32 h-32 rounded-xl border border-slate-200 object-cover bg-white" />
-                    </a>
+                    <span className="text-[11px] font-bold text-slate-500 block mb-1.5">Uploaded QR Code:</span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewModal({
+                            url: p.qrImage,
+                            title: `Scan & Pay — ₹${p.amount}`,
+                            subtitle: `${p.vendorName || ''}${p.storeName ? ` • ${p.storeName}` : ''}${p.upiId ? ` • ${p.upiId}` : ''}`,
+                          })
+                        }
+                        className="group relative inline-block rounded-xl border border-slate-200 bg-white p-1 hover:border-amber-400 hover:shadow-md transition-all cursor-pointer"
+                        title="Click to enlarge QR Code"
+                      >
+                        <img src={p.qrImage} alt="Payout QR" className="w-28 h-28 rounded-lg object-contain bg-white" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewModal({
+                            url: p.qrImage,
+                            title: `Scan & Pay — ₹${p.amount}`,
+                            subtitle: `${p.vendorName || ''}${p.storeName ? ` • ${p.storeName}` : ''}${p.upiId ? ` • ${p.upiId}` : ''}`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs cursor-pointer"
+                      >
+                        <QrCode className="w-3.5 h-3.5 text-[#FFB703]" />
+                        <span>View QR (Scan &amp; Pay)</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -231,11 +259,21 @@ export default function AdminPayoutsPage() {
               {p.status !== 'pending' && (p.proofReceipt || p.adminNote) && (
                 <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
                   {p.proofReceipt && (
-                    <a href={p.proofReceipt} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewModal({
+                          url: p.proofReceipt,
+                          title: 'Payment Proof Screenshot',
+                          subtitle: `${p.vendorName || ''} • ₹${p.amount}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl border border-emerald-200 cursor-pointer"
+                    >
                       <img src={p.proofReceipt} alt="Proof" className="w-8 h-8 rounded object-cover" />
                       <span>View Payment Proof</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
                   )}
                   {!!p.adminNote && <span className="text-xs font-semibold text-slate-600">Note/UTR: {p.adminNote}</span>}
                 </div>
@@ -272,7 +310,20 @@ export default function AdminPayoutsPage() {
                   </div>
                   {proofVal && (
                     <div className="flex items-center gap-2">
-                      <img src={proofVal} alt="Uploaded Proof Preview" className="w-16 h-16 rounded-xl border border-slate-200 object-cover" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewModal({
+                            url: proofVal,
+                            title: 'Payment Proof Preview',
+                            subtitle: `${p.vendorName || ''} • ₹${p.amount}`,
+                          })
+                        }
+                        className="rounded-xl border border-slate-200 bg-white overflow-hidden cursor-pointer hover:border-emerald-400"
+                        title="Click to enlarge proof"
+                      >
+                        <img src={proofVal} alt="Uploaded Proof Preview" className="w-16 h-16 object-contain bg-white" />
+                      </button>
                       <span className="text-[11px] font-bold text-emerald-700">Payment Proof Ready ✓</span>
                     </div>
                   )}
@@ -290,6 +341,58 @@ export default function AdminPayoutsPage() {
           );
         })}
       </div>
+
+      {/* Large QR / Image Preview Lightbox Modal */}
+      {!!previewModal?.url && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewModal(null)}
+        >
+          <div
+            className="relative bg-white rounded-3xl p-5 max-w-md w-full shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-heading font-black text-lg text-slate-900">{previewModal.title || 'Preview'}</h3>
+                {!!previewModal.subtitle && <p className="text-xs text-slate-500 mt-0.5">{previewModal.subtitle}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewModal(null)}
+                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center shrink-0 cursor-pointer"
+                aria-label="Close preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-white border-2 border-slate-200 rounded-2xl p-3 flex items-center justify-center">
+              <img
+                src={previewModal.url}
+                alt={previewModal.title || 'Preview'}
+                className="w-full max-h-[65vh] object-contain rounded-xl bg-white"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <a
+                href={previewModal.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Open in New Tab
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

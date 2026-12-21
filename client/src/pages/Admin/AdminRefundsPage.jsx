@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { RotateCcw, CheckCircle2, XCircle, RefreshCw, Eye, X, QrCode, Building2, Smartphone, Upload } from 'lucide-react';
+import { RotateCcw, CheckCircle2, XCircle, RefreshCw, Eye, X, QrCode, Building2, Smartphone, Upload, ExternalLink } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -9,7 +9,7 @@ export default function AdminRefundsPage() {
   const [proofInputs, setProofInputs] = useState({});
   const [noteInputs, setNoteInputs] = useState({});
   const [uploadingId, setUploadingId] = useState(null);
-  const [previewImg, setPreviewImg] = useState('');
+  const [previewImg, setPreviewImg] = useState(null); // { url, title, subtitle } or string
   const [loading, setLoading] = useState(true);
 
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
@@ -202,8 +202,14 @@ export default function AdminRefundsPage() {
                       <div className="pt-1">
                         <button
                           type="button"
-                          onClick={() => setPreviewImg(r.paymentProofImage)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline"
+                          onClick={() =>
+                            setPreviewImg({
+                              url: r.paymentProofImage,
+                              title: 'Payment Screenshot Proof',
+                              subtitle: `Order #${r.orderCode} • ${r.customerName || ''}`,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" /> View Payment Screenshot Proof
                         </button>
@@ -243,9 +249,36 @@ export default function AdminRefundsPage() {
                           <span>Uploaded Payment QR Code</span>
                         </div>
                         {!!r.qrImage && (
-                          <button type="button" onClick={() => setPreviewImg(r.qrImage)} className="block">
-                            <img src={r.qrImage} alt="Refund QR" className="w-28 h-28 rounded-xl border border-amber-300 object-cover bg-white" />
-                          </button>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewImg({
+                                  url: r.qrImage,
+                                  title: `Scan & Pay — ₹${Number(r.refundAmount || 0).toLocaleString('en-IN')}`,
+                                  subtitle: `Order #${r.orderCode} • ${r.customerName || ''}`,
+                                })
+                              }
+                              className="rounded-xl border border-amber-300 bg-white p-1 hover:border-amber-500 hover:shadow-md transition-all cursor-pointer"
+                              title="Click to enlarge QR Code"
+                            >
+                              <img src={r.qrImage} alt="Refund QR" className="w-28 h-28 rounded-lg object-contain bg-white" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewImg({
+                                  url: r.qrImage,
+                                  title: `Scan & Pay — ₹${Number(r.refundAmount || 0).toLocaleString('en-IN')}`,
+                                  subtitle: `Order #${r.orderCode} • ${r.customerName || ''}`,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs cursor-pointer"
+                            >
+                              <QrCode className="w-3.5 h-3.5 text-[#FFB703]" />
+                              <span>View QR (Scan &amp; Pay)</span>
+                            </button>
+                          </div>
                         )}
                       </div>
                     )}
@@ -283,7 +316,20 @@ export default function AdminRefundsPage() {
                     </div>
                     {!!proofInputs[r._id] && (proofInputs[r._id].startsWith('http') || proofInputs[r._id].startsWith('data:')) && (
                       <div className="flex items-center gap-2">
-                        <img src={proofInputs[r._id]} alt="Proof Preview" className="w-16 h-16 rounded-xl border border-slate-200 object-cover" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewImg({
+                              url: proofInputs[r._id],
+                              title: 'Payment Screenshot Preview',
+                              subtitle: `Order #${r.orderCode}`,
+                            })
+                          }
+                          className="rounded-xl border border-slate-200 bg-white overflow-hidden cursor-pointer hover:border-emerald-400"
+                          title="Click to enlarge screenshot"
+                        >
+                          <img src={proofInputs[r._id]} alt="Proof Preview" className="w-16 h-16 object-contain bg-white" />
+                        </button>
                         <span className="text-[11px] font-bold text-emerald-700">Payment Screenshot Ready ✓</span>
                       </div>
                     )}
@@ -309,8 +355,14 @@ export default function AdminRefundsPage() {
                       {r.adminRefundProof && (r.adminRefundProof.startsWith('http') || r.adminRefundProof.startsWith('data:')) ? (
                         <button
                           type="button"
-                          onClick={() => setPreviewImg(r.adminRefundProof)}
-                          className="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline"
+                          onClick={() =>
+                            setPreviewImg({
+                              url: r.adminRefundProof,
+                              title: 'Settlement Proof Screenshot',
+                              subtitle: `Order #${r.orderCode} • ${r.customerName || ''}`,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" /> View Uploaded Proof Screenshot
                         </button>
@@ -327,23 +379,59 @@ export default function AdminRefundsPage() {
         )}
       </div>
 
-      {/* Image Preview Lightbox */}
-      {!!previewImg && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4"
-          onClick={() => setPreviewImg('')}
-        >
-          <div className="relative bg-white rounded-3xl p-3 max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
-            <button
-              onClick={() => setPreviewImg('')}
-              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center"
+      {/* Image / QR Preview Lightbox */}
+      {!!previewImg && (() => {
+        const modalUrl = typeof previewImg === 'string' ? previewImg : previewImg.url;
+        const modalTitle = typeof previewImg === 'string' ? 'Preview' : (previewImg.title || 'Preview');
+        const modalSubtitle = typeof previewImg === 'string' ? '' : (previewImg.subtitle || '');
+        if (!modalUrl) return null;
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setPreviewImg(null)}
+          >
+            <div
+              className="relative bg-white rounded-3xl p-5 max-w-md w-full shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
             >
-              <X className="w-4 h-4" />
-            </button>
-            <img src={previewImg} alt="Proof Preview" className="w-full max-h-[75vh] object-contain rounded-2xl" />
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-heading font-black text-lg text-slate-900">{modalTitle}</h3>
+                  {!!modalSubtitle && <p className="text-xs text-slate-500 mt-0.5">{modalSubtitle}</p>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImg(null)}
+                  className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label="Close preview"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="bg-white border-2 border-slate-200 rounded-2xl p-3 flex items-center justify-center">
+                <img src={modalUrl} alt={modalTitle} className="w-full max-h-[65vh] object-contain rounded-xl bg-white" />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <a
+                  href={modalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Open in New Tab
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImg(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
