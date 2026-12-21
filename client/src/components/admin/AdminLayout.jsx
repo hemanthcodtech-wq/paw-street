@@ -215,6 +215,14 @@ export default function AdminLayout({ children }) {
       section: '3.2 Finance'
     },
     {
+      name: 'Platform Orders',
+      shortName: 'Orders',
+      path: '/admin/platform-orders',
+      icon: PackageCheck,
+      badge: null,
+      section: '3.2 Finance'
+    },
+    {
       name: 'Vendor Terms',
       shortName: 'V-Terms',
       path: '/admin/vendor-terms',
