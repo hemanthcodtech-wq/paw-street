@@ -52,6 +52,10 @@ const productSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  suitableBreeds: {
+    type: [String],
+    default: []
+  },
   age: {
     type: String,
     default: ''

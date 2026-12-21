@@ -130,6 +130,19 @@ const platformCmsSchema = new mongoose.Schema({
   appBanners: {
     type: mongoose.Schema.Types.Mixed,
     default: undefined
+  },
+  shopByBreeds: {
+    type: [{
+      name: { type: String, required: true, trim: true },
+      petType: { type: String, default: 'Dog' },
+      image: { type: String, default: '' },
+      isActive: { type: Boolean, default: true }
+    }],
+    default: []
+  },
+  productSubCategories: {
+    type: mongoose.Schema.Types.Mixed,
+    default: {}
   }
 }, {
   timestamps: true

@@ -15,17 +15,30 @@ export default function AdminCategoriesPage() {
   const [uploadingExistingBannerId, setUploadingExistingBannerId] = useState(null);
   const [platformServices, setPlatformServices] = useState([]);
   const [newPlatformService, setNewPlatformService] = useState('');
+  const [shopByBreeds, setShopByBreeds] = useState([]);
+  const [newBreedName, setNewBreedName] = useState('');
+  const [newBreedPetType, setNewBreedPetType] = useState('Dog');
+  const [newBreedImage, setNewBreedImage] = useState('');
+  const [uploadingBreedImg, setUploadingBreedImg] = useState(false);
+  const [subCategoriesMap, setSubCategoriesMap] = useState({});
+  const [selectedParentCat, setSelectedParentCat] = useState('Food');
+  const [newSubCatName, setNewSubCatName] = useState('');
 
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/platform/app-categories`)
+    fetch(`${API_BASE_URL}/platform/app-categories?all=1`)
       .then(r => r.json())
       .then(d => {
         if (d.success) {
           setPetCategories(d.petCategories || []);
-          setProductCategories(d.productCategories || []);
+          const pCats = d.productCategories || [];
+          setProductCategories(pCats);
+          const firstNonAll = pCats.find((c) => String(c || '').toLowerCase() !== 'all' && !String(c || '').toLowerCase().includes('pets for sale'));
+          if (firstNonAll) setSelectedParentCat(firstNonAll);
           setBanners(d.banners || []);
+          setShopByBreeds(Array.isArray(d.shopByBreeds) ? d.shopByBreeds : []);
+          setSubCategoriesMap(d.productSubCategories && typeof d.productSubCategories === 'object' ? d.productSubCategories : {});
         }
       });
     fetch(`${API_BASE_URL}/platform/services`)
@@ -282,6 +295,218 @@ export default function AdminCategoriesPage() {
           >
             <Plus className="w-4 h-4" /> Add Banner Slide
           </button>
+        </div>
+      </div>
+
+      {/* Shop by Breed Manager (Admin -> Home Page 6 cards + View All) */}
+      <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-4">
+        <div>
+          <h2 className="font-bold text-slate-900 text-sm">🐾 Shop by Breed (Home Page &amp; All Breeds)</h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            First 6 breeds appear directly under Popular Pet Services on the User App Home page. All breeds show on View All &amp; as optional breed tags for vendors.
+          </p>
+        </div>
+
+        {shopByBreeds.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {shopByBreeds.map((b) => (
+              <div key={b._id || b.name} className="rounded-2xl border border-slate-200 bg-slate-50 p-3 flex flex-col gap-2">
+                <div className="flex items-center gap-2.5">
+                  {b.image ? (
+                    <img src={b.image} alt={b.name} className="w-11 h-11 rounded-xl object-cover border border-slate-200 bg-white shrink-0" />
+                  ) : (
+                    <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-black text-sm shrink-0">
+                      {(b.name || '?').charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black text-slate-900 truncate">{b.name}</p>
+                    <p className="text-[10px] font-bold text-slate-500">{b.petType || 'Dog'}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(`${API_BASE_URL}/platform/breeds/${b._id}`, {
+                        method: 'DELETE',
+                        headers: { Authorization: `Bearer ${getToken()}` }
+                      });
+                      const d = await res.json();
+                      if (d.success) setShopByBreeds(d.shopByBreeds || []);
+                    } catch (_) {}
+                  }}
+                  className="w-full py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-bold flex items-center justify-center gap-1"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+          <input
+            type="text"
+            placeholder="Breed Name (e.g. Golden Retriever, Persian)"
+            value={newBreedName}
+            onChange={(e) => setNewBreedName(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 text-xs flex-1 min-w-[180px]"
+          />
+          <select
+            value={newBreedPetType}
+            onChange={(e) => setNewBreedPetType(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+          >
+            <option value="Dog">Dog</option>
+            <option value="Cat">Cat</option>
+            <option value="Bird">Bird</option>
+            <option value="Other">Other</option>
+          </select>
+          <label className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+            uploadingBreedImg ? 'bg-slate-100 text-slate-400' : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
+          }`}>
+            <Upload className="w-3.5 h-3.5" />
+            <span>{uploadingBreedImg ? 'Uploading...' : newBreedImage ? 'Change Photo' : 'Upload Photo'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              disabled={uploadingBreedImg}
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                setUploadingBreedImg(true);
+                try {
+                  const res = await api.uploadImage(file, 'pawnear/breeds');
+                  const uploadedUrl = res?.imageUrl || res?.url;
+                  if (res?.success && uploadedUrl) setNewBreedImage(uploadedUrl);
+                  else alert(res?.message || 'Upload failed.');
+                } catch (err) {
+                  alert(err.message || 'Upload failed.');
+                } finally {
+                  setUploadingBreedImg(false);
+                }
+              }}
+            />
+          </label>
+          {newBreedImage && (
+            <img src={newBreedImage} alt="Breed Preview" className="w-9 h-9 rounded-lg object-cover border border-emerald-300" />
+          )}
+          <button
+            type="button"
+            disabled={uploadingBreedImg}
+            onClick={async () => {
+              const name = newBreedName.trim();
+              if (!name) return;
+              try {
+                const res = await fetch(`${API_BASE_URL}/platform/breeds`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+                  body: JSON.stringify({ name, petType: newBreedPetType, image: newBreedImage })
+                });
+                const d = await res.json();
+                if (d.success) {
+                  setShopByBreeds(d.shopByBreeds || []);
+                  setNewBreedName('');
+                  setNewBreedImage('');
+                } else {
+                  alert(d?.message || 'Could not add breed.');
+                }
+              } catch (_) {}
+            }}
+            className="px-4 py-2 bg-[#FFB703] text-slate-950 text-xs font-black rounded-xl flex items-center gap-1"
+          >
+            <Plus className="w-4 h-4" /> Add Breed
+          </button>
+        </div>
+      </div>
+
+      {/* Optional Product Sub-Categories (e.g. Food -> Dry Food, Wet Food, Puppy Food) */}
+      <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-3">
+        <div>
+          <h2 className="font-bold text-slate-900 text-sm">Optional Product Sub-Categories (e.g. Dry Food, Wet Food)</h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Vendors can optionally pick a sub-category when adding a product (defaults to None / Optional). Users see these tabs inside each breed page.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedParentCat}
+            onChange={(e) => setSelectedParentCat(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50"
+          >
+            {productCategories
+              .filter((c) => String(c || '').toLowerCase() !== 'all' && !String(c || '').toLowerCase().includes('pets for sale'))
+              .map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+          </select>
+          <input
+            type="text"
+            placeholder={`Add Sub-Category under ${selectedParentCat} (e.g. Dry Food, Wet Food)`}
+            value={newSubCatName}
+            onChange={(e) => setNewSubCatName(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 text-xs flex-1 min-w-[200px]"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              const name = newSubCatName.trim();
+              if (!name || !selectedParentCat) return;
+              const existing = Array.isArray(subCategoriesMap[selectedParentCat]) ? subCategoriesMap[selectedParentCat] : [];
+              if (existing.some((x) => String(x).toLowerCase() === name.toLowerCase())) return;
+              const nextMap = { ...subCategoriesMap, [selectedParentCat]: [...existing, name] };
+              try {
+                const res = await fetch(`${API_BASE_URL}/platform/sub-categories`, {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+                  body: JSON.stringify({ productSubCategories: nextMap })
+                });
+                const d = await res.json();
+                if (d.success) {
+                  setSubCategoriesMap(d.productSubCategories || nextMap);
+                  setNewSubCatName('');
+                }
+              } catch (_) {}
+            }}
+            className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2 pt-1">
+          {(Array.isArray(subCategoriesMap[selectedParentCat]) ? subCategoriesMap[selectedParentCat] : []).length === 0 ? (
+            <p className="text-[11px] text-slate-400">No sub-categories added under {selectedParentCat} yet.</p>
+          ) : (
+            subCategoriesMap[selectedParentCat].map((sc) => (
+              <span key={sc} className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 flex items-center gap-2">
+                {sc}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const nextList = (subCategoriesMap[selectedParentCat] || []).filter((x) => x !== sc);
+                    const nextMap = { ...subCategoriesMap, [selectedParentCat]: nextList };
+                    try {
+                      const res = await fetch(`${API_BASE_URL}/platform/sub-categories`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+                        body: JSON.stringify({ productSubCategories: nextMap })
+                      });
+                      const d = await res.json();
+                      if (d.success) setSubCategoriesMap(d.productSubCategories || nextMap);
+                    } catch (_) {}
+                  }}
+                  className="text-red-500 hover:text-red-700"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            ))
+          )}
         </div>
       </div>
 

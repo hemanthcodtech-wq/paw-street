@@ -23,6 +23,7 @@ import {
   transformProductsPayload,
   extractProductCategories,
   sortProductsNearestFirst,
+  normalizeMediaUrl,
 } from '../utils/mediaPreloader';
 
 export default function HomeScreen({ navigation }) {
@@ -45,6 +46,8 @@ export default function HomeScreen({ navigation }) {
   const [productCategories, setProductCategories] = useState(
     () => warmHome?.productCategories || ['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']
   );
+  const [shopByBreeds, setShopByBreeds] = useState(() => warmHome?.shopByBreeds || []);
+  const [subCategoriesMap, setSubCategoriesMap] = useState(() => warmHome?.subCategoriesMap || {});
   const [banners, setBanners] = useState(() => warmHome?.banners || []);
   const [liveProducts, setLiveProducts] = useState(() => warmHome?.liveProducts || []);
   useRoadDistances(selectedLocation, liveProducts);
@@ -93,6 +96,16 @@ export default function HomeScreen({ navigation }) {
           partial.banners = data.banners;
           prefetchImageUrls(data.banners.map((b) => b?.imageUrl));
         }
+        if (Array.isArray(data.shopByBreeds)) {
+          const activeBreeds = data.shopByBreeds.filter((b) => b && b.isActive !== false);
+          setShopByBreeds(activeBreeds);
+          partial.shopByBreeds = activeBreeds;
+          prefetchImageUrls(activeBreeds.map((b) => b?.image));
+        }
+        if (data.productSubCategories && typeof data.productSubCategories === 'object') {
+          setSubCategoriesMap(data.productSubCategories);
+          partial.subCategoriesMap = data.productSubCategories;
+        }
         if (Object.keys(partial).length > 0) saveWarmHome(partial);
       })
       .catch(() => {});
@@ -138,6 +151,8 @@ export default function HomeScreen({ navigation }) {
         if (Array.isArray(h.petCategories) && h.petCategories.length > 0) setPetCategories(h.petCategories);
         if (Array.isArray(h.productCategories) && h.productCategories.length > 0) setProductCategories(h.productCategories);
         if (Array.isArray(h.banners)) setBanners(h.banners);
+        if (Array.isArray(h.shopByBreeds)) setShopByBreeds(h.shopByBreeds);
+        if (h.subCategoriesMap && typeof h.subCategoriesMap === 'object') setSubCategoriesMap(h.subCategoriesMap);
         if (Array.isArray(h.liveProducts)) setLiveProducts(h.liveProducts);
         if (Array.isArray(h.liveServices)) setLiveServices(h.liveServices);
       });
@@ -650,6 +665,93 @@ export default function HomeScreen({ navigation }) {
           ))}
         </View>
       </View>
+
+      {/* Shop by Breed (under Popular Pet Services, max 6 Admin-added breeds + View All) */}
+      {shopByBreeds.length > 0 && (
+        <View style={[styles.productsSection, { marginTop: 18 }]}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Shop by Breed</Text>
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate('ShopByBreed', {
+                  breeds: shopByBreeds,
+                  subCategoriesMap,
+                })
+              }
+            >
+              <Text style={styles.seeAllText}>View All →</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginTop: 10 }}>
+            {shopByBreeds.slice(0, 6).map((breed, idx) => {
+              const breedBgs = ['#FEF3C7', '#FCE7F3', '#DCFCE7', '#DBEAFE', '#F3E8FF', '#FFEDD5'];
+              const bg = breedBgs[idx % breedBgs.length];
+              const imgUri = normalizeMediaUrl(breed.image);
+              return (
+                <TouchableOpacity
+                  key={breed._id || `${breed.name}-${idx}`}
+                  activeOpacity={0.86}
+                  onPress={() =>
+                    navigation.navigate('BreedProducts', {
+                      breed,
+                      subCategoriesMap,
+                    })
+                  }
+                  style={{
+                    width: '31.6%',
+                    backgroundColor: bg,
+                    borderRadius: 16,
+                    paddingTop: 10,
+                    paddingHorizontal: 6,
+                    minHeight: 122,
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    overflow: 'hidden',
+                    borderWidth: 1,
+                    borderColor: 'rgba(15,23,42,0.06)',
+                  }}
+                >
+                  <Text
+                    numberOfLines={2}
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: '900',
+                      color: '#0F172A',
+                      textAlign: 'center',
+                      lineHeight: 14.5,
+                      marginBottom: 4,
+                    }}
+                  >
+                    {breed.name}
+                  </Text>
+                  {imgUri ? (
+                    <Image
+                      source={{ uri: imgUri }}
+                      style={{ width: '100%', height: 72, resizeMode: 'contain' }}
+                      fadeDuration={0}
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: 54,
+                        height: 54,
+                        borderRadius: 27,
+                        backgroundColor: 'rgba(255,255,255,0.65)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Ionicons name="paw" size={26} color="#023047" />
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
 
       {/* Trending Near You (3 items per row x 2 rows = 6 nearest store products) */}
       {trendingNearYouList.length > 0 && (

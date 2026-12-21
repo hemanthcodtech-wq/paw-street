@@ -150,20 +150,29 @@ app.get('/api/platform/app-categories', async (req, res) => {
   try {
     const PlatformCMS = require('./models/PlatformCMS');
     const cms = await PlatformCMS.findOne().lean();
+    const rawBreeds = Array.isArray(cms?.shopByBreeds) ? cms.shopByBreeds : [];
+    const includeInactive = req.query.all === '1' || req.query.all === 'true';
+    const shopByBreeds = includeInactive ? rawBreeds : rawBreeds.filter((b) => b && b.isActive !== false);
+    const productSubCategories =
+      cms?.productSubCategories && typeof cms.productSubCategories === 'object'
+        ? cms.productSubCategories
+        : {};
     res.json({
       success: true,
       petCategories: (Array.isArray(cms?.appPetCategories) && cms.appPetCategories.length > 0) ? cms.appPetCategories : appCategories.petCategories,
       productCategories: (Array.isArray(cms?.appProductCategories) && cms.appProductCategories.length > 0) ? cms.appProductCategories : appCategories.productCategories,
-      banners: Array.isArray(cms?.appBanners) ? cms.appBanners : appCategories.banners
+      banners: Array.isArray(cms?.appBanners) ? cms.appBanners : appCategories.banners,
+      shopByBreeds,
+      productSubCategories
     });
   } catch (err) {
-    res.json({ success: true, ...appCategories });
+    res.json({ success: true, ...appCategories, shopByBreeds: [], productSubCategories: {} });
   }
 });
 
 app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async (req, res) => {
   try {
-    const { petCategories, productCategories, banners } = req.body;
+    const { petCategories, productCategories, banners, shopByBreeds, productSubCategories } = req.body;
     if (Array.isArray(petCategories)) appCategories.petCategories = petCategories;
     if (Array.isArray(productCategories)) appCategories.productCategories = productCategories;
     if (Array.isArray(banners)) appCategories.banners = banners;
@@ -183,14 +192,108 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async 
       cms.appBanners = banners;
       cms.markModified('appBanners');
     }
+    if (Array.isArray(shopByBreeds)) {
+      cms.shopByBreeds = shopByBreeds;
+      cms.markModified('shopByBreeds');
+    }
+    if (productSubCategories && typeof productSubCategories === 'object') {
+      cms.productSubCategories = productSubCategories;
+      cms.markModified('productSubCategories');
+    }
     await cms.save();
 
     res.json({
       success: true,
       petCategories: cms.appPetCategories || appCategories.petCategories,
       productCategories: cms.appProductCategories || appCategories.productCategories,
-      banners: Array.isArray(cms.appBanners) ? cms.appBanners : appCategories.banners
+      banners: Array.isArray(cms.appBanners) ? cms.appBanners : appCategories.banners,
+      shopByBreeds: Array.isArray(cms.shopByBreeds) ? cms.shopByBreeds : [],
+      productSubCategories: (cms.productSubCategories && typeof cms.productSubCategories === 'object') ? cms.productSubCategories : {}
     });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Shop by Breed CRUD
+app.post('/api/platform/breeds', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const PlatformCMS = require('./models/PlatformCMS');
+    const cleanName = String(req.body?.name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ success: false, message: 'Breed name is required' });
+    }
+    let cms = await PlatformCMS.findOne();
+    if (!cms) cms = new PlatformCMS();
+    if (!Array.isArray(cms.shopByBreeds)) cms.shopByBreeds = [];
+    if (cms.shopByBreeds.some((b) => String(b?.name || '').toLowerCase() === cleanName.toLowerCase())) {
+      return res.status(409).json({ success: false, message: `Breed "${cleanName}" already exists` });
+    }
+    cms.shopByBreeds.push({
+      name: cleanName,
+      petType: String(req.body?.petType || 'Dog').trim() || 'Dog',
+      image: String(req.body?.image || '').trim(),
+      isActive: req.body?.isActive !== false
+    });
+    cms.markModified('shopByBreeds');
+    await cms.save();
+    res.status(201).json({ success: true, shopByBreeds: cms.shopByBreeds });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.put('/api/platform/breeds/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const PlatformCMS = require('./models/PlatformCMS');
+    let cms = await PlatformCMS.findOne();
+    if (!cms || !Array.isArray(cms.shopByBreeds)) {
+      return res.status(404).json({ success: false, message: 'Breed not found' });
+    }
+    const item = cms.shopByBreeds.id(req.params.id);
+    if (!item) return res.status(404).json({ success: false, message: 'Breed not found' });
+    if (req.body?.name !== undefined) item.name = String(req.body.name).trim();
+    if (req.body?.petType !== undefined) item.petType = String(req.body.petType).trim() || 'Dog';
+    if (req.body?.image !== undefined) item.image = String(req.body.image).trim();
+    if (req.body?.isActive !== undefined) item.isActive = Boolean(req.body.isActive);
+    cms.markModified('shopByBreeds');
+    await cms.save();
+    res.json({ success: true, shopByBreeds: cms.shopByBreeds });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/api/platform/breeds/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const PlatformCMS = require('./models/PlatformCMS');
+    let cms = await PlatformCMS.findOne();
+    if (!cms || !Array.isArray(cms.shopByBreeds)) {
+      return res.json({ success: true, shopByBreeds: [] });
+    }
+    cms.shopByBreeds = cms.shopByBreeds.filter((b) => String(b._id) !== String(req.params.id));
+    cms.markModified('shopByBreeds');
+    await cms.save();
+    res.json({ success: true, shopByBreeds: cms.shopByBreeds });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ADMIN: Optional Product Sub-Categories map (e.g. Food -> Dry Food, Wet Food, Puppy Food)
+app.put('/api/platform/sub-categories', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const PlatformCMS = require('./models/PlatformCMS');
+    const incoming = req.body?.productSubCategories;
+    if (!incoming || typeof incoming !== 'object') {
+      return res.status(400).json({ success: false, message: 'Invalid sub-categories payload' });
+    }
+    let cms = await PlatformCMS.findOne();
+    if (!cms) cms = new PlatformCMS();
+    cms.productSubCategories = incoming;
+    cms.markModified('productSubCategories');
+    await cms.save();
+    res.json({ success: true, productSubCategories: cms.productSubCategories });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

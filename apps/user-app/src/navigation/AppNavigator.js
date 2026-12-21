@@ -36,6 +36,8 @@ import LegalScreen from '../screens/LegalScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import WalletScreen from '../screens/WalletScreen';
 import RefundOrdersScreen from '../screens/RefundOrdersScreen';
+import ShopByBreedScreen from '../screens/ShopByBreedScreen';
+import BreedProductsScreen from '../screens/BreedProductsScreen';
 import FloatingNotificationBell from '../components/FloatingNotificationBell';
 import HeaderGradient from '../components/HeaderGradient';
 
@@ -266,6 +268,8 @@ export default function AppNavigator() {
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         <Stack.Screen name="Wallet" component={WalletScreen} />
         <Stack.Screen name="RefundOrders" component={RefundOrdersScreen} />
+        <Stack.Screen name="ShopByBreed" component={ShopByBreedScreen} />
+        <Stack.Screen name="BreedProducts" component={BreedProductsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -321,6 +321,8 @@ export default function VendorProductsPage() {
   const [showAddServiceModal, setShowAddServiceModal] = useState(false);
   const [editingService, setEditingService] = useState(null);
   const [adminCategories, setAdminCategories] = useState(['Food', 'Treats', 'Grooming', 'Toys', 'Beds', 'Medicine', 'Accessories']);
+  const [adminBreeds, setAdminBreeds] = useState([]);
+  const [adminSubCategoriesMap, setAdminSubCategoriesMap] = useState({});
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [productPricingMode, setProductPricingMode] = useState(null); // null | 'manual' | 'sizes'
   const [petSubStatus, setPetSubStatus] = useState({ hasActiveSubscription: false, subscription: null, latestSubscription: null, plans: [], daysRemaining: 0 });
@@ -594,6 +596,12 @@ export default function VendorProductsPage() {
             }
             if (clean.length > 0) setAdminCategories(clean);
           }
+          if (Array.isArray(res?.shopByBreeds)) {
+            setAdminBreeds(res.shopByBreeds.filter((b) => b && b.isActive !== false));
+          }
+          if (res?.productSubCategories && typeof res.productSubCategories === 'object') {
+            setAdminSubCategoriesMap(res.productSubCategories);
+          }
         })
         .catch(() => {});
     };
@@ -646,7 +654,9 @@ export default function VendorProductsPage() {
     image: '',
     description: '',
     breed: '',
-    ageYears: ''
+    ageYears: '',
+    subCategory: '',
+    suitableBreeds: []
   });
 
   // Form State for Add / Edit Service
@@ -768,6 +778,8 @@ export default function VendorProductsPage() {
       description: '',
       breed: '',
       ageYears: '',
+      subCategory: '',
+      suitableBreeds: [],
       isPopularEssential: false,
       variants: []
     });
@@ -841,6 +853,8 @@ export default function VendorProductsPage() {
       description: prod.description || '',
       breed: prod.breed || '',
       ageYears: prod.ageYears ?? '',
+      subCategory: prod.subCategory || '',
+      suitableBreeds: Array.isArray(prod.suitableBreeds) ? prod.suitableBreeds : [],
       isPopularEssential: Boolean(prod.isPopularEssential)
     });
     setShowAddProductModal(true);
@@ -2074,6 +2088,84 @@ export default function VendorProductsPage() {
                         <p className="text-[11px] text-amber-700 font-semibold mt-1">
                           Product will stay in Pending status until Admin approves this category.
                         </p>
+                      </div>
+                    )}
+
+                    {/* Optional Sub-Category */}
+                    {(() => {
+                      const matchKey = Object.keys(adminSubCategoriesMap || {}).find(
+                        (k) => k.toLowerCase() === String(productFormData.category || '').toLowerCase()
+                      );
+                      const opts = matchKey && Array.isArray(adminSubCategoriesMap[matchKey]) ? adminSubCategoriesMap[matchKey] : [];
+                      if (opts.length === 0) return null;
+                      return (
+                        <div className="mt-3">
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Sub-Category <span className="text-slate-400 font-medium">(Optional — leave as None if not needed)</span>
+                          </label>
+                          <select
+                            value={productFormData.subCategory || ''}
+                            onChange={(e) => setProductFormData({ ...productFormData, subCategory: e.target.value })}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-amber-400"
+                          >
+                            <option value="">None (Optional)</option>
+                            {opts.map((sc) => (
+                              <option key={sc} value={sc}>{sc}</option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Optional Suitable Breeds Multi-Select */}
+                    {adminBreeds.length > 0 && (
+                      <div className="mt-3">
+                        <label className="block font-bold text-slate-700 mb-1.5">
+                          Suitable Breeds <span className="text-slate-400 font-medium">(Optional — leave as All Breeds for normal products)</span>
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setProductFormData((prev) => ({ ...prev, suitableBreeds: [] }))}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                              !Array.isArray(productFormData.suitableBreeds) || productFormData.suitableBreeds.length === 0
+                                ? 'bg-[#023047] text-white border-[#023047]'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            All Breeds
+                          </button>
+                          {adminBreeds.map((b) => {
+                            const bName = String(b.name || '').trim();
+                            const selected = Array.isArray(productFormData.suitableBreeds) &&
+                              productFormData.suitableBreeds.some((x) => String(x).toLowerCase() === bName.toLowerCase());
+                            return (
+                              <button
+                                key={b._id || bName}
+                                type="button"
+                                onClick={() =>
+                                  setProductFormData((prev) => {
+                                    const cur = Array.isArray(prev.suitableBreeds) ? prev.suitableBreeds : [];
+                                    const exists = cur.some((x) => String(x).toLowerCase() === bName.toLowerCase());
+                                    return {
+                                      ...prev,
+                                      suitableBreeds: exists
+                                        ? cur.filter((x) => String(x).toLowerCase() !== bName.toLowerCase())
+                                        : [...cur, bName]
+                                    };
+                                  })
+                                }
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                                  selected
+                                    ? 'bg-amber-100 text-amber-900 border-amber-400'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300'
+                                }`}
+                              >
+                                {bName}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
                   </div>

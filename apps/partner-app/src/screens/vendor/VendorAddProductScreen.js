@@ -92,6 +92,12 @@ export default function VendorAddProductScreen({ navigation, route }) {
     return editingProduct?.category || 'Food';
   });
   const [customCategory, setCustomCategory] = useState('');
+  const [subCategory, setSubCategory] = useState(editingProduct?.subCategory || '');
+  const [suitableBreeds, setSuitableBreeds] = useState(
+    Array.isArray(editingProduct?.suitableBreeds) ? editingProduct.suitableBreeds : []
+  );
+  const [adminBreeds, setAdminBreeds] = useState([]);
+  const [adminSubCategoriesMap, setAdminSubCategoriesMap] = useState({});
   const isPetSaleSelected =
     mode === 'pets' ||
     String(category || '').toLowerCase() === 'pets for sale' ||
@@ -122,6 +128,12 @@ export default function VendorAddProductScreen({ navigation, route }) {
                 );
               }
             }
+          }
+          if (Array.isArray(res?.shopByBreeds)) {
+            setAdminBreeds(res.shopByBreeds.filter((b) => b && b.isActive !== false));
+          }
+          if (res?.productSubCategories && typeof res.productSubCategories === 'object') {
+            setAdminSubCategoriesMap(res.productSubCategories);
           }
         })
         .catch(() => {});
@@ -825,6 +837,8 @@ export default function VendorAddProductScreen({ navigation, route }) {
         name: name.trim(),
         brand: brand.trim(),
         category: isCustom ? customCategory.trim() : category,
+        subCategory: String(subCategory || '').trim(),
+        suitableBreeds: Array.isArray(suitableBreeds) ? suitableBreeds : [],
         isCustomCategory: isCustom,
         price: baseVariant ? baseVariant.price : Number(price),
         mrp: baseVariant ? baseVariant.mrp : (mrp ? Number(mrp) : Number(price)),
@@ -936,6 +950,110 @@ export default function VendorAddProductScreen({ navigation, route }) {
                   <Text style={{ fontSize: 11, color: '#B45309', fontWeight: '600', marginTop: 4 }}>
                     Product will stay in Pending status until Admin approves this category.
                   </Text>
+                </View>
+              )}
+
+              {/* Optional Sub-Category (None by default) */}
+              {(() => {
+                const matchKey = Object.keys(adminSubCategoriesMap || {}).find(
+                  (k) => k.toLowerCase() === String(category || '').toLowerCase()
+                );
+                const opts = matchKey && Array.isArray(adminSubCategoriesMap[matchKey]) ? adminSubCategoriesMap[matchKey] : [];
+                if (opts.length === 0) return null;
+                return (
+                  <View style={{ marginTop: 12 }}>
+                    <Text style={styles.label}>Sub-Category (Optional — leave as None if not needed)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+                      <TouchableOpacity
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: !subCategory ? '#023047' : '#E2E8F0',
+                          backgroundColor: !subCategory ? '#023047' : '#FFFFFF',
+                        }}
+                        onPress={() => setSubCategory('')}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: !subCategory ? '#FFFFFF' : '#475569' }}>
+                          None
+                        </Text>
+                      </TouchableOpacity>
+                      {opts.map((sc) => {
+                        const active = String(subCategory || '').toLowerCase() === String(sc).toLowerCase();
+                        return (
+                          <TouchableOpacity
+                            key={sc}
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 7,
+                              borderRadius: 999,
+                              borderWidth: 1,
+                              borderColor: active ? '#F59E0B' : '#E2E8F0',
+                              backgroundColor: active ? '#FFFBEB' : '#FFFFFF',
+                            }}
+                            onPress={() => setSubCategory(active ? '' : sc)}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#B45309' : '#475569' }}>
+                              {sc}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                );
+              })()}
+
+              {/* Optional Suitable Breeds Multi-Select (defaults to All Breeds) */}
+              {adminBreeds.length > 0 && (
+                <View style={{ marginTop: 12 }}>
+                  <Text style={styles.label}>Suitable Breeds (Optional — leave empty for All Breeds)</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+                    <TouchableOpacity
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 7,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: suitableBreeds.length === 0 ? '#023047' : '#E2E8F0',
+                        backgroundColor: suitableBreeds.length === 0 ? '#023047' : '#FFFFFF',
+                      }}
+                      onPress={() => setSuitableBreeds([])}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: suitableBreeds.length === 0 ? '#FFFFFF' : '#475569' }}>
+                        All Breeds
+                      </Text>
+                    </TouchableOpacity>
+                    {adminBreeds.map((b) => {
+                      const bName = String(b.name || '').trim();
+                      const active = suitableBreeds.some((x) => String(x).toLowerCase() === bName.toLowerCase());
+                      return (
+                        <TouchableOpacity
+                          key={b._id || bName}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            borderRadius: 999,
+                            borderWidth: 1,
+                            borderColor: active ? '#F59E0B' : '#E2E8F0',
+                            backgroundColor: active ? '#FFFBEB' : '#FFFFFF',
+                          }}
+                          onPress={() => {
+                            setSuitableBreeds((prev) =>
+                              prev.some((x) => String(x).toLowerCase() === bName.toLowerCase())
+                                ? prev.filter((x) => String(x).toLowerCase() !== bName.toLowerCase())
+                                : [...prev, bName]
+                            );
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#B45309' : '#475569' }}>
+                            {bName}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
               )}
             </>
