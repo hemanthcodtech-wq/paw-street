@@ -22,7 +22,7 @@ export const haversineDistanceKm = (lat1, lon1, lat2, lon2) => {
   const l1 = Number(lon1);
   const p2 = Number(lat2);
   const l2 = Number(lon2);
-  if (isNaN(p1) || isNaN(l1) || isNaN(p2) || isNaN(l2)) return 3.2;
+  if (isNaN(p1) || isNaN(l1) || isNaN(p2) || isNaN(l2)) return null;
   const R = 6371; // km
   const dLat = (p2 - p1) * (Math.PI / 180);
   const dLon = (l2 - l1) * (Math.PI / 180);
@@ -442,7 +442,7 @@ export function getAccurateDistanceKm(userLocation, destLat, destLng) {
   const cachedRoad = getCachedRoadDistanceKm(userLocation, destLat, destLng);
   if (cachedRoad !== null) return cachedRoad;
   if (!userLocation || !isValidCoordPair(userLocation.lat, userLocation.lng) || !isValidCoordPair(destLat, destLng)) {
-    return 3.2;
+    return null;
   }
   return haversineDistanceKm(userLocation.lat, userLocation.lng, destLat, destLng);
 }

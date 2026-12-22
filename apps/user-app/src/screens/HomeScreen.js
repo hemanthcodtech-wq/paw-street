@@ -142,7 +142,7 @@ export default function HomeScreen({ navigation }) {
         checkAndAutoUpdateLocation?.({
           promptPermissionIfMissing: false,
           bypassCooldown: true,
-          bypassDistanceThreshold: true,
+          bypassDistanceThreshold: false,
         }),
       ]);
       checkOtaUpdate({ reloadImmediately: true });
