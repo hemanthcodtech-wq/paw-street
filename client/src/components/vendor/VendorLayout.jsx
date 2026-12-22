@@ -16,7 +16,8 @@ import {
   Clock, 
   AlertTriangle,
   ChevronRight,
-  Sparkles
+  Sparkles,
+  Wallet
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
 import Logo from '../common/Logo';
@@ -130,6 +131,13 @@ export default function VendorLayout({ children }) {
           }
         ]
       : []),
+    {
+      name: 'Wallet & Payouts',
+      shortName: 'Wallet',
+      path: '/vendor/wallet',
+      icon: Wallet,
+      badge: null
+    },
     {
       name: 'Store & Profile',
       shortName: 'Store',
