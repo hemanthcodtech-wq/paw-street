@@ -268,8 +268,8 @@ export default function AdminDashboardPage() {
       {/* Main Grid: Pending Vendor Applications Roster + Quick Control Tiles */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
-        {/* Left 2 Cols: Pending Vendor Applications Table */}
-        <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4">
+        {/* Full-Width: Pending Vendor Applications Table */}
+        <div className="lg:col-span-3 bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-heading font-black text-base sm:text-lg text-slate-900">
@@ -381,31 +381,6 @@ export default function AdminDashboardPage() {
                 </div>
               ))}
             </div>
-          </div>
-
-        </div>
-
-        {/* Right 1 Col: Quick Control Hub (3.2, 3.3, 3.4) */}
-        <div className="space-y-4">
-          {/* Section 3.3 Platform Dynamic CMS Control Tile */}
-          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold">
-                  <Sliders className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-sm">Dynamic App CMS</h3>
-                  <span className="text-[10px] text-slate-400">Real-time Banners</span>
-                </div>
-              </div>
-              <Link to="/admin/platform" className="text-xs font-bold text-amber-600 hover:underline">
-                Manage
-              </Link>
-            </div>
-            <p className="text-xs text-slate-500">
-              Live banner promotions, top announcement bar & flash deals without app redeployment.
-            </p>
           </div>
 
         </div>
