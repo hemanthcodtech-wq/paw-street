@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pawsnear.com/api';
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || '';
@@ -278,13 +279,13 @@ export const reverseGeocodeCoords = async (lat, lng) => {
   };
 };
 
-export const getFreshDeviceCoords = async ({ maxAcceptableAccuracyMeters = 250 } = {}) => {
+export const getFreshDeviceCoords = async ({ maxAcceptableAccuracyMeters = 250, allowBalancedFallback = true } = {}) => {
   const Location = require('expo-location');
 
   const isAccurate = (pos, maxAcc = maxAcceptableAccuracyMeters) => {
     if (!pos?.coords) return false;
     const acc = Number(pos.coords.accuracy);
-    if (Number.isFinite(acc) && acc > maxAcc) return false;
+    if (!Number.isFinite(acc) || acc <= 0 || acc > maxAcc) return false;
     return Number.isFinite(Number(pos.coords.latitude)) && Number.isFinite(Number(pos.coords.longitude));
   };
 
@@ -297,11 +298,11 @@ export const getFreshDeviceCoords = async ({ maxAcceptableAccuracyMeters = 250 }
   if (!isAccurate(pos, Math.min(60, maxAcceptableAccuracyMeters))) {
     pos = await Promise.race([
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-      new Promise((resolve) => setTimeout(() => resolve(null), 4500)),
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
     ]).catch(() => null);
   }
 
-  if (!isAccurate(pos)) {
+  if (allowBalancedFallback && !isAccurate(pos)) {
     const balPos = await Promise.race([
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
       new Promise((resolve) => setTimeout(() => resolve(null), 3500)),
@@ -312,7 +313,7 @@ export const getFreshDeviceCoords = async ({ maxAcceptableAccuracyMeters = 250 }
   if (!isAccurate(pos)) {
     const lastPos = await Location.getLastKnownPositionAsync({
       maxAge: 60000,
-      requiredAccuracy: Math.min(150, maxAcceptableAccuracyMeters),
+      requiredAccuracy: Math.min(allowBalancedFallback ? 150 : 60, maxAcceptableAccuracyMeters),
     }).catch(() => null);
     if (isAccurate(lastPos)) pos = lastPos;
   }
@@ -389,10 +390,61 @@ export const buildFullColonyAddress = async (lat, lng, deviceGeo = null) => {
 
 // =========================================================================
 // Road Driving Distance Helper (Mapbox Matrix via backend + OSRM fallback)
+// Persisted in AsyncStorage so cold starts NEVER flash straight-line Haversine
 // =========================================================================
 const ROAD_CACHE_TTL_MS = 60 * 60 * 1000;
+const ROAD_CACHE_STORAGE_KEY = 'paw_road_distance_cache_v1';
+const ROAD_CACHE_MAX_ENTRIES = 500;
 const roadDistanceCache = new Map(); // `${originKey}|${destKey}` -> { km, ts }
 const inFlightRoadRequests = new Map();
+let roadCacheHydrated = false;
+let roadCacheHydratePromise = null;
+let roadCachePersistTimer = null;
+
+function ensureRoadCacheHydrated() {
+  if (roadCacheHydrated) return Promise.resolve(false);
+  if (roadCacheHydratePromise) return roadCacheHydratePromise;
+  roadCacheHydratePromise = AsyncStorage.getItem(ROAD_CACHE_STORAGE_KEY)
+    .then((raw) => {
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return false;
+      const now = Date.now();
+      let loaded = false;
+      Object.entries(parsed).forEach(([k, val]) => {
+        if (val && Number.isFinite(Number(val.km)) && Number.isFinite(Number(val.ts))) {
+          if (now - Number(val.ts) < 24 * 60 * 60 * 1000 && !roadDistanceCache.has(k)) {
+            roadDistanceCache.set(k, { km: Number(val.km), ts: Number(val.ts) });
+            loaded = true;
+          }
+        }
+      });
+      return loaded;
+    })
+    .catch(() => false)
+    .finally(() => {
+      roadCacheHydrated = true;
+    });
+  return roadCacheHydratePromise;
+}
+
+function scheduleRoadCachePersist() {
+  if (roadCachePersistTimer) return;
+  roadCachePersistTimer = setTimeout(() => {
+    roadCachePersistTimer = null;
+    try {
+      const entries = Array.from(roadDistanceCache.entries())
+        .sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0))
+        .slice(0, ROAD_CACHE_MAX_ENTRIES);
+      const obj = {};
+      for (const [k, v] of entries) obj[k] = v;
+      AsyncStorage.setItem(ROAD_CACHE_STORAGE_KEY, JSON.stringify(obj)).catch(() => {});
+    } catch (_) {}
+  }, 500);
+}
+
+// Start hydrating immediately on module import so Home/Shop cards get cached values fast
+ensureRoadCacheHydrated();
 
 function isValidCoordPair(lat, lng) {
   const nLat = Number(lat);
@@ -450,6 +502,7 @@ export function getAccurateDistanceKm(userLocation, destLat, destLng) {
 }
 
 export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
+  await ensureRoadCacheHydrated();
   const oKey = getOriginGridKey(userLocation);
   if (!oKey || !Array.isArray(targets) || targets.length === 0) return false;
 
@@ -495,6 +548,7 @@ export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
       }
       if (km !== null) {
         roadDistanceCache.set(cacheKey, { km, ts: Date.now() });
+        scheduleRoadCachePersist();
         updatedAny = true;
       }
     };
@@ -512,7 +566,7 @@ export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
             destinations: batchList.map(([dKey, c]) => ({ key: dKey, lat: c.lat, lng: c.lng })),
           }),
         },
-        7000
+        10000
       );
       const mapDistances = apiData?.success && apiData?.distances ? apiData.distances : {};
       batchList.forEach(([dKey, c]) => {
@@ -571,7 +625,13 @@ export function useRoadDistances(userLocation, targets = []) {
   useEffect(() => {
     if (!originKey || !destSig) return;
     let active = true;
-    fetchRoadDistancesForTargets(userLocation, targets)
+    ensureRoadCacheHydrated()
+      .then((loaded) => {
+        if (active && loaded) {
+          setVersion((v) => v + 1);
+        }
+        return fetchRoadDistancesForTargets(userLocation, targets);
+      })
       .then((updated) => {
         if (active && updated) {
           setVersion((v) => v + 1);

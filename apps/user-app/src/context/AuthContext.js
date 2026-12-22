@@ -101,17 +101,22 @@ export function AuthProvider({ children }) {
     loadSavedSession();
   }, []);
 
-  const applyDetectedCoords = useCallback(async (curLat, curLng, accuracyMeters = null, bypassDistanceThreshold = false, maxAccuracyAllowed = 150) => {
+  const applyDetectedCoords = useCallback(async (curLat, curLng, accuracyMeters = null, bypassDistanceThreshold = false, maxAccuracyAllowed = 60) => {
     if (!Number.isFinite(curLat) || !Number.isFinite(curLng)) return false;
-    if (accuracyMeters != null && Number.isFinite(Number(accuracyMeters)) && Number(accuracyMeters) > maxAccuracyAllowed) {
+    const savedLoc = selectedLocationRef.current;
+    const hasExistingCoords = savedLoc?.lat != null && savedLoc?.lng != null;
+    const accNum = Number(accuracyMeters);
+    // Reject noisy or unknown-accuracy fixes when user already has a valid saved pin
+    if (hasExistingCoords && !bypassDistanceThreshold && (!Number.isFinite(accNum) || accNum <= 0 || accNum > maxAccuracyAllowed)) {
+      return false;
+    }
+    if (accuracyMeters != null && Number.isFinite(accNum) && accNum > maxAccuracyAllowed) {
       return false; // Ignore noisy cell-tower jumps
     }
 
-    const savedLoc = selectedLocationRef.current;
-    const distMeters =
-      savedLoc?.lat != null && savedLoc?.lng != null
-        ? getDistanceMeters(savedLoc.lat, savedLoc.lng, curLat, curLng)
-        : null;
+    const distMeters = hasExistingCoords
+      ? getDistanceMeters(savedLoc.lat, savedLoc.lng, curLat, curLng)
+      : null;
 
     const hasSuspectLabel =
       !savedLoc?.area ||
@@ -167,9 +172,14 @@ export function AuthProvider({ children }) {
       }
       if (!granted) return;
 
-      const fresh = await getFreshDeviceCoords({ maxAcceptableAccuracyMeters: 150 });
+      const hasExistingPin = selectedLocationRef.current?.lat != null && selectedLocationRef.current?.lng != null;
+      const maxAcc = hasExistingPin ? 60 : 150;
+      const fresh = await getFreshDeviceCoords({
+        maxAcceptableAccuracyMeters: maxAcc,
+        allowBalancedFallback: !hasExistingPin,
+      });
       if (!fresh) return;
-      await applyDetectedCoords(fresh.lat, fresh.lng, fresh.accuracy, bypassDistanceThreshold, 150);
+      await applyDetectedCoords(fresh.lat, fresh.lng, fresh.accuracy, bypassDistanceThreshold, maxAcc);
     } catch (_) {
     } finally {
       autoLocBusyRef.current = false;
@@ -202,7 +212,7 @@ export function AuthProvider({ children }) {
             const cLng = Number(Number(pos.coords.longitude).toFixed(6));
             const acc = Number(pos.coords.accuracy);
             autoLocBusyRef.current = true;
-            applyDetectedCoords(cLat, cLng, Number.isFinite(acc) ? acc : null, false, 80)
+            applyDetectedCoords(cLat, cLng, Number.isFinite(acc) ? acc : null, false, 50)
               .catch(() => {})
               .finally(() => {
                 autoLocBusyRef.current = false;
