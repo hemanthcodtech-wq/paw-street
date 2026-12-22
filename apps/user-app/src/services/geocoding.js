@@ -37,9 +37,12 @@ export const haversineDistanceKm = (lat1, lon1, lat2, lon2) => {
 
 export const formatDistanceLabel = (km) => {
   const val = Number(km);
-  if (!Number.isFinite(val)) return '';
+  if (!Number.isFinite(val) || val < 0) return '';
   if (val < 1) {
-    return `${Math.round(val * 1000)}m`;
+    const meters = Math.round(val * 1000);
+    if (meters <= 0) return '0m';
+    if (meters < 10) return '< 10m';
+    return `${Math.round(meters / 10) * 10}m`;
   }
   return `${val.toFixed(1)} km`;
 };
@@ -476,6 +479,10 @@ export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
     let updatedAny = false;
     const storeMeters = (dKey, meters) => {
       if (meters === null || meters === undefined || !Number.isFinite(Number(meters))) return;
+      const cacheKey = `${oKey}|${dKey}`;
+      const existing = roadDistanceCache.get(cacheKey);
+      // Keep stable distance within same ~110m grid cell until TTL expires
+      if (existing && Date.now() - existing.ts < ROAD_CACHE_TTL_MS) return;
       const metersNum = Number(meters);
       let km;
       if (metersNum > 0 && metersNum < 1000) {
@@ -487,7 +494,7 @@ export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
         km = Math.round((metersNum / 1000) * 10) / 10;
       }
       if (km !== null) {
-        roadDistanceCache.set(`${oKey}|${dKey}`, { km, ts: Date.now() });
+        roadDistanceCache.set(cacheKey, { km, ts: Date.now() });
         updatedAny = true;
       }
     };

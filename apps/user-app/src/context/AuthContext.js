@@ -116,7 +116,6 @@ export function AuthProvider({ children }) {
     const hasSuspectLabel =
       !savedLoc?.area ||
       savedLoc.area === 'Select Location' ||
-      savedLoc.area === 'Current Location' ||
       savedLoc.area.startsWith('Near ');
 
     // Never silently overwrite a user's manually pasted Google Maps link pin
@@ -382,8 +381,10 @@ export function AuthProvider({ children }) {
                 localNow?.lat != null && localNow?.lng != null && rp.lat != null && rp.lng != null
                   ? getDistanceMeters(localNow.lat, localNow.lng, rp.lat, rp.lng)
                   : null;
-              if (localNow && isValidSavedLocation(localNow) && gapFromLocal !== null && gapFromLocal >= AUTO_REPIN_DISTANCE_METERS) {
-                syncLocationToServer(localNow);
+              if (localNow && isValidSavedLocation(localNow) && gapFromLocal !== null) {
+                if (gapFromLocal >= AUTO_REPIN_DISTANCE_METERS) {
+                  syncLocationToServer(localNow);
+                }
                 return;
               }
               const awsLoc = {
