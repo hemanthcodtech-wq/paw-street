@@ -65,7 +65,7 @@ export default function CatalogScreen({ navigation, route }) {
   }); // 'popular' | 'price_asc' | 'price_desc'
   const [sortModalVisible, setSortModalVisible] = useState(false);
   const [nearbyOnly, setNearbyOnly] = useState(() =>
-    route?.params?.nearbyOnly === undefined ? true : Boolean(route?.params?.nearbyOnly)
+    route?.params?.nearbyOnly === undefined ? false : Boolean(route?.params?.nearbyOnly)
   );
   const [searchQuery, setSearchQuery] = useState(() => String(route?.params?.searchQuery || ''));
   const [petCategories, setPetCategories] = useState(PET_CATEGORIES);
@@ -523,7 +523,7 @@ export default function CatalogScreen({ navigation, route }) {
                     numberOfLines={1}
                     style={[styles.nearbyPillText, nearbyOnly && { color: '#0F172A' }]}
                   >
-                    {nearbyOnly ? 'Nearby' : 'All'}
+                    Nearby
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity

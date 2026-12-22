@@ -195,6 +195,10 @@ export default function HomeScreen({ navigation }) {
   const [isVanModalOpen, setIsVanModalOpen] = useState(false);
   const [isLostPetModalOpen, setIsLostPetModalOpen] = useState(false);
   const [isRelocationModalOpen, setIsRelocationModalOpen] = useState(false);
+  const [nearbySections, setNearbySections] = useState({});
+  const toggleSectionNearby = useCallback((key) => {
+    setNearbySections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   const ESSENTIAL_CATEGORIES = productCategories;
   const filteredProducts = liveProducts.filter((p) => {
@@ -218,9 +222,9 @@ export default function HomeScreen({ navigation }) {
     Number.isFinite(Number(selectedLocation?.lng)) &&
     !(Number(selectedLocation?.lat) === 0 && Number(selectedLocation?.lng) === 0);
 
-  const filterNearbyIfLocated = (list) => {
+  const filterForSection = (list, sectionKey) => {
     const sorted = sortProductsNearestFirst(list, selectedLocation);
-    if (!hasUserCoords) return sorted;
+    if (!nearbySections[sectionKey] || !hasUserCoords) return sorted;
     return sorted.filter((p) => Number.isFinite(p._distanceKm) && p._distanceKm <= NEARBY_RADIUS_KM);
   };
 
@@ -276,16 +280,16 @@ export default function HomeScreen({ navigation }) {
           );
         });
 
-  const petsForSaleList = filterNearbyIfLocated(petsForSaleByType).slice(0, 6);
+  const petsForSaleList = filterForSection(petsForSaleByType, 'pets').slice(0, 6);
 
   const nonPetSaleProducts = filteredProducts.filter((p) => {
     const c = String(p.category || '').toLowerCase();
     return !c.includes('pets for sale') && !c.includes('pet-sale');
   });
 
-  const trendingNearYouList = sortProductsNearestFirst(
+  const trendingNearYouList = filterForSection(
     nonPetSaleProducts,
-    selectedLocation
+    'trending'
   ).slice(0, 6);
 
   // Build ordered dynamic list ONLY from Admin-configured categories checked "Show on Home Page"
@@ -327,7 +331,7 @@ export default function HomeScreen({ navigation }) {
           (selCat === 'accessories' && prodCat.includes('accessor'))
         );
       });
-      const items = filterNearbyIfLocated(matched).slice(0, 6);
+      const items = filterForSection(matched, catName).slice(0, 6);
       return { name: catName, items };
     });
 
@@ -819,22 +823,40 @@ export default function HomeScreen({ navigation }) {
       )}
 
       {/* Trending Near You (3 items per row x 2 rows = 6 nearest store products) */}
-      {trendingNearYouList.length > 0 && (
+      {(trendingNearYouList.length > 0 || nearbySections.trending) && (
         <View style={[styles.productsSection, { marginTop: 18 }]}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Trending Near You</Text>
-            <TouchableOpacity
-              onPress={() =>
-                navigation.navigate('CatalogTab', {
-                  categoryFilter: 'All',
-                  nearbyOnly: true,
-                  sortBy: 'popular',
-                  navTs: Date.now(),
-                })
-              }
-            >
-              <Text style={styles.seeAllText}>View All →</Text>
-            </TouchableOpacity>
+            <Text style={[styles.sectionTitle, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+              Trending Near You
+            </Text>
+            <View style={styles.sectionHeaderActions}>
+              <TouchableOpacity
+                style={[styles.sectionNearbyBtn, nearbySections.trending && styles.sectionNearbyBtnActive]}
+                onPress={() => toggleSectionNearby('trending')}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name={nearbySections.trending ? 'location' : 'location-outline'}
+                  size={11}
+                  color={nearbySections.trending ? '#0F172A' : '#475569'}
+                />
+                <Text style={[styles.sectionNearbyText, nearbySections.trending && { color: '#0F172A' }]}>
+                  Nearby
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() =>
+                  navigation.navigate('CatalogTab', {
+                    categoryFilter: 'All',
+                    nearbyOnly: Boolean(nearbySections.trending),
+                    sortBy: 'popular',
+                    navTs: Date.now(),
+                  })
+                }
+              >
+                <Text style={styles.seeAllText}>View All →</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           <View style={styles.trendingGrid}>
@@ -905,19 +927,37 @@ export default function HomeScreen({ navigation }) {
       {categorySections.map((sec) => (
         <View key={`home-cat-sec-${sec.name}`} style={[styles.productsSection, { marginTop: 18 }]}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>{sec.name}</Text>
-            <TouchableOpacity
-              onPress={() =>
-                navigation.navigate('CatalogTab', {
-                  categoryFilter: sec.name,
-                  nearbyOnly: true,
-                  sortBy: 'popular',
-                  navTs: Date.now(),
-                })
-              }
-            >
-              <Text style={styles.seeAllText}>View All →</Text>
-            </TouchableOpacity>
+            <Text style={[styles.sectionTitle, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+              {sec.name}
+            </Text>
+            <View style={styles.sectionHeaderActions}>
+              <TouchableOpacity
+                style={[styles.sectionNearbyBtn, nearbySections[sec.name] && styles.sectionNearbyBtnActive]}
+                onPress={() => toggleSectionNearby(sec.name)}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name={nearbySections[sec.name] ? 'location' : 'location-outline'}
+                  size={11}
+                  color={nearbySections[sec.name] ? '#0F172A' : '#475569'}
+                />
+                <Text style={[styles.sectionNearbyText, nearbySections[sec.name] && { color: '#0F172A' }]}>
+                  Nearby
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() =>
+                  navigation.navigate('CatalogTab', {
+                    categoryFilter: sec.name,
+                    nearbyOnly: Boolean(nearbySections[sec.name]),
+                    sortBy: 'popular',
+                    navTs: Date.now(),
+                  })
+                }
+              >
+                <Text style={styles.seeAllText}>View All →</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {sec.items.length > 0 ? (
@@ -1008,19 +1048,37 @@ export default function HomeScreen({ navigation }) {
       {/* Pets for Sale (Always visible with Admin pet-type horizontal tabs + up to 6 nearby pets + View All -> Shop) */}
       <View style={[styles.productsSection, { marginTop: 18 }]}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>🐾 Pets for Sale</Text>
-          <TouchableOpacity
-            onPress={() =>
-              navigation.navigate('CatalogTab', {
-                categoryFilter: 'Pets for Sale',
-                petTypeFilter: selectedSalePetType,
-                nearbyOnly: true,
-                navTs: Date.now(),
-              })
-            }
-          >
-            <Text style={styles.seeAllText}>View All →</Text>
-          </TouchableOpacity>
+          <Text style={[styles.sectionTitle, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+            🐾 Pets for Sale
+          </Text>
+          <View style={styles.sectionHeaderActions}>
+            <TouchableOpacity
+              style={[styles.sectionNearbyBtn, nearbySections.pets && styles.sectionNearbyBtnActive]}
+              onPress={() => toggleSectionNearby('pets')}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name={nearbySections.pets ? 'location' : 'location-outline'}
+                size={11}
+                color={nearbySections.pets ? '#0F172A' : '#475569'}
+              />
+              <Text style={[styles.sectionNearbyText, nearbySections.pets && { color: '#0F172A' }]}>
+                Nearby
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate('CatalogTab', {
+                  categoryFilter: 'Pets for Sale',
+                  petTypeFilter: selectedSalePetType,
+                  nearbyOnly: Boolean(nearbySections.pets),
+                  navTs: Date.now(),
+                })
+              }
+            >
+              <Text style={styles.seeAllText}>View All →</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView
@@ -1564,6 +1622,32 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: colors.primaryDark,
+  },
+  sectionHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  sectionNearbyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  sectionNearbyBtnActive: {
+    backgroundColor: '#FFB703',
+    borderColor: '#F59E0B',
+  },
+  sectionNearbyText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#475569',
   },
   productGrid: {
     flexDirection: 'row',
