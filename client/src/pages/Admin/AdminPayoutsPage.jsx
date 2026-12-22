@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Wallet, CheckCircle2, XCircle, RefreshCw, Save, Upload, ExternalLink, Bike, Store, Eye, X, QrCode, Trash2 } from 'lucide-react';
-import ClearTestDataModal from '../../components/admin/ClearTestDataModal';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -14,7 +13,6 @@ export default function AdminPayoutsPage() {
   const [uploadingId, setUploadingId] = useState(null);
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'delivery' | 'vendor'
   const [previewModal, setPreviewModal] = useState(null); // { url, title, subtitle }
-  const [clearModalOpen, setClearModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
@@ -147,18 +145,9 @@ export default function AdminPayoutsPage() {
             <p className="text-xs text-slate-300">Verify Bank/UPI/QR details, upload payment proof screenshot, and approve or reject</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setClearModalOpen(true)}
-            className="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" /> Clear Testing Data
-          </button>
-          <button onClick={fetchPayouts} className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer">
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </div>
+        <button onClick={fetchPayouts} className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer">
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+        </button>
       </div>
 
       {/* Filter Tabs */}
@@ -430,13 +419,6 @@ export default function AdminPayoutsPage() {
           </div>
         </div>
       )}
-
-      <ClearTestDataModal
-        open={clearModalOpen}
-        onClose={() => setClearModalOpen(false)}
-        defaultSelection={{ clearPayouts: true }}
-        onCleared={() => fetchPayouts()}
-      />
     </div>
   );
 }

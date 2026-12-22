@@ -12,7 +12,6 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import ClearTestDataModal from '../../components/admin/ClearTestDataModal';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -41,7 +40,6 @@ export default function AdminPlatformOrdersPage() {
   const [filter, setFilter] = useState('all'); // 'all' | 'active' | 'refunded' | 'pending_refund'
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState(null);
-  const [clearModalOpen, setClearModalOpen] = useState(false);
 
   const getToken = () =>
     localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
@@ -115,23 +113,13 @@ export default function AdminPlatformOrdersPage() {
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setClearModalOpen(true)}
-            className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Clear Testing Data
-          </button>
-          <button
-            onClick={fetchPlatformOrders}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </div>
+        <button
+          onClick={fetchPlatformOrders}
+          className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
       </div>
 
       {/* Summary Cards */}
@@ -405,13 +393,6 @@ export default function AdminPlatformOrdersPage() {
           })
         )}
       </div>
-
-      <ClearTestDataModal
-        open={clearModalOpen}
-        onClose={() => setClearModalOpen(false)}
-        defaultSelection={{ clearOrders: true }}
-        onCleared={() => fetchPlatformOrders()}
-      />
     </div>
   );
 }

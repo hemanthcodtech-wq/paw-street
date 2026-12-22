@@ -308,9 +308,11 @@ async function computeAdminWalletData() {
       .lean(),
     PayoutRequest.find().sort({ createdAt: -1 }).lean(),
     RefundRequest.find().sort({ createdAt: -1 }).lean(),
-    PlatformCMS.findOne({ key: 'main' }).select('globalCommissionRate').lean().catch(() => null),
+    PlatformCMS.findOne({ key: 'main' }).select('globalCommissionRate adminHiddenRevenueTxIds').lean().catch(() => null),
   ]);
-  const globalCommissionRate = Number(cmsDoc?.globalCommissionRate ?? 15);
+  const cmsFallback = cmsDoc || (await PlatformCMS.findOne().select('globalCommissionRate adminHiddenRevenueTxIds').lean().catch(() => null));
+  const globalCommissionRate = Number(cmsFallback?.globalCommissionRate ?? 15);
+  const hiddenTxSet = new Set(Array.isArray(cmsFallback?.adminHiddenRevenueTxIds) ? cmsFallback.adminHiddenRevenueTxIds : []);
 
   const vendorMap = new Map(vendors.map((v) => [v._id.toString(), v]));
   const refundByOrderCode = new Map(refunds.map((r) => [String(r.orderCode), r]));
@@ -392,15 +394,20 @@ async function computeAdminWalletData() {
       totalOnlineCollected += totalAmt;
     }
 
-    totalCommissionEarned += split.platformCommission;
-
-    // Delivery Fee & GST belong to Vendor Gross (Admin takes ONLY commission % of Subtotal + Delivery Fee + GST)
-    const deliveryPlusGst = 0;
-
     const isCancelledOrRefunded =
       ordStatus === 'cancelled' ||
       payStatus === 'refunded' ||
       Boolean(refReq && refReq.status !== 'rejected' && refReq.status !== 'pending_admin');
+
+    if (!isCancelledOrRefunded && !hiddenTxSet.has(`adm-comm-${ord._id}`)) {
+      totalCommissionEarned += split.platformCommission;
+    }
+    if (isCancelledOrRefunded && !hiddenTxSet.has(`adm-rev-${ord._id}`)) {
+      totalCommissionEarned += split.platformCommission;
+    }
+
+    // Delivery Fee & GST belong to Vendor Gross (Admin takes ONLY commission % of Subtotal + Delivery Fee + GST)
+    const deliveryPlusGst = 0;
 
     const vRow = vId ? perVendor.get(vId) : null;
     if (vRow) {
@@ -410,11 +417,16 @@ async function computeAdminWalletData() {
     }
 
     if (isCancelledOrRefunded) {
+      const txId = `adm-rev-${ord._id}`;
+      const isHidden = hiddenTxSet.has(txId);
       const refundedAmt = Number(refReq?.refundAmount ?? totalAmt);
       const revComm = Number(refReq?.adminCommissionAmount ?? split.platformCommission);
       const revVendor = Number(refReq?.vendorShareAmount ?? split.vendorNetAmount);
-      totalCommissionReversed += revComm;
-      totalRefundedToUsers += refundedAmt;
+
+      if (!isHidden) {
+        totalCommissionReversed += revComm;
+        totalRefundedToUsers += refundedAmt;
+      }
 
       if (vRow) {
         vRow.cancelledOrdersCount += 1;
@@ -422,20 +434,24 @@ async function computeAdminWalletData() {
         vRow.refundDebited += revVendor;
       }
 
-      adminTransactions.push({
-        id: `adm-rev-${ord._id}`,
-        orderCode: ord.orderId,
-        vendorName: vDoc?.storeName || 'Direct Store',
-        type: 'debit',
-        amount: refundedAmt,
-        commissionAmount: revComm,
-        vendorShareAmount: revVendor,
-        title: `Refund ${ord.orderId} (${refReq?.refundMode === 'wallet' ? 'Wallet' : 'Account'})`,
-        subtitle: `Vendor ₹${revVendor} + Admin Commission ₹${revComm}`,
-        status: refReq?.status || 'refunded',
-        createdAt: refReq?.processedAt || refReq?.createdAt || ord.updatedAt || ord.createdAt,
-      });
+      if (!isHidden) {
+        adminTransactions.push({
+          id: txId,
+          orderCode: ord.orderId,
+          vendorName: vDoc?.storeName || 'Direct Store',
+          type: 'debit',
+          amount: refundedAmt,
+          commissionAmount: revComm,
+          vendorShareAmount: revVendor,
+          title: `Refund ${ord.orderId} (${refReq?.refundMode === 'wallet' ? 'Wallet' : 'Account'})`,
+          subtitle: `Vendor ₹${revVendor} + Admin Commission ₹${revComm}`,
+          status: refReq?.status || 'refunded',
+          createdAt: refReq?.processedAt || refReq?.createdAt || ord.updatedAt || ord.createdAt,
+        });
+      }
     } else {
+      const txId = `adm-comm-${ord._id}`;
+      const isHidden = hiddenTxSet.has(txId);
       totalDeliveryAndGstRetained += deliveryPlusGst;
       if (vRow) {
         vRow.platformCommission += split.platformCommission;
@@ -511,20 +527,22 @@ async function computeAdminWalletData() {
           });
         });
       }
-      adminTransactions.push({
-        id: `adm-comm-${ord._id}`,
-        orderCode: ord.orderId,
-        vendorName: vDoc?.storeName || 'Direct Store',
-        type: 'credit',
-        amount: split.platformCommission,
-        grossAmount: split.grossAmount,
-        commissionRate: split.commissionRate,
-        vendorShareAmount: split.vendorNetAmount,
-        title: `Platform Commission (${split.commissionRate}%) - ${ord.orderId}`,
-        subtitle: `${vDoc?.storeName || 'Store'} • Gross ₹${split.grossAmount} • Vendor ₹${split.vendorNetAmount}`,
-        status: 'credited',
-        createdAt: ord.createdAt,
-      });
+      if (!isHidden) {
+        adminTransactions.push({
+          id: txId,
+          orderCode: ord.orderId,
+          vendorName: vDoc?.storeName || 'Direct Store',
+          type: 'credit',
+          amount: split.platformCommission,
+          grossAmount: split.grossAmount,
+          commissionRate: split.commissionRate,
+          vendorShareAmount: split.vendorNetAmount,
+          title: `Platform Commission (${split.commissionRate}%) - ${ord.orderId}`,
+          subtitle: `${vDoc?.storeName || 'Store'} • Gross ₹${split.grossAmount} • Vendor ₹${split.vendorNetAmount}`,
+          status: 'credited',
+          createdAt: ord.createdAt,
+        });
+      }
     }
   }
 

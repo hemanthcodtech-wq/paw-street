@@ -16,7 +16,6 @@ import {
   TrendingUp,
   Trash2
 } from 'lucide-react';
-import ClearTestDataModal from '../../components/admin/ClearTestDataModal';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -41,7 +40,6 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
   const [selectedVendorId, setSelectedVendorId] = useState(null);
   const [vendorSearch, setVendorSearch] = useState('');
   const [purchaseSearch, setPurchaseSearch] = useState('');
-  const [clearModalOpen, setClearModalOpen] = useState(false);
 
   useEffect(() => {
     setActiveTab(initialTab === 'vendors' ? 'vendors' : 'wallet');
@@ -78,6 +76,25 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
   useEffect(() => {
     fetchRevenueData();
   }, []);
+
+  const handleDeleteRevenueTx = async (tx) => {
+    if (!window.confirm(`Remove "${tx.title}" from Admin panel revenue history? (User & Vendor records will NOT be deleted.)`)) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/wallets/admin/revenue-tx/${encodeURIComponent(tx.id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${getToken()}` }
+      });
+      const data = await res.json();
+      if (data?.success) {
+        await fetchRevenueData();
+        window.dispatchEvent(new Event('admin-requests-updated'));
+      } else {
+        alert(data?.message || 'Could not remove transaction.');
+      }
+    } catch (_) {
+      alert('Network error while removing transaction.');
+    }
+  };
 
   const updateCommission = async (vendorId, rate) => {
     const num = Number(rate);
@@ -185,24 +202,14 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
-          <button
-            type="button"
-            onClick={() => setClearModalOpen(true)}
-            className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Clear Testing Data</span>
-          </button>
-          <button
-            type="button"
-            onClick={fetchRevenueData}
-            className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh Data</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={fetchRevenueData}
+          className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 self-start sm:self-center shrink-0 cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>Refresh Data</span>
+        </button>
       </div>
 
       {/* Main Switch Tabs: Admin Wallet (with Count) vs Vendors Earnings (with Count) */}
@@ -423,8 +430,18 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
                           </div>
                         </div>
 
-                        <div className={`text-sm font-black shrink-0 ${isCredit ? 'text-emerald-600' : 'text-rose-600'}`}>
-                          {isCredit ? `+₹${fmt(tx.amount)}` : `-₹${fmt(tx.amount)}`}
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <div className={`text-sm font-black ${isCredit ? 'text-emerald-600' : 'text-rose-600'}`}>
+                            {isCredit ? `+₹${fmt(tx.amount)}` : `-₹${fmt(tx.amount)}`}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRevenueTx(tx)}
+                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
+                            title="Delete from Admin panel only"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     );
@@ -811,13 +828,6 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
           )}
         </div>
       )}
-
-      <ClearTestDataModal
-        open={clearModalOpen}
-        onClose={() => setClearModalOpen(false)}
-        defaultSelection={{ clearOrders: true }}
-        onCleared={() => fetchRevenueData()}
-      />
     </div>
   );
 }

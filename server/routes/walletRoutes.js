@@ -341,6 +341,29 @@ router.put('/admin/commission/:vendorId', protect, authorizeRoles('admin'), asyn
   }
 });
 
+// @route   DELETE /api/wallets/admin/revenue-tx/:txId
+// @desc    Hide a single transaction from Admin Panel Revenue ledger ONLY (never deletes User/Vendor data)
+router.delete('/admin/revenue-tx/:txId', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const txId = String(req.params.txId || '').trim();
+    if (!txId) {
+      return res.status(400).json({ success: false, message: 'Transaction ID is required.' });
+    }
+    let cms = await PlatformCMS.findOne({ key: 'main' });
+    if (!cms) cms = await PlatformCMS.findOne();
+    if (!cms) cms = new PlatformCMS({ key: 'main' });
+    const existing = Array.isArray(cms.adminHiddenRevenueTxIds) ? cms.adminHiddenRevenueTxIds : [];
+    if (!existing.includes(txId)) {
+      cms.adminHiddenRevenueTxIds = [...existing, txId];
+      cms.markModified('adminHiddenRevenueTxIds');
+      await cms.save();
+    }
+    res.json({ success: true, message: 'Transaction removed from Admin panel only.' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // @route   DELETE /api/wallets/admin/platform-orders/:id
 // @desc    Delete a single test order & its linked wallet/refund transactions
 router.delete('/admin/platform-orders/:id', protect, authorizeRoles('admin'), async (req, res) => {

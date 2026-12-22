@@ -152,6 +152,10 @@ const platformCmsSchema = new mongoose.Schema({
     minAmount: { type: Number, default: 100 },
     deliveryMinAmount: { type: Number, default: 10 },
     userMinAmount: { type: Number, default: 10 }
+  },
+  adminHiddenRevenueTxIds: {
+    type: [String],
+    default: []
   }
 }, {
   timestamps: true
