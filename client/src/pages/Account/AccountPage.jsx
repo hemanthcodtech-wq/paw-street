@@ -629,24 +629,84 @@ export default function AccountPage() {
               <div className="bg-slate-900 text-white rounded-3xl p-6 space-y-2">
                 <span className="text-xs font-extrabold text-amber-300 uppercase">Available Paws Near Wallet Balance</span>
                 <div className="text-3xl font-black">₹{Number(walletBalance || 0).toLocaleString('en-IN')}</div>
-                <p className="text-xs text-slate-300">Apply wallet balance using the checkbox at Checkout.</p>
+                <p className="text-xs text-slate-300">Apply wallet balance at Checkout, or withdraw directly to UPI / Bank / QR.</p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const amtStr = window.prompt('Enter amount to withdraw from Wallet (₹):', String(walletBalance || ''));
+                      const amt = Number(amtStr);
+                      if (!amt || amt <= 0) return;
+                      if (amt > Number(walletBalance || 0)) {
+                        alert('Amount exceeds your available wallet balance.');
+                        return;
+                      }
+                      const upi = window.prompt('Enter your UPI ID (e.g. yourname@okicici):', '');
+                      if (!upi || !upi.trim()) return;
+                      const tok = localStorage.getItem('paw_token');
+                      fetch(`${import.meta.env.VITE_API_URL || '/api'}/refunds/wallet-withdraw`, {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${tok}`,
+                        },
+                        body: JSON.stringify({ amount: amt, payoutMethod: 'upi', upiId: upi.trim() }),
+                      })
+                        .then((r) => r.json())
+                        .then((d) => {
+                          if (d?.success) {
+                            alert(d.message || 'Withdrawal request submitted to Admin!');
+                          } else {
+                            alert(d?.message || 'Could not submit withdrawal request.');
+                          }
+                        })
+                        .catch(() => alert('Network error while submitting withdrawal request.'));
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#FFB703] hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+                  >
+                    Withdraw to UPI / Bank
+                  </button>
+                </div>
               </div>
               <div className="bg-white rounded-3xl p-5 border border-slate-200 space-y-3">
                 <h3 className="font-heading font-bold text-sm text-slate-900">Wallet Transactions</h3>
                 {walletTransactions.length === 0 ? (
                   <p className="text-xs text-slate-500">No wallet transactions yet.</p>
                 ) : (
-                  walletTransactions.map((tx, idx) => (
-                    <div key={tx._id || idx} className="flex items-center justify-between py-2.5 border-t border-slate-100 text-xs">
-                      <div>
-                        <p className="font-bold text-slate-900">{tx.title}</p>
-                        <p className="text-slate-500">{tx.description}</p>
+                  walletTransactions.map((tx, idx) => {
+                    const isCredit = tx.type === 'credit';
+                    const isRejected = tx.status === 'rejected';
+                    const isPending = tx.status === 'pending';
+                    const amtColor = isCredit ? 'text-emerald-600' : isRejected ? 'text-slate-500' : isPending ? 'text-amber-600' : 'text-rose-600';
+                    const amtText = isCredit
+                      ? `+₹${tx.amount}`
+                      : isRejected
+                      ? `₹${tx.amount} Not Debited`
+                      : isPending
+                      ? `₹${tx.amount} Pending`
+                      : `-₹${tx.amount}`;
+                    return (
+                      <div key={tx._id || idx} className="flex items-center justify-between gap-3 py-2.5 border-t border-slate-100 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900">{tx.title}</p>
+                          <p className="text-slate-500">{tx.description}</p>
+                          {!!tx.proofReceipt && (String(tx.proofReceipt).startsWith('http') || String(tx.proofReceipt).startsWith('data:')) && (
+                            <a
+                              href={tx.proofReceipt}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 mt-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[11px] hover:bg-emerald-100"
+                            >
+                              View Admin Payment Proof
+                            </a>
+                          )}
+                        </div>
+                        <span className={`font-black text-sm shrink-0 ${amtColor}`}>
+                          {amtText}
+                        </span>
                       </div>
-                      <span className={`font-black text-sm ${tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                        {tx.type === 'credit' ? `+₹${tx.amount}` : `-₹${tx.amount}`}
-                      </span>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>

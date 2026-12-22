@@ -368,34 +368,63 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            {/* Dual Actions */}
-            <div className="space-y-2 pt-2">
-              <button
-                type="button"
-                disabled={isSelectedSizeOutOfStock}
-                onClick={handleAddToCart}
-                className={`w-full py-3.5 font-bold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 ${
-                  isSelectedSizeOutOfStock
-                    ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                    : 'bg-[#E5A015] hover:bg-[#D49010] active:scale-98 text-slate-950'
-                }`}
-              >
-                <span>{isSelectedSizeOutOfStock ? 'Out of Stock' : 'Add to Cart'}</span>
-              </button>
+            {/* Dual Actions (Pets for Sale: Call + View Map only, no Cart/Buy Now) */}
+            {/pet.?for.?sale|pet-sale/i.test(String(product?.category || '')) ? (
+              <div className="space-y-2 pt-2">
+                {!!(product.consultationContact?.phone || product.sellerPhone || product.vendorPhone) && (
+                  <a
+                    href={`tel:${product.consultationContact?.phone || product.sellerPhone || product.vendorPhone}`}
+                    className="w-full py-3.5 font-bold text-sm rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 shadow-xs"
+                  >
+                    <span>Call Seller ({product.consultationContact?.phone || product.sellerPhone || product.vendorPhone})</span>
+                  </a>
+                )}
+                {!!(product.serviceLocation?.mapsLink || product.serviceLocation?.lat) && (
+                  <a
+                    href={
+                      product.serviceLocation?.mapsLink ||
+                      `https://www.google.com/maps?q=${product.serviceLocation.lat},${product.serviceLocation.lng}`
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full py-3 font-bold text-sm rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 flex items-center justify-center gap-2"
+                  >
+                    <span>View Location on Map</span>
+                  </a>
+                )}
+                <p className="text-[11px] font-semibold text-slate-500 text-center">
+                  Direct contact listing — call the seller and visit store to inspect before purchase.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2 pt-2">
+                <button
+                  type="button"
+                  disabled={isSelectedSizeOutOfStock}
+                  onClick={handleAddToCart}
+                  className={`w-full py-3.5 font-bold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 ${
+                    isSelectedSizeOutOfStock
+                      ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                      : 'bg-[#E5A015] hover:bg-[#D49010] active:scale-98 text-slate-950'
+                  }`}
+                >
+                  <span>{isSelectedSizeOutOfStock ? 'Out of Stock' : 'Add to Cart'}</span>
+                </button>
 
-              <button
-                type="button"
-                disabled={isSelectedSizeOutOfStock}
-                onClick={handleBuyNow}
-                className={`w-full py-3 font-bold text-sm rounded-xl border shadow-2xs transition-all flex items-center justify-center gap-2 ${
-                  isSelectedSizeOutOfStock
-                    ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
-                    : 'bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border-slate-200'
-                }`}
-              >
-                <span>Buy Now</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  disabled={isSelectedSizeOutOfStock}
+                  onClick={handleBuyNow}
+                  className={`w-full py-3 font-bold text-sm rounded-xl border shadow-2xs transition-all flex items-center justify-center gap-2 ${
+                    isSelectedSizeOutOfStock
+                      ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                      : 'bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border-slate-200'
+                  }`}
+                >
+                  <span>Buy Now</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Seller / Store Info */}
@@ -569,18 +598,46 @@ export default function ProductDetailPage() {
           <span className="text-lg font-black text-slate-900">₹{currentPrice * quantity}</span>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={handleAddToCart}
-            className="px-4 py-2.5 bg-amber-50 text-amber-900 border border-amber-300 font-bold text-xs rounded-xl"
-          >
-            Add
-          </button>
-          <button
-            onClick={handleBuyNow}
-            className="px-5 py-2.5 bg-amber-500 text-white font-bold text-xs rounded-xl shadow-md"
-          >
-            Buy Now
-          </button>
+          {/pet.?for.?sale|pet-sale/i.test(String(product?.category || '')) ? (
+            <>
+              {!!(product.consultationContact?.phone || product.sellerPhone || product.vendorPhone) && (
+                <a
+                  href={`tel:${product.consultationContact?.phone || product.sellerPhone || product.vendorPhone}`}
+                  className="px-4 py-2.5 bg-emerald-600 text-white font-bold text-xs rounded-xl shadow-md"
+                >
+                  Call Seller
+                </a>
+              )}
+              {!!(product.serviceLocation?.mapsLink || product.serviceLocation?.lat) && (
+                <a
+                  href={
+                    product.serviceLocation?.mapsLink ||
+                    `https://www.google.com/maps?q=${product.serviceLocation.lat},${product.serviceLocation.lng}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-4 py-2.5 bg-slate-900 text-white font-bold text-xs rounded-xl"
+                >
+                  View Map
+                </a>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                onClick={handleAddToCart}
+                className="px-4 py-2.5 bg-amber-50 text-amber-900 border border-amber-300 font-bold text-xs rounded-xl"
+              >
+                Add
+              </button>
+              <button
+                onClick={handleBuyNow}
+                className="px-5 py-2.5 bg-amber-500 text-white font-bold text-xs rounded-xl shadow-md"
+              >
+                Buy Now
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>
