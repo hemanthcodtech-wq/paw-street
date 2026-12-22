@@ -14,6 +14,33 @@ import {
 import ProductCard from '../../components/product/ProductCard';
 import BookingModal from '../../components/service/BookingModal';
 import { api } from '../../services/api';
+import { useLocationContext } from '../../context/LocationContext';
+
+const NEARBY_RADIUS_KM = 5;
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const p1 = Number(lat1);
+  const l1 = Number(lng1);
+  const p2 = Number(lat2);
+  const l2 = Number(lng2);
+  if (![p1, l1, p2, l2].every(Number.isFinite)) return null;
+  if ((p1 === 0 && l1 === 0) || (p2 === 0 && l2 === 0)) return null;
+  const R = 6371;
+  const dLat = (p2 - p1) * (Math.PI / 180);
+  const dLon = (l2 - l1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(p1 * (Math.PI / 180)) * Math.cos(p2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const rawKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return rawKm < 1 ? Math.round(rawKm * 1000) / 1000 : Math.round(rawKm * 10) / 10;
+}
+
+function formatDistLabel(km) {
+  if (!Number.isFinite(km)) return '';
+  if (km < 1) return `${Math.round(km * 1000)}m`;
+  return `${km.toFixed(1)} km`;
+}
 
 const APP_BASE_SERVICES = [
   {
@@ -169,9 +196,14 @@ function buildBookingSalonFromService(srv) {
 }
 
 export default function HomePage() {
+  const { selectedLocation } = useLocationContext();
   const [selectedSalonForBooking, setSelectedSalonForBooking] = React.useState(null);
   const [cms, setCms] = React.useState(null);
   const [banners, setBanners] = React.useState([]);
+  const [shopByBreeds, setShopByBreeds] = React.useState([]);
+  const [homeProductCategories, setHomeProductCategories] = React.useState([]);
+  const [petCategories, setPetCategories] = React.useState([]);
+  const [selectedPetSaleType, setSelectedPetSaleType] = React.useState('all');
   const [activeBannerIndex, setActiveBannerIndex] = React.useState(0);
   const [appServices, setAppServices] = React.useState(APP_BASE_SERVICES);
   const [catalogProducts, setCatalogProducts] = React.useState([]);
@@ -182,6 +214,12 @@ export default function HomePage() {
     api.getPlatformCms().then((res) => {
       if (!ignore && res?.success && res.cms) {
         setCms(res.cms);
+        if (Array.isArray(res.cms.shopByBreeds)) {
+          setShopByBreeds(res.cms.shopByBreeds.filter((b) => b && b.name && b.isActive !== false));
+        }
+        if (Array.isArray(res.cms.homeProductCategories)) {
+          setHomeProductCategories(res.cms.homeProductCategories.filter(Boolean));
+        }
       }
     }).catch(() => {});
 
@@ -189,8 +227,19 @@ export default function HomePage() {
     fetch(`${apiBase}/platform/app-categories?t=${Date.now()}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
-        if (!ignore && d?.success && Array.isArray(d.banners)) {
-          setBanners(d.banners.filter((b) => b && b.imageUrl));
+        if (!ignore && d?.success) {
+          if (Array.isArray(d.banners)) {
+            setBanners(d.banners.filter((b) => b && b.imageUrl));
+          }
+          if (Array.isArray(d.homeProductCategories)) {
+            setHomeProductCategories(d.homeProductCategories.filter(Boolean));
+          }
+          if (Array.isArray(d.petCategories)) {
+            setPetCategories(d.petCategories.filter((c) => c && c.name));
+          }
+          if (Array.isArray(d.shopByBreeds)) {
+            setShopByBreeds(d.shopByBreeds.filter((b) => b && b.name && b.isActive !== false));
+          }
         }
       })
       .catch(() => {});
@@ -248,12 +297,78 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, [banners.length]);
 
-  const retailProducts = React.useMemo(
-    () => catalogProducts.filter((p) => p.type !== 'service' && !p.isService && !String(p.category || '').toLowerCase().startsWith('service')),
-    [catalogProducts]
-  );
+  const hasValidUserLoc =
+    Number.isFinite(Number(selectedLocation?.lat)) &&
+    Number.isFinite(Number(selectedLocation?.lng)) &&
+    !(Number(selectedLocation?.lat) === 0 && Number(selectedLocation?.lng) === 0);
 
-  // Popular Pet Essentials (vendor-marked products, newest first — exact parity with App)
+  const retailProducts = React.useMemo(() => {
+    return catalogProducts
+      .filter((p) => p.type !== 'service' && !p.isService && !String(p.category || '').toLowerCase().startsWith('service'))
+      .map((p) => {
+        const dest = p.serviceLocation?.lat ? p.serviceLocation : p.vendor?.location || p.location || null;
+        const distKm = hasValidUserLoc && dest ? haversineKm(selectedLocation.lat, selectedLocation.lng, dest.lat, dest.lng) : null;
+        return {
+          ...p,
+          _distanceKm: distKm,
+          _distanceLabel: distKm !== null && distKm < 200 ? formatDistLabel(distKm) : '',
+        };
+      })
+      .sort((a, b) => {
+        const da = Number.isFinite(a._distanceKm) ? a._distanceKm : Number.POSITIVE_INFINITY;
+        const db = Number.isFinite(b._distanceKm) ? b._distanceKm : Number.POSITIVE_INFINITY;
+        return da - db;
+      });
+  }, [catalogProducts, hasValidUserLoc, selectedLocation?.lat, selectedLocation?.lng]);
+
+  const filterNearby = React.useCallback((list) => {
+    if (!hasValidUserLoc) return list;
+    return list.filter((p) => Number.isFinite(p._distanceKm) && p._distanceKm <= NEARBY_RADIUS_KM);
+  }, [hasValidUserLoc]);
+
+  // Trending Near You (non pet-sale retail products, nearby 5km, up to 6)
+  const trendingNearList = React.useMemo(() => {
+    const nonSale = retailProducts.filter((p) => {
+      const c = String(p.category || '').toLowerCase();
+      return !(c.includes('pets for sale') || c.includes('pet-sale') || c.includes('pet for sale'));
+    });
+    const nearby = filterNearby(nonSale);
+    return (nearby.length > 0 ? nearby : nonSale).slice(0, 6);
+  }, [retailProducts, filterNearby]);
+
+  // Admin "Show on Home" category sections (exact parity with User App)
+  const categorySections = React.useMemo(() => {
+    return homeProductCategories
+      .filter((cat) => {
+        const lc = String(cat || '').toLowerCase();
+        return lc && !lc.includes('pets for sale') && !lc.includes('pet-sale') && lc !== 'all';
+      })
+      .map((cat) => {
+        const lc = String(cat).toLowerCase().trim();
+        const matches = retailProducts.filter((p) => String(p.category || '').toLowerCase().trim() === lc);
+        const nearby = filterNearby(matches);
+        return { name: cat, items: (nearby.length > 0 ? nearby : matches).slice(0, 6) };
+      })
+      .filter((sec) => sec.items.length > 0);
+  }, [homeProductCategories, retailProducts, filterNearby]);
+
+  // Pets for Sale (filtered by selected pet-type chip, up to 6)
+  const allPetsForSale = React.useMemo(() => {
+    return retailProducts.filter((p) => {
+      const c = String(p.category || '').toLowerCase();
+      return c.includes('pets for sale') || c.includes('pet-sale') || c.includes('pet for sale');
+    });
+  }, [retailProducts]);
+
+  const petsForSaleList = React.useMemo(() => {
+    const byType = selectedPetSaleType === 'all'
+      ? allPetsForSale
+      : allPetsForSale.filter((p) => String(p.petType || '').toLowerCase().includes(selectedPetSaleType.toLowerCase()));
+    const nearby = filterNearby(byType);
+    return (nearby.length > 0 ? nearby : byType).slice(0, 6);
+  }, [allPetsForSale, selectedPetSaleType, filterNearby]);
+
+  // Popular Pet Essentials fallback (only when Admin hasn't configured homeProductCategories)
   const popularEssentialsList = React.useMemo(() => {
     return retailProducts
       .filter((p) => {
@@ -268,7 +383,6 @@ export default function HomePage() {
       });
   }, [retailProducts]);
 
-  // Split into up to 5 horizontal rows for Mobile view matching User App
   const popularEssentialRows = React.useMemo(() => {
     if (popularEssentialsList.length === 0) return [];
     const maxRows = 5;
@@ -280,18 +394,8 @@ export default function HomePage() {
     return rows;
   }, [popularEssentialsList]);
 
-  // Pets for Sale (up to 10 items, 2 horizontal rows of 5 on Mobile matching User App)
-  const petsForSaleList = React.useMemo(() => {
-    return retailProducts
-      .filter((p) => {
-        const c = String(p.category || '').toLowerCase();
-        return c.includes('pets for sale') || c.includes('pet-sale') || c.includes('pet for sale');
-      })
-      .slice(0, 10);
-  }, [retailProducts]);
-
   const petSaleRows = React.useMemo(
-    () => [petsForSaleList.slice(0, 5), petsForSaleList.slice(5, 10)].filter((r) => r.length > 0),
+    () => [petsForSaleList.slice(0, 3), petsForSaleList.slice(3, 6)].filter((r) => r.length > 0),
     [petsForSaleList]
   );
 
@@ -467,8 +571,93 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 3. Popular Pet Essentials (Vendor-marked products, newest first — matches User App Home) */}
-      {popularEssentialsList.length > 0 && (
+      {/* 3A. Shop by Breed (Admin-configured shopByBreeds — exact parity with User App) */}
+      {shopByBreeds.length > 0 && (
+        <section className="space-y-3 sm:space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
+              Shop by Breed
+            </h2>
+            <Link
+              to="/products"
+              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 transition-colors"
+            >
+              <span>View All →</span>
+            </Link>
+          </div>
+          <div className="grid grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-3.5">
+            {shopByBreeds.slice(0, 6).map((b, idx) => (
+              <Link
+                key={b._id || b.name || idx}
+                to={`/products?q=${encodeURIComponent(b.name)}`}
+                className="group bg-gradient-to-b from-amber-50 to-white border border-amber-100 hover:border-amber-300 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-between text-center shadow-2xs hover:shadow-md transition-all"
+              >
+                <span className="text-[11px] sm:text-xs font-black text-slate-900 line-clamp-2 mb-1.5">
+                  {b.name}
+                </span>
+                {b.image ? (
+                  <img
+                    src={b.image}
+                    alt={b.name}
+                    className="w-16 h-16 sm:w-20 sm:h-20 object-contain group-hover:scale-105 transition-transform"
+                  />
+                ) : (
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-amber-100/70 flex items-center justify-center text-amber-700 font-black text-lg">
+                    {String(b.name || 'P').charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 3B. Trending Near You (5 km nearby, sorted nearest-first) */}
+      {trendingNearList.length > 0 && (
+        <section className="space-y-3 sm:space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
+              Trending Near You
+            </h2>
+            <Link
+              to="/products"
+              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 transition-colors"
+            >
+              <span>View All →</span>
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
+            {trendingNearList.map((product) => (
+              <ProductCard key={`trend-${product.id}`} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 3C. Admin "Show on Home" Category Sections (Food, Treats, Toys, etc. — exact parity with App) */}
+      {categorySections.map((sec) => (
+        <section key={`home-cat-${sec.name}`} className="space-y-3 sm:space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
+              {sec.name}
+            </h2>
+            <Link
+              to={`/products?category=${encodeURIComponent(sec.name)}`}
+              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 transition-colors"
+            >
+              <span>View All →</span>
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
+            {sec.items.map((product) => (
+              <ProductCard key={`${sec.name}-${product.id}`} product={product} />
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {/* 3D. Popular Pet Essentials Fallback (only if no homeProductCategories selected by Admin) */}
+      {categorySections.length === 0 && popularEssentialsList.length > 0 && (
         <section className="space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
@@ -504,8 +693,8 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 4. Pets for Sale (Matches User App Home) */}
-      {petsForSaleList.length > 0 && (
+      {/* 4. Pets for Sale (with horizontal pet-type chips — exact parity with User App) */}
+      {allPetsForSale.length > 0 && (
         <section className="space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
@@ -515,29 +704,54 @@ export default function HomePage() {
               to="/category/pet-sale"
               className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors"
             >
-              <span>View More →</span>
+              <span>View All →</span>
             </Link>
           </div>
 
-          {/* Mobile View: 2 Horizontal Scrollable Rows */}
-          <div className="md:hidden space-y-3">
-            {petSaleRows.map((rowItems, rIdx) => (
-              <div key={`pet-row-${rIdx}`} className="flex overflow-x-auto gap-2.5 pb-1 hide-scrollbar">
-                {rowItems.map((product) => (
-                  <div key={product.id} className="w-[46%] min-w-[162px] shrink-0">
-                    <ProductCard product={product} />
+          <div className="flex overflow-x-auto gap-2 pb-1 hide-scrollbar">
+            {['all', ...petCategories.map((c) => c.name)].map((pt) => {
+              const key = String(pt || '').toLowerCase();
+              const active = selectedPetSaleType === key;
+              return (
+                <button
+                  key={`pts-${key}`}
+                  type="button"
+                  onClick={() => setSelectedPetSaleType(key)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-black border whitespace-nowrap transition-all cursor-pointer ${
+                    active
+                      ? 'bg-slate-900 text-[#FFB703] border-slate-900'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'
+                  }`}
+                >
+                  {key === 'all' ? 'All Pets' : pt}
+                </button>
+              );
+            })}
+          </div>
+
+          {petsForSaleList.length === 0 ? (
+            <p className="text-xs text-slate-500 font-semibold py-4">No pets listed in this category yet.</p>
+          ) : (
+            <>
+              <div className="md:hidden space-y-3">
+                {petSaleRows.map((rowItems, rIdx) => (
+                  <div key={`pet-row-${rIdx}`} className="flex overflow-x-auto gap-2.5 pb-1 hide-scrollbar">
+                    {rowItems.map((product) => (
+                      <div key={product.id} className="w-[46%] min-w-[162px] shrink-0">
+                        <ProductCard product={product} />
+                      </div>
+                    ))}
                   </div>
                 ))}
               </div>
-            ))}
-          </div>
 
-          {/* Desktop View: Crisp 5-Column Grid */}
-          <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {petsForSaleList.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
+              <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                {petsForSaleList.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+            </>
+          )}
         </section>
       )}
 

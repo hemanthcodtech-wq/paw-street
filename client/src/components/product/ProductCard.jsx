@@ -282,6 +282,13 @@ export default function ProductCard({ product, layout = 'grid' }) {
       {/* Top Media Container */}
       <div className="relative aspect-square w-full bg-white overflow-hidden flex items-center justify-center p-2">
         
+        {/* Real Distance Badge */}
+        {!!product._distanceLabel && (
+          <span className="absolute top-1 left-1 z-10 px-2 py-0.5 rounded-full bg-amber-50/95 border border-amber-200 text-amber-800 text-[10px] font-black shadow-2xs">
+            {product._distanceLabel}
+          </span>
+        )}
+
         {/* Wishlist Button */}
         <button
           onClick={(e) => {
@@ -312,7 +319,9 @@ export default function ProductCard({ product, layout = 'grid' }) {
           {/* Brand & Distance */}
           <div className="flex items-center justify-between gap-1 text-[9px] sm:text-[11px] text-slate-400 mb-1">
             <span className="font-bold uppercase tracking-wider text-slate-500 truncate">{product.brand}</span>
-            <span className="font-medium shrink-0">{product.storeDistance || '0.8 km'}</span>
+            {!!(product._distanceLabel || product.storeDistance) && (
+              <span className="font-medium shrink-0">{product._distanceLabel || product.storeDistance}</span>
+            )}
           </div>
 
           {/* Title */}
