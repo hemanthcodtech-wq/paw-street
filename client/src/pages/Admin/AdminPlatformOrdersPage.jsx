@@ -10,7 +10,9 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   RotateCcw,
+  Trash2,
 } from 'lucide-react';
+import ClearTestDataModal from '../../components/admin/ClearTestDataModal';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -39,6 +41,7 @@ export default function AdminPlatformOrdersPage() {
   const [filter, setFilter] = useState('all'); // 'all' | 'active' | 'refunded' | 'pending_refund'
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState(null);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
 
   const getToken = () =>
     localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
@@ -62,6 +65,24 @@ export default function AdminPlatformOrdersPage() {
   useEffect(() => {
     fetchPlatformOrders();
   }, []);
+
+  const handleDeleteOrder = async (ord) => {
+    if (!window.confirm(`Delete order ${ord.orderId} and its wallet/refund ledger entries permanently?`)) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/wallets/admin/platform-orders/${ord._id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      const data = await res.json();
+      if (data.success) {
+        fetchPlatformOrders();
+      } else {
+        alert(data.message || 'Could not delete order.');
+      }
+    } catch (_) {
+      alert('Network error while deleting order.');
+    }
+  };
 
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -94,13 +115,23 @@ export default function AdminPlatformOrdersPage() {
             </p>
           </div>
         </div>
-        <button
-          onClick={fetchPlatformOrders}
-          className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setClearModalOpen(true)}
+            className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Clear Testing Data
+          </button>
+          <button
+            onClick={fetchPlatformOrders}
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -228,15 +259,25 @@ export default function AdminPlatformOrdersPage() {
                                 : 'COD / Pending'}
                       </span>
                     </div>
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      {new Date(ord.createdAt).toLocaleString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {new Date(ord.createdAt).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOrder(ord)}
+                        className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
+                        title={`Delete order ${ord.orderId}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Vendor & Customer */}
@@ -364,6 +405,13 @@ export default function AdminPlatformOrdersPage() {
           })
         )}
       </div>
+
+      <ClearTestDataModal
+        open={clearModalOpen}
+        onClose={() => setClearModalOpen(false)}
+        defaultSelection={{ clearOrders: true }}
+        onCleared={() => fetchPlatformOrders()}
+      />
     </div>
   );
 }

@@ -358,4 +358,20 @@ router.put('/:id/reject', protect, authorizeRoles('admin'), async (req, res) => 
   }
 });
 
+// DELETE /api/payouts/admin/:id (Admin)
+router.delete('/admin/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const payout = await PayoutRequest.findByIdAndDelete(req.params.id);
+    if (!payout) return res.status(404).json({ success: false, message: 'Payout request not found' });
+    await WalletTransaction.deleteMany({
+      ownerRole: { $in: ['vendor', 'delivery'] },
+      category: 'withdrawal_debit',
+      orderCode: String(payout._id),
+    }).catch(() => {});
+    res.json({ success: true, message: 'Payout record deleted.' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 module.exports = router;

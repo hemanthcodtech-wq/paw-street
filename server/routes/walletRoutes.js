@@ -5,6 +5,8 @@ const Vendor = require('../models/Vendor');
 const PlatformCMS = require('../models/PlatformCMS');
 const Order = require('../models/Order');
 const RefundRequest = require('../models/RefundRequest');
+const PayoutRequest = require('../models/PayoutRequest');
+const VendorSubscription = require('../models/VendorSubscription');
 const WalletTransaction = require('../models/WalletTransaction');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const {
@@ -334,6 +336,111 @@ router.put('/admin/commission/:vendorId', protect, authorizeRoles('admin'), asyn
     const updated = await Vendor.findByIdAndUpdate(req.params.vendorId, { $set: { commissionRate: rate } }, { new: true });
     if (!updated) return res.status(404).json({ success: false, message: 'Vendor not found.' });
     res.json({ success: true, message: `Commission for ${updated.storeName} set to ${rate}%.`, vendor: updated });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   DELETE /api/wallets/admin/platform-orders/:id
+// @desc    Delete a single test order & its linked wallet/refund transactions
+router.delete('/admin/platform-orders/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const id = req.params.id;
+    const ord = isObjId(id) ? await Order.findById(id) : await Order.findOne({ orderId: id });
+    if (!ord) return res.status(404).json({ success: false, message: 'Order not found.' });
+
+    const code = ord.orderId;
+    await Promise.all([
+      Order.deleteOne({ _id: ord._id }),
+      WalletTransaction.deleteMany({ $or: [{ order: ord._id }, ...(code ? [{ orderCode: code }] : [])] }),
+      RefundRequest.deleteMany({ $or: [{ order: ord._id }, ...(code ? [{ orderCode: code }] : [])] }),
+    ]);
+
+    res.json({ success: true, message: `Order ${code || id} and its wallet ledger entries deleted.` });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   POST /api/wallets/admin/clear-test-data
+// @desc    Safely bulk-clear selected testing history collections (keeps accounts, products, plans & settings)
+router.post('/admin/clear-test-data', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const {
+      clearOrders = false,
+      clearPayouts = false,
+      clearRefunds = false,
+      resetUserWallets = false,
+      clearSubscriptions = false,
+      confirmText = '',
+    } = req.body || {};
+
+    if (String(confirmText).trim().toUpperCase() !== 'CLEAR') {
+      return res.status(400).json({
+        success: false,
+        message: 'Please type CLEAR to confirm deleting selected testing data.',
+      });
+    }
+
+    if (!clearOrders && !clearPayouts && !clearRefunds && !resetUserWallets && !clearSubscriptions) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select at least one data type to clear.',
+      });
+    }
+
+    const result = {};
+
+    if (clearOrders) {
+      const [ordDel, txDel] = await Promise.all([
+        Order.deleteMany({}),
+        WalletTransaction.deleteMany({
+          category: { $ne: 'withdrawal_debit' },
+        }),
+      ]);
+      result.ordersDeleted = ordDel.deletedCount || 0;
+      result.orderTransactionsDeleted = txDel.deletedCount || 0;
+    }
+
+    if (clearPayouts) {
+      const [payDel, payTxDel] = await Promise.all([
+        PayoutRequest.deleteMany({}),
+        WalletTransaction.deleteMany({
+          ownerRole: { $in: ['vendor', 'delivery'] },
+          category: 'withdrawal_debit',
+        }),
+      ]);
+      result.payoutsDeleted = payDel.deletedCount || 0;
+      result.payoutTransactionsDeleted = payTxDel.deletedCount || 0;
+    }
+
+    if (clearRefunds) {
+      const [refDel, refTxDel] = await Promise.all([
+        RefundRequest.deleteMany({}),
+        WalletTransaction.deleteMany({
+          ownerRole: 'customer',
+          category: 'withdrawal_debit',
+        }),
+      ]);
+      result.refundsDeleted = refDel.deletedCount || 0;
+      result.customerWithdrawTransactionsDeleted = refTxDel.deletedCount || 0;
+    }
+
+    if (resetUserWallets) {
+      const uRes = await User.updateMany({}, { $set: { walletBalance: 0 } });
+      result.userWalletsReset = uRes.modifiedCount ?? uRes.nModified ?? 0;
+    }
+
+    if (clearSubscriptions) {
+      const subDel = await VendorSubscription.deleteMany({});
+      result.subscriptionsDeleted = subDel.deletedCount || 0;
+    }
+
+    res.json({
+      success: true,
+      message: 'Selected testing data cleared successfully.',
+      result,
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

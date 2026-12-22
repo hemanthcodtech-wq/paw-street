@@ -816,4 +816,16 @@ router.put('/admin/:id/reject', protect, authorizeRoles('admin'), async (req, re
   }
 });
 
+// @route   DELETE /api/refunds/admin/:id
+// @desc    Delete a single refund / user withdrawal record
+router.delete('/admin/:id', protect, authorizeRoles('admin'), async (req, res) => {
+  try {
+    const refund = await RefundRequest.findByIdAndDelete(req.params.id);
+    if (!refund) return res.status(404).json({ success: false, message: 'Refund request not found.' });
+    res.json({ success: true, message: 'Refund / withdrawal record deleted.' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 module.exports = router;

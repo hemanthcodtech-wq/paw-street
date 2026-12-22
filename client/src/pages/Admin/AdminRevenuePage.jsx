@@ -13,8 +13,10 @@ import {
   Package,
   User,
   ShoppingBag,
-  TrendingUp
+  TrendingUp,
+  Trash2
 } from 'lucide-react';
+import ClearTestDataModal from '../../components/admin/ClearTestDataModal';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -39,6 +41,7 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
   const [selectedVendorId, setSelectedVendorId] = useState(null);
   const [vendorSearch, setVendorSearch] = useState('');
   const [purchaseSearch, setPurchaseSearch] = useState('');
+  const [clearModalOpen, setClearModalOpen] = useState(false);
 
   useEffect(() => {
     setActiveTab(initialTab === 'vendors' ? 'vendors' : 'wallet');
@@ -182,14 +185,24 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={fetchRevenueData}
-          className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 self-start sm:self-center shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh Data</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+          <button
+            type="button"
+            onClick={() => setClearModalOpen(true)}
+            className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Clear Testing Data</span>
+          </button>
+          <button
+            type="button"
+            onClick={fetchRevenueData}
+            className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh Data</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Switch Tabs: Admin Wallet (with Count) vs Vendors Earnings (with Count) */}
@@ -798,6 +811,13 @@ export default function AdminRevenuePage({ initialTab = 'wallet' }) {
           )}
         </div>
       )}
+
+      <ClearTestDataModal
+        open={clearModalOpen}
+        onClose={() => setClearModalOpen(false)}
+        defaultSelection={{ clearOrders: true }}
+        onCleared={() => fetchRevenueData()}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Wallet, CheckCircle2, XCircle, RefreshCw, Save, Upload, ExternalLink, Bike, Store, Eye, X, QrCode } from 'lucide-react';
+import { Wallet, CheckCircle2, XCircle, RefreshCw, Save, Upload, ExternalLink, Bike, Store, Eye, X, QrCode, Trash2 } from 'lucide-react';
+import ClearTestDataModal from '../../components/admin/ClearTestDataModal';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -13,6 +14,7 @@ export default function AdminPayoutsPage() {
   const [uploadingId, setUploadingId] = useState(null);
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'delivery' | 'vendor'
   const [previewModal, setPreviewModal] = useState(null); // { url, title, subtitle }
+  const [clearModalOpen, setClearModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const getToken = () => localStorage.getItem('paw_admin_token') || localStorage.getItem('paw_token');
@@ -109,6 +111,24 @@ export default function AdminPayoutsPage() {
     if (data.success) fetchPayouts();
   };
 
+  const handleDeletePayout = async (p) => {
+    if (!window.confirm(`Delete payout record (₹${p.amount} - ${p.vendorName}) permanently?`)) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/payouts/admin/${p._id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      const data = await res.json();
+      if (data.success) {
+        fetchPayouts();
+      } else {
+        alert(data.message || 'Could not delete payout record.');
+      }
+    } catch (_) {
+      alert('Network error while deleting payout record.');
+    }
+  };
+
   const filteredPayouts = payouts.filter((p) =>
     roleFilter === 'all' ? true : (p.ownerRole || 'vendor') === roleFilter
   );
@@ -127,9 +147,18 @@ export default function AdminPayoutsPage() {
             <p className="text-xs text-slate-300">Verify Bank/UPI/QR details, upload payment proof screenshot, and approve or reject</p>
           </div>
         </div>
-        <button onClick={fetchPayouts} className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5">
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setClearModalOpen(true)}
+            className="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Clear Testing Data
+          </button>
+          <button onClick={fetchPayouts} className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer">
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+        </div>
       </div>
 
       {/* Filter Tabs */}
@@ -202,11 +231,19 @@ export default function AdminPayoutsPage() {
                     </p>
                   )}
                 </div>
-                <div className="text-right">
+                <div className="flex items-center gap-2">
                   <span className="text-lg font-black text-slate-900">₹{p.amount}</span>
-                  <span className={`ml-2 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${p.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : p.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${p.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : p.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
                     {p.status}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePayout(p)}
+                    className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
+                    title="Delete payout record"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
 
@@ -393,6 +430,13 @@ export default function AdminPayoutsPage() {
           </div>
         </div>
       )}
+
+      <ClearTestDataModal
+        open={clearModalOpen}
+        onClose={() => setClearModalOpen(false)}
+        defaultSelection={{ clearPayouts: true }}
+        onCleared={() => fetchPayouts()}
+      />
     </div>
   );
 }
