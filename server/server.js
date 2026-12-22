@@ -164,9 +164,9 @@ app.get('/api/platform/app-categories', async (req, res) => {
     const resolvedHomeProductCategories = Array.isArray(cms?.homeProductCategories)
       ? cms.homeProductCategories
       : resolvedProductCategories.filter((c) => {
-          const lower = String(c || '').trim().toLowerCase();
-          return lower && lower !== 'all' && !lower.includes('pets for sale') && !lower.includes('pet-sale');
-        });
+        const lower = String(c || '').trim().toLowerCase();
+        return lower && lower !== 'all' && !lower.includes('pets for sale') && !lower.includes('pet-sale');
+      });
     res.json({
       success: true,
       petCategories: (Array.isArray(cms?.appPetCategories) && cms.appPetCategories.length > 0) ? cms.appPetCategories : appCategories.petCategories,
@@ -221,9 +221,9 @@ app.put('/api/platform/app-categories', protect, authorizeRoles('admin'), async 
     const savedHomeCats = Array.isArray(cms.homeProductCategories)
       ? cms.homeProductCategories
       : savedProdCats.filter((c) => {
-          const lower = String(c || '').trim().toLowerCase();
-          return lower && lower !== 'all' && !lower.includes('pets for sale') && !lower.includes('pet-sale');
-        });
+        const lower = String(c || '').trim().toLowerCase();
+        return lower && lower !== 'all' && !lower.includes('pets for sale') && !lower.includes('pet-sale');
+      });
 
     res.json({
       success: true,
@@ -458,22 +458,36 @@ app.post('/api/platform/road-distances', async (req, res) => {
       const chunkSize = 24; // Mapbox Matrix allows max 25 coordinates (1 origin + 24 dests)
       for (let i = 0; i < missing.length; i += chunkSize) {
         const chunk = missing.slice(i, i + chunkSize);
-        const coords = [`${oLng},${oLat}`, ...chunk.map((c) => `${c.lng},${c.lat}`)].join(';');
-        const destIdx = chunk.map((_, idx) => idx + 1).join(';');
-        const url = `https://api.mapbox.com/directions-matrix/v1/mapbox/driving-traffic/${coords}?sources=0&destinations=${destIdx}&annotations=distance&access_token=${mapboxToken}`;
         try {
-          const mbRes = await fetch(url);
-          const mbData = await mbRes.json();
-          const row = mbData?.code === 'Ok' && Array.isArray(mbData?.distances?.[0]) ? mbData.distances[0] : null;
-          if (row) {
-            chunk.forEach((c, idx) => {
-              const m = row[idx];
-              if (m !== null && m !== undefined && Number.isFinite(Number(m))) {
-                const meters = Math.max(0, Math.round(Number(m)));
-                distances[c.key] = meters;
-                roadMatrixCache.set(`${originKey}|${c.key}`, { meters, ts: Date.now() });
-              }
-            });
+          if (chunk.length === 1) {
+            // Mapbox Matrix API requires >= 2 matrix elements; use Directions API for a single destination
+            const c = chunk[0];
+            const url = `https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${oLng},${oLat};${c.lng},${c.lat}?overview=false&access_token=${mapboxToken}`;
+            const mbRes = await fetch(url);
+            const mbData = await mbRes.json();
+            const m = mbData?.code === 'Ok' ? mbData?.routes?.[0]?.distance : null;
+            if (m !== null && m !== undefined && Number.isFinite(Number(m))) {
+              const meters = Math.max(0, Math.round(Number(m)));
+              distances[c.key] = meters;
+              roadMatrixCache.set(`${originKey}|${c.key}`, { meters, ts: Date.now() });
+            }
+          } else {
+            const coords = [`${oLng},${oLat}`, ...chunk.map((c) => `${c.lng},${c.lat}`)].join(';');
+            const destIdx = chunk.map((_, idx) => idx + 1).join(';');
+            const url = `https://api.mapbox.com/directions-matrix/v1/mapbox/driving-traffic/${coords}?sources=0&destinations=${destIdx}&annotations=distance&access_token=${mapboxToken}`;
+            const mbRes = await fetch(url);
+            const mbData = await mbRes.json();
+            const row = mbData?.code === 'Ok' && Array.isArray(mbData?.distances?.[0]) ? mbData.distances[0] : null;
+            if (row) {
+              chunk.forEach((c, idx) => {
+                const m = row[idx];
+                if (m !== null && m !== undefined && Number.isFinite(Number(m))) {
+                  const meters = Math.max(0, Math.round(Number(m)));
+                  distances[c.key] = meters;
+                  roadMatrixCache.set(`${originKey}|${c.key}`, { meters, ts: Date.now() });
+                }
+              });
+            }
           }
         } catch (_) {}
       }
