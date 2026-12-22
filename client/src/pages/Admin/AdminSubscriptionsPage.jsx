@@ -274,6 +274,29 @@ export default function AdminSubscriptionsPage() {
         </div>
       )}
 
+      {/* Subscriptions Revenue Summary */}
+      {(() => {
+        const validSubs = vendorSubs.filter((s) => s.status !== 'cancelled');
+        const totalPaid = validSubs.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
+        const activeCount = vendorSubs.filter((s) => s.status === 'active' && new Date(s.endDate) > new Date()).length;
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div className="bg-gradient-to-br from-[#FFB703] to-amber-500 text-slate-950 rounded-2xl p-4 sm:p-5 border border-amber-400 shadow-xs">
+              <span className="text-[11px] font-black uppercase tracking-wider text-amber-950 block">Total Subscriptions Amount</span>
+              <p className="text-2xl sm:text-3xl font-black mt-1">₹{totalPaid.toLocaleString('en-IN')}</p>
+            </div>
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Active Subscriptions</span>
+              <p className="text-2xl font-black text-emerald-700 mt-1">{activeCount}</p>
+            </div>
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Total Paid Records</span>
+              <p className="text-2xl font-black text-slate-900 mt-1">{validSubs.length}</p>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Plans Grid */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
         <div className="flex items-center justify-between">

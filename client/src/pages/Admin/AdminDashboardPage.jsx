@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
   TrendingUp, 
@@ -18,9 +18,11 @@ import {
   Percent, 
   Truck, 
   Eye,
-  RefreshCw
+  RefreshCw,
+  CreditCard
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
+import api from '../../services/api';
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
@@ -40,6 +42,26 @@ export default function AdminDashboardPage() {
 
   const pendingVendors = vendors.filter(v => v.status === 'pending');
   const pendingProducts = productsGovernance.filter(p => p.status === 'pending_approval');
+
+  const [subStats, setSubStats] = useState({ totalAmount: 0, totalCount: 0, activeCount: 0 });
+
+  useEffect(() => {
+    let mounted = true;
+    api
+      .request('/subscriptions/admin/vendor-subscriptions')
+      .then((res) => {
+        if (!mounted) return;
+        const list = Array.isArray(res?.subscriptions) ? res.subscriptions : [];
+        const valid = list.filter((s) => s.status !== 'cancelled');
+        const totalAmount = valid.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
+        const activeCount = list.filter((s) => s.status === 'active' && new Date(s.endDate) > new Date()).length;
+        setSubStats({ totalAmount, totalCount: valid.length, activeCount });
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [isLoading]);
 
   return (
     <div className="space-y-6">
@@ -148,7 +170,7 @@ export default function AdminDashboardPage() {
       )}
 
       {/* Financial & Business KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
         
         {/* Total GMV */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs space-y-2">
@@ -217,6 +239,29 @@ export default function AdminDashboardPage() {
             <span className="text-slate-400 font-normal">• {pendingVendorsCount} Review</span>
           </div>
         </div>
+
+        {/* Subscription Revenue (clickable -> /admin/subscriptions) */}
+        <button
+          type="button"
+          onClick={() => navigate('/admin/subscriptions')}
+          className="text-left bg-gradient-to-br from-amber-50 to-white hover:from-amber-100/80 hover:to-amber-50 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-amber-200 hover:border-amber-400 shadow-xs hover:shadow-md transition-all space-y-2 cursor-pointer group col-span-2 md:col-span-1"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-amber-900">Subscription Revenue</span>
+            <span className="p-1.5 bg-[#FFB703]/25 text-amber-800 rounded-xl group-hover:bg-[#FFB703] group-hover:text-slate-950 transition-colors">
+              <CreditCard className="w-4 h-4" />
+            </span>
+          </div>
+          <p className="text-xl sm:text-2xl font-black text-slate-900">
+            ₹{Number(subStats.totalAmount || 0).toLocaleString('en-IN')}
+          </p>
+          <div className="flex items-center justify-between text-[11px] font-bold text-amber-800">
+            <span>{subStats.activeCount} Active • {subStats.totalCount} Paid</span>
+            <span className="inline-flex items-center gap-0.5 text-amber-900 group-hover:translate-x-0.5 transition-transform">
+              View <ChevronRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </button>
 
       </div>
 
