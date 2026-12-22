@@ -125,7 +125,13 @@ export function getDistanceKm(lat1, lng1, lat2, lng2) {
 }
 
 export function getProductDistanceKm(product, userLocation) {
-  const loc = product?.vendorLocation || product?.vendor?.location || null;
+  const validLoc = (l) => l && Number.isFinite(Number(l.lat)) && Number.isFinite(Number(l.lng)) && !(Number(l.lat) === 0 && Number(l.lng) === 0);
+  const loc =
+    (validLoc(product?.serviceLocation) && product.serviceLocation) ||
+    (validLoc(product?.effectiveLocation) && product.effectiveLocation) ||
+    (validLoc(product?.vendorLocation) && product.vendorLocation) ||
+    (validLoc(product?.vendor?.location) && product.vendor.location) ||
+    null;
   if (!loc || !userLocation) return Infinity;
   const cachedRoad = getCachedRoadDistanceKm(userLocation, loc.lat, loc.lng);
   if (cachedRoad !== null) return cachedRoad;

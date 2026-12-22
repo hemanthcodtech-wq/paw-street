@@ -385,9 +385,9 @@ export const buildFullColonyAddress = async (lat, lng, deviceGeo = null) => {
 };
 
 // =========================================================================
-// Road Driving Distance Helper (OSRM Table API + cached Haversine fallback)
+// Road Driving Distance Helper (Mapbox Matrix via backend + OSRM fallback)
 // =========================================================================
-const ROAD_CACHE_TTL_MS = 5 * 60 * 1000;
+const ROAD_CACHE_TTL_MS = 60 * 60 * 1000;
 const roadDistanceCache = new Map(); // `${originKey}|${destKey}` -> { km, ts }
 const inFlightRoadRequests = new Map();
 
@@ -404,7 +404,7 @@ function isValidCoordPair(lat, lng) {
 
 function getOriginGridKey(userLocation) {
   if (!userLocation || !isValidCoordPair(userLocation.lat, userLocation.lng)) return '';
-  return `${Number(userLocation.lat).toFixed(4)},${Number(userLocation.lng).toFixed(4)}`;
+  return `${Number(userLocation.lat).toFixed(3)},${Number(userLocation.lng).toFixed(3)}`;
 }
 
 function getDestCoordKey(lat, lng) {
@@ -425,14 +425,13 @@ function extractTargetCoords(item) {
   return { lat: Number(candidate.lat), lng: Number(candidate.lng) };
 }
 
-export function getCachedRoadDistanceKm(userLocation, destLat, destLng) {
+export function getCachedRoadDistanceKm(userLocation, destLat, destLng, { allowStale = true } = {}) {
   const oKey = getOriginGridKey(userLocation);
   const dKey = getDestCoordKey(destLat, destLng);
   if (!oKey || !dKey) return null;
   const entry = roadDistanceCache.get(`${oKey}|${dKey}`);
   if (!entry) return null;
-  if (Date.now() - entry.ts > ROAD_CACHE_TTL_MS) {
-    roadDistanceCache.delete(`${oKey}|${dKey}`);
+  if (!allowStale && Date.now() - entry.ts > ROAD_CACHE_TTL_MS) {
     return null;
   }
   return entry.km;
@@ -460,7 +459,7 @@ export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
     if (!coords) continue;
     const dKey = getDestCoordKey(coords.lat, coords.lng);
     if (!dKey || uniqueMissing.has(dKey)) continue;
-    if (getCachedRoadDistanceKm(userLocation, coords.lat, coords.lng) === null) {
+    if (getCachedRoadDistanceKm(userLocation, coords.lat, coords.lng, { allowStale: false }) === null) {
       uniqueMissing.set(dKey, coords);
     }
   }
@@ -475,34 +474,62 @@ export async function fetchRoadDistancesForTargets(userLocation, targets = []) {
 
   const job = (async () => {
     let updatedAny = false;
+    const storeMeters = (dKey, meters) => {
+      if (meters === null || meters === undefined || !Number.isFinite(Number(meters))) return;
+      const metersNum = Number(meters);
+      let km;
+      if (metersNum > 0 && metersNum < 1000) {
+        km = Math.round(metersNum) / 1000;
+      } else if (metersNum === 0) {
+        const [dLat, dLng] = dKey.split(',').map(Number);
+        km = haversineDistanceKm(uLat, uLng, dLat, dLng);
+      } else {
+        km = Math.round((metersNum / 1000) * 10) / 10;
+      }
+      if (km !== null) {
+        roadDistanceCache.set(`${oKey}|${dKey}`, { km, ts: Date.now() });
+        updatedAny = true;
+      }
+    };
+
+    // 1. Primary: Backend Mapbox driving-traffic Matrix API (closest match to Google Maps)
+    const remainingForOsrm = [];
+    try {
+      const apiData = await fetchJsonWithTimeout(
+        `${API_URL}/platform/road-distances`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            origin: { lat: uLat, lng: uLng },
+            destinations: batchList.map(([dKey, c]) => ({ key: dKey, lat: c.lat, lng: c.lng })),
+          }),
+        },
+        7000
+      );
+      const mapDistances = apiData?.success && apiData?.distances ? apiData.distances : {};
+      batchList.forEach(([dKey, c]) => {
+        if (mapDistances[dKey] !== undefined) {
+          storeMeters(dKey, mapDistances[dKey]);
+        } else {
+          remainingForOsrm.push([dKey, c]);
+        }
+      });
+    } catch (_) {
+      remainingForOsrm.push(...batchList);
+    }
+
+    // 2. Fallback: Direct OSRM ONLY for any destinations not returned by backend
     const chunkSize = 40;
-    for (let i = 0; i < batchList.length; i += chunkSize) {
-      const chunk = batchList.slice(i, i + chunkSize);
+    for (let i = 0; i < remainingForOsrm.length; i += chunkSize) {
+      const chunk = remainingForOsrm.slice(i, i + chunkSize);
       const coordStrings = [`${uLng},${uLat}`, ...chunk.map(([, c]) => `${c.lng},${c.lat}`)];
       const destIndices = chunk.map((_, idx) => idx + 1).join(';');
       const url = `https://router.project-osrm.org/table/v1/driving/${coordStrings.join(';')}?sources=0&destinations=${destIndices}&annotations=distance`;
       const data = await fetchJsonWithTimeout(url, {}, 5000);
       const row = data?.code === 'Ok' && Array.isArray(data?.distances?.[0]) ? data.distances[0] : null;
       if (!row) continue;
-
-      const now = Date.now();
-      chunk.forEach(([dKey], idx) => {
-        const meters = row[idx];
-        if (meters !== null && meters !== undefined && Number.isFinite(Number(meters))) {
-          const metersNum = Number(meters);
-          let km;
-          if (metersNum > 0 && metersNum < 1000) {
-            km = Math.round(metersNum) / 1000;
-          } else if (metersNum === 0) {
-            const [dLat, dLng] = dKey.split(',').map(Number);
-            km = haversineDistanceKm(uLat, uLng, dLat, dLng);
-          } else {
-            km = Math.round((metersNum / 1000) * 10) / 10;
-          }
-          roadDistanceCache.set(`${oKey}|${dKey}`, { km, ts: now });
-          updatedAny = true;
-        }
-      });
+      chunk.forEach(([dKey], idx) => storeMeters(dKey, row[idx]));
     }
     return updatedAny;
   })();

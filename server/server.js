@@ -392,7 +392,7 @@ app.get('/api/platform/geocode', async (req, res) => {
           return res.json({ success: true, provider: 'nominatim', ...parsed });
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 2. Mapbox (server MAPBOX_ACCESS_TOKEN)
     const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN;
@@ -406,10 +406,108 @@ app.get('/api/platform/geocode', async (req, res) => {
         if (parsed) {
           return res.json({ success: true, provider: 'mapbox', ...parsed });
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     res.status(404).json({ success: false, message: 'Location not found' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// =========================================================
+// Road Driving Distance Matrix API (Mapbox driving-traffic + OSRM fallback)
+// =========================================================
+const roadMatrixCache = new Map();
+const ROAD_MATRIX_CACHE_TTL_MS = 60 * 60 * 1000;
+
+app.post('/api/platform/road-distances', async (req, res) => {
+  try {
+    const oLat = Number(req.body?.origin?.lat);
+    const oLng = Number(req.body?.origin?.lng);
+    const rawDests = Array.isArray(req.body?.destinations) ? req.body.destinations : [];
+    if (!Number.isFinite(oLat) || !Number.isFinite(oLng) || rawDests.length === 0) {
+      return res.status(400).json({ success: false, message: 'Invalid origin or destinations' });
+    }
+
+    const originKey = `${oLat.toFixed(3)},${oLng.toFixed(3)}`;
+    const now = Date.now();
+    const distances = {};
+    const missing = [];
+    const seenKeys = new Set();
+
+    for (const d of rawDests) {
+      const dLat = Number(d?.lat);
+      const dLng = Number(d?.lng);
+      const dKey = String(d?.key || `${dLat.toFixed(5)},${dLng.toFixed(5)}`);
+      if (!Number.isFinite(dLat) || !Number.isFinite(dLng) || (dLat === 0 && dLng === 0) || seenKeys.has(dKey)) continue;
+      seenKeys.add(dKey);
+      const cached = roadMatrixCache.get(`${originKey}|${dKey}`);
+      if (cached && now - cached.ts < ROAD_MATRIX_CACHE_TTL_MS) {
+        distances[dKey] = cached.meters;
+      } else {
+        missing.push({ key: dKey, lat: dLat, lng: dLng });
+      }
+    }
+
+    let provider = 'cache';
+    const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN;
+
+    if (missing.length > 0 && mapboxToken) {
+      provider = 'mapbox-driving-traffic';
+      const chunkSize = 24; // Mapbox Matrix allows max 25 coordinates (1 origin + 24 dests)
+      for (let i = 0; i < missing.length; i += chunkSize) {
+        const chunk = missing.slice(i, i + chunkSize);
+        const coords = [`${oLng},${oLat}`, ...chunk.map((c) => `${c.lng},${c.lat}`)].join(';');
+        const destIdx = chunk.map((_, idx) => idx + 1).join(';');
+        const url = `https://api.mapbox.com/directions-matrix/v1/mapbox/driving-traffic/${coords}?sources=0&destinations=${destIdx}&annotations=distance&access_token=${mapboxToken}`;
+        try {
+          const mbRes = await fetch(url);
+          const mbData = await mbRes.json();
+          const row = mbData?.code === 'Ok' && Array.isArray(mbData?.distances?.[0]) ? mbData.distances[0] : null;
+          if (row) {
+            chunk.forEach((c, idx) => {
+              const m = row[idx];
+              if (m !== null && m !== undefined && Number.isFinite(Number(m))) {
+                const meters = Math.max(0, Math.round(Number(m)));
+                distances[c.key] = meters;
+                roadMatrixCache.set(`${originKey}|${c.key}`, { meters, ts: Date.now() });
+              }
+            });
+          }
+        } catch (_) {}
+      }
+    }
+
+    // OSRM fallback ONLY for any destinations still missing
+    const stillMissing = missing.filter((c) => distances[c.key] === undefined);
+    if (stillMissing.length > 0) {
+      provider = Object.keys(distances).length > 0 ? `${provider}+osrm` : 'osrm';
+      const chunkSize = 40;
+      for (let i = 0; i < stillMissing.length; i += chunkSize) {
+        const chunk = stillMissing.slice(i, i + chunkSize);
+        const coords = [`${oLng},${oLat}`, ...chunk.map((c) => `${c.lng},${c.lat}`)].join(';');
+        const destIdx = chunk.map((_, idx) => idx + 1).join(';');
+        const url = `https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&destinations=${destIdx}&annotations=distance`;
+        try {
+          const osrmRes = await fetch(url);
+          const osrmData = await osrmRes.json();
+          const row = osrmData?.code === 'Ok' && Array.isArray(osrmData?.distances?.[0]) ? osrmData.distances[0] : null;
+          if (row) {
+            chunk.forEach((c, idx) => {
+              const m = row[idx];
+              if (m !== null && m !== undefined && Number.isFinite(Number(m))) {
+                const meters = Math.max(0, Math.round(Number(m)));
+                distances[c.key] = meters;
+                roadMatrixCache.set(`${originKey}|${c.key}`, { meters, ts: Date.now() });
+              }
+            });
+          }
+        } catch (_) {}
+      }
+    }
+
+    res.json({ success: true, provider, distances });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -457,11 +555,11 @@ app.get('/api/platform/reverse-geocode', async (req, res) => {
 
     const mbPromise = mapboxToken
       ? fetch(
-          `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${mapboxToken}`,
-          { signal: AbortSignal.timeout(3000) }
-        )
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null)
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${pLng},${pLat}.json?access_token=${mapboxToken}`,
+        { signal: AbortSignal.timeout(3000) }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
       : Promise.resolve(null);
 
     const nomData = await nomPromise;
@@ -759,7 +857,7 @@ app.post('/api/chat', async (req, res) => {
       try {
         const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
         authUserId = decoded.id || decoded._id || null;
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const savePairToDb = async (replyText) => {
