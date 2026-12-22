@@ -342,40 +342,6 @@ export default function AdminDashboardPage() {
 
         {/* Right 1 Col: Quick Control Hub (3.2, 3.3, 3.4) */}
         <div className="space-y-4">
-          
-          {/* Section 3.2 Revenue & Commission Controls Tile */}
-          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
-                  <Percent className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-sm">Revenue Controls</h3>
-                  <span className="text-[10px] text-slate-400">Finance & Payouts</span>
-                </div>
-              </div>
-              <Link to="/admin/revenue" className="text-xs font-bold text-emerald-600 hover:underline">
-                Configure
-              </Link>
-            </div>
-            
-            <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-xs space-y-2">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Base Commission:</span>
-                <strong className="text-slate-900">10% - 18%</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Delivery Base Fee:</span>
-                <strong className="text-slate-900">₹49 (Free &gt; ₹499)</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Vendor Deposit:</span>
-                <strong className="text-slate-900">₹2,499 / onboarding</strong>
-              </div>
-            </div>
-          </div>
-
           {/* Section 3.3 Platform Dynamic CMS Control Tile */}
           <div className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
             <div className="flex items-center justify-between">
