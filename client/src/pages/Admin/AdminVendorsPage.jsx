@@ -58,6 +58,8 @@ export default function AdminVendorsPage() {
   const [editForm, setEditForm] = useState({});
   const [savingEdit, setSavingEdit] = useState(false);
   const [uploadingEditAsset, setUploadingEditAsset] = useState(null);
+  const [mapsLinkInput, setMapsLinkInput] = useState('');
+  const [resolvingMapsLink, setResolvingMapsLink] = useState(false);
   const [platformBizTypes, setPlatformBizTypes] = useState([
     'Pet Store',
     'Veterinary Clinic',
@@ -165,6 +167,42 @@ export default function AdminVendorsPage() {
       customOnboardingFields: v.customOnboardingFields && typeof v.customOnboardingFields === 'object' ? { ...v.customOnboardingFields } : {},
       reviewNotes: v.reviewNotes || ''
     });
+  };
+
+  const handleResolveEditMapsLink = async () => {
+    const raw = String(mapsLinkInput || '').trim();
+    if (!raw) {
+      alert('Please paste a Google Maps link first.');
+      return;
+    }
+    setResolvingMapsLink(true);
+    try {
+      const base = import.meta.env.VITE_API_URL || '/api';
+      const res = await fetch(`${base}/auth/resolve-maps-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: raw }),
+      });
+      const data = await res.json();
+      if (!data?.success || !Number.isFinite(Number(data.lat)) || !Number.isFinite(Number(data.lng))) {
+        alert(data?.message || 'Could not extract GPS coordinates from this Google Maps link.');
+        return;
+      }
+      setEditForm((prev) => ({
+        ...prev,
+        address: data.formattedAddress || data.address || prev.address,
+        city: data.city || prev.city,
+        pincode: data.pincode || prev.pincode,
+        lat: String(Number(data.lat).toFixed(6)),
+        lng: String(Number(data.lng).toFixed(6)),
+      }));
+      setMapsLinkInput('');
+      alert(`Updated GPS & Address!\nLat: ${Number(data.lat).toFixed(6)}, Lng: ${Number(data.lng).toFixed(6)}\nNow click "Save Changes" to persist.`);
+    } catch (_) {
+      alert('Network error while resolving Google Maps link.');
+    } finally {
+      setResolvingMapsLink(false);
+    }
   };
 
   const handleEditAssetUpload = async (file, group, key) => {
@@ -1686,6 +1724,28 @@ export default function AdminVendorsPage() {
               <div className="space-y-3">
                 <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 border-b border-slate-100 pb-1">4. Address, GPS Coordinates & Banking</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-3 bg-amber-50/70 border border-amber-200 rounded-2xl p-3 space-y-2">
+                    <label className="block text-xs font-black text-amber-900">
+                      Paste Google Maps Link (Auto-Fill Address, City, Pincode, Lat &amp; Lng)
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        placeholder="https://maps.app.goo.gl/... or Google Maps share text"
+                        value={mapsLinkInput}
+                        onChange={(e) => setMapsLinkInput(e.target.value)}
+                        className="flex-1 bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={resolvingMapsLink}
+                        onClick={handleResolveEditMapsLink}
+                        className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-bold text-xs rounded-xl shrink-0 cursor-pointer"
+                      >
+                        {resolvingMapsLink ? 'Extracting...' : 'Extract GPS & Fill'}
+                      </button>
+                    </div>
+                  </div>
                   <div className="sm:col-span-3">
                     <label className="block text-xs font-bold text-slate-700 mb-1">Full Store Address</label>
                     <input type="text" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
