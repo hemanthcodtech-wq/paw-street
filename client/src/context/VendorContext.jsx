@@ -4,6 +4,20 @@ import { api } from '../services/api';
 
 const VendorContext = createContext();
 
+const safeSetStorage = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {
+    // Ignore QuotaExceededError when product base64 images are large
+  }
+};
+
+const normalizeCatalogItem = (item) => {
+  if (!item || typeof item !== 'object') return item;
+  const resolvedId = String(item._id || item.id || '');
+  return resolvedId ? { ...item, id: resolvedId } : item;
+};
+
 const INITIAL_VENDOR = {
   id: '',
   fullName: '',
@@ -159,32 +173,33 @@ export function VendorProvider({ children }) {
         };
 
         setVendor(prev => ({ ...prev, ...nextVendor, id: nextVendor.id }));
-        localStorage.setItem('paw_vendor_profile', JSON.stringify(nextVendor));
+        safeSetStorage('paw_vendor_profile', nextVendor);
       }
 
       // 2. Fetch Products & Services Catalog
       const productsRes = await api.getVendorCatalog();
       if (productsRes?.success && Array.isArray(productsRes.products)) {
-        const productsOnly = productsRes.products.filter(p => p.type !== 'service');
-        const servicesOnly = productsRes.products.filter(p => p.type === 'service');
+        const normalized = productsRes.products.map(normalizeCatalogItem);
+        const productsOnly = normalized.filter(p => p.type !== 'service');
+        const servicesOnly = normalized.filter(p => p.type === 'service');
         setProducts(productsOnly);
         setServices(servicesOnly);
-        localStorage.setItem('paw_vendor_products', JSON.stringify(productsOnly));
-        localStorage.setItem('paw_vendor_services', JSON.stringify(servicesOnly));
+        safeSetStorage('paw_vendor_products', productsOnly);
+        safeSetStorage('paw_vendor_services', servicesOnly);
       }
 
       // 3. Fetch Orders belonging to this vendor
       const ordersRes = await api.getVendorOrders();
       if (ordersRes?.success && Array.isArray(ordersRes.orders)) {
         setOrders(ordersRes.orders);
-        localStorage.setItem('paw_vendor_orders', JSON.stringify(ordersRes.orders));
+        safeSetStorage('paw_vendor_orders', ordersRes.orders);
       }
 
       // 4. Fetch Delivery Team fleet belonging to this vendor
       const teamRes = await api.getVendorDeliveryTeam();
       if (teamRes?.success && Array.isArray(teamRes.deliveryBoys)) {
         setDeliveryBoys(teamRes.deliveryBoys);
-        localStorage.setItem('paw_vendor_delivery_boys', JSON.stringify(teamRes.deliveryBoys));
+        safeSetStorage('paw_vendor_delivery_boys', teamRes.deliveryBoys);
       }
     } catch (err) {
       console.warn('Live vendor data load notice:', err.message);
@@ -315,8 +330,12 @@ export function VendorProvider({ children }) {
     try {
       const res = await api.createVendorProduct({ ...newProduct, type: 'product' });
       if (res?.success && res?.product) {
-        const added = { ...res.product, id: res.product._id || res.product.id };
-        setProducts(prev => [added, ...prev]);
+        const added = normalizeCatalogItem(res.product);
+        setProducts(prev => {
+          const next = [added, ...prev.filter(p => String(p.id || p._id) !== String(added.id))];
+          safeSetStorage('paw_vendor_products', next);
+          return next;
+        });
         return { success: true, product: added };
       }
       return res;
@@ -327,11 +346,17 @@ export function VendorProvider({ children }) {
   };
 
   const updateProduct = async (id, updatedFields) => {
+    const targetId = String(id || '');
+    if (!targetId) return { success: false, message: 'Missing product ID' };
     try {
-      const res = await api.updateVendorProduct(id, updatedFields);
+      const res = await api.updateVendorProduct(targetId, updatedFields);
       if (res?.success && res?.product) {
-        const updated = { ...res.product, id: res.product._id || res.product.id };
-        setProducts(prev => prev.map(p => (p.id === id || p._id === id) ? updated : p));
+        const updated = normalizeCatalogItem(res.product);
+        setProducts(prev => {
+          const next = prev.map(p => (String(p.id || p._id) === targetId ? updated : p));
+          safeSetStorage('paw_vendor_products', next);
+          return next;
+        });
         return { success: true, product: updated };
       }
       return res;
@@ -342,27 +367,38 @@ export function VendorProvider({ children }) {
   };
 
   const toggleProductActive = async (id) => {
-    const product = products.find(p => p.id === id || p._id === id);
+    const product = products.find(p => String(p.id || p._id) === String(id));
     if (product) {
-      await updateProduct(id, { isActive: !product.isActive });
+      await updateProduct(product.id || product._id, { isActive: !product.isActive });
     }
   };
 
   const toggleProductStock = async (id) => {
-    const product = products.find(p => p.id === id || p._id === id);
+    const product = products.find(p => String(p.id || p._id) === String(id));
     if (product) {
       const inStock = !product.inStock;
       const stockCount = inStock ? (product.stockCount > 0 ? product.stockCount : 10) : 0;
-      await updateProduct(id, { inStock, stockCount });
+      await updateProduct(product.id || product._id, { inStock, stockCount });
     }
   };
 
   const deleteProduct = async (id) => {
+    const targetId = String(id || '');
+    if (!targetId) return { success: false, message: 'Missing product ID' };
     try {
-      await api.deleteVendorProduct(id);
-      setProducts(prev => prev.filter(p => p.id !== id && p._id !== id));
+      const res = await api.deleteVendorProduct(targetId);
+      if (res && res.success === false) {
+        return res;
+      }
+      setProducts(prev => {
+        const next = prev.filter(p => String(p.id || p._id) !== targetId);
+        safeSetStorage('paw_vendor_products', next);
+        return next;
+      });
+      return { success: true };
     } catch (err) {
       console.warn('Product delete failed:', err);
+      return { success: false, message: err.message };
     }
   };
 
@@ -371,8 +407,12 @@ export function VendorProvider({ children }) {
     try {
       const res = await api.createVendorProduct({ ...newService, type: 'service' });
       if (res?.success && res?.product) {
-        const added = { ...res.product, id: res.product._id || res.product.id };
-        setServices(prev => [added, ...prev]);
+        const added = normalizeCatalogItem(res.product);
+        setServices(prev => {
+          const next = [added, ...prev.filter(s => String(s.id || s._id) !== String(added.id))];
+          safeSetStorage('paw_vendor_services', next);
+          return next;
+        });
         return added;
       }
     } catch (err) {
@@ -381,11 +421,17 @@ export function VendorProvider({ children }) {
   };
 
   const updateService = async (id, updatedFields) => {
+    const targetId = String(id || '');
+    if (!targetId) return;
     try {
-      const res = await api.updateVendorProduct(id, updatedFields);
+      const res = await api.updateVendorProduct(targetId, updatedFields);
       if (res?.success && res?.product) {
-        const updated = { ...res.product, id: res.product._id || res.product.id };
-        setServices(prev => prev.map(s => (s.id === id || s._id === id) ? updated : s));
+        const updated = normalizeCatalogItem(res.product);
+        setServices(prev => {
+          const next = prev.map(s => (String(s.id || s._id) === targetId ? updated : s));
+          safeSetStorage('paw_vendor_services', next);
+          return next;
+        });
       }
     } catch (err) {
       console.warn('Service update failed:', err);
@@ -393,16 +439,23 @@ export function VendorProvider({ children }) {
   };
 
   const toggleServiceActive = async (id) => {
-    const service = services.find(s => s.id === id || s._id === id);
+    const service = services.find(s => String(s.id || s._id) === String(id));
     if (service) {
-      await updateService(id, { isActive: !service.isActive });
+      await updateService(service.id || service._id, { isActive: !service.isActive });
     }
   };
 
   const deleteService = async (id) => {
+    const targetId = String(id || '');
+    if (!targetId) return;
     try {
-      await api.deleteVendorProduct(id);
-      setServices(prev => prev.filter(s => s.id !== id && s._id !== id));
+      const res = await api.deleteVendorProduct(targetId);
+      if (res && res.success === false) return;
+      setServices(prev => {
+        const next = prev.filter(s => String(s.id || s._id) !== targetId);
+        safeSetStorage('paw_vendor_services', next);
+        return next;
+      });
     } catch (err) {
       console.warn('Service delete failed:', err);
     }

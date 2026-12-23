@@ -1805,7 +1805,7 @@ export default function VendorProductsPage() {
                             <Edit className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            onClick={() => deleteProduct(product.id)}
+                            onClick={() => deleteProduct(product.id || product._id)}
                             className="p-1.5 hover:bg-rose-50 text-rose-600 rounded-lg transition-colors"
                             title="Delete Product"
                           >
@@ -2020,7 +2020,7 @@ export default function VendorProductsPage() {
                       </button>
 
                       <button
-                        onClick={() => deleteService(srv.id)}
+                        onClick={() => deleteService(srv.id || srv._id)}
                         className="p-2 hover:bg-rose-50 text-rose-600 rounded-xl transition-colors border border-rose-100"
                         title="Delete Service"
                       >
