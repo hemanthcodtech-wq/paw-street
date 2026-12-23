@@ -381,13 +381,6 @@ export default function VendorLayout({ children }) {
                 <span>Vendor Privacy Policy</span>
               </Link>
               <Link
-                to="/vendor/onboarding"
-                className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
-              >
-                <Store className="w-4 h-4" />
-                <span>Onboarding Application</span>
-              </Link>
-              <Link
                 to="/vendor/login"
                 onClick={handleVendorSignOut}
                 className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"

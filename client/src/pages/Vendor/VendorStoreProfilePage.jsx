@@ -55,30 +55,63 @@ export default function VendorStoreProfilePage() {
     const raw = mapsLinkInput.trim();
     if (!raw) return;
     setLocMsg('Extracting coordinates...');
+    const apiBase = import.meta.env.VITE_API_URL || '/api';
+    let lat = null;
+    let lng = null;
+    let resolved = null;
     try {
-      const m = raw.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || raw.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/) || raw.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
-      if (m) {
-        setLocLatInput(Number(Number(m[1]).toFixed(6)));
-        setLocLngInput(Number(Number(m[2]).toFixed(6)));
-        setLocMsg('Coordinates extracted! Click Save Location.');
-        return;
-      }
-      const apiBase = import.meta.env.VITE_API_URL || '/api';
-      const res = await fetch(`${apiBase}/platform/resolve-maps-link?url=${encodeURIComponent(raw)}`);
+      const res = await fetch(`${apiBase}/auth/resolve-maps-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: raw }),
+      });
       const data = await res.json().catch(() => null);
       if (data?.success && data.lat && data.lng) {
-        setLocLatInput(Number(Number(data.lat).toFixed(6)));
-        setLocLngInput(Number(Number(data.lng).toFixed(6)));
-        if (data.formattedAddress) setLocAddressInput(data.formattedAddress);
-        if (data.city) setLocCityInput(data.city);
-        if (data.pincode) setLocPincodeInput(data.pincode);
-        setLocMsg('Location pinned! Click Save Location.');
-      } else {
-        setLocMsg('Could not read coordinates from this link.');
+        lat = Number(Number(data.lat).toFixed(6));
+        lng = Number(Number(data.lng).toFixed(6));
+        resolved = data;
       }
-    } catch (_) {
-      setLocMsg('Error reading Google Maps link.');
+    } catch (_) {}
+
+    if (lat === null || lng === null) {
+      const m =
+        raw.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ||
+        raw.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/) ||
+        raw.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+      if (m) {
+        lat = Number(Number(m[1]).toFixed(6));
+        lng = Number(Number(m[2]).toFixed(6));
+      }
     }
+
+    if (lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      setLocMsg('Could not extract coordinates from this Google Maps link.');
+      return;
+    }
+
+    setLocLatInput(lat);
+    setLocLngInput(lng);
+
+    let geo = resolved;
+    if (!geo?.formattedAddress || !geo?.city || !geo?.pincode) {
+      try {
+        const revRes = await fetch(`${apiBase}/platform/reverse-geocode?lat=${lat}&lng=${lng}`);
+        const revData = await revRes.json().catch(() => null);
+        if (revData?.success) {
+          geo = {
+            ...revData,
+            formattedAddress: geo?.formattedAddress || revData.formattedAddress,
+            city: geo?.city || revData.city,
+            pincode: geo?.pincode || revData.pincode,
+          };
+        }
+      } catch (_) {}
+    }
+
+    if (geo?.formattedAddress) setLocAddressInput(geo.formattedAddress);
+    if (geo?.city) setLocCityInput(geo.city);
+    if (geo?.pincode) setLocPincodeInput(geo.pincode);
+    setLocMsg('Location pinned! Click Save Location.');
   };
 
   const handleUseCurrentGps = () => {
@@ -88,13 +121,26 @@ export default function VendorStoreProfilePage() {
     }
     setLocMsg('Detecting GPS...');
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocLatInput(Number(pos.coords.latitude.toFixed(6)));
-        setLocLngInput(Number(pos.coords.longitude.toFixed(6)));
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setLocLatInput(lat);
+        setLocLngInput(lng);
+        try {
+          const apiBase = import.meta.env.VITE_API_URL || '/api';
+          const revRes = await fetch(`${apiBase}/platform/reverse-geocode?lat=${lat}&lng=${lng}`);
+          const revData = await revRes.json().catch(() => null);
+          if (revData?.success) {
+            if (revData.formattedAddress) setLocAddressInput(revData.formattedAddress);
+            if (revData.city) setLocCityInput(revData.city);
+            if (revData.pincode) setLocPincodeInput(revData.pincode);
+          }
+        } catch (_) {}
+        setMapsLinkInput(`https://www.google.com/maps?q=${lat},${lng}`);
         setLocMsg('GPS detected! Click Save Location.');
       },
-      () => setLocMsg('Location permission denied.'),
-      { enableHighAccuracy: true, timeout: 10000 }
+      () => setLocMsg('Location permission denied. Please allow location access in browser settings.'),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
