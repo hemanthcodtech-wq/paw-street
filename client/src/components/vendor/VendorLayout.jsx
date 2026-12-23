@@ -185,9 +185,17 @@ export default function VendorLayout({ children }) {
   ];
 
   const isApproved = vendor.status === 'approved';
+  const mobileBottomPaths = [
+    '/vendor/dashboard',
+    '/vendor/orders',
+    '/vendor/products',
+    '/vendor/wallet',
+    '/vendor/store-profile'
+  ];
+  const mobileBottomTabs = navItems.filter((item) => mobileBottomPaths.includes(item.path));
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] lg:bg-slate-50 text-slate-900 flex flex-col font-sans">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#FAF7F2] lg:bg-slate-50 text-slate-900 flex flex-col font-sans">
       
       {/* Main Vendor Header / Navbar */}
       <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-0 z-30 shadow-xs">
@@ -207,11 +215,11 @@ export default function VendorLayout({ children }) {
               <Logo to="/vendor/dashboard" size="lg" className="shrink-0" />
               
               {/* Mobile Partner Store Name matching Partner App Header */}
-              <div className="sm:hidden min-w-0">
-                <p className="text-xs font-black text-slate-900 truncate max-w-[135px] leading-tight">
+              <div className="sm:hidden min-w-0 flex-1">
+                <p className="text-[11px] font-black text-slate-900 truncate max-w-[115px] leading-tight">
                   {vendor.storeName || 'Pet Store'}
                 </p>
-                <p className="text-[10px] font-semibold text-amber-700 truncate leading-tight">
+                <p className="text-[9.5px] font-semibold text-amber-700 truncate leading-tight">
                   Partner Portal
                 </p>
               </div>
@@ -477,16 +485,16 @@ export default function VendorLayout({ children }) {
         </main>
       </div>
 
-      {/* Fixed Sticky Modern Mobile Bottom Navigation Bar matching PartnerNavigator */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 py-1.5 px-1 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] flex items-center justify-between pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        {navItems.map(item => {
+      {/* Fixed Sticky Modern Mobile Bottom Navigation Bar matching PartnerNavigator (5 tabs) */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 py-1.5 px-2 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] grid grid-cols-5 items-center pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        {mobileBottomTabs.map(item => {
           const isActive = location.pathname === item.path || (item.path === '/vendor/dashboard' && location.pathname === '/vendor');
           const Icon = item.icon;
           return (
             <Link
               key={item.path}
               to={item.path}
-              className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-2xl transition-all relative select-none ${
+              className={`min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-2xl transition-all relative select-none ${
                 isActive 
                   ? 'text-[#D97706] font-black' 
                   : 'text-slate-500 hover:text-slate-900 font-medium'
@@ -494,7 +502,7 @@ export default function VendorLayout({ children }) {
             >
               <div className="relative">
                 <div className={`p-1.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-amber-50 text-[#D97706] scale-105 ring-1 ring-amber-300/60' : 'hover:bg-slate-100'}`}>
-                  <Icon className={`w-4.5 h-4.5 sm:w-5 sm:h-5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
+                  <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
                 </div>
                 {item.badgeCount > 0 && (
                   <span className="absolute -top-1 -right-1.5 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white shadow-xs">
@@ -502,7 +510,7 @@ export default function VendorLayout({ children }) {
                   </span>
                 )}
               </div>
-              <span className={`text-[9.5px] sm:text-[10px] mt-0.5 tracking-tight truncate max-w-full ${isActive ? 'font-black text-[#D97706]' : 'font-medium text-slate-500'}`}>
+              <span className={`text-[10.5px] mt-0.5 tracking-tight whitespace-nowrap ${isActive ? 'font-black text-[#D97706]' : 'font-semibold text-slate-500'}`}>
                 {item.shortName || item.name}
               </span>
             </Link>

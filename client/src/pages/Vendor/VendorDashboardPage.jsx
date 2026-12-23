@@ -35,23 +35,23 @@ export default function VendorDashboardPage() {
   const hasPetVan = hasBType(['van']);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6 w-full max-w-full overflow-x-hidden">
       
       {/* Welcome Banner with Store Highlights */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl sm:rounded-3xl p-4 sm:p-8 text-white relative overflow-hidden shadow-lg sm:shadow-xl border border-slate-800">
         <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
         
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
-          <div className="space-y-1.5 sm:space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+          <div className="space-y-1.5 sm:space-y-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider whitespace-nowrap">
                 Store Dashboard
               </span>
-              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                Platform Commission: {vendor?.commissionRate ?? 15}%
+              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider whitespace-nowrap">
+                Commission: {vendor?.commissionRate ?? 15}%
               </span>
-              <span className="text-[11px] sm:text-xs text-slate-400">
-                {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}
+              <span className="text-[11px] sm:text-xs text-slate-400 whitespace-nowrap">
+                {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
               </span>
             </div>
             <h1 className="font-heading font-black text-xl sm:text-3xl text-white tracking-tight">
@@ -96,10 +96,10 @@ export default function VendorDashboardPage() {
       </div>
 
       {/* KPI Metric Cards (2 boxes per row: Total Revenue, Today Revenue, Catalog SKUs, Products Count) */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
         
         {/* 1. Total Revenue */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
+        <div className="min-w-0 bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500">Total Revenue</span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -117,7 +117,7 @@ export default function VendorDashboardPage() {
         </div>
 
         {/* 2. Today Revenue */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
+        <div className="min-w-0 bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500">Today Revenue</span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -135,7 +135,7 @@ export default function VendorDashboardPage() {
         </div>
 
         {/* 3. Catalog SKUs Count */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
+        <div className="min-w-0 bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500">Catalog SKUs</span>
             <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
@@ -153,7 +153,7 @@ export default function VendorDashboardPage() {
         </div>
 
         {/* 4. Products Count */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
+        <div className="min-w-0 bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500">Products Count</span>
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -179,23 +179,23 @@ export default function VendorDashboardPage() {
         
         {/* Left 2 Cols: Live Incoming Orders Queue */}
         <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="font-heading font-black text-base sm:text-lg text-slate-900">
-                Incoming & Live Orders
-              </h2>
-              <span className="bg-amber-100 text-amber-900 text-xs font-bold px-2 py-0.5 rounded-full">
-                {metrics.activeOrdersCount} Pending
-              </span>
-            </div>
-            <Link
-              to="/vendor/orders"
-              className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-0.5"
-            >
-              <span>View All Orders</span>
-              <ChevronRight className="w-4 h-4" />
-            </Link>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="font-heading font-black text-base sm:text-lg text-slate-900 truncate">
+            Incoming &amp; Live Orders
+          </h2>
+          <span className="bg-amber-100 text-amber-900 text-xs font-bold px-2 py-0.5 rounded-full shrink-0">
+            {metrics.activeOrdersCount} Pending
+          </span>
+        </div>
+        <Link
+          to="/vendor/orders"
+          className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-0.5 shrink-0"
+        >
+          <span>View All Orders</span>
+          <ChevronRight className="w-4 h-4" />
+        </Link>
+      </div>
 
           <div className="space-y-3">
             {recentOrders.map((order) => {
