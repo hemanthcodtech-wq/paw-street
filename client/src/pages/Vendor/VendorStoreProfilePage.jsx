@@ -33,6 +33,109 @@ export default function VendorStoreProfilePage() {
   );
   const [savingBilling, setSavingBilling] = useState(false);
   const [billingStatusMsg, setBillingStatusMsg] = useState('');
+  const [editingLoc, setEditingLoc] = useState(false);
+  const [mapsLinkInput, setMapsLinkInput] = useState('');
+  const [locAddressInput, setLocAddressInput] = useState(vendor.location?.address || '');
+  const [locCityInput, setLocCityInput] = useState(vendor.location?.city || '');
+  const [locPincodeInput, setLocPincodeInput] = useState(vendor.location?.pincode || '');
+  const [locLatInput, setLocLatInput] = useState(vendor.location?.lat ?? '');
+  const [locLngInput, setLocLngInput] = useState(vendor.location?.lng ?? '');
+  const [savingLoc, setSavingLoc] = useState(false);
+  const [locMsg, setLocMsg] = useState('');
+
+  useEffect(() => {
+    setLocAddressInput(vendor.location?.address || '');
+    setLocCityInput(vendor.location?.city || '');
+    setLocPincodeInput(vendor.location?.pincode || '');
+    setLocLatInput(vendor.location?.lat ?? '');
+    setLocLngInput(vendor.location?.lng ?? '');
+  }, [vendor.location?.address, vendor.location?.city, vendor.location?.pincode, vendor.location?.lat, vendor.location?.lng]);
+
+  const handleExtractMapsLink = async () => {
+    const raw = mapsLinkInput.trim();
+    if (!raw) return;
+    setLocMsg('Extracting coordinates...');
+    try {
+      const m = raw.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || raw.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/) || raw.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+      if (m) {
+        setLocLatInput(Number(Number(m[1]).toFixed(6)));
+        setLocLngInput(Number(Number(m[2]).toFixed(6)));
+        setLocMsg('Coordinates extracted! Click Save Location.');
+        return;
+      }
+      const apiBase = import.meta.env.VITE_API_URL || '/api';
+      const res = await fetch(`${apiBase}/platform/resolve-maps-link?url=${encodeURIComponent(raw)}`);
+      const data = await res.json().catch(() => null);
+      if (data?.success && data.lat && data.lng) {
+        setLocLatInput(Number(Number(data.lat).toFixed(6)));
+        setLocLngInput(Number(Number(data.lng).toFixed(6)));
+        if (data.formattedAddress) setLocAddressInput(data.formattedAddress);
+        if (data.city) setLocCityInput(data.city);
+        if (data.pincode) setLocPincodeInput(data.pincode);
+        setLocMsg('Location pinned! Click Save Location.');
+      } else {
+        setLocMsg('Could not read coordinates from this link.');
+      }
+    } catch (_) {
+      setLocMsg('Error reading Google Maps link.');
+    }
+  };
+
+  const handleUseCurrentGps = () => {
+    if (!navigator.geolocation) {
+      setLocMsg('Geolocation not supported in this browser.');
+      return;
+    }
+    setLocMsg('Detecting GPS...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocLatInput(Number(pos.coords.latitude.toFixed(6)));
+        setLocLngInput(Number(pos.coords.longitude.toFixed(6)));
+        setLocMsg('GPS detected! Click Save Location.');
+      },
+      () => setLocMsg('Location permission denied.'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleSaveLocation = async (e) => {
+    e.preventDefault();
+    setSavingLoc(true);
+    setLocMsg('');
+    try {
+      const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
+      const apiBase = import.meta.env.VITE_API_URL || '/api';
+      const res = await fetch(`${apiBase}/vendors/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+        },
+        body: JSON.stringify({
+          location: {
+            ...(vendor.location || {}),
+            address: locAddressInput.trim(),
+            city: locCityInput.trim(),
+            pincode: locPincodeInput.trim(),
+            lat: Number(locLatInput),
+            lng: Number(locLngInput),
+          },
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.success) {
+        setLocMsg('Saved! Store location updated.');
+        setEditingLoc(false);
+        window.dispatchEvent(new Event('paw_vendor_auth_change'));
+      } else {
+        setLocMsg(data?.message || 'Could not update location.');
+      }
+    } catch (_) {
+      setLocMsg('Network error saving location.');
+    } finally {
+      setSavingLoc(false);
+    }
+  };
 
   useEffect(() => {
     if (vendor?.billingSettings) {
@@ -358,10 +461,91 @@ export default function VendorStoreProfilePage() {
               <MapPin className="w-4 h-4 text-emerald-500" />
               <span>Real-Time Store Geolocation</span>
             </h3>
-            <span className="text-[10px] bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-md">
-              Google Maps GPS
-            </span>
+            <button
+              type="button"
+              onClick={() => setEditingLoc((v) => !v)}
+              className="text-[11px] bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold px-3 py-1 rounded-lg transition-colors"
+            >
+              {editingLoc ? 'Close' : 'Edit Location'}
+            </button>
           </div>
+
+          {editingLoc && (
+            <form onSubmit={handleSaveLocation} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleUseCurrentGps}
+                  className="px-3 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800"
+                >
+                  Use Current GPS
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={mapsLinkInput}
+                  onChange={(e) => setMapsLinkInput(e.target.value)}
+                  placeholder="Paste Google Maps link"
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleExtractMapsLink}
+                  className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-extrabold"
+                >
+                  Pin
+                </button>
+              </div>
+              <input
+                type="text"
+                value={locAddressInput}
+                onChange={(e) => setLocAddressInput(e.target.value)}
+                placeholder="Store Address"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-amber-500"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={locCityInput}
+                  onChange={(e) => setLocCityInput(e.target.value)}
+                  placeholder="City"
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-amber-500"
+                />
+                <input
+                  type="text"
+                  value={locPincodeInput}
+                  onChange={(e) => setLocPincodeInput(e.target.value)}
+                  placeholder="Pincode"
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-amber-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={locLatInput}
+                  onChange={(e) => setLocLatInput(e.target.value)}
+                  placeholder="Latitude"
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono outline-none focus:border-amber-500"
+                />
+                <input
+                  type="text"
+                  value={locLngInput}
+                  onChange={(e) => setLocLngInput(e.target.value)}
+                  placeholder="Longitude"
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono outline-none focus:border-amber-500"
+                />
+              </div>
+              {locMsg && <p className="text-[11px] font-bold text-amber-800">{locMsg}</p>}
+              <button
+                type="submit"
+                disabled={savingLoc}
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold disabled:opacity-50"
+              >
+                {savingLoc ? 'Saving...' : 'Save Location'}
+              </button>
+            </form>
+          )}
 
           {/* Map Simulation Container */}
           <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 h-44 flex items-center justify-center">
@@ -390,49 +574,6 @@ export default function VendorStoreProfilePage() {
           </div>
         </div>
 
-      </div>
-
-      {/* Store Photographs Gallery */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
-        <h3 className="font-heading font-black text-base text-slate-900 flex items-center gap-2">
-          <Camera className="w-4 h-4 text-amber-500" />
-          <span>Storefront & Inventory Gallery (Submitted for Review)</span>
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="space-y-1.5">
-            <div className="aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs flex items-center justify-center">
-              {vendor.photos?.storeFront && !vendor.photos.storeFront.startsWith('/images/') ? (
-                <img src={vendor.photos.storeFront} alt="Storefront" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-xs font-bold text-slate-400">Not uploaded</span>
-              )}
-            </div>
-            <span className="text-[11px] font-bold text-slate-700 block text-center">Store Exterior & Signboard</span>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs flex items-center justify-center">
-              {vendor.photos?.interior && !vendor.photos.interior.startsWith('/images/') ? (
-                <img src={vendor.photos.interior} alt="Interior" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-xs font-bold text-slate-400">Not uploaded</span>
-              )}
-            </div>
-            <span className="text-[11px] font-bold text-slate-700 block text-center">Store Interior & Shelves</span>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="aspect-video rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs flex items-center justify-center p-4">
-              {(vendor.photos?.profilePic || vendor.photos?.logo) ? (
-                <img src={vendor.photos?.profilePic || vendor.photos?.logo} alt="Logo" className="w-20 h-20 rounded-full object-cover border border-slate-300" />
-              ) : (
-                <span className="text-xs font-bold text-slate-400">Not uploaded</span>
-              )}
-            </div>
-            <span className="text-[11px] font-bold text-slate-700 block text-center">Store Profile / Brand Logo</span>
-          </div>
-        </div>
       </div>
 
       {/* Partner Legal Policies & Sign Out Card (matching Partner App VendorProfileScreen) */}

@@ -9,7 +9,8 @@ import {
   Scissors,
   Home,
   Megaphone,
-  ShoppingBag
+  ShoppingBag,
+  MapPin
 } from 'lucide-react';
 import ProductCard from '../../components/product/ProductCard';
 import BookingModal from '../../components/service/BookingModal';
@@ -189,6 +190,10 @@ export default function HomePage() {
   const [activeBannerIndex, setActiveBannerIndex] = React.useState(0);
   const [appServices, setAppServices] = React.useState(APP_BASE_SERVICES);
   const [catalogProducts, setCatalogProducts] = React.useState([]);
+  const [nearbySections, setNearbySections] = React.useState({});
+  const toggleSectionNearby = React.useCallback((key) => {
+    setNearbySections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   React.useEffect(() => {
     let ignore = false;
@@ -305,20 +310,19 @@ export default function HomePage() {
       });
   }, [catalogProducts, hasValidUserLoc, selectedLocation?.lat, selectedLocation?.lng, roadRev]);
 
-  const filterNearby = React.useCallback((list) => {
-    if (!hasValidUserLoc) return list;
+  const filterForSection = React.useCallback((list, sectionKey) => {
+    if (!nearbySections[sectionKey] || !hasValidUserLoc) return list;
     return list.filter((p) => Number.isFinite(p._distanceKm) && p._distanceKm <= NEARBY_RADIUS_KM);
-  }, [hasValidUserLoc]);
+  }, [hasValidUserLoc, nearbySections]);
 
-  // Trending Near You (non pet-sale retail products, nearby 5km, up to 6)
+  // Trending Near You (default All sorted nearest-first; Nearby toggle filters <= 5km)
   const trendingNearList = React.useMemo(() => {
     const nonSale = retailProducts.filter((p) => {
       const c = String(p.category || '').toLowerCase();
       return !(c.includes('pets for sale') || c.includes('pet-sale') || c.includes('pet for sale'));
     });
-    const nearby = filterNearby(nonSale);
-    return (nearby.length > 0 ? nearby : nonSale).slice(0, 6);
-  }, [retailProducts, filterNearby]);
+    return filterForSection(nonSale, 'trending').slice(0, 6);
+  }, [retailProducts, filterForSection]);
 
   // Admin "Show on Home" category sections (exact parity with User App)
   const categorySections = React.useMemo(() => {
@@ -330,11 +334,10 @@ export default function HomePage() {
       .map((cat) => {
         const lc = String(cat).toLowerCase().trim();
         const matches = retailProducts.filter((p) => String(p.category || '').toLowerCase().trim() === lc);
-        const nearby = filterNearby(matches);
-        return { name: cat, items: (nearby.length > 0 ? nearby : matches).slice(0, 6) };
+        return { name: cat, items: filterForSection(matches, cat).slice(0, 6), totalMatches: matches.length };
       })
-      .filter((sec) => sec.items.length > 0);
-  }, [homeProductCategories, retailProducts, filterNearby]);
+      .filter((sec) => sec.totalMatches > 0);
+  }, [homeProductCategories, retailProducts, filterForSection]);
 
   // Pets for Sale (filtered by selected pet-type chip, up to 6)
   const allPetsForSale = React.useMemo(() => {
@@ -348,9 +351,8 @@ export default function HomePage() {
     const byType = selectedPetSaleType === 'all'
       ? allPetsForSale
       : allPetsForSale.filter((p) => String(p.petType || '').toLowerCase().includes(selectedPetSaleType.toLowerCase()));
-    const nearby = filterNearby(byType);
-    return (nearby.length > 0 ? nearby : byType).slice(0, 6);
-  }, [allPetsForSale, selectedPetSaleType, filterNearby]);
+    return filterForSection(byType, 'pets').slice(0, 6);
+  }, [allPetsForSale, selectedPetSaleType, filterForSection]);
 
   // Popular Pet Essentials fallback (only when Admin hasn't configured homeProductCategories)
   const popularEssentialsList = React.useMemo(() => {
@@ -596,19 +598,33 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 3B. Trending Near You (5 km nearby, sorted nearest-first) */}
-      {trendingNearList.length > 0 && (
+      {/* 3B. Trending Near You (default All sorted nearest-first; Nearby toggle filters <= 5km) */}
+      {(trendingNearList.length > 0 || nearbySections.trending) && (
         <section className="space-y-3 sm:space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
               Trending Near You
             </h2>
-            <Link
-              to="/products"
-              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 transition-colors"
-            >
-              <span>View All →</span>
-            </Link>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => toggleSectionNearby('trending')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1 transition-all ${
+                  nearbySections.trending
+                    ? 'bg-[#FFB703] border-amber-500 text-slate-950'
+                    : 'bg-white border-slate-300 text-slate-600 hover:border-amber-400'
+                }`}
+              >
+                <MapPin className="w-3 h-3" />
+                <span>Nearby</span>
+              </button>
+              <Link
+                to={nearbySections.trending ? '/products?nearby=true' : '/products'}
+                className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 transition-colors"
+              >
+                <span>View All →</span>
+              </Link>
+            </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
             {trendingNearList.map((product) => (
@@ -621,16 +637,30 @@ export default function HomePage() {
       {/* 3C. Admin "Show on Home" Category Sections (Food, Treats, Toys, etc. — exact parity with App) */}
       {categorySections.map((sec) => (
         <section key={`home-cat-${sec.name}`} className="space-y-3 sm:space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
               {sec.name}
             </h2>
-            <Link
-              to={`/products?category=${encodeURIComponent(sec.name)}`}
-              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 transition-colors"
-            >
-              <span>View All →</span>
-            </Link>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => toggleSectionNearby(sec.name)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1 transition-all ${
+                  nearbySections[sec.name]
+                    ? 'bg-[#FFB703] border-amber-500 text-slate-950'
+                    : 'bg-white border-slate-300 text-slate-600 hover:border-amber-400'
+                }`}
+              >
+                <MapPin className="w-3 h-3" />
+                <span>Nearby</span>
+              </button>
+              <Link
+                to={`/products?category=${encodeURIComponent(sec.name)}${nearbySections[sec.name] ? '&nearby=true' : ''}`}
+                className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 transition-colors"
+              >
+                <span>View All →</span>
+              </Link>
+            </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
             {sec.items.map((product) => (
@@ -680,16 +710,30 @@ export default function HomePage() {
       {/* 4. Pets for Sale (with horizontal pet-type chips — exact parity with User App) */}
       {allPetsForSale.length > 0 && (
         <section className="space-y-3 sm:space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-heading font-black text-slate-900 text-base sm:text-xl md:text-2xl tracking-tight">
               🐾 Pets for Sale
             </h2>
-            <Link
-              to="/category/pet-sale"
-              className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors"
-            >
-              <span>View All →</span>
-            </Link>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => toggleSectionNearby('pets')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex items-center gap-1 transition-all ${
+                  nearbySections.pets
+                    ? 'bg-[#FFB703] border-amber-500 text-slate-950'
+                    : 'bg-white border-slate-300 text-slate-600 hover:border-amber-400'
+                }`}
+              >
+                <MapPin className="w-3 h-3" />
+                <span>Nearby</span>
+              </button>
+              <Link
+                to={nearbySections.pets ? '/category/pet-sale?nearby=true' : '/category/pet-sale'}
+                className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 group transition-colors"
+              >
+                <span>View All →</span>
+              </Link>
+            </div>
           </div>
 
           <div className="flex overflow-x-auto gap-2 pb-1 hide-scrollbar">

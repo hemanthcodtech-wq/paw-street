@@ -93,22 +93,14 @@ export default function VendorLayout({ children }) {
 
   const navItems = [
     {
-      name: 'Overview',
+      name: 'Dashboard',
       shortName: 'Dashboard',
       path: '/vendor/dashboard',
       icon: LayoutDashboard,
       badge: null
     },
     {
-      name: 'Products & Stock',
-      shortName: 'Catalog',
-      path: '/vendor/products',
-      icon: Package,
-      badge: metrics.outOfStockCount > 0 ? `${metrics.outOfStockCount} Low` : null,
-      badgeColor: 'bg-rose-500 text-white'
-    },
-    {
-      name: 'Live Orders',
+      name: 'Orders',
       shortName: 'Orders',
       path: '/vendor/orders',
       icon: ShoppingBag,
@@ -117,7 +109,22 @@ export default function VendorLayout({ children }) {
       badgeCount: metrics.activeOrdersCount
     },
     {
-      name: 'Delivery Team',
+      name: 'Catalog',
+      shortName: 'Catalog',
+      path: '/vendor/products',
+      icon: Package,
+      badge: metrics.outOfStockCount > 0 ? `${metrics.outOfStockCount} Low` : null,
+      badgeColor: 'bg-rose-500 text-white'
+    },
+    {
+      name: 'Payouts',
+      shortName: 'Payouts',
+      path: '/vendor/wallet',
+      icon: Wallet,
+      badge: null
+    },
+    {
+      name: 'Delivery Fleet',
       shortName: 'Fleet',
       path: '/vendor/delivery-team',
       icon: Users,
@@ -135,13 +142,6 @@ export default function VendorLayout({ children }) {
         ]
       : []),
     {
-      name: 'Wallet & Payouts',
-      shortName: 'Wallet',
-      path: '/vendor/wallet',
-      icon: Wallet,
-      badge: null
-    },
-    {
       name: 'My Subscriptions',
       shortName: 'Plans',
       path: '/vendor/subscriptions',
@@ -149,7 +149,7 @@ export default function VendorLayout({ children }) {
       badge: null
     },
     {
-      name: 'Store & Profile',
+      name: 'Store',
       shortName: 'Store',
       path: '/vendor/store-profile',
       icon: Store,

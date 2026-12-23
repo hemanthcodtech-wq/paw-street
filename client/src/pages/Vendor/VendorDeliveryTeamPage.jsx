@@ -85,7 +85,7 @@ export default function VendorDeliveryTeamPage() {
     password: '',
     role: 'delivery_rider',
     roleTitle: 'Quick Delivery Partner',
-    vehicleType: 'Electric Bike',
+    vehicleType: '',
     vehicleNumber: '',
     drivingLicence: '',
     bankDetails: {
@@ -117,7 +117,7 @@ export default function VendorDeliveryTeamPage() {
       password: '',
       role: 'delivery_rider',
       roleTitle: 'Quick Delivery Partner',
-      vehicleType: 'Electric Bike',
+      vehicleType: '',
       vehicleNumber: '',
       drivingLicence: '',
       bankDetails: {
@@ -209,7 +209,7 @@ export default function VendorDeliveryTeamPage() {
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search delivery partners by name, phone or vehicle plate number..."
+          placeholder="Search delivery partners by name or phone..."
           className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm focus:outline-none focus:border-amber-400"
         />
       </div>
@@ -268,26 +268,17 @@ export default function VendorDeliveryTeamPage() {
                 </span>
               </div>
 
-              {/* Vehicle & Licence Details */}
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs">
-                <div>
-                  <span className="text-[10px] text-slate-400 font-bold block">
-                    {boy.role === 'home_groomer' ? 'SERVICE KIT' : boy.role === 'mobile_vet' ? 'TRANSPORT' : 'VEHICLE'}
-                  </span>
-                  <p className="font-bold text-slate-800 truncate">{boy.vehicleType}</p>
-                  {boy.vehicleNumber && (
-                    <p className="text-[11px] text-slate-500 font-mono">{boy.vehicleNumber}</p>
-                  )}
-                </div>
+              {/* Licence Details */}
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] text-slate-400 font-bold block">
                     {boy.role === 'home_groomer' || boy.role === 'mobile_vet' ? 'CERT / ID' : 'DRIVING LICENCE'}
                   </span>
                   <p className="font-mono text-slate-800 text-[11px] truncate">{boy.drivingLicence || '—'}</p>
-                  <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5 mt-0.5">
-                    <ShieldCheck className="w-3 h-3" /> Verified
-                  </span>
                 </div>
+                <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5 shrink-0">
+                  <ShieldCheck className="w-3 h-3" /> Verified
+                </span>
               </div>
 
               {/* Bank / UPI Details */}
@@ -549,57 +540,19 @@ export default function VendorDeliveryTeamPage() {
                   />
                 </div>
 
-                {/* Vehicle fields — only for delivery riders */}
+                {/* Optional Vehicle Number Plate */}
                 {!isServiceRole && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Vehicle Type *
-                      </label>
-                      <select
-                        value={formData.vehicleType}
-                        onChange={(e) => setFormData({ ...formData, vehicleType: e.target.value })}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-amber-400"
-                      >
-                        <option value="Electric Bike">Electric Bike</option>
-                        <option value="Motorcycle">Motorcycle</option>
-                        <option value="Scooter">Scooter</option>
-                        <option value="Electric Scooter">Electric Scooter</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Vehicle Number Plate *
-                      </label>
-                      <input
-                        type="text"
-                        required={!isServiceRole}
-                        value={formData.vehicleNumber}
-                        onChange={(e) => setFormData({ ...formData, vehicleNumber: e.target.value.toUpperCase() })}
-                        placeholder="TS 09 AB 1234"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs uppercase focus:outline-none focus:border-amber-400 font-mono font-bold"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Service staff transport — groomer/vet */}
-                {isServiceRole && (
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">
-                      Transport Mode
+                      Vehicle Number Plate (Optional)
                     </label>
-                    <select
-                      value={formData.vehicleType}
-                      onChange={(e) => setFormData({ ...formData, vehicleType: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-purple-400"
-                    >
-                      <option value="Service Scooter with Grooming Kit">Service Scooter with Grooming Kit</option>
-                      <option value="Clinic Mobile Van">Clinic Mobile Van</option>
-                      <option value="Personal Vehicle">Personal Vehicle</option>
-                      <option value="Two-Wheeler">Two-Wheeler</option>
-                    </select>
+                    <input
+                      type="text"
+                      value={formData.vehicleNumber}
+                      onChange={(e) => setFormData({ ...formData, vehicleNumber: e.target.value.toUpperCase() })}
+                      placeholder="TS 09 AB 1234"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs uppercase focus:outline-none focus:border-amber-400 font-mono font-bold"
+                    />
                   </div>
                 )}
 

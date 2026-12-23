@@ -41,6 +41,8 @@ export default function VendorProfileScreen({ navigation }) {
   const { partnerUser, logoutPartner, loginPartnerWithTokenAndUser } = usePartnerAuth();
 
   const [vendorDoc, setVendorDoc] = useState(null);
+  const [isStoreOpen, setIsStoreOpen] = useState(true);
+  const [togglingStoreOpen, setTogglingStoreOpen] = useState(false);
   const [storeImage, setStoreImage] = useState(() => pickUserImage(partnerUser));
   const [operatingHours, setOperatingHours] = useState(partnerUser?.operatingHours || '9:00 AM - 9:00 PM');
   const [storeAddress, setStoreAddress] = useState(partnerUser?.address || partnerUser?.city || '');
@@ -90,6 +92,7 @@ export default function VendorProfileScreen({ navigation }) {
           setGstRateVal(gRate);
           setDeliveryChargeInput(String(dFee));
           setGstRateInput(String(gRate));
+          if (typeof v.isStoreOpen === 'boolean') setIsStoreOpen(v.isStoreOpen);
         }
       } catch (_) {}
     })();
@@ -320,6 +323,59 @@ export default function VendorProfileScreen({ navigation }) {
             <Text style={styles.storeName}>{partnerUser?.storeName || partnerUser?.name || 'My Pet Store'}</Text>
             <Text style={styles.ownerText}>{partnerUser?.email || ''}</Text>
             <Text style={styles.ownerText}>{partnerUser?.phone || ''}</Text>
+            <TouchableOpacity
+              disabled={togglingStoreOpen}
+              activeOpacity={0.85}
+              onPress={async () => {
+                const nextState = !isStoreOpen;
+                setIsStoreOpen(nextState);
+                setTogglingStoreOpen(true);
+                try {
+                  const token = await AsyncStorage.getItem('paw_partner_token');
+                  await fetch(`${API_BASE_URL}/vendors/profile`, {
+                    method: 'PUT',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    body: JSON.stringify({ isStoreOpen: nextState }),
+                  });
+                } catch (_) {
+                  setIsStoreOpen(!nextState);
+                } finally {
+                  setTogglingStoreOpen(false);
+                }
+              }}
+              style={{
+                marginTop: 10,
+                alignSelf: 'flex-start',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 7,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+                borderRadius: 10,
+                backgroundColor: isStoreOpen ? '#10B981' : '#E2E8F0',
+              }}
+            >
+              <View
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: isStoreOpen ? '#FFFFFF' : '#64748B',
+                }}
+              />
+              <Text
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: '800',
+                  color: isStoreOpen ? '#FFFFFF' : '#334155',
+                }}
+              >
+                {isStoreOpen ? 'Store is Accepting Orders' : 'Store is Closed'}
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
 

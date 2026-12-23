@@ -19,7 +19,8 @@ import {
   Feather,
   Fish,
   Smile,
-  ArrowUpDown
+  ArrowUpDown,
+  MapPin
 } from 'lucide-react';
 import ProductCard from '../../components/product/ProductCard';
 import { api } from '../../services/api';
@@ -158,6 +159,7 @@ export default function ProductsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedSort, setSelectedSort] = useState('popular');
+  const [nearbyOnly, setNearbyOnly] = useState(() => searchParams.get('nearby') === 'true');
   const [viewMode, setViewMode] = useState('grid');
 
   useEffect(() => {
@@ -285,6 +287,10 @@ export default function ProductsPage() {
       };
     });
 
+    if (nearbyOnly && selectedLocation?.lat != null && selectedLocation?.lng != null) {
+      list = list.filter((p) => Number.isFinite(p._distanceKm) && p._distanceKm <= 5);
+    }
+
     list.sort((a, b) => {
       if (selectedSort === 'price_asc') return a.price - b.price;
       if (selectedSort === 'price_desc') return b.price - a.price;
@@ -296,7 +302,7 @@ export default function ProductsPage() {
     });
 
     return list;
-  }, [products, activeVendorId, shopTab, selectedPet, selectedCategory, searchQuery, selectedSort, selectedLocation?.lat, selectedLocation?.lng, roadRev]);
+  }, [products, activeVendorId, shopTab, selectedPet, selectedCategory, searchQuery, selectedSort, nearbyOnly, selectedLocation?.lat, selectedLocation?.lng, roadRev]);
 
   const rightHeading = useMemo(() => {
     if (shopTab === 'pets') {
@@ -518,6 +524,18 @@ export default function ProductsPage() {
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setNearbyOnly((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1 transition-all ${
+                  nearbyOnly
+                    ? 'bg-[#FFB703] border-amber-500 text-slate-950'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-amber-400'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Nearby</span>
+              </button>
               <div className="relative flex items-center">
                 <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" />
                 <select
