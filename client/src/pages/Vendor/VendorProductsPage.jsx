@@ -2101,61 +2101,61 @@ export default function VendorProductsPage() {
                         </div>
                       );
                     })()}
-
-                    {/* Optional Suitable Breeds Multi-Select */}
-                    {adminBreeds.length > 0 && (
-                      <div className="mt-3">
-                        <label className="block font-bold text-slate-700 mb-1.5">
-                          Suitable Breeds <span className="text-slate-400 font-medium">(Optional — leave as None if not needed)</span>
-                        </label>
-                        <div className="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setProductFormData((prev) => ({ ...prev, suitableBreeds: [] }))}
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
-                              !Array.isArray(productFormData.suitableBreeds) || productFormData.suitableBreeds.length === 0
-                                ? 'bg-[#023047] text-white border-[#023047]'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-                            }`}
-                          >
-                            None
-                          </button>
-                          {adminBreeds.map((b) => {
-                            const bName = String(b.name || '').trim();
-                            const selected = Array.isArray(productFormData.suitableBreeds) &&
-                              productFormData.suitableBreeds.some((x) => String(x).toLowerCase() === bName.toLowerCase());
-                            return (
-                              <button
-                                key={b._id || bName}
-                                type="button"
-                                onClick={() =>
-                                  setProductFormData((prev) => {
-                                    const cur = Array.isArray(prev.suitableBreeds) ? prev.suitableBreeds : [];
-                                    const exists = cur.some((x) => String(x).toLowerCase() === bName.toLowerCase());
-                                    return {
-                                      ...prev,
-                                      suitableBreeds: exists
-                                        ? cur.filter((x) => String(x).toLowerCase() !== bName.toLowerCase())
-                                        : [...cur, bName]
-                                    };
-                                  })
-                                }
-                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
-                                  selected
-                                    ? 'bg-amber-100 text-amber-900 border-amber-400'
-                                    : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300'
-                                }`}
-                              >
-                                {bName}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
                   </div>
                   )}
                 </div>
+
+                {/* Optional Suitable Breeds Multi-Select (Full Width) */}
+                {!isPetSaleForm && adminBreeds.length > 0 && (
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1.5">
+                      Suitable Breeds <span className="text-slate-400 font-medium">(Optional — leave as None if not needed)</span>
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setProductFormData((prev) => ({ ...prev, suitableBreeds: [] }))}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                          !Array.isArray(productFormData.suitableBreeds) || productFormData.suitableBreeds.length === 0
+                            ? 'bg-[#023047] text-white border-[#023047]'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        None
+                      </button>
+                      {adminBreeds.map((b) => {
+                        const bName = String(b.name || '').trim();
+                        const selected = Array.isArray(productFormData.suitableBreeds) &&
+                          productFormData.suitableBreeds.some((x) => String(x).toLowerCase() === bName.toLowerCase());
+                        return (
+                          <button
+                            key={b._id || bName}
+                            type="button"
+                            onClick={() =>
+                              setProductFormData((prev) => {
+                                const cur = Array.isArray(prev.suitableBreeds) ? prev.suitableBreeds : [];
+                                const exists = cur.some((x) => String(x).toLowerCase() === bName.toLowerCase());
+                                return {
+                                  ...prev,
+                                  suitableBreeds: exists
+                                    ? cur.filter((x) => String(x).toLowerCase() !== bName.toLowerCase())
+                                    : [...cur, bName]
+                                };
+                              })
+                            }
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                              selected
+                                ? 'bg-amber-100 text-amber-900 border-amber-400'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300'
+                            }`}
+                          >
+                            {bName}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {isPetSaleForm ? (
                   <div className="grid grid-cols-2 gap-3">
