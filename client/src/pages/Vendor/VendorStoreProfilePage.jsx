@@ -34,6 +34,11 @@ export default function VendorStoreProfilePage() {
   );
   const [savingBilling, setSavingBilling] = useState(false);
   const [billingStatusMsg, setBillingStatusMsg] = useState('');
+  const [operatingHoursInput, setOperatingHoursInput] = useState(
+    vendor.operatingHours || '9:00 AM - 9:00 PM'
+  );
+  const [savingHours, setSavingHours] = useState(false);
+  const [hoursStatusMsg, setHoursStatusMsg] = useState('');
   const [editingLoc, setEditingLoc] = useState(false);
   const [mapsLinkInput, setMapsLinkInput] = useState('');
   const [locAddressInput, setLocAddressInput] = useState(vendor.location?.address || '');
@@ -194,6 +199,43 @@ export default function VendorStoreProfilePage() {
   };
 
   useEffect(() => {
+    if (vendor?.operatingHours) {
+      setOperatingHoursInput(vendor.operatingHours);
+    }
+  }, [vendor?.operatingHours]);
+
+  const handleSaveOperatingHours = async (e) => {
+    e.preventDefault();
+    const cleaned = operatingHoursInput.trim();
+    if (!cleaned) return;
+    setSavingHours(true);
+    setHoursStatusMsg('');
+    try {
+      const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
+      const apiBase = import.meta.env.VITE_API_URL || '/api';
+      const res = await fetch(`${apiBase}/vendors/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+        },
+        body: JSON.stringify({ operatingHours: cleaned }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.success) {
+        setHoursStatusMsg('Saved! Store timings synced to Website & Apps.');
+        window.dispatchEvent(new Event('paw_vendor_auth_change'));
+      } else {
+        setHoursStatusMsg(data?.message || 'Could not update timings.');
+      }
+    } catch (_) {
+      setHoursStatusMsg('Network error saving timings.');
+    } finally {
+      setSavingHours(false);
+    }
+  };
+
+  useEffect(() => {
     if (vendor?.billingSettings) {
       setDeliveryChargeInput(String(vendor.billingSettings.deliveryCharge ?? 0));
       setGstRateInput(String(vendor.billingSettings.gstRate ?? 0));
@@ -336,6 +378,51 @@ export default function VendorStoreProfilePage() {
 
         </div>
       </div>
+
+      {/* Store Operating Hours / Timings (Synced with Partner App & User App) */}
+      <form onSubmit={handleSaveOperatingHours} className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="font-heading font-black text-base text-slate-900 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-500" />
+              <span>Store Timings (Operating Hours)</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Changes sync immediately to Partner App and User App (after closing time, products show &quot;Available Tomorrow&quot;).
+            </p>
+          </div>
+          {hoursStatusMsg && (
+            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+              {hoursStatusMsg}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Daily Hours (e.g. 9:00 AM - 9:00 PM)
+            </label>
+            <input
+              type="text"
+              value={operatingHoursInput}
+              onChange={(e) => setOperatingHoursInput(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
+              placeholder="9:00 AM - 9:00 PM"
+              required
+            />
+          </div>
+          <div>
+            <button
+              type="submit"
+              disabled={savingHours}
+              className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all disabled:opacity-50"
+            >
+              {savingHours ? 'Saving...' : 'Save Store Timings'}
+            </button>
+          </div>
+        </div>
+      </form>
 
       {/* Store Checkout Billing Settings (Delivery Amount & Product GST %) */}
       <form onSubmit={handleSaveBilling} className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
