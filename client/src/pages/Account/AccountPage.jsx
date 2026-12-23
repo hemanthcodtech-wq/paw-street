@@ -639,16 +639,6 @@ export default function AccountPage() {
                         )}
 
                         <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => {
-                              order.items?.forEach(it => addToCart(it, it.size, it.quantity));
-                            }}
-                            className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl border border-amber-200 flex items-center gap-1.5 transition-colors"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Reorder All</span>
-                          </button>
-
                           {!order.assignedRider &&
                             !order.assignedDeliveryBoyId &&
                             !['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered', 'cancelled'].includes(String(order.status || '').toLowerCase()) && (
