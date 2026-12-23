@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../services/api';
 
 const ROAD_CACHE_TTL_MS = 60 * 60 * 1000;
-const ROAD_CACHE_STORAGE_KEY = 'paw_web_road_distance_cache_v1';
+const ROAD_CACHE_STORAGE_KEY = 'paw_web_road_distance_cache_v2';
 const ROAD_CACHE_MAX_ENTRIES = 500;
 const roadDistanceCache = new Map();
 const inFlightRequests = new Map();

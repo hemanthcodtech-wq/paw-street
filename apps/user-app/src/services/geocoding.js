@@ -393,7 +393,7 @@ export const buildFullColonyAddress = async (lat, lng, deviceGeo = null) => {
 // Persisted in AsyncStorage so cold starts NEVER flash straight-line Haversine
 // =========================================================================
 const ROAD_CACHE_TTL_MS = 60 * 60 * 1000;
-const ROAD_CACHE_STORAGE_KEY = 'paw_road_distance_cache_v1';
+const ROAD_CACHE_STORAGE_KEY = 'paw_road_distance_cache_v2';
 const ROAD_CACHE_MAX_ENTRIES = 500;
 const roadDistanceCache = new Map(); // `${originKey}|${destKey}` -> { km, ts }
 const inFlightRoadRequests = new Map();
