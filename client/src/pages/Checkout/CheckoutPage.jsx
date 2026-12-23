@@ -104,7 +104,11 @@ export default function CheckoutPage() {
       const fullAddr = loc.formattedAddress || [loc.area || 'Current Location', loc.city].filter(Boolean).join(', ');
       setAddressLine(fullAddr);
       setCheckoutMapsLink(generatedUrl);
-      setPinNotice('Location updated from GPS!');
+      if (result.lowAccuracy) {
+        setPinNotice(`Browser Wi-Fi/IP accuracy is ±${result.accuracy}m. For exact pin (<10m), paste your Google Maps link below.`);
+      } else {
+        setPinNotice(`Location updated from GPS${result.accuracy != null ? ` (±${result.accuracy}m)` : ''}!`);
+      }
     } catch (_) {
       setAddressError('Could not detect current GPS. Try pasting a Google Maps link below.');
     } finally {

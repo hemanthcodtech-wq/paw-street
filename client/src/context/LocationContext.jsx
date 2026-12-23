@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { api } from '../services/api';
+import { getBestBrowserPosition } from '../utils/gps';
 
 const LocationContext = createContext();
 
@@ -166,63 +167,62 @@ export function LocationProvider({ children }) {
     });
   };
 
-  const detectCurrentLocation = ({ autoConfirm = true } = {}) => {
-    return new Promise((resolve) => {
-      if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        resolve({ success: false, error: 'Browser geolocation is not supported on this device.' });
-        return;
+  const detectCurrentLocation = async ({ autoConfirm = true } = {}) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      return { success: false, error: 'Browser geolocation is not supported on this device.' };
+    }
+
+    setIsDetectingGPS(true);
+    try {
+      const pos = await getBestBrowserPosition({ maxWaitMs: 5000, targetAccuracyMeters: 20, timeoutMs: 12000 });
+      const { lat, lng, accuracy } = pos;
+
+      let geo = null;
+      try {
+        const res = await fetch(`/api/platform/reverse-geocode?lat=${lat}&lng=${lng}`);
+        const data = await res.json();
+        if (data?.success) geo = data;
+      } catch (_) {}
+
+      const area = geo?.area || 'Current Location';
+      const city = geo?.city || '';
+      const pincode = geo?.pincode || '';
+      const formattedAddress = geo?.formattedAddress || `${area}${city ? ', ' + city : ''}`;
+
+      const detected = {
+        id: `addr-gps-${Date.now()}`,
+        type: 'Current Location',
+        tag: 'GPS Detected',
+        addressLine1: formattedAddress,
+        area,
+        city,
+        state: geo?.state || '',
+        pincode,
+        shortDisplay: area,
+        formattedAddress,
+        lat,
+        lng,
+        accuracy
+      };
+
+      setIsDetectingGPS(false);
+      if (autoConfirm) {
+        switchLocation(detected);
       }
-
-      setIsDetectingGPS(true);
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const lat = Number(pos.coords.latitude.toFixed(6));
-          const lng = Number(pos.coords.longitude.toFixed(6));
-
-          let geo = null;
-          try {
-            const res = await fetch(`/api/platform/reverse-geocode?lat=${lat}&lng=${lng}`);
-            const data = await res.json();
-            if (data?.success) geo = data;
-          } catch (_) {}
-
-          const area = geo?.area || 'Current Location';
-          const city = geo?.city || '';
-          const pincode = geo?.pincode || '';
-          const formattedAddress = geo?.formattedAddress || `${area}${city ? ', ' + city : ''}`;
-
-          const detected = {
-            id: `addr-gps-${Date.now()}`,
-            type: 'Current Location',
-            tag: 'GPS Detected',
-            addressLine1: formattedAddress,
-            area,
-            city,
-            state: geo?.state || '',
-            pincode,
-            shortDisplay: area,
-            formattedAddress,
-            lat,
-            lng
-          };
-
-          setIsDetectingGPS(false);
-          if (autoConfirm) {
-            switchLocation(detected);
-          }
-          resolve({ success: true, location: detected });
-        },
-        (err) => {
-          setIsDetectingGPS(false);
-          const msg =
-            err?.code === 1
-              ? 'Location permission denied. Please allow location access in browser settings or paste a Google Maps link.'
-              : 'Unable to detect GPS right now. Please search your area or paste a Google Maps link.';
-          resolve({ success: false, error: msg });
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-      );
-    });
+      return {
+        success: true,
+        location: detected,
+        accuracy,
+        lowAccuracy: accuracy != null && accuracy > 50
+      };
+    } catch (err) {
+      setIsDetectingGPS(false);
+      const msg =
+        err?.code === 1
+          ? 'Location permission denied. Please allow location access in browser settings or paste a Google Maps link.'
+          : 'Unable to detect GPS right now. Please search your area or paste a Google Maps link.';
+      return { success: false, error: msg };
+    }
   };
 
   return (

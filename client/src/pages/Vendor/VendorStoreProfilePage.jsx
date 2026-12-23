@@ -21,6 +21,7 @@ import {
   Wallet
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
+import { getBestBrowserPosition } from '../../utils/gps';
 
 export default function VendorStoreProfilePage() {
   const { vendor, setApprovalStatus, toggleStoreOpen, updateBillingSettings } = useVendor();
@@ -114,34 +115,43 @@ export default function VendorStoreProfilePage() {
     setLocMsg('Location pinned! Click Save Location.');
   };
 
-  const handleUseCurrentGps = () => {
+  const handleUseCurrentGps = async () => {
     if (!navigator.geolocation) {
       setLocMsg('Geolocation not supported in this browser.');
       return;
     }
-    setLocMsg('Detecting GPS...');
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        setLocLatInput(lat);
-        setLocLngInput(lng);
-        try {
-          const apiBase = import.meta.env.VITE_API_URL || '/api';
-          const revRes = await fetch(`${apiBase}/platform/reverse-geocode?lat=${lat}&lng=${lng}`);
-          const revData = await revRes.json().catch(() => null);
-          if (revData?.success) {
-            if (revData.formattedAddress) setLocAddressInput(revData.formattedAddress);
-            if (revData.city) setLocCityInput(revData.city);
-            if (revData.pincode) setLocPincodeInput(revData.pincode);
-          }
-        } catch (_) {}
-        setMapsLinkInput(`https://www.google.com/maps?q=${lat},${lng}`);
-        setLocMsg('GPS detected! Click Save Location.');
-      },
-      () => setLocMsg('Location permission denied. Please allow location access in browser settings.'),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
+    setLocMsg('Detecting sharpest GPS reading...');
+    try {
+      const { lat, lng, accuracy } = await getBestBrowserPosition({
+        maxWaitMs: 6000,
+        targetAccuracyMeters: 20,
+        timeoutMs: 15000
+      });
+      setLocLatInput(lat);
+      setLocLngInput(lng);
+      try {
+        const apiBase = import.meta.env.VITE_API_URL || '/api';
+        const revRes = await fetch(`${apiBase}/platform/reverse-geocode?lat=${lat}&lng=${lng}`);
+        const revData = await revRes.json().catch(() => null);
+        if (revData?.success) {
+          if (revData.formattedAddress) setLocAddressInput(revData.formattedAddress);
+          if (revData.city) setLocCityInput(revData.city);
+          if (revData.pincode) setLocPincodeInput(revData.pincode);
+        }
+      } catch (_) {}
+      setMapsLinkInput(`https://www.google.com/maps?q=${lat},${lng}`);
+      if (accuracy != null && accuracy > 50) {
+        setLocMsg(`Browser Wi-Fi/IP accuracy is ±${accuracy}m. For exact pin (<10m), paste a Google Maps link or update from the Mobile App.`);
+      } else {
+        setLocMsg(`GPS detected${accuracy != null ? ` (±${accuracy}m)` : ''}! Click Save Location.`);
+      }
+    } catch (err) {
+      setLocMsg(
+        err?.code === 1
+          ? 'Location permission denied. Please allow location access in browser settings.'
+          : 'Could not detect accurate GPS. Please paste a Google Maps link instead.'
+      );
+    }
   };
 
   const handleSaveLocation = async (e) => {
