@@ -22,7 +22,9 @@ import {
   HelpCircle,
   FileText,
   ChevronRight,
-  RefreshCw
+  RefreshCw,
+  Copy,
+  ClipboardPaste
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
@@ -61,6 +63,33 @@ export default function AccountPage() {
   const [paymentProofImage, setPaymentProofImage] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [submittingRefund, setSubmittingRefund] = useState(false);
+  const [copiedRefundId, setCopiedRefundId] = useState(false);
+
+  const handleCopyRefundOrderId = async (code) => {
+    const clean = String(code || '').replace(/^#/, '').trim();
+    if (!clean) return;
+    try {
+      await navigator.clipboard.writeText(clean);
+      setCopiedRefundId(true);
+      setTimeout(() => setCopiedRefundId(false), 1800);
+    } catch (_) {
+      window.prompt('Copy Order ID:', clean);
+    }
+  };
+
+  const handlePasteRefundOrderId = async () => {
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (txt) {
+        setEnteredOrderCode(String(txt).replace(/^#/, '').trim());
+      } else {
+        alert('Clipboard is empty. Tap Copy ID above first.');
+      }
+    } catch (_) {
+      const fallback = String(refundOrderTarget?.orderId || refundOrderTarget?.id || '').replace(/^#/, '').trim();
+      if (fallback) setEnteredOrderCode(fallback);
+    }
+  };
 
   const readFileAsDataUrl = (file, cb) => {
     if (!file) return;
@@ -955,21 +984,49 @@ export default function AccountPage() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-heading font-black text-lg text-slate-900">Cancel &amp; Refund Order</h3>
-                <p className="text-xs text-amber-700 font-bold">Order #{refundOrderTarget.id} • ₹{refundOrderTarget.totalAmount}</p>
+                <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                  <p className="text-xs text-amber-700 font-bold">
+                    Order #{refundOrderTarget.orderId || refundOrderTarget.id} • ₹{refundOrderTarget.totalAmount}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyRefundOrderId(refundOrderTarget.orderId || refundOrderTarget.id)}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition-colors ${
+                      copiedRefundId
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                        : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {copiedRefundId ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedRefundId ? 'Copied' : 'Copy ID'}</span>
+                  </button>
+                </div>
               </div>
               <button type="button" onClick={() => setRefundOrderTarget(null)} className="text-slate-500 font-bold text-sm">Close</button>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Enter Order ID ({refundOrderTarget.id}) *</label>
-              <input
-                type="text"
-                required
-                placeholder={`Type ${refundOrderTarget.id}`}
-                value={enteredOrderCode}
-                onChange={(e) => setEnteredOrderCode(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Enter or Paste Order ID to Confirm ({refundOrderTarget.orderId || refundOrderTarget.id}) *
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  required
+                  placeholder={`Paste ${refundOrderTarget.orderId || refundOrderTarget.id}`}
+                  value={enteredOrderCode}
+                  onChange={(e) => setEnteredOrderCode(e.target.value)}
+                  className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-mono font-bold outline-none focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  onClick={handlePasteRefundOrderId}
+                  className="px-3.5 py-2.5 bg-amber-100 hover:bg-amber-200 border border-amber-300 text-slate-900 font-extrabold text-xs rounded-xl flex items-center gap-1.5 shrink-0 transition-colors"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  <span>Paste</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
