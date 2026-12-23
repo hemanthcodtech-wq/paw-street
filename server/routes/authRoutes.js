@@ -797,12 +797,25 @@ router.get('/google/callback', async (req, res) => {
 
     await ensureUserDeliveryOtp(user);
     const token = generateToken(user._id, user.role, user.email);
+    const fullUser = formatUser(user);
+    const compactUser = {
+      id: fullUser.id,
+      _id: fullUser._id,
+      name: fullUser.name,
+      email: fullUser.email,
+      phone: fullUser.phone,
+      role: fullUser.role,
+      storeName: fullUser.storeName,
+      deliveryOtp: fullUser.deliveryOtp,
+      // Omit base64 data URIs or large arrays from redirect URL so Nginx/browser never returns 502
+      avatar: typeof fullUser.avatar === 'string' && !fullUser.avatar.startsWith('data:') ? fullUser.avatar : ''
+    };
 
     return redirectWithBridge(res, app, {
       status: 'success',
       token,
       role: user.role,
-      user: JSON.stringify(formatUser(user)),
+      user: JSON.stringify(compactUser),
       message: 'Logged in successfully!'
     });
   } catch (err) {
