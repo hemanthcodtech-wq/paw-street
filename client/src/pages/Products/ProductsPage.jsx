@@ -335,7 +335,7 @@ export default function ProductsPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 pb-12">
+    <div className="max-w-7xl mx-auto w-full overflow-x-hidden space-y-4 sm:space-y-5 pb-12">
       {/* Top Bar: Title + Pet Essentials / Pets for Sale Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -430,10 +430,53 @@ export default function ProductsPage() {
         )}
       </div>
 
-      {/* App-Exact Split Layout: Left Vertical Sidebar (Always visible on Desktop & Mobile) + Right Grid */}
-      <div className="flex items-start gap-3 sm:gap-5">
-        {/* Left Vertical Categories Sidebar */}
-        <aside className="w-[92px] sm:w-52 lg:w-60 shrink-0 bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden sticky top-24">
+      {/* Mobile Horizontal Category Chips (Prevents horizontal overflow & gives full width to 2-col grid) */}
+      <div className="flex sm:hidden items-center gap-2 overflow-x-auto pb-1 no-scrollbar -mx-1 px-1">
+        {shopTab === 'essentials'
+          ? essentialCategories.map((cat) => {
+              const active = selectedCategory.toLowerCase() === cat.toLowerCase();
+              const IconComp = getEssentialIcon(cat);
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => handleSelectEssentialCat(cat)}
+                  className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-extrabold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#FFB703] border-amber-500 text-slate-950 shadow-2xs'
+                      : 'bg-white border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <IconComp className="w-3.5 h-3.5 shrink-0" />
+                  <span>{cat}</span>
+                </button>
+              );
+            })
+          : petCategories.map((petCat) => {
+              const active = selectedPet === petCat.id;
+              const IconComp = getPetTypeIcon(petCat.id || petCat.name);
+              return (
+                <button
+                  key={petCat.id}
+                  type="button"
+                  onClick={() => setSelectedPet(petCat.id)}
+                  className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-extrabold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#FFB703] border-amber-500 text-slate-950 shadow-2xs'
+                      : 'bg-white border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <IconComp className="w-3.5 h-3.5 shrink-0" />
+                  <span>{petCat.name}</span>
+                </button>
+              );
+            })}
+      </div>
+
+      {/* Desktop/Tablet Split Layout: Left Vertical Sidebar + Right Grid */}
+      <div className="flex items-start gap-3 sm:gap-5 w-full min-w-0">
+        {/* Left Vertical Categories Sidebar (Hidden on mobile so 2-col grid has full width) */}
+        <aside className="hidden sm:block sm:w-52 lg:w-60 shrink-0 bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden sticky top-24">
           <div className="bg-[#0F172A] text-white px-2.5 sm:px-4 py-3 flex items-center justify-center sm:justify-start gap-2">
             <LayoutGrid className="w-4 h-4 text-[#FFB703] shrink-0" />
             <span className="font-heading font-black text-[11px] sm:text-xs uppercase tracking-wider truncate">
@@ -511,11 +554,11 @@ export default function ProductsPage() {
         </aside>
 
         {/* Right Product Grid Area */}
-        <main className="flex-1 min-w-0 space-y-4">
-          {/* Right Header Row: Active Heading + Count + Sort + Grid/List */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-2xs">
-            <div>
-              <h2 className="font-heading font-black text-slate-900 text-sm sm:text-base">{rightHeading}</h2>
+        <main className="flex-1 min-w-0 w-full space-y-3 sm:space-y-4">
+          {/* Right Header Row: Active Heading + Count + Nearby + Sort + Grid/List */}
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 sm:px-4 py-2.5 sm:py-3 rounded-2xl border border-slate-200/80 shadow-2xs min-w-0">
+            <div className="min-w-0">
+              <h2 className="font-heading font-black text-slate-900 text-sm sm:text-base truncate">{rightHeading}</h2>
               {!isLoading && (
                 <p className="text-[11px] text-slate-500">
                   {filteredProducts.length} {filteredProducts.length === 1 ? 'listing' : 'listings'}
@@ -523,29 +566,29 @@ export default function ProductsPage() {
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => setNearbyOnly((v) => !v)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1 transition-all ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold flex items-center gap-1 transition-all shrink-0 ${
                   nearbyOnly
                     ? 'bg-[#FFB703] border-amber-500 text-slate-950'
                     : 'bg-white border-slate-200 text-slate-700 hover:border-amber-400'
                 }`}
               >
-                <MapPin className="w-3.5 h-3.5" />
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span>Nearby</span>
               </button>
-              <div className="relative flex items-center">
-                <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" />
+              <div className="relative flex items-center shrink-0">
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 absolute left-2 pointer-events-none" />
                 <select
                   value={selectedSort}
                   onChange={(e) => setSelectedSort(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 outline-none focus:border-amber-400"
+                  className="pl-7 pr-2 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] sm:text-xs font-bold text-slate-700 outline-none focus:border-amber-400 max-w-[140px] sm:max-w-none"
                 >
-                  <option value="popular">Popular</option>
-                  <option value="price_asc">Price: Low → High</option>
-                  <option value="price_desc">Price: High → Low</option>
+                  <option value="popular">Sort: Nearest</option>
+                  <option value="price_asc">Low → High</option>
+                  <option value="price_desc">High → Low</option>
                   <option value="newest">Newest</option>
                 </select>
               </div>
@@ -553,7 +596,7 @@ export default function ProductsPage() {
               <button
                 type="button"
                 onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
-                className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition-colors"
+                className="p-1.5 sm:p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition-colors shrink-0"
                 title="Toggle View"
               >
                 {viewMode === 'grid' ? <List className="w-4 h-4" /> : <Grid className="w-4 h-4" />}
@@ -575,7 +618,7 @@ export default function ProductsPage() {
           )}
 
           {isLoading && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
               {Array.from({ length: 6 }).map((_, i) => (
                 <SkeletonCard key={i} />
               ))}
@@ -599,12 +642,14 @@ export default function ProductsPage() {
             <div
               className={
                 viewMode === 'grid'
-                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4'
-                  : 'space-y-3'
+                  ? 'grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 w-full min-w-0'
+                  : 'space-y-3 w-full min-w-0'
               }
             >
               {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} layout={viewMode} />
+                <div key={product.id} className="min-w-0 w-full">
+                  <ProductCard product={product} layout={viewMode} />
+                </div>
               ))}
             </div>
           )}
