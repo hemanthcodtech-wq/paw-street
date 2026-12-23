@@ -1,18 +1,16 @@
-import React, { useState, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   MapPin, 
   CreditCard, 
-  Banknote, 
   ShieldCheck, 
-  Zap, 
-  Clock, 
-  CheckCircle2, 
   ArrowLeft, 
   Lock,
-  Plus,
   AlertCircle,
-  Check
+  Check,
+  Navigation,
+  Loader2,
+  Link2
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useCart } from '../../context/CartContext';
@@ -22,87 +20,200 @@ import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { loadRazorpayScript } from '../../utils/razorpay';
 
+function extractCoordsFromMapsUrl(url) {
+  if (!url) return null;
+  const mPin = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  if (mPin) return { lat: parseFloat(mPin[1]), lng: parseFloat(mPin[2]) };
+  const mQ = url.match(/[?&](?:q|ll|query|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i);
+  if (mQ) return { lat: parseFloat(mQ[1]), lng: parseFloat(mQ[2]) };
+  const mAt = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (mAt) return { lat: parseFloat(mAt[1]), lng: parseFloat(mAt[2]) };
+  const mPlace = url.match(/place\/[^@]+@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (mPlace) return { lat: parseFloat(mPlace[1]), lng: parseFloat(mPlace[2]) };
+  return null;
+}
+
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const { items, itemsTotal, mrpTotal, deliveryFee, platformFee, gstRate = 0, gstAmount = 0, vendorBillingBreakdown = [], couponDiscount, finalTotal, clearCart } = useCart();
-  const { selectedLocation, savedAddresses, switchLocation, addAddress, setIsLocationModalOpen } = useLocationContext();
+  const { selectedLocation, switchLocation, setIsLocationModalOpen, detectCurrentLocation } = useLocationContext();
   const { placeOrder, walletBalance } = useOrders();
   const { user } = useAuth();
   const [useWallet, setUseWallet] = useState(false);
 
-  const getNext5Days = () => {
-    const dates = [];
-    const today = new Date();
-    for (let i = 0; i < 5; i++) {
-      const nextDate = new Date(today);
-      nextDate.setDate(today.getDate() + i);
-      let label = '';
-      if (i === 0) label = 'Today';
-      else if (i === 1) label = 'Tomorrow';
-      else label = nextDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-      dates.push(label);
-    }
-    return dates;
-  };
-  const availableDates = getNext5Days();
+  const [addressLine, setAddressLine] = useState(
+    selectedLocation?.formattedAddress || selectedLocation?.addressLine1 || selectedLocation?.area || ''
+  );
+  const [checkoutMapsLink, setCheckoutMapsLink] = useState(
+    selectedLocation?.mapsUrl ||
+      (selectedLocation?.lat != null && selectedLocation?.lng != null
+        ? `https://www.google.com/maps?q=${selectedLocation.lat},${selectedLocation.lng}`
+        : '')
+  );
+  const [locatingMe, setLocatingMe] = useState(false);
+  const [pinningLink, setPinningLink] = useState(false);
+  const [pinNotice, setPinNotice] = useState('');
 
-  const [paymentMethod, setPaymentMethod] = useState('online'); // 'online' | 'cod'
   const [tipAmount, setTipAmount] = useState(0); // Delivery partner tip
   const [isProcessing, setIsProcessing] = useState(false);
   const submittingRef = useRef(false);
   const [addressError, setAddressError] = useState('');
 
+  useEffect(() => {
+    const nextAddr =
+      selectedLocation?.formattedAddress ||
+      selectedLocation?.addressLine1 ||
+      (selectedLocation?.area && selectedLocation.area !== 'Select Location' ? selectedLocation.area : '');
+    if (nextAddr) setAddressLine(nextAddr);
+    const nextUrl =
+      selectedLocation?.mapsUrl ||
+      (selectedLocation?.lat != null && selectedLocation?.lng != null
+        ? `https://www.google.com/maps?q=${selectedLocation.lat},${selectedLocation.lng}`
+        : '');
+    if (nextUrl) setCheckoutMapsLink(nextUrl);
+  }, [
+    selectedLocation?.formattedAddress,
+    selectedLocation?.addressLine1,
+    selectedLocation?.area,
+    selectedLocation?.lat,
+    selectedLocation?.lng,
+    selectedLocation?.mapsUrl
+  ]);
+
   const grandTotalWithTip = finalTotal + tipAmount;
   const walletUsedAmount = useWallet && walletBalance > 0 ? Math.min(grandTotalWithTip, Number(walletBalance || 0)) : 0;
   const remainingPayable = Math.max(0, grandTotalWithTip - walletUsedAmount);
-
-  // Add Address Inline State
-  const [showAddressForm, setShowAddressForm] = useState(savedAddresses.length === 0);
-  const [newAddr, setNewAddr] = useState({
-    name: '',
-    phone: '',
-    addressLine1: '',
-    area: '',
-    city: '',
-    pincode: '',
-    type: 'Home'
-  });
 
   if (items.length === 0) {
     navigate('/cart');
     return null;
   }
 
-  const handleSaveInlineAddress = (e) => {
-    e.preventDefault();
-    if (!newAddr.addressLine1.trim() || !newAddr.phone.trim()) {
-      setAddressError('Please enter street address and contact phone number.');
+  const handleLocateMe = async () => {
+    setLocatingMe(true);
+    setAddressError('');
+    setPinNotice('');
+    try {
+      const result = await detectCurrentLocation({ autoConfirm: true });
+      if (!result?.success) {
+        setAddressError(result?.error || 'Could not detect current GPS. Try pasting a Google Maps link below.');
+        return;
+      }
+      const loc = result.location;
+      const generatedUrl = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`;
+      const fullAddr = loc.formattedAddress || [loc.area || 'Current Location', loc.city].filter(Boolean).join(', ');
+      setAddressLine(fullAddr);
+      setCheckoutMapsLink(generatedUrl);
+      setPinNotice('Location updated from GPS!');
+    } catch (_) {
+      setAddressError('Could not detect current GPS. Try pasting a Google Maps link below.');
+    } finally {
+      setLocatingMe(false);
+    }
+  };
+
+  const handlePinCheckoutLink = async () => {
+    const trimmed = checkoutMapsLink.trim();
+    if (!trimmed) {
+      setAddressError('Paste a Google Maps link first.');
       return;
     }
-    const created = addAddress({
-      ...newAddr,
-      tag: newAddr.type
-    });
+    setPinningLink(true);
     setAddressError('');
-    setShowAddressForm(false);
+    setPinNotice('');
+    try {
+      let coords = extractCoordsFromMapsUrl(trimmed);
+      let backendAddr = '';
+      let backendArea = '';
+      let backendCity = '';
+      let backendPincode = '';
+
+      if (!coords) {
+        const res = await fetch('/api/auth/resolve-maps-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: trimmed })
+        });
+        const data = await res.json();
+        if (data?.success && data.lat != null && data.lng != null) {
+          coords = { lat: Number(data.lat), lng: Number(data.lng) };
+          if (data.formattedAddress && !/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(data.formattedAddress)) {
+            backendAddr = String(data.formattedAddress).trim();
+          }
+          backendArea = data.area || '';
+          backendCity = data.city || '';
+          backendPincode = data.pincode || '';
+        }
+      }
+
+      if (!coords) {
+        setAddressError('Could not extract coordinates from this Google Maps link.');
+        return;
+      }
+
+      let geo = {};
+      try {
+        const revRes = await fetch(`/api/platform/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}`);
+        const revData = await revRes.json();
+        if (revData?.success) geo = revData;
+      } catch (_) {}
+
+      const resolvedArea = geo?.area || backendArea || 'Pinned Location';
+      const resolvedCity = geo?.city || backendCity || '';
+      const resolvedPincode = geo?.pincode || backendPincode || '';
+      const fullAddr =
+        (geo?.formattedAddress && !/^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(geo.formattedAddress) && geo.formattedAddress) ||
+        backendAddr ||
+        [resolvedArea, resolvedCity].filter(Boolean).join(', ');
+      const resolvedUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lng}`;
+
+      const nextLoc = {
+        id: `addr-pin-${Date.now()}`,
+        type: 'Pinned Location',
+        tag: 'Pinned',
+        addressLine1: fullAddr,
+        area: resolvedArea,
+        city: resolvedCity,
+        state: geo?.state || '',
+        pincode: resolvedPincode,
+        shortDisplay: resolvedArea,
+        formattedAddress: fullAddr,
+        lat: coords.lat,
+        lng: coords.lng,
+        mapsUrl: resolvedUrl
+      };
+
+      setAddressLine(fullAddr);
+      setCheckoutMapsLink(resolvedUrl);
+      switchLocation(nextLoc);
+      setPinNotice('Delivery address updated from Maps link!');
+    } catch (_) {
+      setAddressError('Could not pin location from link. Please try again.');
+    } finally {
+      setPinningLink(false);
+    }
   };
 
   const completeOrderSuccess = async (paymentDetails = null) => {
-    const activeAddress = selectedLocation?.addressLine1 ? selectedLocation : {
-      name: newAddr.name || 'Pet Parent',
-      phone: newAddr.phone || '',
-      addressLine1: newAddr.addressLine1,
-      area: newAddr.area || '',
-      city: newAddr.city || '',
-      pincode: newAddr.pincode || '',
-      shortDisplay: `${newAddr.addressLine1}, ${newAddr.area || newAddr.city || 'Home'}`
+    const cleanAddr = addressLine.trim();
+    const activeAddress = {
+      name: user?.name || selectedLocation?.name || 'Pet Parent',
+      phone: user?.phone || selectedLocation?.phone || '',
+      addressLine1: cleanAddr,
+      area: selectedLocation?.area || '',
+      city: selectedLocation?.city || '',
+      pincode: selectedLocation?.pincode || '',
+      lat: selectedLocation?.lat ?? undefined,
+      lng: selectedLocation?.lng ?? undefined,
+      mapsUrl: checkoutMapsLink.trim() || selectedLocation?.mapsUrl || '',
+      shortDisplay: [cleanAddr, selectedLocation?.area, selectedLocation?.city].filter(Boolean).join(', ')
     };
 
-    // Create new active order (await because placeOrder is now async)
+    // Create new active order
     const newOrder = await placeOrder({
       deliveryAddress: activeAddress,
       deliverySpeed: 'Standard Delivery',
-      paymentMethod: remainingPayable <= 0 && walletUsedAmount > 0 ? 'Wallet Paid' : paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online (Razorpay / UPI / Cards)',
+      paymentMethod: remainingPayable <= 0 && walletUsedAmount > 0 ? 'Wallet Paid' : 'Online (Razorpay / UPI / Cards)',
       paymentDetails,
       customerEmail: user?.email || '',
       customerPhone: user?.phone || activeAddress.phone || '',
@@ -136,35 +247,18 @@ export default function CheckoutPage() {
     if (submittingRef.current || isProcessing) return;
     setAddressError('');
 
-    // Strict address validation
-    const hasSavedSelected = selectedLocation && selectedLocation.addressLine1 && selectedLocation.addressLine1.trim().length > 3;
-    const hasInlineFilled = newAddr.addressLine1 && newAddr.addressLine1.trim().length > 3 && (newAddr.phone || user?.phone);
-
-    if (!hasSavedSelected && !hasInlineFilled) {
-      setAddressError('Please provide a complete delivery address and phone number before placing your order.');
+    if (!addressLine.trim()) {
+      setAddressError('Please pin your location or enter your house/flat and street address.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
-    }
-
-    // Auto-save inline address if filled
-    if (!hasSavedSelected && hasInlineFilled) {
-      addAddress({
-        ...newAddr,
-        tag: newAddr.type
-      });
     }
 
     submittingRef.current = true;
     setIsProcessing(true);
 
-    // 1. WALLET FULL PAYMENT OR CASH ON DELIVERY (COD)
+    // 1. WALLET FULL PAYMENT
     if (remainingPayable <= 0 && walletUsedAmount > 0) {
       completeOrderSuccess({ mode: 'wallet', status: 'paid' });
-      return;
-    }
-
-    if (paymentMethod === 'cod') {
-      completeOrderSuccess({ mode: 'cod', status: 'pending_on_delivery' });
       return;
     }
 
@@ -172,6 +266,7 @@ export default function CheckoutPage() {
     try {
       const isLoaded = await loadRazorpayScript();
       if (!isLoaded || !window.Razorpay) {
+        submittingRef.current = false;
         setIsProcessing(false);
         alert('Razorpay Checkout could not load. Please check your internet connection and retry.');
         return;
@@ -180,6 +275,7 @@ export default function CheckoutPage() {
       const razorpayRes = await api.createRazorpayOrder(remainingPayable, `rcpt_${Date.now()}`);
       const key = razorpayRes?.keyId || razorpayRes?.key || import.meta.env.VITE_RAZORPAY_KEY_ID;
       if (!razorpayRes?.success || !razorpayRes?.order || !key) {
+        submittingRef.current = false;
         setIsProcessing(false);
         alert(razorpayRes?.message || 'Unable to initiate Razorpay payment. Please try again.');
         return;
@@ -213,9 +309,9 @@ export default function CheckoutPage() {
           }
         },
         prefill: {
-          name: user?.name || selectedLocation?.name || newAddr.name || 'Pet Parent',
+          name: user?.name || selectedLocation?.name || 'Pet Parent',
           email: user?.email || '',
-          contact: selectedLocation?.phone || newAddr.phone || user?.phone || ''
+          contact: user?.phone || selectedLocation?.phone || ''
         },
         theme: {
           color: '#F59E0B'
@@ -265,181 +361,104 @@ export default function CheckoutPage() {
 
       {/* Address Error Alert */}
       {addressError && (
-        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center gap-3 text-rose-700 text-xs font-bold animate-shake">
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center gap-3 text-rose-700 text-xs font-bold">
           <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
           <span>{addressError}</span>
         </div>
       )}
 
+      {pinNotice && !addressError && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center gap-2 text-emerald-700 text-xs font-bold">
+          <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+          <span>{pinNotice}</span>
+        </div>
+      )}
+
       <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         
-        {/* Left Column: Delivery Address, Speed & Payment Selection */}
+        {/* Left Column: Delivery Address & Payment Selection */}
         <div className="lg:col-span-7 space-y-6">
           
-          {/* 1. Delivery Address Selection & Form */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
+          {/* 1. Delivery Address Card (Synced with User App) */}
+          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-3.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="font-heading font-extrabold text-sm text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center font-black">1</span>
+                <MapPin className="w-4 h-4 text-amber-500" />
                 Delivery Address
               </h3>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleLocateMe}
+                  disabled={locatingMe}
+                  className="text-xs font-extrabold text-slate-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-3 py-1.5 rounded-xl flex items-center gap-1.5 disabled:opacity-60 transition-colors"
+                >
+                  {locatingMe ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Navigation className="w-3.5 h-3.5" />
+                  )}
+                  <span>Locate Me</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsLocationModalOpen(true)}
-                  className="text-xs font-extrabold text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl flex items-center gap-1"
+                  className="text-xs font-extrabold text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition-colors"
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  <span>Pin / Locate Me</span>
+                  <span>Pin</span>
                 </button>
-                {savedAddresses.length > 0 && !showAddressForm && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAddressForm(true)}
-                    className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add New</span>
-                  </button>
-                )}
               </div>
             </div>
 
-            {/* Existing Saved Addresses */}
-            {savedAddresses.length > 0 && !showAddressForm && (
-              <div className="grid grid-cols-1 gap-2.5">
-                {savedAddresses.map((addr) => {
-                  const isSelected = selectedLocation?.id === addr.id;
-                  return (
-                    <div
-                      key={addr.id}
-                      onClick={() => switchLocation(addr)}
-                      className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between ${
-                        isSelected
-                          ? 'border-amber-500 bg-amber-50/50 shadow-xs'
-                          : 'border-slate-200 hover:border-amber-200 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                          isSelected ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600'
-                        }`}>
-                          <MapPin className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-slate-800">{addr.type || 'Home'}</span>
-                            <span className="text-[10px] text-slate-500 font-semibold">• {addr.name || user?.name || 'Customer'}</span>
-                          </div>
-                          <p className="text-xs text-slate-600 mt-0.5">{addr.addressLine1}</p>
-                          <p className="text-[11px] text-slate-400">{addr.shortDisplay || `${addr.area}, ${addr.city}`}</p>
-                          <p className="text-[10px] text-slate-400 mt-0.5">📞 {addr.phone || user?.phone || 'No phone'}</p>
-                        </div>
-                      </div>
-                      {isSelected && (
-                        <div className="w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <p className="text-xs font-bold text-slate-600">
+              {[selectedLocation?.area, selectedLocation?.city].filter(Boolean).join(', ') || 'Select Location'}
+              {selectedLocation?.pincode ? ` (${selectedLocation.pincode})` : ''}
+            </p>
 
-            {/* Inline Address Entry Form (when no addresses exist or adding new) */}
-            {(savedAddresses.length === 0 || showAddressForm) && (
-              <div className="space-y-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
-                <div className="text-xs font-bold text-slate-800 flex items-center justify-between">
-                  <span>Enter Delivery Details</span>
-                  {savedAddresses.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAddressForm(false)}
-                      className="text-slate-500 text-[11px] hover:text-slate-800"
-                    >
-                      Use Saved Address
-                    </button>
-                  )}
-                </div>
+            <textarea
+              rows={2}
+              value={addressLine}
+              onChange={(e) => setAddressLine(e.target.value)}
+              placeholder="Flat, House No, Street name"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 outline-none focus:border-amber-500 focus:bg-white transition-colors resize-none"
+            />
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
-                    type="text"
-                    placeholder="Recipient Name *"
-                    value={newAddr.name}
-                    onChange={(e) => setNewAddr({ ...newAddr, name: e.target.value })}
-                    className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-amber-500 font-medium"
-                    required
-                  />
-                  <input
-                    type="tel"
-                    placeholder="10-Digit Mobile Number *"
-                    value={newAddr.phone}
-                    onChange={(e) => setNewAddr({ ...newAddr, phone: e.target.value })}
-                    className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-amber-500 font-medium"
-                    required
-                  />
-                </div>
-
+            <div className="flex items-center gap-2">
+              <div className="flex-1 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-amber-500 focus-within:bg-white transition-colors">
+                <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <input
                   type="text"
-                  placeholder="Flat / House No / Building / Street Address *"
-                  value={newAddr.addressLine1}
-                  onChange={(e) => setNewAddr({ ...newAddr, addressLine1: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-amber-500 font-medium"
-                  required
+                  value={checkoutMapsLink}
+                  onChange={(e) => setCheckoutMapsLink(e.target.value)}
+                  placeholder="Paste Google Maps link or tap Locate Me"
+                  className="w-full bg-transparent text-xs font-medium text-slate-900 outline-none"
                 />
-
-                <div className="grid grid-cols-3 gap-2.5">
-                  <input
-                    type="text"
-                    placeholder="Area / Locality"
-                    value={newAddr.area}
-                    onChange={(e) => setNewAddr({ ...newAddr, area: e.target.value })}
-                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-amber-500 font-medium"
-                  />
-                  <input
-                    type="text"
-                    placeholder="City"
-                    value={newAddr.city}
-                    onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })}
-                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-amber-500 font-medium"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Pincode *"
-                    value={newAddr.pincode}
-                    onChange={(e) => setNewAddr({ ...newAddr, pincode: e.target.value })}
-                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-amber-500 font-medium"
-                  />
-                </div>
-
-                <div className="flex gap-2 pt-1">
-                  {['Home', 'Work', 'Other'].map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setNewAddr({ ...newAddr, type: t })}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                        newAddr.type === t
-                          ? 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-white text-slate-700 border-slate-200'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
               </div>
-            )}
+              <button
+                type="button"
+                onClick={handlePinCheckoutLink}
+                disabled={pinningLink}
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-extrabold rounded-xl shrink-0 transition-colors flex items-center gap-1.5"
+              >
+                {pinningLink ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                <span>Pin Link</span>
+              </button>
+            </div>
+
+            <p className="text-[11px] text-slate-400">
+              Delivering to: {selectedLocation?.area || 'Current Location'}
+              {selectedLocation?.lat != null && selectedLocation?.lng != null
+                ? ` (${Number(selectedLocation.lat).toFixed(4)}, ${Number(selectedLocation.lng).toFixed(4)})`
+                : ''}
+            </p>
           </div>
 
-          {/* 2. Streamlined Payment Method: Online or COD */}
+          {/* 2. Payment Method: Wallet + Online (Razorpay pre-selected) */}
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
             <h3 className="font-heading font-extrabold text-sm text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center font-black">2</span>
-              Select Payment Method
+              <CreditCard className="w-4 h-4 text-amber-500" />
+              Payment Method
             </h3>
 
             <div className="space-y-3">
@@ -457,81 +476,35 @@ export default function CheckoutPage() {
                         Use Paws Near Wallet (Available: ₹{Number(walletBalance || 0).toLocaleString('en-IN')})
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        {useWallet ? `Deducting ₹${walletUsedAmount} from Wallet • Remaining ₹${remainingPayable}` : 'Check to apply your wallet balance'}
+                        {useWallet ? `Deducting ₹${walletUsedAmount} from Wallet • Remaining ₹${remainingPayable}` : 'Tick to deduct from your wallet balance'}
                       </p>
                     </div>
                   </div>
                 </label>
               )}
 
-              {/* 1. Online Payment via Razorpay */}
-              <div
-                onClick={() => setPaymentMethod('online')}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-start justify-between ${
-                  paymentMethod === 'online'
-                    ? 'border-amber-500 bg-amber-50/50 shadow-xs'
-                    : 'border-slate-200 hover:border-amber-200 bg-white'
-                }`}
-              >
+              {/* Online Payment via Razorpay (Always pre-selected) */}
+              <div className="p-4 rounded-2xl border border-amber-500 bg-amber-50/50 shadow-xs flex items-start justify-between">
                 <div className="flex items-start gap-3">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    paymentMethod === 'online' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}>
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-500 text-white">
                     <CreditCard className="w-5 h-5" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-slate-900">Online Payment (Razorpay)</span>
+                      <span className="text-xs font-bold text-slate-900">UPI, Cards & NetBanking (Razorpay)</span>
                       <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                        Fastest • UPI / Cards / NetBanking
+                        Instant • Secure
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
-                      Pay securely via Google Pay, PhonePe, Paytm, Debit/Credit Cards & NetBanking
+                      Instant 100% secure online payment via Google Pay, PhonePe, Paytm, Cards & NetBanking
                     </p>
                   </div>
                 </div>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                  paymentMethod === 'online' ? 'bg-amber-500 text-white' : 'border border-slate-300'
-                }`}>
-                  {paymentMethod === 'online' && <Check className="w-3.5 h-3.5" />}
+                <div className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 bg-amber-500 text-white">
+                  <Check className="w-3.5 h-3.5" />
                 </div>
               </div>
-
-              {/* 2. Cash on Delivery (COD) */}
-              <div
-                onClick={() => setPaymentMethod('cod')}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-start justify-between ${
-                  paymentMethod === 'cod'
-                    ? 'border-amber-500 bg-amber-50/50 shadow-xs'
-                    : 'border-slate-200 hover:border-amber-200 bg-white'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    paymentMethod === 'cod' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}>
-                    <Banknote className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-900">Cash on Delivery (COD)</span>
-                      <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
-                        Available
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Pay with cash or UPI QR directly to the delivery partner at your doorstep
-                    </p>
-                  </div>
-                </div>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                  paymentMethod === 'cod' ? 'bg-amber-500 text-white' : 'border border-slate-300'
-                }`}>
-                  {paymentMethod === 'cod' && <Check className="w-3.5 h-3.5" />}
-                </div>
-              </div>
-
             </div>
           </div>
         </div>
@@ -675,9 +648,7 @@ export default function CheckoutPage() {
                   ? 'Connecting to Payment...' 
                   : remainingPayable <= 0 && walletUsedAmount > 0
                     ? `Pay ₹${walletUsedAmount} via Wallet`
-                  : paymentMethod === 'cod' 
-                    ? `Place COD Order (₹${remainingPayable})` 
-                    : `Pay with Razorpay (₹${remainingPayable})`
+                    : `Pay Online (₹${remainingPayable})`
                 }
               </span>
             </button>
