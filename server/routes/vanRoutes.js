@@ -1141,8 +1141,14 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       status: 'confirmed',
       shippingAddress: {
         street: address || req.user.address || 'Doorstep Location',
-        city: req.user.city || '',
-        pincode: req.user.pincode || '',
+        city: req.user.city || req.body.city || vendor.location?.city || 'Hyderabad',
+        pincode: String(
+          req.body.pincode ||
+          req.user.pincode ||
+          (/\b(\d{6})\b/.exec(String(address || ''))?.[1]) ||
+          vendor.location?.pincode ||
+          '500001'
+        ).trim(),
         lat: Number(lat) || req.user.lat || null,
         lng: Number(lng) || req.user.lng || null
       },

@@ -35,7 +35,7 @@ const orderSchema = new mongoose.Schema({
     label: { type: String, default: 'Home' },
     street: { type: String, required: true },
     city: { type: String, default: 'Hyderabad' },
-    pincode: { type: String, required: true },
+    pincode: { type: String, default: '' },
     lat: { type: Number, default: 17.4319 },
     lng: { type: Number, default: 78.4073 },
     instructions: { type: String, default: '' }
