@@ -386,17 +386,6 @@ export function AuthProvider({ children }) {
             if (Date.now() - lastLocalPinUpdateRef.current < 20000) return;
             const rp = remoteUser?.pinnedLocation;
             if (isValidSavedLocation(rp)) {
-              const localNow = selectedLocationRef.current;
-              const gapFromLocal =
-                localNow?.lat != null && localNow?.lng != null && rp.lat != null && rp.lng != null
-                  ? getDistanceMeters(localNow.lat, localNow.lng, rp.lat, rp.lng)
-                  : null;
-              if (localNow && isValidSavedLocation(localNow) && gapFromLocal !== null) {
-                if (gapFromLocal >= AUTO_REPIN_DISTANCE_METERS) {
-                  syncLocationToServer(localNow);
-                }
-                return;
-              }
               const awsLoc = {
                 label: 'Saved Location',
                 area: rp.area || '',
@@ -406,9 +395,18 @@ export function AuthProvider({ children }) {
                 lat: Number(rp.lat),
                 lng: Number(rp.lng),
               };
-              setSelectedLocation(awsLoc);
-              setHasPinnedLocation(true);
-              await AsyncStorage.setItem('paw_saved_location', JSON.stringify(awsLoc)).catch(() => {});
+              const localNow = selectedLocationRef.current;
+              const gapFromLocal =
+                localNow?.lat != null && localNow?.lng != null && rp.lat != null && rp.lng != null
+                  ? getDistanceMeters(localNow.lat, localNow.lng, rp.lat, rp.lng)
+                  : null;
+              // Always adopt server pinnedLocation when it differs (e.g. updated from website)
+              if (!localNow || !isValidSavedLocation(localNow) || gapFromLocal === null || gapFromLocal >= 25) {
+                selectedLocationRef.current = awsLoc;
+                setSelectedLocation(awsLoc);
+                setHasPinnedLocation(true);
+                await AsyncStorage.setItem('paw_saved_location', JSON.stringify(awsLoc)).catch(() => {});
+              }
             } else if (localPinned) {
               syncLocationToServer(localPinned);
             }
