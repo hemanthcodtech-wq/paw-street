@@ -65,6 +65,48 @@ export default function AccountPage() {
   const [submittingRefund, setSubmittingRefund] = useState(false);
   const [copiedRefundId, setCopiedRefundId] = useState(false);
   const [proofPreviewItem, setProofPreviewItem] = useState(null);
+  const [ordersFilter, setOrdersFilter] = useState('orders'); // 'orders' | 'appointments'
+
+  const isPetVanOrderWeb = (ord) => {
+    if (!ord) return false;
+    const idStr = String(ord.orderId || ord.id || '');
+    const typeStr = String(ord.orderType || '').toLowerCase();
+    const catStr = String(ord.appointment?.serviceCategory || '').toLowerCase();
+    return (
+      /^VAN-/i.test(idStr) ||
+      typeStr === 'pet_van' ||
+      /pet van/i.test(catStr) ||
+      (Array.isArray(ord.items) &&
+        ord.items.some((it) => /mobile pet van|pet van/i.test(String(it?.title || it?.name || ''))))
+    );
+  };
+
+  const isVetClinicAppointmentWeb = (ord) => {
+    if (!ord || isPetVanOrderWeb(ord)) return false;
+    const typeStr = String(ord.orderType || '').toLowerCase();
+    const apptMode = String(ord.appointment?.mode || '').toLowerCase();
+    const apptCat = String(ord.appointment?.serviceCategory || '').toLowerCase();
+    const firstSvcMode = String(ord.items?.[0]?.serviceMode || '').toLowerCase();
+    if (
+      typeStr === 'vet_consultation' ||
+      typeStr === 'clinic_visit' ||
+      apptMode === 'vet_consultation' ||
+      apptMode === 'clinic_visit'
+    ) {
+      return true;
+    }
+    if (/vet|clinic|doctor|vaccin|consult/i.test(apptCat) && apptMode !== 'home_service' && !firstSvcMode.includes('at-home')) {
+      return true;
+    }
+    if (
+      firstSvcMode.includes('clinic') ||
+      (Array.isArray(ord.items) &&
+        ord.items.some((it) => /vet|clinic|doctor|vaccin|consult/i.test(String(it?.title || it?.name || ''))))
+    ) {
+      return true;
+    }
+    return false;
+  };
 
   const handleCopyRefundOrderId = async (code) => {
     const clean = String(code || '').replace(/^#/, '').trim();
@@ -581,44 +623,108 @@ export default function AccountPage() {
           )}
 
           {/* TAB 2: ORDER HISTORY */}
-          {activeTab === 'orders' && (
+          {activeTab === 'orders' && (() => {
+            const regularOrders = orders.filter((ord) => !isVetClinicAppointmentWeb(ord));
+            const appointmentOrders = orders.filter((ord) => isVetClinicAppointmentWeb(ord));
+            const filteredOrders = ordersFilter === 'appointments' ? appointmentOrders : regularOrders;
+            const statusPalette = {
+              placed: 'bg-sky-100 text-sky-800',
+              confirmed: 'bg-amber-100 text-amber-800',
+              store_preparing: 'bg-amber-100 text-amber-800',
+              assigned_rider: 'bg-indigo-100 text-indigo-800',
+              accepted: 'bg-indigo-100 text-indigo-800',
+              picked_up: 'bg-amber-100 text-amber-800',
+              out_for_delivery: 'bg-amber-100 text-amber-800 animate-pulse',
+              arrived: 'bg-emerald-100 text-emerald-800',
+              delivered: 'bg-emerald-100 text-emerald-800',
+              completed: 'bg-emerald-100 text-emerald-800',
+              cancelled: 'bg-rose-100 text-rose-800',
+            };
+            return (
             <div className="space-y-4">
-              <h2 className="font-heading font-black text-slate-900 text-xl">Past Orders & Live Tracking</h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-heading font-black text-slate-900 text-xl">My Orders</h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('refunds')}
+                  className="px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-black transition-colors shrink-0"
+                >
+                  Refund Orders
+                </button>
+              </div>
 
-              {orders.length === 0 ? (
+              {/* Filter Pills matching User App (Orders | Appointments) */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOrdersFilter('orders')}
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl text-xs font-black border transition-all ${
+                    ordersFilter === 'orders'
+                      ? 'bg-[#FFF8E7] border-[#FFB703] text-[#B45309] shadow-2xs'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  <span>Orders ({regularOrders.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrdersFilter('appointments')}
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl text-xs font-black border transition-all ${
+                    ordersFilter === 'appointments'
+                      ? 'bg-[#FFF8E7] border-[#FFB703] text-[#B45309] shadow-2xs'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Appointments ({appointmentOrders.length})</span>
+                </button>
+              </div>
+
+              {filteredOrders.length === 0 ? (
                 <div className="bg-white rounded-3xl p-10 text-center border border-slate-200 space-y-3">
                   <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center mx-auto">
-                    <Package className="w-8 h-8" />
+                    {ordersFilter === 'appointments' ? <Calendar className="w-8 h-8" /> : <Package className="w-8 h-8" />}
                   </div>
                   <div>
-                    <h3 className="font-heading font-bold text-slate-800 text-base">No Orders Yet</h3>
+                    <h3 className="font-heading font-bold text-slate-800 text-base">
+                      {ordersFilter === 'appointments' ? 'No Appointments Yet' : 'No Orders Yet'}
+                    </h3>
                     <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-                      You haven't placed any orders yet. Explore our fresh food, grooming supplies, and instant 20-min delivery!
+                      {ordersFilter === 'appointments'
+                        ? 'Your booked veterinary clinic visits and doctor appointments will appear here.'
+                        : 'Once you place a product or Pet Van service order, it will appear here with a unique Order ID for live tracking.'}
                     </p>
                   </div>
                   <Link
-                    to="/products"
+                    to={ordersFilter === 'appointments' ? '/services' : '/products'}
                     className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs inline-flex items-center gap-2 transition-transform active:scale-95"
                   >
-                    <span>Start Shopping</span>
+                    <span>{ordersFilter === 'appointments' ? 'Explore Services' : 'Start Shopping'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {orders.map((order) => (
+                  {filteredOrders.map((order) => {
+                    const stKey = String(order.status || '').toLowerCase();
+                    const isCancelled = stKey === 'cancelled';
+                    const isDelivered = stKey === 'delivered' || stKey === 'completed';
+                    const isVetAppt = isVetClinicAppointmentWeb(order);
+                    const isVan = isPetVanOrderWeb(order);
+                    const showTrackBtn = !isDelivered && !isCancelled && !isVetAppt;
+                    const otp = order.deliveryOtp || user?.deliveryOtp || '';
+                    return (
                     <div
                       key={order.id}
-                      className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-4"
+                      className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-3.5"
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-heading font-bold text-slate-900 text-sm">#{order.id}</span>
+                      <div className="flex flex-wrap items-start justify-between pb-3 border-b border-slate-100 gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-heading font-black text-slate-900 text-sm">#{order.id}</span>
                             <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
-                              order.status === 'out_for_delivery'
-                                ? 'bg-amber-100 text-amber-800 animate-pulse'
-                                : 'bg-emerald-100 text-emerald-800'
+                              statusPalette[stKey] || 'bg-slate-100 text-slate-700'
                             }`}>
                               {order.statusLabel || order.status}
                             </span>
@@ -626,7 +732,7 @@ export default function AccountPage() {
                           <p className="text-[11px] text-slate-400 mt-0.5">{order.date} • {order.store?.name || 'Local Store'}</p>
                         </div>
 
-                        <div className="text-right">
+                        <div className="text-right shrink-0">
                           <span className="font-black text-slate-900 text-sm sm:text-base">₹{order.totalAmount}</span>
                           <span className="text-[10px] text-slate-400 block">{order.paymentMode}</span>
                         </div>
@@ -635,30 +741,37 @@ export default function AccountPage() {
                       {/* Order items */}
                       <div className="space-y-2">
                         {order.items?.map((it, idx) => (
-                          <div key={idx} className="flex items-center justify-between text-xs text-slate-700">
-                            <div className="flex items-center gap-2.5">
-                              <img src={it.image} alt="" className="w-10 h-10 rounded-xl object-contain bg-slate-50 p-1" />
-                              <div>
-                                <span className="font-bold text-slate-800">{it.name}</span>
+                          <div key={idx} className="flex items-center justify-between text-xs text-slate-700 gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img src={it.image} alt="" className="w-10 h-10 rounded-xl object-contain bg-slate-50 p-1 shrink-0" />
+                              <div className="min-w-0">
+                                <span className="font-bold text-slate-800 line-clamp-1">{it.name}</span>
                                 <span className="text-[11px] text-slate-400 block">Qty: {it.quantity}</span>
                               </div>
                             </div>
-                            <span className="font-bold">₹{it.price * it.quantity}</span>
+                            <span className="font-bold shrink-0">₹{it.price * it.quantity}</span>
                           </div>
                         ))}
                       </div>
 
-                      {order.hasService && order.appointment && (
+                      {(order.hasService || isVetAppt || isVan) && order.appointment && (
                         <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
-                          <span className="font-bold">Appointment:</span>{' '}
-                          {order.appointment.scheduledSlot || 'Scheduled appointment'}
+                          <span className="font-bold">{isVan ? 'Pet Van Slot:' : 'Appointment:'}</span>{' '}
+                          {order.appointment.scheduledSlot || order.appointment.slotLabel || 'Scheduled appointment'}
                           {order.appointment.mode ? ` • ${order.appointment.mode === 'clinic_visit' ? 'In-Clinic Visit' : 'At-Home Service'}` : ''}
                         </div>
                       )}
 
+                      {!isVetAppt && otp && !isDelivered && !isCancelled && (
+                        <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] font-black text-emerald-800">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Delivery OTP: {otp}</span>
+                        </div>
+                      )}
+
                       {/* Order Actions */}
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                        {!order.items?.some(item => item.type === 'service' || item.isService) && (
+                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+                        {showTrackBtn ? (
                           <Link
                             to={`/track-order/${order.id}`}
                             className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
@@ -666,12 +779,12 @@ export default function AccountPage() {
                             <Zap className="w-3.5 h-3.5 text-amber-400" />
                             <span>Track Live Map</span>
                           </Link>
-                        )}
+                        ) : <span />}
 
                         <div className="flex items-center gap-2">
                           {!order.assignedRider &&
                             !order.assignedDeliveryBoyId &&
-                            !['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered', 'cancelled'].includes(String(order.status || '').toLowerCase()) && (
+                            !['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived', 'delivered', 'completed', 'cancelled'].includes(stKey) && (
                               <button
                                 onClick={async () => {
                                   const isPaid = order.rawPaymentStatus === 'paid' || order.rawPaymentMethod !== 'COD' || order.walletUsed > 0;
@@ -693,11 +806,13 @@ export default function AccountPage() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* TAB 2B: MY WALLET */}
           {activeTab === 'wallet' && (
