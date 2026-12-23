@@ -188,7 +188,7 @@ router.get('/', async (req, res) => {
     try {
       const [rawProducts, activePetSaleVendors] = await Promise.all([
         Product.find(query)
-          .populate('vendor', 'storeName email phone location photos serviceDeliveryModes status isStoreOpen rating')
+          .populate('vendor', 'storeName email phone location photos serviceDeliveryModes status isStoreOpen operatingHours rating')
           .sort({ createdAt: -1 }),
         getActivePetSaleVendorIds()
       ]);
@@ -242,7 +242,7 @@ router.get('/:id', async (req, res) => {
     let product = null;
     try {
       product = await Product.findById(req.params.id)
-        .populate('vendor', 'storeName email phone location photos serviceDeliveryModes status isStoreOpen rating');
+        .populate('vendor', 'storeName email phone location photos serviceDeliveryModes status isStoreOpen operatingHours rating');
     } catch (e) {}
 
     if (!product) {

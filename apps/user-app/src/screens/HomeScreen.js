@@ -14,6 +14,7 @@ import LostPetSOSModal from '../components/LostPetSOSModal';
 import PetRelocationModal from '../components/PetRelocationModal';
 import { checkOtaUpdate } from '../utils/otaCheck';
 import { useRoadDistances, formatDistanceLabel } from '../services/geocoding';
+import { getStoreAvailability } from '../utils/storeHours';
 import {
   getWarmSnapshot,
   hydrateWarmCachesFromStorage,
@@ -860,11 +861,15 @@ export default function HomeScreen({ navigation }) {
           </View>
 
           <View style={styles.trendingGrid}>
-            {trendingNearYouList.map((prod) => (
+            {trendingNearYouList.map((prod) => {
+              const storeAvail = getStoreAvailability(prod);
+              const isStoreClosed = !storeAvail.isOpen;
+              return (
               <TouchableOpacity
                 key={`trending-${prod.id}`}
-                style={styles.trendingCard}
-                activeOpacity={0.85}
+                style={[styles.trendingCard, isStoreClosed && { opacity: 0.72, borderColor: '#FECACA' }]}
+                activeOpacity={isStoreClosed ? 1 : 0.85}
+                disabled={isStoreClosed}
                 onPress={() => navigation.navigate('ProductDetail', { product: prod })}
               >
                 {Number.isFinite(prod._distanceKm) && prod._distanceKm < 200 && (
@@ -875,8 +880,27 @@ export default function HomeScreen({ navigation }) {
                   </View>
                 )}
 
+                {isStoreClosed && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 6,
+                      left: 6,
+                      backgroundColor: '#DC2626',
+                      paddingHorizontal: 5,
+                      paddingVertical: 2,
+                      borderRadius: 5,
+                      zIndex: 5,
+                    }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 7.5, fontWeight: '900' }} numberOfLines={1}>
+                      CLOSED
+                    </Text>
+                  </View>
+                )}
+
                 {prod.image ? (
-                  <Image source={{ uri: prod.image }} style={styles.trendingImg} fadeDuration={0} />
+                  <Image source={{ uri: prod.image }} style={[styles.trendingImg, isStoreClosed && { opacity: 0.55 }]} fadeDuration={0} />
                 ) : (
                   <View style={[styles.trendingImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
                     <Ionicons name="cube-outline" size={24} color="#CBD5E1" />
@@ -890,6 +914,24 @@ export default function HomeScreen({ navigation }) {
                   {prod.name}
                 </Text>
 
+                {isStoreClosed ? (
+                  <View
+                    style={{
+                      marginTop: 6,
+                      backgroundColor: '#FEE2E2',
+                      borderWidth: 1,
+                      borderColor: '#FCA5A5',
+                      borderRadius: 7,
+                      paddingVertical: 4,
+                      paddingHorizontal: 4,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: 8.5, fontWeight: '900', color: '#DC2626' }} numberOfLines={1}>
+                      Available Tomorrow
+                    </Text>
+                  </View>
+                ) : (
                 <View style={styles.trendingFooter}>
                   <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
                     <Text style={styles.trendingPrice} numberOfLines={1}>
@@ -916,8 +958,10 @@ export default function HomeScreen({ navigation }) {
                     }}
                   />
                 </View>
+                )}
               </TouchableOpacity>
-            ))}
+              );
+            })}
             {trendingNearYouList.length % 3 === 2 && <View style={styles.trendingSpacer} />}
           </View>
         </View>
@@ -962,11 +1006,15 @@ export default function HomeScreen({ navigation }) {
 
           {sec.items.length > 0 ? (
             <View style={styles.trendingGrid}>
-              {sec.items.map((prod) => (
+              {sec.items.map((prod) => {
+                const storeAvail = getStoreAvailability(prod);
+                const isStoreClosed = !storeAvail.isOpen;
+                return (
                 <TouchableOpacity
                   key={`cat-${sec.name}-${prod.id}`}
-                  style={styles.trendingCard}
-                  activeOpacity={0.85}
+                  style={[styles.trendingCard, isStoreClosed && { opacity: 0.72, borderColor: '#FECACA' }]}
+                  activeOpacity={isStoreClosed ? 1 : 0.85}
+                  disabled={isStoreClosed}
                   onPress={() => navigation.navigate('ProductDetail', { product: prod })}
                 >
                   {Number.isFinite(prod._distanceKm) && prod._distanceKm < 200 && (
@@ -977,8 +1025,27 @@ export default function HomeScreen({ navigation }) {
                     </View>
                   )}
 
+                  {isStoreClosed && (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        left: 6,
+                        backgroundColor: '#DC2626',
+                        paddingHorizontal: 5,
+                        paddingVertical: 2,
+                        borderRadius: 5,
+                        zIndex: 5,
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 7.5, fontWeight: '900' }} numberOfLines={1}>
+                        CLOSED
+                      </Text>
+                    </View>
+                  )}
+
                   {prod.image ? (
-                    <Image source={{ uri: prod.image }} style={styles.trendingImg} fadeDuration={0} />
+                    <Image source={{ uri: prod.image }} style={[styles.trendingImg, isStoreClosed && { opacity: 0.55 }]} fadeDuration={0} />
                   ) : (
                     <View style={[styles.trendingImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
                       <Ionicons name="cube-outline" size={24} color="#CBD5E1" />
@@ -992,6 +1059,24 @@ export default function HomeScreen({ navigation }) {
                     {prod.name}
                   </Text>
 
+                  {isStoreClosed ? (
+                    <View
+                      style={{
+                        marginTop: 6,
+                        backgroundColor: '#FEE2E2',
+                        borderWidth: 1,
+                        borderColor: '#FCA5A5',
+                        borderRadius: 7,
+                        paddingVertical: 4,
+                        paddingHorizontal: 4,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ fontSize: 8.5, fontWeight: '900', color: '#DC2626' }} numberOfLines={1}>
+                        Available Tomorrow
+                      </Text>
+                    </View>
+                  ) : (
                   <View style={styles.trendingFooter}>
                     <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
                       <Text style={styles.trendingPrice} numberOfLines={1}>
@@ -1018,8 +1103,10 @@ export default function HomeScreen({ navigation }) {
                       }}
                     />
                   </View>
+                  )}
                 </TouchableOpacity>
-              ))}
+                );
+              })}
               {sec.items.length % 3 === 2 && <View style={styles.trendingSpacer} />}
             </View>
           ) : (

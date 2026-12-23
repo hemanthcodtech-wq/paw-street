@@ -6,6 +6,7 @@ import { PET_CATEGORIES } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
+import { getStoreAvailability } from '../utils/storeHours';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
@@ -578,16 +579,37 @@ export default function CatalogScreen({ navigation, route }) {
                     item.mrp && Number(item.mrp) > Number(item.price)
                       ? Math.round(((Number(item.mrp) - Number(item.price)) / Number(item.mrp)) * 100)
                       : 0;
+                  const storeAvail = getStoreAvailability(item);
+                  const isStoreClosed = !storeAvail.isOpen;
                   return (
                   <TouchableOpacity
-                    style={styles.card}
-                    activeOpacity={0.85}
+                    style={[styles.card, isStoreClosed && { opacity: 0.72, borderColor: '#FECACA' }]}
+                    activeOpacity={isStoreClosed ? 1 : 0.85}
+                    disabled={isStoreClosed}
                     onPress={() => navigation.navigate('ProductDetail', { product: item })}
                   >
-                    <View style={styles.cardImgBox}>
-                      {discountPct > 0 && (
+                    <View style={[styles.cardImgBox, isStoreClosed && { backgroundColor: '#FEF2F2' }]}>
+                      {discountPct > 0 && !isStoreClosed && (
                         <View style={styles.cardOfferBadge}>
                           <Text style={styles.cardOfferBadgeText}>{discountPct}% OFF</Text>
+                        </View>
+                      )}
+                      {isStoreClosed && (
+                        <View
+                          style={{
+                            position: 'absolute',
+                            top: 6,
+                            left: 6,
+                            backgroundColor: '#DC2626',
+                            paddingHorizontal: 6,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                            zIndex: 5,
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 8.5, fontWeight: '900' }} numberOfLines={1}>
+                            CLOSED
+                          </Text>
                         </View>
                       )}
                       {Number.isFinite(item._distanceKm) && item._distanceKm < 200 && (
@@ -653,7 +675,26 @@ export default function CatalogScreen({ navigation, route }) {
                         <Text style={styles.cardMrp}>₹{item.mrp}</Text>
                       ) : null}
                     </View>
-                    {(() => {
+                    {isStoreClosed ? (
+                      <View
+                        style={[
+                          styles.fullAddBtn,
+                          {
+                            backgroundColor: '#FEE2E2',
+                            borderWidth: 1,
+                            borderColor: '#FCA5A5',
+                            paddingHorizontal: 4,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[styles.fullAddText, { color: '#DC2626', fontSize: 10 }]}
+                          numberOfLines={1}
+                        >
+                          {storeAvail.openText ? `Tomorrow ${storeAvail.openText}` : 'Available Tomorrow'}
+                        </Text>
+                      </View>
+                    ) : (() => {
                       const hasVars = Array.isArray(item.variants) && item.variants.length > 0;
                       const isCardOos = hasVars
                         ? item.variants.every((v) => v.stock !== undefined && Number(v.stock) <= 0)

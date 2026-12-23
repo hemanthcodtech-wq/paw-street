@@ -87,6 +87,8 @@ export function transformProductsPayload(data) {
         vendorId: String(p.vendor?._id || p.vendor || p.vendorId || ''),
         storeName: p.vendor?.storeName || p.vendorName || p.storeName || '',
         vendorLocation: p.vendor?.location || p.vendorLocation || null,
+        vendorOperatingHours: p.vendor?.operatingHours || p.vendorOperatingHours || '',
+        vendorIsStoreOpen: typeof p.vendor?.isStoreOpen === 'boolean' ? p.vendor.isStoreOpen : true,
         petType: (p.petType || 'all').toLowerCase(),
         category: p.category || 'Food',
         weight: p.weight || p.packSize || '',
