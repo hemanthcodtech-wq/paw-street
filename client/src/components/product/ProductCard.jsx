@@ -35,6 +35,14 @@ export default function ProductCard({ product, layout = 'grid' }) {
   const displayMrp = minVariant ? minVariant.mrp : product.mrp;
   const discount = displayMrp > displayPrice ? Math.round(((displayMrp - displayPrice) / displayMrp) * 100) : 0;
 
+  const isOutOfStock = !isServiceCard && (
+    (Array.isArray(product.variants) && product.variants.length > 0)
+      ? product.variants.every((v) => v.stock !== undefined && v.stock !== null && Number(v.stock) <= 0)
+      : (product.inStock === false ||
+          (product.stock !== undefined && product.stock !== null && Number(product.stock) <= 0) ||
+          (product.stockCount !== undefined && product.stockCount !== null && Number(product.stockCount) <= 0))
+  );
+
   const serviceSalon = isServiceCard ? {
     id: product.vendorId || product.storeId || product.id,
     vendorId: product.vendorId || product.vendor || product.storeId || '',
@@ -244,7 +252,11 @@ export default function ProductCard({ product, layout = 'grid' }) {
               )}
             </div>
 
-            {inCartQty > 0 ? (
+            {isOutOfStock ? (
+              <span className="bg-rose-50 border border-rose-200 text-rose-600 font-black text-[10px] px-2.5 py-1.5 rounded-lg ml-auto uppercase tracking-wide">
+                Out of Stock
+              </span>
+            ) : inCartQty > 0 ? (
               <div className="flex items-center justify-between bg-[#FFB703] text-slate-950 font-black rounded-lg overflow-hidden px-1.5 py-1 text-xs shadow-xs">
                 <button
                   onClick={() => updateQuantity(product.id, defaultSize, -1)}
@@ -365,6 +377,15 @@ export default function ProductCard({ product, layout = 'grid' }) {
 
         {/* Quick Add CTA Bar with Full Pill Rounded Stepper matching screenshot */}
         <div className="mt-3 flex items-center gap-2">
+          {isOutOfStock ? (
+            <button
+              disabled
+              className="w-full py-1.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-full text-xs font-black uppercase tracking-wide cursor-not-allowed text-center"
+            >
+              Out of Stock
+            </button>
+          ) : (
+          <>
           {inCartQty > 0 ? (
             <div className="flex-1 flex items-center justify-between bg-[#E5A015] hover:bg-[#D49010] text-slate-950 font-black rounded-full overflow-hidden shadow-xs px-2 py-1.5 text-xs sm:text-sm transition-colors">
               <button
@@ -404,6 +425,8 @@ export default function ProductCard({ product, layout = 'grid' }) {
           >
             Buy Now
           </button>
+          </>
+          )}
         </div>
       </div>
     </div>

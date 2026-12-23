@@ -108,16 +108,16 @@ const deductStockForOrder = async (order) => {
         if (matchIdx >= 0) {
           const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number'
             ? productDoc.variants[matchIdx].stock
-            : (typeof productDoc.stock === 'number' ? productDoc.stock : 10);
+            : (typeof productDoc.stock === 'number' ? productDoc.stock : 0);
           productDoc.variants[matchIdx].stock = Math.max(0, curVarStock - qty);
           productDoc.markModified('variants');
           productDoc.stock = productDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
         } else {
-          const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 10;
+          const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
           productDoc.stock = Math.max(0, currentStock - qty);
         }
       } else {
-        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 10;
+        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
         productDoc.stock = Math.max(0, currentStock - qty);
       }
       await productDoc.save();
@@ -267,7 +267,7 @@ router.post('/', protect, async (req, res) => {
     if (productIdsToCheck.length > 0) {
       const prodDocs = await Product.find({ _id: { $in: productIdsToCheck } })
         .populate('vendor', 'storeName status')
-        .select('title vendor status')
+        .select('title vendor status type stock variants isPaused')
         .lean();
       const prodMap = new Map(prodDocs.map(p => [String(p._id), p]));
       for (const it of normalizedItems) {
@@ -284,6 +284,40 @@ router.post('/', protect, async (req, res) => {
             success: false,
             message: `Store "${pDoc.vendor.storeName || 'Selected store'}" is currently deactivated. Please remove "${pDoc.title}" from your cart.`
           });
+        }
+        // Real-time stock check for retail products before placing order
+        if (pDoc.type !== 'service') {
+          const reqQty = Math.max(1, Number(it.quantity) || 1);
+          const variantLabel = String(
+            it.serviceMode || it.weight || it.selectedSize || (/\(([^)]+)\)$/.exec(it.title || '')?.[1]) || ''
+          ).trim().toLowerCase();
+          let availableStock = typeof pDoc.stock === 'number' ? pDoc.stock : 0;
+          if (Array.isArray(pDoc.variants) && pDoc.variants.length > 0) {
+            if (variantLabel) {
+              const matchVar = pDoc.variants.find(
+                (v) => String(v.label || '').trim().toLowerCase() === variantLabel
+              );
+              if (matchVar && matchVar.stock !== undefined && matchVar.stock !== null) {
+                availableStock = Number(matchVar.stock);
+              } else {
+                availableStock = pDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
+              }
+            } else {
+              availableStock = pDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
+            }
+          }
+          if (availableStock <= 0) {
+            return res.status(409).json({
+              success: false,
+              message: `"${pDoc.title}" is currently Out of Stock. Please remove it from your cart.`
+            });
+          }
+          if (reqQty > availableStock) {
+            return res.status(409).json({
+              success: false,
+              message: `Only ${availableStock} unit${availableStock === 1 ? '' : 's'} left in stock for "${pDoc.title}". Please adjust quantity.`
+            });
+          }
         }
       }
     }
@@ -519,6 +553,8 @@ router.post('/', protect, async (req, res) => {
       riderTipAmount: Number(order.pricing?.tip || 0),
       riderPayoutRate: 0.6
     };
+    await deductStockForOrder(order).catch((err) => console.error('Stock deduction on order create failed:', err));
+    order.stockDeducted = true;
     await order.save();
 
     if (requestedWalletUsed > 0 && req.user?._id) {

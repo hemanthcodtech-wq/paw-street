@@ -931,6 +931,14 @@ export default function HomeScreen({ navigation }) {
                       Available Tomorrow
                     </Text>
                   </View>
+                ) : ((Array.isArray(prod.variants) && prod.variants.length > 0)
+                    ? prod.variants.every((v) => v.stock !== undefined && Number(v.stock) <= 0)
+                    : (prod.stock !== undefined && Number(prod.stock) <= 0)) ? (
+                  <View style={{ marginTop: 6, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 4, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 8.5, fontWeight: '900', color: '#DC2626' }} numberOfLines={1}>
+                      Out of Stock
+                    </Text>
+                  </View>
                 ) : (
                 <View style={styles.trendingFooter}>
                   <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
@@ -1074,6 +1082,14 @@ export default function HomeScreen({ navigation }) {
                     >
                       <Text style={{ fontSize: 8.5, fontWeight: '900', color: '#DC2626' }} numberOfLines={1}>
                         Available Tomorrow
+                      </Text>
+                    </View>
+                  ) : ((Array.isArray(prod.variants) && prod.variants.length > 0)
+                      ? prod.variants.every((v) => v.stock !== undefined && Number(v.stock) <= 0)
+                      : (prod.stock !== undefined && Number(prod.stock) <= 0)) ? (
+                    <View style={{ marginTop: 6, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 4, alignItems: 'center' }}>
+                      <Text style={{ fontSize: 8.5, fontWeight: '900', color: '#DC2626' }} numberOfLines={1}>
+                        Out of Stock
                       </Text>
                     </View>
                   ) : (

@@ -627,16 +627,26 @@ export default function ProductDetailPage() {
           ) : (
             <>
               <button
+                disabled={isSelectedSizeOutOfStock}
                 onClick={handleAddToCart}
-                className="px-4 py-2.5 bg-amber-50 text-amber-900 border border-amber-300 font-bold text-xs rounded-xl"
+                className={`px-4 py-2.5 border font-bold text-xs rounded-xl ${
+                  isSelectedSizeOutOfStock
+                    ? 'bg-rose-50 text-rose-600 border-rose-200 cursor-not-allowed'
+                    : 'bg-amber-50 text-amber-900 border-amber-300'
+                }`}
               >
-                Add
+                {isSelectedSizeOutOfStock ? 'Out of Stock' : 'Add'}
               </button>
               <button
+                disabled={isSelectedSizeOutOfStock}
                 onClick={handleBuyNow}
-                className="px-5 py-2.5 bg-amber-500 text-white font-bold text-xs rounded-xl shadow-md"
+                className={`px-5 py-2.5 font-bold text-xs rounded-xl shadow-md ${
+                  isSelectedSizeOutOfStock
+                    ? 'bg-slate-200 text-slate-500 cursor-not-allowed shadow-none'
+                    : 'bg-amber-500 text-white'
+                }`}
               >
-                Buy Now
+                {isSelectedSizeOutOfStock ? 'Unavailable' : 'Buy Now'}
               </button>
             </>
           )}

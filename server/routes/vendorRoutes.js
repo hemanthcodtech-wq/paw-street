@@ -62,8 +62,28 @@ const deductStockForOrder = async (order, vendorId) => {
     }
 
     if (productDoc && productDoc.type !== 'service') {
-      const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 10;
-      productDoc.stock = Math.max(0, currentStock - qty);
+      const variantLabel = String(
+        item.serviceMode || item.weight || item.selectedSize || (/\(([^)]+)\)$/.exec(item.title || '')?.[1]) || ''
+      ).trim().toLowerCase();
+      if (Array.isArray(productDoc.variants) && productDoc.variants.length > 0 && variantLabel) {
+        const matchIdx = productDoc.variants.findIndex(
+          (v) => String(v.label || '').trim().toLowerCase() === variantLabel
+        );
+        if (matchIdx >= 0) {
+          const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number'
+            ? productDoc.variants[matchIdx].stock
+            : (typeof productDoc.stock === 'number' ? productDoc.stock : 0);
+          productDoc.variants[matchIdx].stock = Math.max(0, curVarStock - qty);
+          productDoc.markModified('variants');
+          productDoc.stock = productDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
+        } else {
+          const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
+          productDoc.stock = Math.max(0, currentStock - qty);
+        }
+      } else {
+        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
+        productDoc.stock = Math.max(0, currentStock - qty);
+      }
       await productDoc.save();
     }
   }
@@ -107,8 +127,26 @@ const restoreStockForOrder = async (order, vendorId) => {
     }
 
     if (productDoc && productDoc.type !== 'service') {
-      const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
-      productDoc.stock = currentStock + qty;
+      const variantLabel = String(
+        item.serviceMode || item.weight || item.selectedSize || (/\(([^)]+)\)$/.exec(item.title || '')?.[1]) || ''
+      ).trim().toLowerCase();
+      if (Array.isArray(productDoc.variants) && productDoc.variants.length > 0 && variantLabel) {
+        const matchIdx = productDoc.variants.findIndex(
+          (v) => String(v.label || '').trim().toLowerCase() === variantLabel
+        );
+        if (matchIdx >= 0) {
+          const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number' ? productDoc.variants[matchIdx].stock : 0;
+          productDoc.variants[matchIdx].stock = curVarStock + qty;
+          productDoc.markModified('variants');
+          productDoc.stock = productDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
+        } else {
+          const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
+          productDoc.stock = currentStock + qty;
+        }
+      } else {
+        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
+        productDoc.stock = currentStock + qty;
+      }
       await productDoc.save();
     }
   }
@@ -134,7 +172,7 @@ const getAuthenticatedVendor = async (req) => {
   if (userOr.length > 0) {
     try {
       vendor = await Vendor.findOne({ $or: userOr });
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (!vendor && req.user.role === 'admin') {
@@ -143,7 +181,7 @@ const getAuthenticatedVendor = async (req) => {
 
   if (vendor && !vendor.user && req.user._id && /^[a-f\d]{24}$/i.test(req.user._id)) {
     vendor.user = req.user._id;
-    await vendor.save().catch(() => {});
+    await vendor.save().catch(() => { });
   }
 
   return vendor;
@@ -313,7 +351,7 @@ router.post('/onboarding', async (req, res) => {
             finalLng = Number(parseFloat(geoData[0].lon).toFixed(6));
             break;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -421,8 +459,8 @@ router.get('/nearby', async (req, res) => {
         etaText: `${eta}-${eta + 5} mins`
       };
     })
-    .filter(v => v.distanceKm <= maxKm)
-    .sort((a, b) => a.distanceKm - b.distanceKm);
+      .filter(v => v.distanceKm <= maxKm)
+      .sort((a, b) => a.distanceKm - b.distanceKm);
 
     res.json({
       success: true,
@@ -584,7 +622,7 @@ router.get('/profile', protect, authorizeRoles('vendor', 'admin'), async (req, r
       const cleanTypes = normalizeBusinessTypesList(vendor.businessTypes);
       if (JSON.stringify(cleanTypes) !== JSON.stringify(vendor.businessTypes)) {
         vendor.businessTypes = cleanTypes;
-        await vendor.save().catch(() => {});
+        await vendor.save().catch(() => { });
       }
     }
     res.json({ success: true, vendor });
@@ -621,7 +659,7 @@ router.put('/profile', protect, authorizeRoles('vendor', 'admin'), async (req, r
     if (allowedUpdates.operatingHours !== undefined && req.user?._id) {
       await User.findByIdAndUpdate(req.user._id, {
         $set: { operatingHours: allowedUpdates.operatingHours }
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     res.json({
@@ -708,13 +746,13 @@ const normalizeBoardingConfig = (rawCfg, existingCfg = null) => {
   if (!rawCfg || typeof rawCfg !== 'object') return undefined;
   const legacySlots = Array.isArray(rawCfg.slots)
     ? rawCfg.slots.map((s, idx) => ({
-        id: s.id || `bslot-${Date.now()}-${idx}`,
-        name: String(s.name || `Slot #${idx + 1}`).trim(),
-        roomType: s.roomType === 'AC' ? 'AC' : 'Non-AC',
-        isOccupied: Boolean(s.isOccupied),
-        activeOrderId: s.activeOrderId || '',
-        occupiedByPet: s.occupiedByPet || ''
-      }))
+      id: s.id || `bslot-${Date.now()}-${idx}`,
+      name: String(s.name || `Slot #${idx + 1}`).trim(),
+      roomType: s.roomType === 'AC' ? 'AC' : 'Non-AC',
+      isOccupied: Boolean(s.isOccupied),
+      activeOrderId: s.activeOrderId || '',
+      occupiedByPet: s.occupiedByPet || ''
+    }))
     : [];
 
   const nonAcCap = rawCfg.capacity?.nonAc !== undefined
@@ -880,13 +918,13 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
 
     const cleanedVariants = Array.isArray(req.body.variants)
       ? req.body.variants
-          .filter((v) => v && v.label && Number(v.price) > 0)
-          .map((v) => ({
-            label: String(v.label).trim(),
-            price: Number(v.price),
-            mrp: Number(v.mrp) || Number(v.price),
-            stock: isService ? 99 : (v.stock !== undefined && v.stock !== '' ? Math.max(0, Number(v.stock) || 0) : 0)
-          }))
+        .filter((v) => v && v.label && Number(v.price) > 0)
+        .map((v) => ({
+          label: String(v.label).trim(),
+          price: Number(v.price),
+          mrp: Number(v.mrp) || Number(v.price),
+          stock: isService ? 99 : (v.stock !== undefined && v.stock !== '' ? Math.max(0, Number(v.stock) || 0) : 0)
+        }))
       : [];
     const rawStockInput = stockCount !== undefined && stockCount !== '' ? stockCount : req.body.stock;
     const resolvedStock = isService
@@ -925,28 +963,28 @@ router.post('/products', protect, authorizeRoles('vendor', 'admin'), async (req,
       durationMinutes: Number(durationMinutes) || 45,
       consultationContact: req.body.consultationContact && typeof req.body.consultationContact === 'object'
         ? {
-            name: String(req.body.consultationContact.name || '').trim(),
-            phone: String(req.body.consultationContact.phone || '').trim(),
-            email: String(req.body.consultationContact.email || '').trim()
-          }
+          name: String(req.body.consultationContact.name || '').trim(),
+          phone: String(req.body.consultationContact.phone || '').trim(),
+          email: String(req.body.consultationContact.email || '').trim()
+        }
         : undefined,
       availableSlots: Array.isArray(req.body.availableSlots)
         ? req.body.availableSlots.map((s, idx) => ({
-            id: s.id || `slot-${Date.now()}-${idx}`,
-            fromTime: String(s.fromTime || '').trim(),
-            toTime: String(s.toTime || '').trim(),
-            label: s.label || `${s.fromTime || ''} - ${s.toTime || ''}`.trim()
-          })).filter((s) => s.fromTime || s.label)
+          id: s.id || `slot-${Date.now()}-${idx}`,
+          fromTime: String(s.fromTime || '').trim(),
+          toTime: String(s.toTime || '').trim(),
+          label: s.label || `${s.fromTime || ''} - ${s.toTime || ''}`.trim()
+        })).filter((s) => s.fromTime || s.label)
         : [],
       boardingConfig: normalizeBoardingConfig(req.body.boardingConfig),
       serviceLocation: req.body.serviceLocation && typeof req.body.serviceLocation === 'object'
         ? {
-            address: String(req.body.serviceLocation.address || '').trim(),
-            city: String(req.body.serviceLocation.city || '').trim(),
-            lat: req.body.serviceLocation.lat !== undefined && req.body.serviceLocation.lat !== '' ? Number(req.body.serviceLocation.lat) : null,
-            lng: req.body.serviceLocation.lng !== undefined && req.body.serviceLocation.lng !== '' ? Number(req.body.serviceLocation.lng) : null,
-            mapLink: String(req.body.serviceLocation.mapLink || '').trim()
-          }
+          address: String(req.body.serviceLocation.address || '').trim(),
+          city: String(req.body.serviceLocation.city || '').trim(),
+          lat: req.body.serviceLocation.lat !== undefined && req.body.serviceLocation.lat !== '' ? Number(req.body.serviceLocation.lat) : null,
+          lng: req.body.serviceLocation.lng !== undefined && req.body.serviceLocation.lng !== '' ? Number(req.body.serviceLocation.lng) : null,
+          mapLink: String(req.body.serviceLocation.mapLink || '').trim()
+        }
         : undefined,
       vendor: vendor._id,
       vendorName: vendor.storeName,
@@ -1162,10 +1200,10 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
       // 3. OR all items if admin view (no vendor filter)
       const vendorItems = vendor
         ? o.items.filter(i => {
-            const byVendorId = i.vendorId && i.vendorId === vendorIdStr;
-            const byProductRef = i.product && vendorProductIdSet?.has(i.product.toString());
-            return byVendorId || byProductRef;
-          })
+          const byVendorId = i.vendorId && i.vendorId === vendorIdStr;
+          const byProductRef = i.product && vendorProductIdSet?.has(i.product.toString());
+          return byVendorId || byProductRef;
+        })
         : o.items;
 
       // Fallback: if no items matched (order was pulled in by a different $or clause),
@@ -1186,11 +1224,11 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
       // Status mapping
       const mappedStatus =
         o.status === 'placed' || o.status === 'pending' ? 'new' :
-        o.status === 'confirmed' || o.status === 'store_preparing' ? 'preparing' :
-        o.status === 'assigned_rider' || o.status === 'accepted' ? 'assigned' :
-        o.status === 'picked_up' || o.status === 'out_for_delivery' ? 'out_for_delivery' :
-        o.status === 'arrived' ? 'arrived' :
-        o.status === 'delivered' ? 'delivered' : 'cancelled';
+          o.status === 'confirmed' || o.status === 'store_preparing' ? 'preparing' :
+            o.status === 'assigned_rider' || o.status === 'accepted' ? 'assigned' :
+              o.status === 'picked_up' || o.status === 'out_for_delivery' ? 'out_for_delivery' :
+                o.status === 'arrived' ? 'arrived' :
+                  o.status === 'delivered' ? 'delivered' : 'cancelled';
 
       return {
         _id: o._id,
@@ -1356,7 +1394,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
           }
           if (changed) {
             srvProd.markModified('boardingConfig');
-            await srvProd.save().catch(() => {});
+            await srvProd.save().catch(() => { });
           }
         }
       }
@@ -1384,7 +1422,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
     await order.save();
 
     if (targetStatus === 'delivered') {
-      await recordPaidOrderWalletCredits(order).catch(() => {});
+      await recordPaidOrderWalletCredits(order).catch(() => { });
     }
 
     if (targetStatus === 'cancelled') {
@@ -1403,7 +1441,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
               'payment.refundStatus': 'refunded',
               'payment.refundedAmount': refundAmt,
             },
-          }).catch(() => {});
+          }).catch(() => { });
           await RefundRequest.create({
             order: order._id,
             orderCode: order.orderId,
@@ -1429,10 +1467,10 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
             adminRefundProof: 'Auto-credited to Wallet',
             adminNote: 'Credited to Customer Wallet upon vendor cancellation',
             processedAt: new Date(),
-          }).catch(() => {});
+          }).catch(() => { });
 
           if (order.user) {
-            await User.findByIdAndUpdate(order.user, { $inc: { walletBalance: refundAmt } }).catch(() => {});
+            await User.findByIdAndUpdate(order.user, { $inc: { walletBalance: refundAmt } }).catch(() => { });
             await WalletTransaction.create({
               ownerRole: 'customer',
               user: order.user,
@@ -1443,7 +1481,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
               category: 'refund_credit',
               title: `Refund Credited - ${order.orderId}`,
               description: `Cancelled by store • ₹${refundAmt} credited to Wallet`,
-            }).catch(() => {});
+            }).catch(() => { });
           }
           if (split.vendorNetAmount > 0) {
             await WalletTransaction.create({
@@ -1456,7 +1494,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
               category: 'refund_debit',
               title: 'Order Cancelled - Refunded',
               description: `${order.orderId} • Debited from Vendor Wallet`,
-            }).catch(() => {});
+            }).catch(() => { });
           }
           if (split.platformCommission > 0) {
             await WalletTransaction.create({
@@ -1469,7 +1507,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
               category: 'commission_reversal',
               title: `Commission Reversed - ${order.orderId}`,
               description: `Reversed ${split.commissionRate}% commission on vendor cancel`,
-            }).catch(() => {});
+            }).catch(() => { });
           }
         }
       }
@@ -1502,7 +1540,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
         title: 'Order Accepted',
         body: `Order ${order.orderId} accepted and confirmed.`,
         type: 'order_accepted'
-      }).catch(() => {});
+      }).catch(() => { });
       dispatchNotification({
         io,
         recipientUserId: order.user || null,
@@ -1514,13 +1552,13 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
         title: 'Order Confirmed',
         body: `${vendor.storeName || 'The store'} accepted your order ${order.orderId}.`,
         type: 'order_confirmed'
-      }).catch(() => {});
+      }).catch(() => { });
     } else if (targetStatus === 'cancelled') {
       if (order.assignedDeliveryBoyId) {
         await Vendor.updateOne(
           { _id: vendor._id, 'deliveryTeam._id': order.assignedDeliveryBoyId },
           { $set: { 'deliveryTeam.$.status': 'available' } }
-        ).catch(() => {});
+        ).catch(() => { });
       }
       dispatchNotification({
         io,
@@ -1533,7 +1571,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
         title: 'Order Cancelled',
         body: `Your order ${order.orderId} was cancelled by ${vendor.storeName || 'the store'}.`,
         type: 'order_cancelled'
-      }).catch(() => {});
+      }).catch(() => { });
       const { riderUserId, riderEmail } = await resolveOrderVendorAndRider(order);
       if (riderUserId || riderEmail) {
         dispatchNotification({
@@ -1547,7 +1585,7 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
           title: 'Order Cancelled',
           body: `Order ${order.orderId} was cancelled by ${vendor.storeName || 'the store'}.`,
           type: 'order_cancelled'
-        }).catch(() => {});
+        }).catch(() => { });
       }
     }
 
@@ -1614,7 +1652,7 @@ router.post('/products/:productId/boarding-slots/:slotId/release', protect, auth
       await Order.updateMany(
         { $or: [{ orderId: releasedOrderId }, ...(isMongoObjectId(releasedOrderId) ? [{ _id: releasedOrderId }] : [])] },
         { $set: { status: 'delivered', 'appointment.boardingDetails.checkedOut': true, 'appointment.boardingDetails.checkedOutAt': new Date() } }
-      ).catch(() => {});
+      ).catch(() => { });
     }
 
     res.json({ success: true, message: 'Boarding slot checked out & freed for new bookings!', product });
@@ -1722,7 +1760,7 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
       title: 'Assigned to Delivery Captain',
       body: `Order ${order.orderId} assigned to ${riderLabel}.`,
       type: 'assigned_rider'
-    }).catch(() => {});
+    }).catch(() => { });
 
     dispatchNotification({
       io,
@@ -1735,7 +1773,7 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
       title: 'New order has been assigned to you',
       body: `Order ${order.orderId} from ${vendor.storeName || 'Store'} has been assigned to you.`,
       type: 'assigned_rider'
-    }).catch(() => {});
+    }).catch(() => { });
 
     dispatchNotification({
       io,
@@ -1748,7 +1786,7 @@ router.put('/orders/:id/assign', protect, authorizeRoles('vendor', 'admin'), asy
       title: 'Rider Assigned',
       body: `Your order has been assigned to a rider and is on the way. (Order ${order.orderId})`,
       type: 'assigned_rider'
-    }).catch(() => {});
+    }).catch(() => { });
 
     res.json({
       success: true,
@@ -2052,7 +2090,7 @@ router.put('/delivery-team/:id', protect, authorizeRoles('vendor', 'admin'), asy
             ...(nextEmail ? { email: nextEmail } : {}),
           }
         }
-      ).catch(() => {});
+      ).catch(() => { });
     }
 
     await vendor.save();
@@ -2095,12 +2133,12 @@ router.delete('/delivery-team/:id', protect, authorizeRoles('vendor', 'admin'), 
     const dpFilter = [{ vendorTeamMemberId: req.params.id }];
     if (boyEmail) dpFilter.push({ email: boyEmail });
     if (boyUserId) dpFilter.push({ user: boyUserId });
-    await DeliveryPartner.deleteMany({ $or: dpFilter }).catch(() => {});
+    await DeliveryPartner.deleteMany({ $or: dpFilter }).catch(() => { });
 
     if (boyEmail) {
-      await User.deleteMany({ email: boyEmail, role: 'delivery' }).catch(() => {});
+      await User.deleteMany({ email: boyEmail, role: 'delivery' }).catch(() => { });
     } else if (boyUserId) {
-      await User.deleteOne({ _id: boyUserId, role: 'delivery' }).catch(() => {});
+      await User.deleteOne({ _id: boyUserId, role: 'delivery' }).catch(() => { });
     }
 
     res.json({ success: true, message: 'Delivery partner permanently removed from store & database.' });
