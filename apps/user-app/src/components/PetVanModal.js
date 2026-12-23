@@ -220,7 +220,7 @@ export default function PetVanModal({ visible, onClose, selectedLocation }) {
                 {visibleSlots.length === 0 ? (
                   <View style={{ padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', marginBottom: 12 }}>
                     <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#B91C1C' }}>
-                      Not available today. Please select Tomorrow.
+                      Slots are not available now. Please select another date.
                     </Text>
                   </View>
                 ) : (

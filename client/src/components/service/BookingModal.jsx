@@ -1144,8 +1144,8 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                   slots.length === 0 ? (
                     <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
                       {isTodaySelected && upcomingSlots.length === 0
-                        ? 'Not available today. Please select Tomorrow.'
-                        : 'All slots for this date are already booked. Please select another date.'}
+                        ? 'Slots are not available now. Please select another date.'
+                        : 'Slots are not available for this date. Please select another date.'}
                     </div>
                   ) : (
                     <div className="grid grid-cols-3 gap-2">

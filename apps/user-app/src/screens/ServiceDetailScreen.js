@@ -929,8 +929,8 @@ export default function ServiceDetailScreen({ navigation, route }) {
                   <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}>
                     <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#B91C1C' }}>
                       {isTodaySelected && upcomingSlots.length === 0
-                        ? 'Not available today. Please select Tomorrow.'
-                        : `All slots for ${selectedDate} are already booked. Please select another date.`}
+                        ? 'Slots are not available now. Please select another date.'
+                        : `Slots are not available for ${selectedDate}. Please select another date.`}
                     </Text>
                   </View>
                 ) : (
