@@ -115,10 +115,21 @@ router.post('/request', protect, async (req, res) => {
         status: 'pending'
       });
 
-      await Notification.create({
+      await dispatchNotification({
+        io,
         recipientRole: 'admin',
         title: `New Captain Tip Withdrawal (₹${amt})`,
         body: `${riderName}${linkedVendor?.storeName ? ` (${linkedVendor.storeName})` : ''} requested ₹${amt} tip payout.`,
+        type: 'payout_request',
+      }).catch(() => {});
+
+      await dispatchNotification({
+        io,
+        recipientUserId: rider?.user || req.user?._id || null,
+        recipientEmail: riderEmail,
+        recipientRole: 'delivery',
+        title: `Withdrawal Request Sent (₹${amt})`,
+        body: `Your ₹${amt} tip withdrawal request was sent to Admin for verification.`,
         type: 'payout_request',
       }).catch(() => {});
 
@@ -154,11 +165,23 @@ router.post('/request', protect, async (req, res) => {
       status: 'pending'
     });
 
-    await Notification.create({
+    await dispatchNotification({
+      io,
       recipientRole: 'admin',
-      vendorId: vendor?._id || undefined,
+      vendorId: vendor?._id || null,
       title: `New Vendor Payout Request (₹${amt})`,
       body: `${vendor?.storeName || payout.vendorName} requested ₹${amt} withdrawal.`,
+      type: 'payout_request',
+    }).catch(() => {});
+
+    await dispatchNotification({
+      io,
+      recipientUserId: vendor?.user || req.user?._id || null,
+      recipientEmail: req.user.email || '',
+      recipientRole: 'vendor',
+      vendorId: vendor?._id || null,
+      title: `Payout Request Sent (₹${amt})`,
+      body: `Your ₹${amt} withdrawal request was sent to Admin for approval.`,
       type: 'payout_request',
     }).catch(() => {});
 
@@ -317,6 +340,22 @@ router.put('/:id/approve', protect, authorizeRoles('admin'), async (req, res) =>
           : 'Admin approved and processed your tip withdrawal request.',
         type: 'payout_approved',
       }).catch(() => {});
+    } else {
+      const vEmail = String(payout.vendorEmail || '').toLowerCase().trim();
+      const vendor = vEmail ? await Vendor.findOne({ email: vEmail }).lean().catch(() => null) : null;
+
+      await dispatchNotification({
+        io,
+        recipientUserId: vendor?.user || null,
+        recipientEmail: payout.vendorEmail || '',
+        recipientRole: 'vendor',
+        vendorId: vendor?._id || null,
+        title: `Payout Approved (₹${payout.amount})`,
+        body: proofReceipt
+          ? `Admin approved and transferred ₹${payout.amount} to your account with payment proof.`
+          : `Admin approved and processed your ₹${payout.amount} withdrawal request.`,
+        type: 'payout_approved',
+      }).catch(() => {});
     }
 
     res.json({ success: true, payout });
@@ -348,6 +387,20 @@ router.put('/:id/reject', protect, authorizeRoles('admin'), async (req, res) => 
         recipientRole: 'delivery',
         title: `Tip Payout Rejected (₹${payout.amount})`,
         body: payout.adminNote || 'Your tip withdrawal request was rejected by Admin.',
+        type: 'payout_rejected',
+      }).catch(() => {});
+    } else {
+      const io = req.app.get('io');
+      const vEmail = String(payout.vendorEmail || '').toLowerCase().trim();
+      const vendor = vEmail ? await Vendor.findOne({ email: vEmail }).lean().catch(() => null) : null;
+      await dispatchNotification({
+        io,
+        recipientUserId: vendor?.user || null,
+        recipientEmail: payout.vendorEmail || '',
+        recipientRole: 'vendor',
+        vendorId: vendor?._id || null,
+        title: `Payout Rejected (₹${payout.amount})`,
+        body: `Not Debited • ${payout.adminNote || 'Your withdrawal request was rejected by Admin.'}`,
         type: 'payout_rejected',
       }).catch(() => {});
     }
