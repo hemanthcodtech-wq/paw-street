@@ -95,7 +95,7 @@ export default function App() {
       if (Platform.OS === 'android' && typeof RNStatusBar.setBackgroundColor === 'function') {
         RNStatusBar.setBackgroundColor('transparent', true);
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   // Warm cached storefront data + prefetch banner & product images immediately on app start
@@ -104,11 +104,11 @@ export default function App() {
     hydrateWarmCachesFromStorage().finally(() => {
       preloadAllStorefrontData();
     });
-    checkOtaUpdate();
+    checkOtaUpdate({ reloadImmediately: true });
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         syncStatusBarAppearance();
-        checkOtaUpdate();
+        checkOtaUpdate({ reloadImmediately: true });
       }
     });
     return () => {
@@ -127,9 +127,9 @@ export default function App() {
           forceCodeForRefreshToken: true,
           scopes: ['profile', 'email'],
         });
-        
+
         // Sign out any previous session to ensure fresh login every time
-        GoogleSignin.signOut().catch(() => {});
+        GoogleSignin.signOut().catch(() => { });
       } catch (error) {
         console.log('Google Sign In configuration error:', error);
       }
