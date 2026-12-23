@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { 
   MapPin, 
@@ -32,6 +32,51 @@ export default function Header() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [userNotifs, setUserNotifs] = useState([]);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+
+  const apiBase = import.meta.env.VITE_API_URL || '/api';
+
+  const fetchUserNotifications = useCallback(async () => {
+    const tok = localStorage.getItem('paw_token');
+    if (!tok || !user) return;
+    try {
+      const res = await fetch(`${apiBase}/notifications?role=customer`, {
+        headers: { Authorization: `Bearer ${tok}` }
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.success && Array.isArray(data.notifications)) {
+        setUserNotifs(data.notifications);
+        setUnreadNotifCount(Number(data.unreadCount ?? data.notifications.filter((n) => !n.read).length));
+      }
+    } catch (_) {}
+  }, [apiBase, user]);
+
+  useEffect(() => {
+    if (!user) {
+      setUserNotifs([]);
+      setUnreadNotifCount(0);
+      return;
+    }
+    fetchUserNotifications();
+    const timer = setInterval(fetchUserNotifications, 20000);
+    return () => clearInterval(timer);
+  }, [user, fetchUserNotifications]);
+
+  const openNotifModal = async () => {
+    setNotifOpen(true);
+    await fetchUserNotifications();
+    const tok = localStorage.getItem('paw_token');
+    if (tok && unreadNotifCount > 0) {
+      setUnreadNotifCount(0);
+      setUserNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
+      fetch(`${apiBase}/notifications/read-all?role=customer`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${tok}` }
+      }).catch(() => {});
+    }
+  };
 
   const isHomePage = location.pathname === '/';
 
@@ -173,6 +218,24 @@ export default function Header() {
                 </span>
               )}
             </Link>
+
+            {/* Notifications Bell with Live Badge (Desktop & Mobile when logged in) */}
+            {user && (
+              <button
+                type="button"
+                onClick={openNotifModal}
+                className="relative p-1.5 sm:p-2 text-slate-800 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-colors flex items-center justify-center"
+                title="Notifications"
+                aria-label="Notifications"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[9px] font-black min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center border-2 border-white shadow-xs">
+                    {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* Cart Button with Dynamic Badge */}
             <Link
@@ -416,6 +479,72 @@ export default function Header() {
                 </Link>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Customer Notifications Modal (Web) */}
+      {notifOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+          onClick={() => setNotifOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl w-full max-w-md max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#FFB703]" />
+                <h3 className="font-heading font-black text-sm">Notifications</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNotifOpen(false)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg"
+                aria-label="Close notifications"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
+              {userNotifs.length === 0 ? (
+                <div className="text-center py-10 text-xs text-slate-500 space-y-1">
+                  <p className="font-bold text-slate-700">No Notifications Yet</p>
+                  <p>Order updates, refunds &amp; offers appear here.</p>
+                </div>
+              ) : (
+                userNotifs.map((n, idx) => (
+                  <div
+                    key={n._id || n.id || idx}
+                    className={`p-3.5 rounded-2xl border text-xs space-y-1 ${
+                      !n.read
+                        ? 'bg-amber-50/70 border-amber-200'
+                        : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-black text-slate-900">{n.title}</p>
+                      {n.createdAt && (
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {new Date(n.createdAt).toLocaleString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                            hour12: true,
+                            timeZone: 'Asia/Kolkata'
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    {(n.body || n.message) && (
+                      <p className="text-slate-600 whitespace-pre-line">{n.body || n.message}</p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}
