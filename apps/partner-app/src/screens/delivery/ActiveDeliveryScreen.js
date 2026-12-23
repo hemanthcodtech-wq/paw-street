@@ -380,17 +380,6 @@ export default function ActiveDeliveryScreen({ navigation }) {
         <Text style={styles.nameText}>{activeTask.pickupStore}</Text>
         <Text style={styles.addressText}>{activeTask.pickupAddress}</Text>
 
-        {activeTask.status === 'assigned' && (
-          <TouchableOpacity
-            style={styles.storeNavBtn}
-            onPress={openStoreMaps}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="map-outline" size={16} color={colors.textPrimary} />
-            <Text style={styles.storeNavBtnText}>Navigate to Store Location</Text>
-          </TouchableOpacity>
-        )}
-
         {activeTask.status === 'assigned' ? (
           <TouchableOpacity
             style={styles.pickupActionBtn}

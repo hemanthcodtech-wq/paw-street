@@ -57,12 +57,9 @@ export default function DeliveryLiveMapPage() {
   const isDoorstepStage = currentOrder.status === 'arrived_at_doorstep';
   const isDelivered = currentOrder.status === 'delivered';
 
-  // Advance status pipeline
+  // Advance status pipeline (skip "arrived_at_store" since captains start from their vendor store)
   const handleNextStage = () => {
-    if (currentOrder.status === 'accepted') {
-      updateDeliveryStatus(currentOrder.id, 'arrived_at_store');
-      setSimulatedProgress(10);
-    } else if (currentOrder.status === 'arrived_at_store') {
+    if (currentOrder.status === 'accepted' || currentOrder.status === 'arrived_at_store') {
       updateDeliveryStatus(currentOrder.id, 'picked_up');
       setSimulatedProgress(40);
     } else if (currentOrder.status === 'picked_up') {
@@ -324,24 +321,13 @@ export default function DeliveryLiveMapPage() {
 
         {/* Primary Milestone Progress Action Button */}
         <div className="pt-2">
-          {currentOrder.status === 'accepted' && (
-            <button
-              onClick={handleNextStage}
-              className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-black text-sm rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-98 transition-all"
-            >
-              <Store className="w-4 h-4 text-amber-400" />
-              <span>1. I Have Arrived at Store ({currentOrder.store.name.split(' ')[0]})</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          )}
-
-          {currentOrder.status === 'arrived_at_store' && (
+          {(currentOrder.status === 'accepted' || currentOrder.status === 'arrived_at_store') && (
             <button
               onClick={handleNextStage}
               className="w-full py-3.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-sm rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-98 transition-all"
             >
               <Package className="w-4 h-4" />
-              <span>2. Order Package Picked Up &amp; Verified</span>
+              <span>Picked Up • Start Journey to Customer</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           )}
