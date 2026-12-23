@@ -51,6 +51,25 @@ const normalizeSlotKey = (s) =>
     .replace(/\s*(?:to|→|–|-)\s*/gi, ' - ')
     .toLowerCase();
 
+const parseTimeTokenToMinutes = (token) => {
+  const m = String(token || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (!m) return null;
+  let hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2] || '0', 10);
+  const mer = (m[3] || '').toUpperCase();
+  if (mer === 'PM' && hh < 12) hh += 12;
+  if (mer === 'AM' && hh === 12) hh = 0;
+  return hh * 60 + mm;
+};
+
+const isSlotPassedForToday = (slotStr, now = new Date()) => {
+  const parts = String(slotStr || '').split(/\s*(?:-|–|→|\bto\b)\s*/i);
+  const startMin = parseTimeTokenToMinutes(parts[0]);
+  if (startMin === null) return false;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  return nowMin >= startMin;
+};
+
 export default function ServiceDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -100,10 +119,18 @@ export default function ServiceDetailScreen({ navigation, route }) {
   const [bookedSlots, setBookedSlots] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
 
+  const isTodaySelected = selectedDateObj?.iso === dateOptions[0]?.iso;
+
+  const upcomingSlots = useMemo(() => {
+    if (!isTodaySelected) return vetSlotsList;
+    const now = new Date();
+    return vetSlotsList.filter((s) => !isSlotPassedForToday(s, now));
+  }, [vetSlotsList, isTodaySelected]);
+
   const availableSlots = useMemo(() => {
     const bookedNorms = new Set(bookedSlots.map(normalizeSlotKey));
-    return vetSlotsList.filter((s) => !bookedNorms.has(normalizeSlotKey(s)));
-  }, [vetSlotsList, bookedSlots]);
+    return upcomingSlots.filter((s) => !bookedNorms.has(normalizeSlotKey(s)));
+  }, [upcomingSlots, bookedSlots]);
 
   const [selectedSlot, setSelectedSlot] = useState(vetSlotsList[0] || SLOTS[0]);
   const effectiveSelectedSlot = availableSlots.includes(selectedSlot) ? selectedSlot : (availableSlots[0] || '');
@@ -899,7 +926,9 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 ) : availableSlots.length === 0 ? (
                   <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}>
                     <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#B91C1C' }}>
-                      All slots for {selectedDate} are already booked. Please select another date.
+                      {isTodaySelected && upcomingSlots.length === 0
+                        ? 'Not available today. Please select Tomorrow.'
+                        : `All slots for ${selectedDate} are already booked. Please select another date.`}
                     </Text>
                   </View>
                 ) : (

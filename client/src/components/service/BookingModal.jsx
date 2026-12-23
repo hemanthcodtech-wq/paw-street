@@ -185,11 +185,34 @@ export default function BookingModal({ salon, isOpen, onClose }) {
       .replace(/\s*(?:to|→|–|-)\s*/gi, ' - ')
       .toLowerCase();
 
+  const parseTimeTokenToMinutes = (token) => {
+    const m = String(token || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+    if (!m) return null;
+    let hh = parseInt(m[1], 10);
+    const mm = parseInt(m[2] || '0', 10);
+    const mer = (m[3] || '').toUpperCase();
+    if (mer === 'PM' && hh < 12) hh += 12;
+    if (mer === 'AM' && hh === 12) hh = 0;
+    return hh * 60 + mm;
+  };
+
+  const isSlotPassedForToday = (slotStr, now = new Date()) => {
+    const parts = String(slotStr || '').split(/\s*(?:-|–|→|\bto\b)\s*/i);
+    const startMin = parseTimeTokenToMinutes(parts[0]);
+    if (startMin === null) return false;
+    return now.getHours() * 60 + now.getMinutes() >= startMin;
+  };
+
   const rawSlots = vendorSlots.length > 0
     ? vendorSlots
     : ['09:30 AM', '11:00 AM', '01:30 PM', '03:00 PM', '04:30 PM', '06:00 PM'];
+  const isTodaySelected = String(selectedDate || '').startsWith('Today');
+  const nowDate = new Date();
+  const upcomingSlots = isTodaySelected
+    ? rawSlots.filter((s) => !isSlotPassedForToday(s, nowDate))
+    : rawSlots;
   const bookedSet = new Set(bookedSlots.map(normalizeSlotStr));
-  const slots = rawSlots.filter((s) => !bookedSet.has(normalizeSlotStr(s)));
+  const slots = upcomingSlots.filter((s) => !bookedSet.has(normalizeSlotStr(s)));
   const effectiveSelectedSlot = slots.includes(selectedSlot) ? selectedSlot : (slots[0] || '');
 
   const boardingCfg = activeServiceObj?.boardingConfig || {};
@@ -1113,7 +1136,9 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 ) : !isBoardingService && (
                   slots.length === 0 ? (
                     <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
-                      All slots for this date are already booked. Please select another date.
+                      {isTodaySelected && upcomingSlots.length === 0
+                        ? 'Not available today. Please select Tomorrow.'
+                        : 'All slots for this date are already booked. Please select another date.'}
                     </div>
                   ) : (
                     <div className="grid grid-cols-3 gap-2">

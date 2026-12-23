@@ -54,6 +54,24 @@ const TIME_SLOTS = [
   '04:30 PM - 06:00 PM'
 ];
 
+const parseTimeTokenToMinutes = (token) => {
+  const m = String(token || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (!m) return null;
+  let hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2] || '0', 10);
+  const mer = (m[3] || '').toUpperCase();
+  if (mer === 'PM' && hh < 12) hh += 12;
+  if (mer === 'AM' && hh === 12) hh = 0;
+  return hh * 60 + mm;
+};
+
+const isSlotPassedForToday = (slotStr, now = new Date()) => {
+  const parts = String(slotStr || '').split(/\s*(?:-|–|→|\bto\b)\s*/i);
+  const startMin = parseTimeTokenToMinutes(parts[0]);
+  if (startMin === null) return false;
+  return now.getHours() * 60 + now.getMinutes() >= startMin;
+};
+
 export default function PetVanModal({ visible, onClose, selectedLocation }) {
   const insets = useSafeAreaInsets();
   const [selectedPkg, setSelectedPkg] = useState(VAN_PACKAGES[0]);
@@ -62,13 +80,19 @@ export default function PetVanModal({ visible, onClose, selectedLocation }) {
   const [bookingConfirmed, setBookingConfirmed] = useState(false);
   const [activeBooking, setActiveBooking] = useState(null);
 
+  const visibleSlots = selectedDate === 'Today'
+    ? TIME_SLOTS.filter((s) => !isSlotPassedForToday(s))
+    : TIME_SLOTS;
+  const effectiveSlot = visibleSlots.includes(selectedSlot) ? selectedSlot : (visibleSlots[0] || '');
+
   const handleConfirmBooking = () => {
+    if (!effectiveSlot) return;
     const booking = {
       id: `VAN-${Math.floor(100000 + Math.random() * 900000)}`,
       package: selectedPkg.title,
       price: selectedPkg.price,
       date: selectedDate,
-      slot: selectedSlot,
+      slot: effectiveSlot,
       address: [selectedLocation?.area, selectedLocation?.city].filter(Boolean).join(', ') || 'Pinned Location',
       vanNumber: 'TS 09 PV 2026 (Force Urbania AC Spa Van)',
       groomer: 'Mahesh Sharma (Certified Master Groomer)',
@@ -191,24 +215,32 @@ export default function PetVanModal({ visible, onClose, selectedLocation }) {
 
                 {/* 3. Select Time Slot */}
                 <Text style={styles.sectionHeading}>3. Choose Arrival Time Slot</Text>
-                <View style={styles.slotsGrid}>
-                  {TIME_SLOTS.map(slot => (
-                    <TouchableOpacity
-                      key={slot}
-                      style={[styles.slotCard, selectedSlot === slot && styles.slotCardActive]}
-                      onPress={() => setSelectedSlot(slot)}
-                    >
-                      <Ionicons
-                        name={selectedSlot === slot ? 'radio-button-on' : 'radio-button-off'}
-                        size={15}
-                        color={selectedSlot === slot ? '#FB8500' : '#94A3B8'}
-                      />
-                      <Text style={[styles.slotText, selectedSlot === slot && styles.slotTextActive]}>
-                        {slot}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                {visibleSlots.length === 0 ? (
+                  <View style={{ padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', marginBottom: 12 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#B91C1C' }}>
+                      Not available today. Please select Tomorrow.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.slotsGrid}>
+                    {visibleSlots.map(slot => (
+                      <TouchableOpacity
+                        key={slot}
+                        style={[styles.slotCard, effectiveSlot === slot && styles.slotCardActive]}
+                        onPress={() => setSelectedSlot(slot)}
+                      >
+                        <Ionicons
+                          name={effectiveSlot === slot ? 'radio-button-on' : 'radio-button-off'}
+                          size={15}
+                          color={effectiveSlot === slot ? '#FB8500' : '#94A3B8'}
+                        />
+                        <Text style={[styles.slotText, effectiveSlot === slot && styles.slotTextActive]}>
+                          {slot}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
 
                 {/* Location Notice */}
                 <View style={styles.locationNotice}>
