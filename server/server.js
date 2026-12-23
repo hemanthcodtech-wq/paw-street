@@ -416,10 +416,12 @@ app.get('/api/platform/geocode', async (req, res) => {
 });
 
 // =========================================================
-// Road Driving Distance Matrix API (Mapbox driving-traffic + OSRM fallback)
+// Road Driving Distance Matrix API (Mapbox driving + OSRM fallback)
+// Uses static `driving` profile (not `driving-traffic`) so every user
+// at the same location always gets the exact same consistent distance.
 // =========================================================
 const roadMatrixCache = new Map();
-const ROAD_MATRIX_CACHE_TTL_MS = 60 * 60 * 1000;
+const ROAD_MATRIX_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 app.post('/api/platform/road-distances', async (req, res) => {
   try {
@@ -454,7 +456,7 @@ app.post('/api/platform/road-distances', async (req, res) => {
     const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN;
 
     if (missing.length > 0 && mapboxToken) {
-      provider = 'mapbox-driving-traffic';
+      provider = 'mapbox-driving';
       const chunkSize = 24; // Mapbox Matrix allows max 25 coordinates (1 origin + 24 dests)
       for (let i = 0; i < missing.length; i += chunkSize) {
         const chunk = missing.slice(i, i + chunkSize);
@@ -462,7 +464,7 @@ app.post('/api/platform/road-distances', async (req, res) => {
           if (chunk.length === 1) {
             // Mapbox Matrix API requires >= 2 matrix elements; use Directions API for a single destination
             const c = chunk[0];
-            const url = `https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${oLng},${oLat};${c.lng},${c.lat}?overview=false&access_token=${mapboxToken}`;
+            const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${oLng},${oLat};${c.lng},${c.lat}?overview=false&access_token=${mapboxToken}`;
             const mbRes = await fetch(url);
             const mbData = await mbRes.json();
             const m = mbData?.code === 'Ok' ? mbData?.routes?.[0]?.distance : null;
@@ -474,7 +476,7 @@ app.post('/api/platform/road-distances', async (req, res) => {
           } else {
             const coords = [`${oLng},${oLat}`, ...chunk.map((c) => `${c.lng},${c.lat}`)].join(';');
             const destIdx = chunk.map((_, idx) => idx + 1).join(';');
-            const url = `https://api.mapbox.com/directions-matrix/v1/mapbox/driving-traffic/${coords}?sources=0&destinations=${destIdx}&annotations=distance&access_token=${mapboxToken}`;
+            const url = `https://api.mapbox.com/directions-matrix/v1/mapbox/driving/${coords}?sources=0&destinations=${destIdx}&annotations=distance&access_token=${mapboxToken}`;
             const mbRes = await fetch(url);
             const mbData = await mbRes.json();
             const row = mbData?.code === 'Ok' && Array.isArray(mbData?.distances?.[0]) ? mbData.distances[0] : null;
@@ -489,7 +491,7 @@ app.post('/api/platform/road-distances', async (req, res) => {
               });
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -517,7 +519,7 @@ app.post('/api/platform/road-distances', async (req, res) => {
               }
             });
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
