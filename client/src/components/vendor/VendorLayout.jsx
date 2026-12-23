@@ -29,7 +29,7 @@ import NotificationsModal from '../common/NotificationsModal';
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 export default function VendorLayout({ children }) {
-  const { vendor, metrics, toggleStoreOpen, setApprovalStatus, isLoading } = useVendor();
+  const { vendor, metrics, toggleStoreOpen, setApprovalStatus, isLoading, hasCheckedVendor } = useVendor();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -106,11 +106,16 @@ export default function VendorLayout({ children }) {
   };
 
   React.useEffect(() => {
-    // If not loading, and vendor ID is empty, they need to onboard
-    if (!isLoading && (!vendor.id && vendor.storeName === '')) {
-      navigate('/vendor/onboarding');
+    const hasToken = Boolean(localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token'));
+    if (!hasToken) {
+      navigate('/vendor/login', { replace: true });
+      return;
     }
-  }, [isLoading, vendor.id, vendor.storeName, navigate]);
+    // Wait until backend profile fetch finishes before deciding to redirect
+    if (!isLoading && hasCheckedVendor && !vendor.id && vendor.storeName === '') {
+      navigate('/vendor/onboarding', { replace: true });
+    }
+  }, [isLoading, hasCheckedVendor, vendor.id, vendor.storeName, navigate]);
 
   const navItems = [
     {

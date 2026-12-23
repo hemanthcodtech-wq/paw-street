@@ -24,7 +24,7 @@ import { api } from '../../services/api';
 export default function VendorLoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { setApprovalStatus } = useVendor();
+  const { fetchVendorData } = useVendor();
   const { loginWithGoogle } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -87,9 +87,11 @@ export default function VendorLoginPage() {
         if (res.user) {
           localStorage.setItem('paw_user', JSON.stringify({ ...res.user, isLoggedIn: true }));
         }
-        setApprovalStatus('approved');
-        navigate('/vendor/dashboard');
-        setTimeout(() => window.dispatchEvent(new Event('paw_vendor_auth_change')), 50);
+        window.dispatchEvent(new Event('paw_vendor_auth_change'));
+        if (fetchVendorData) {
+          await fetchVendorData().catch(() => {});
+        }
+        navigate('/vendor/dashboard', { replace: true });
       } else {
         setErrorMessage(res?.message || 'Invalid vendor credentials');
       }
@@ -118,9 +120,11 @@ export default function VendorLoginPage() {
         if (res.user) {
           localStorage.setItem('paw_user', JSON.stringify({ ...res.user, isLoggedIn: true }));
         }
-        setApprovalStatus('approved');
-        navigate('/vendor/dashboard');
-        setTimeout(() => window.dispatchEvent(new Event('paw_vendor_auth_change')), 50);
+        window.dispatchEvent(new Event('paw_vendor_auth_change'));
+        if (fetchVendorData) {
+          await fetchVendorData().catch(() => {});
+        }
+        navigate('/vendor/dashboard', { replace: true });
         return;
       }
       setErrorMessage(res?.message || 'Google sign-in failed');

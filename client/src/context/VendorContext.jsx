@@ -92,7 +92,15 @@ export function VendorProvider({ children }) {
     return saved ? JSON.parse(saved) : [];
   });
 
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(
+      window.location.pathname.startsWith('/vendor') &&
+      localStorage.getItem('paw_vendor_token') &&
+      !localStorage.getItem('paw_vendor_profile')
+    );
+  });
+  const [hasCheckedVendor, setHasCheckedVendor] = useState(false);
 
   const clearVendorSessionState = React.useCallback(() => {
     setVendor(INITIAL_VENDOR);
@@ -121,6 +129,8 @@ export function VendorProvider({ children }) {
     const token = vendorToken || (['vendor', 'admin'].includes(userRole) ? localStorage.getItem('paw_token') : null);
     if (!token) {
       clearVendorSessionState();
+      setIsLoading(false);
+      setHasCheckedVendor(true);
       return;
     }
 
@@ -180,6 +190,7 @@ export function VendorProvider({ children }) {
       console.warn('Live vendor data load notice:', err.message);
     } finally {
       setIsLoading(false);
+      setHasCheckedVendor(true);
     }
   }, []);
 
@@ -619,6 +630,7 @@ export function VendorProvider({ children }) {
         orders,
         metrics,
         isLoading,
+        hasCheckedVendor,
         fetchVendorData,
         toggleStoreOpen,
         updateBillingSettings,
