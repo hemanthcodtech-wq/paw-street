@@ -52,7 +52,7 @@ const normalizeSlotKey = (s) =>
     .toLowerCase();
 
 const parseTimeTokenToMinutes = (token) => {
-  const m = String(token || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  const m = String(token || '').trim().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(AM|PM)?$/i);
   if (!m) return null;
   let hh = parseInt(m[1], 10);
   const mm = parseInt(m[2] || '0', 10);
