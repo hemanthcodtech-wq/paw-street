@@ -32,42 +32,69 @@ export function OrderProvider({ children }) {
       const fetched = res?.orders || res?.data;
       if (res && res.success && Array.isArray(fetched)) {
         // Map backend order shape to frontend display shape
-        const mapped = fetched.map(o => ({
-          ...(() => {
-            const hasService = (o.items || []).some(item => item.type === 'service' || item.isService);
-            return {
-              hasService,
-              appointment: o.appointment || null,
-              statusLabel: hasService ? 'Appointment Booked' : o.status === 'placed' ? 'Order Placed' : o.status === 'out_for_delivery' ? 'Out for Delivery' : o.status === 'delivered' ? 'Delivered' : o.status === 'cancelled' ? 'Cancelled' : 'In Progress'
-            };
-          })(),
-          id: o.orderId || o._id,
-          _id: o._id,
-          date: o.createdAt ? new Date(o.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Just now',
-          timestamp: o.createdAt ? new Date(o.createdAt).getTime() : Date.now(),
-          status: o.status || 'placed',
-          store: { name: 'Paws & Whiskers Supermart' },
-          items: (o.items || []).map(i => ({
-            name: i.title,
-            image: i.image || '/images/prod_pedigree.jpg',
-            quantity: i.quantity,
-            price: i.price,
-            size: i.serviceMode || 'Standard',
-            type: i.type || 'product',
-            isService: i.type === 'service'
-          })),
-          paymentMode: o.payment?.method === 'COD' ? 'Cash on Delivery' : o.payment?.method === 'WALLET' ? 'Wallet Paid' : 'Online (Razorpay / UPI / Cards)',
-          rawPaymentMethod: o.payment?.method || 'RAZORPAY_ONLINE',
-          rawPaymentStatus: o.payment?.status || 'pending',
-          razorpayPaymentId: o.payment?.razorpayPaymentId || '',
-          walletUsed: Number(o.pricing?.walletUsed || 0),
-          refundStatus: o.payment?.refundStatus || '',
-          refundedAmount: Number(o.payment?.refundedAmount || 0),
-          assignedRider: o.assignedRider || null,
-          assignedDeliveryBoyId: o.assignedDeliveryBoyId || null,
-          totalAmount: o.pricing?.total || 0,
-          deliveryAddress: o.shippingAddress || {}
-        }));
+        const mapped = fetched.map(o => {
+          const idStr = String(o.orderId || o._id || '');
+          const isVan =
+            /^VAN-/i.test(idStr) ||
+            String(o.orderType || '').toLowerCase() === 'pet_van' ||
+            /pet van/i.test(String(o.appointment?.serviceCategory || '')) ||
+            (o.items || []).some((it) => /mobile pet van|pet van/i.test(String(it?.title || it?.name || '')));
+          const hasService = (o.items || []).some(item => item.type === 'service' || item.isService);
+          const rawSt = String(o.status || 'placed').toLowerCase();
+          const labelMap = {
+            placed: 'Order Placed',
+            confirmed: isVan ? 'Van Booked' : 'Confirmed',
+            store_preparing: isVan ? 'Van Preparing' : 'Preparing',
+            assigned_rider: isVan ? 'Van Assigned' : 'Rider Assigned',
+            accepted: isVan ? 'Van Accepted' : 'Accepted',
+            picked_up: isVan ? 'Van En Route' : 'Picked Up',
+            out_for_delivery: isVan ? 'Van On The Way' : 'Out for Delivery',
+            arrived: isVan ? 'Van Arrived' : 'Arrived',
+            delivered: isVan ? 'Service Completed' : 'Delivered',
+            completed: 'Completed',
+            cancelled: 'Cancelled',
+          };
+          const realStoreName =
+            o.vendorName ||
+            o.vendor?.storeName ||
+            o.items?.find((it) => it?.vendorName)?.vendorName ||
+            'Paw Street Partner Store';
+          return {
+            hasService,
+            isVanOrder: isVan,
+            orderType: o.orderType || '',
+            deliveryOtp: o.deliveryOtp || '',
+            appointment: o.appointment || null,
+            statusLabel: labelMap[rawSt] || (hasService && !isVan ? 'Appointment Booked' : 'In Progress'),
+            id: o.orderId || o._id,
+            _id: o._id,
+            date: o.createdAt ? new Date(o.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : 'Just now',
+            timestamp: o.createdAt ? new Date(o.createdAt).getTime() : Date.now(),
+            status: o.status || 'placed',
+            store: { name: realStoreName },
+            items: (o.items || []).map(i => ({
+              name: i.title,
+              image: i.image || '/images/prod_pedigree.jpg',
+              quantity: i.quantity,
+              price: i.price,
+              size: i.serviceMode || 'Standard',
+              serviceMode: i.serviceMode || '',
+              type: i.type || 'product',
+              isService: i.type === 'service'
+            })),
+            paymentMode: o.payment?.method === 'COD' ? 'Cash on Delivery' : o.payment?.method === 'WALLET' ? 'Wallet Paid' : 'Online (Razorpay / UPI / Cards)',
+            rawPaymentMethod: o.payment?.method || 'RAZORPAY_ONLINE',
+            rawPaymentStatus: o.payment?.status || 'pending',
+            razorpayPaymentId: o.payment?.razorpayPaymentId || '',
+            walletUsed: Number(o.pricing?.walletUsed || 0),
+            refundStatus: o.payment?.refundStatus || '',
+            refundedAmount: Number(o.payment?.refundedAmount || 0),
+            assignedRider: o.assignedRider || null,
+            assignedDeliveryBoyId: o.assignedDeliveryBoyId || null,
+            totalAmount: o.pricing?.total || 0,
+            deliveryAddress: o.shippingAddress || {}
+          };
+        });
         setOrders(prev => {
           // Keep orders created while offline or with a demo session until they sync.
           const backendIds = new Set(mapped.map(order => order.id));
