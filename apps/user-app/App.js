@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { AuthProvider } from './src/context/AuthContext';
 import { CartProvider, useCart } from './src/context/CartContext';
+import { WishlistProvider } from './src/context/WishlistContext';
 import { OrderProvider } from './src/context/OrderContext';
 import { NotificationProvider } from './src/context/NotificationContext';
 import AppNavigator from './src/navigation/AppNavigator';
@@ -141,15 +142,17 @@ export default function App() {
       <AuthProvider>
         <NotificationProvider>
           <CartProvider>
-            <OrderProvider>
-              <DeviceFrame isDark={false}>
-                <AppNavigator />
-                <GlobalToast />
-                <BrandedAlertHost />
-                <RazorpayModalHost />
-                <StatusBar style="dark" backgroundColor="transparent" translucent />
-              </DeviceFrame>
-            </OrderProvider>
+            <WishlistProvider>
+              <OrderProvider>
+                <DeviceFrame isDark={false}>
+                  <AppNavigator />
+                  <GlobalToast />
+                  <BrandedAlertHost />
+                  <RazorpayModalHost />
+                  <StatusBar style="dark" backgroundColor="transparent" translucent />
+                </DeviceFrame>
+              </OrderProvider>
+            </WishlistProvider>
           </CartProvider>
         </NotificationProvider>
       </AuthProvider>

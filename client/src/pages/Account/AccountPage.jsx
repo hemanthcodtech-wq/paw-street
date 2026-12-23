@@ -36,7 +36,11 @@ export default function AccountPage() {
   const activeTabFromUrl = searchParams.get('tab');
   
   const [activeTab, setActiveTab] = useState(
-    activeTabFromUrl || (window.location.pathname.includes('wishlist') ? 'wishlist' : window.location.pathname.includes('orders') ? 'orders' : 'pets')
+    activeTabFromUrl === 'wishlist' || window.location.pathname.includes('wishlist')
+      ? 'wishlist'
+      : activeTabFromUrl === 'wallet' || activeTabFromUrl === 'refunds' || activeTabFromUrl === 'orders'
+        ? activeTabFromUrl
+        : 'orders'
   );
 
   const { user, pets, addPet, deletePet, uploadAvatar, logout } = useAuth();
@@ -249,9 +253,6 @@ export default function AccountPage() {
             </div>
             <p className="text-[11px] sm:text-xs text-slate-500 truncate">{user?.phone ? `${user.phone} • ` : ''}{user?.email}</p>
             <div className="flex items-center gap-2 pt-1.5 text-[11px] flex-wrap">
-              <span className="font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 whitespace-nowrap">
-                🐾 {pets.length} Registered Pets
-              </span>
               {user?.deliveryOtp && (
                 <span className="font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md border border-amber-300 whitespace-nowrap flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3 text-amber-700" />
@@ -277,12 +278,9 @@ export default function AccountPage() {
       {/* Mobile Horizontal Tabs Pill Bar */}
       <div className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {[
-          { id: 'pets', label: '🐾 My Pets', count: pets.length },
           { id: 'orders', label: '📦 Orders', count: orders.length },
           { id: 'wallet', label: `💰 Wallet (₹${walletBalance})`, count: walletTransactions.length },
-          { id: 'refunds', label: '🔄 Refund Orders', count: refundOrders.length },
-          { id: 'wishlist', label: '🤍 Wishlist', count: wishlist.length },
-          { id: 'addresses', label: '📍 Addresses', count: savedAddresses.length }
+          { id: 'refunds', label: '🔄 Refund Orders', count: refundOrders.length }
         ].map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -314,12 +312,9 @@ export default function AccountPage() {
         {/* Navigation Sidebar (Desktop only) */}
         <aside className="hidden md:block md:col-span-4 bg-white rounded-3xl p-3 border border-slate-200 shadow-xs space-y-1">
           {[
-            { id: 'pets', label: 'My Pet Profiles', icon: Sparkles, count: pets.length },
             { id: 'orders', label: 'Orders & History', icon: Package, count: orders.length },
             { id: 'wallet', label: `My Wallet (₹${walletBalance})`, icon: CreditCard, count: walletTransactions.length },
-            { id: 'refunds', label: 'Refund Orders', icon: RotateCcw, count: refundOrders.length },
-            { id: 'wishlist', label: 'Saved Wishlist', icon: Heart, count: wishlist.length },
-            { id: 'addresses', label: 'Saved Addresses', icon: MapPin, count: savedAddresses.length }
+            { id: 'refunds', label: 'Refund Orders', icon: RotateCcw, count: refundOrders.length }
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;

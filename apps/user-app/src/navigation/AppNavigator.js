@@ -9,6 +9,7 @@ import * as Notifications from 'expo-notifications';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 
 // Screens
 import SplashScreen from '../screens/SplashScreen';
@@ -34,6 +35,7 @@ import LegalScreen from '../screens/LegalScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import WalletScreen from '../screens/WalletScreen';
 import RefundOrdersScreen from '../screens/RefundOrdersScreen';
+import WishlistScreen from '../screens/WishlistScreen';
 import ShopByBreedScreen from '../screens/ShopByBreedScreen';
 import BreedProductsScreen from '../screens/BreedProductsScreen';
 import FloatingNotificationBell from '../components/FloatingNotificationBell';
@@ -45,6 +47,7 @@ export const userNavRef = createNavigationContainerRef();
 
 function CustomBottomTabBar({ state, descriptors, navigation }) {
   const { totalItemCount } = useCart();
+  const { wishlistCount } = useWishlist();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === 'web';
   const bottomPadding = Math.max(insets.bottom, isWeb ? 8 : (Platform.OS === 'android' ? 16 : 10)) + (insets.bottom > 0 ? 4 : 8);
@@ -78,6 +81,7 @@ function CustomBottomTabBar({ state, descriptors, navigation }) {
           if (route.name === 'HomeTab') iconName = isFocused ? 'paw' : 'paw-outline';
           else if (route.name === 'CatalogTab') iconName = isFocused ? 'grid' : 'grid-outline';
           else if (route.name === 'ServicesTab') iconName = isFocused ? 'cut' : 'cut-outline';
+          else if (route.name === 'WishlistTab') iconName = isFocused ? 'heart' : 'heart-outline';
           else if (route.name === 'OrdersTab') iconName = isFocused ? 'receipt' : 'receipt-outline';
           else if (route.name === 'CartTab') iconName = isFocused ? 'bag-handle' : 'bag-handle-outline';
           else if (route.name === 'AccountTab') iconName = isFocused ? 'person' : 'person-outline';
@@ -98,6 +102,11 @@ function CustomBottomTabBar({ state, descriptors, navigation }) {
                 {route.name === 'CartTab' && totalItemCount > 0 && (
                   <View style={styles.tabBadge}>
                     <Text style={styles.tabBadgeText}>{totalItemCount}</Text>
+                  </View>
+                )}
+                {route.name === 'WishlistTab' && wishlistCount > 0 && (
+                  <View style={[styles.tabBadge, { backgroundColor: '#F43F5E' }]}>
+                    <Text style={styles.tabBadgeText}>{wishlistCount}</Text>
                   </View>
                 )}
               </View>
@@ -138,6 +147,7 @@ function MainTabNavigator({ navigation }) {
         <Tab.Screen name="HomeTab" component={HomeScreen} options={{ tabBarLabel: 'Home' }} />
         <Tab.Screen name="CatalogTab" component={CatalogScreen} options={{ tabBarLabel: 'Shop' }} />
         <Tab.Screen name="ServicesTab" component={ServicesScreen} options={{ tabBarLabel: 'Services' }} />
+        <Tab.Screen name="WishlistTab" component={WishlistScreen} options={{ tabBarLabel: 'Wishlist' }} />
         <Tab.Screen name="OrdersTab" component={MyOrdersScreen} options={{ tabBarLabel: 'My Orders' }} />
         <Tab.Screen name="CartTab" component={CartScreen} options={{ tabBarLabel: 'Cart' }} />
         <Tab.Screen name="AccountTab" component={AccountScreen} options={{ tabBarLabel: 'Profile' }} />

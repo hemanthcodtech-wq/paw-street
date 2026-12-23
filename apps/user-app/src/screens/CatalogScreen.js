@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { PET_CATEGORIES } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
@@ -49,6 +50,7 @@ function getPetTypeIcon(idOrName) {
 export default function CatalogScreen({ navigation, route }) {
   const { selectedLocation } = useAuth();
   const { cartItems, addToCart, updateQuantity, totalItemCount, subtotal, lastAddedAt } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const [shopTab, setShopTab] = useState(() => {
     const cf = String(route?.params?.categoryFilter || '').toLowerCase();
     return cf.includes('pets for sale') || cf.includes('pet-sale') ? 'pets' : 'essentials';
@@ -595,6 +597,37 @@ export default function CatalogScreen({ navigation, route }) {
                           </Text>
                         </View>
                       )}
+                      <TouchableOpacity
+                        style={{
+                          position: 'absolute',
+                          bottom: 6,
+                          right: 6,
+                          width: 28,
+                          height: 28,
+                          borderRadius: 14,
+                          backgroundColor: 'rgba(255,255,255,0.95)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          zIndex: 4,
+                          shadowColor: '#000',
+                          shadowOffset: { width: 0, height: 1 },
+                          shadowOpacity: 0.14,
+                          shadowRadius: 2,
+                          elevation: 2,
+                        }}
+                        onPress={(e) => {
+                          e?.stopPropagation?.();
+                          toggleWishlist(item);
+                        }}
+                        hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
+                        activeOpacity={0.75}
+                      >
+                        <Ionicons
+                          name={isWishlisted(item.id) ? 'heart' : 'heart-outline'}
+                          size={16}
+                          color={isWishlisted(item.id) ? '#F43F5E' : '#475569'}
+                        />
+                      </TouchableOpacity>
                       {item.image ? (
                         <Image source={{ uri: item.image }} style={styles.cardImg} fadeDuration={0} />
                       ) : (
