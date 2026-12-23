@@ -219,7 +219,13 @@ export function VendorProvider({ children }) {
 
   const updateProduct = async (productId, updatedFields) => {
     const img = updatedFields.primaryImage || updatedFields.image;
-    const stockVal = updatedFields.stockCount ?? updatedFields.stock;
+    const hasVarStock =
+      Array.isArray(updatedFields.variants) &&
+      updatedFields.variants.length > 0 &&
+      updatedFields.variants.some((v) => v && v.stock !== undefined && v.stock !== null && v.stock !== '');
+    const stockVal = hasVarStock
+      ? updatedFields.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+      : (updatedFields.stockCount ?? updatedFields.stock);
     const bodyPayload = {
       ...updatedFields,
       ...(updatedFields.name ? { title: updatedFields.title || updatedFields.name } : {}),
@@ -233,7 +239,7 @@ export function VendorProvider({ children }) {
               ...p,
               ...bodyPayload,
               image: img || p.image,
-              ...(stockVal !== undefined ? { inStock: Number(stockVal) > 0, stockCount: Number(stockVal) } : {}),
+              ...(stockVal !== undefined ? { inStock: Number(stockVal) > 0, stockCount: Number(stockVal), stock: Number(stockVal) } : {}),
             }
           : p
       )
@@ -248,6 +254,7 @@ export function VendorProvider({ children }) {
         },
         body: JSON.stringify(bodyPayload),
       });
+      refreshVendorData?.();
     } catch (_) {}
   };
 

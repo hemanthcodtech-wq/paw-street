@@ -141,9 +141,10 @@ export default function VendorProductsScreen({ navigation }) {
   useEffect(() => {
     const unsub = navigation?.addListener?.('focus', () => {
       loadVendorRequests();
+      refreshVendorData?.();
     });
     return unsub;
-  }, [navigation]);
+  }, [navigation, refreshVendorData]);
   const [filterCategories, setFilterCategories] = useState([
     'All Categories',
     'Food',
@@ -291,6 +292,26 @@ export default function VendorProductsScreen({ navigation }) {
     return false;
   };
 
+  const getEffectiveStock = (p) => {
+    if (!p) return 0;
+    const hasVarStock =
+      Array.isArray(p.variants) &&
+      p.variants.length > 0 &&
+      p.variants.some((v) => v && v.stock !== undefined && v.stock !== null && v.stock !== '');
+    if (hasVarStock) {
+      return p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
+    }
+    return Number(p.stock ?? p.stockCount ?? 0) || 0;
+  };
+
+  const isProductInStock = (p) => {
+    if (!p) return false;
+    if (isServiceItem(p)) {
+      return !p.isPaused && p.inStock !== false && getEffectiveStock(p) > 0;
+    }
+    return getEffectiveStock(p) > 0 && p.inStock !== false;
+  };
+
   const filteredProducts = products.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
     const matchSearch =
@@ -313,11 +334,7 @@ export default function VendorProductsScreen({ navigation }) {
                   ? isServiceItem(p)
                   : isRetailItem(p);
     const matchCat = matchesProductCategory(p, selectedCategory);
-    const effStock =
-      Array.isArray(p.variants) && p.variants.length > 0 && p.variants.some((v) => v && v.stock !== undefined)
-        ? p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
-        : Number(p.stock ?? p.stockCount ?? 0) || 0;
-    const itemInStock = effStock > 0 && p.inStock !== false;
+    const itemInStock = isProductInStock(p);
     const matchStock =
       stockFilter === 'All Stock Status' ||
       (stockFilter === 'In Stock Only' ? itemInStock : !itemInStock);
@@ -664,6 +681,8 @@ export default function VendorProductsScreen({ navigation }) {
             ? item.variants.map((v) => Number(v.price) || 0).filter((n) => n > 0)
             : [];
           const displayPrice = validVarPrices.length > 0 ? Math.min(...validVarPrices) : item.price;
+          const effStock = getEffectiveStock(item);
+          const itemInStock = isProductInStock(item);
           return (
           <View style={styles.productCard}>
             <Image source={{ uri: item.image }} style={styles.productImg} />
@@ -673,20 +692,30 @@ export default function VendorProductsScreen({ navigation }) {
               {validVarPrices.length > 0 ? `From ₹${displayPrice}` : `₹${displayPrice}`}
             </Text>
             {!isServiceItem(item) ? (
-              <Text style={styles.stockCount} numberOfLines={2}>
-                {Array.isArray(item.variants) && item.variants.length > 0
-                  ? item.variants.map((v) => `${v.label}: ${v.stock ?? item.stock ?? 0}`).join(' · ')
-                  : `Stock: ${item.stock}`}
+              <Text
+                style={[
+                  styles.stockCount,
+                  effStock <= 0 && { color: '#DC2626', fontWeight: '800' },
+                ]}
+                numberOfLines={2}
+              >
+                {effStock <= 0
+                  ? (Array.isArray(item.variants) && item.variants.length > 0
+                      ? `Out of Stock (0)`
+                      : 'Stock: 0 • Out of Stock')
+                  : (Array.isArray(item.variants) && item.variants.length > 0
+                      ? item.variants.map((v) => `${v.label}: ${v.stock ?? item.stock ?? 0}`).join(' · ')
+                      : `Stock: ${effStock}`)}
               </Text>
             ) : (
               <Text
                 style={[
                   styles.stockCount,
-                  { color: item.inStock ? '#15803D' : '#DC2626', fontWeight: '800' },
+                  { color: itemInStock ? '#15803D' : '#DC2626', fontWeight: '800' },
                 ]}
                 numberOfLines={1}
               >
-                {item.inStock ? 'Accepting Bookings' : 'Bookings Paused'}
+                {itemInStock ? 'Accepting Bookings' : 'Bookings Paused'}
               </Text>
             )}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
@@ -708,7 +737,7 @@ export default function VendorProductsScreen({ navigation }) {
                 <Ionicons name="trash-outline" size={14} color="#DC2626" />
               </TouchableOpacity>
               <Switch
-                value={item.inStock}
+                value={itemInStock}
                 onValueChange={() => toggleStock(item.id)}
                 trackColor={{ false: '#EF4444', true: '#22C55E' }}
                 thumbColor={colors.white}
