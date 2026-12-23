@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
 import Logo from '../common/Logo';
+import NotificationsModal from '../common/NotificationsModal';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -69,6 +70,27 @@ export default function VendorLayout({ children }) {
         headers: { Authorization: `Bearer ${tok}` }
       }).catch(() => {});
     }
+  };
+
+  const handleDeleteVendorNotif = async (id) => {
+    const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
+    setVendorNotifs((prev) => prev.filter((n) => (n._id || n.id) !== id));
+    if (!tok || !id) return;
+    fetch(`${API_BASE_URL}/notifications/${id}?role=vendor`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tok}` }
+    }).catch(() => {});
+  };
+
+  const handleClearAllVendorNotifs = async () => {
+    const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
+    setVendorNotifs([]);
+    setUnreadNotifCount(0);
+    if (!tok) return;
+    fetch(`${API_BASE_URL}/notifications?role=vendor`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tok}` }
+    }).catch(() => {});
   };
 
   const handleVendorSignOut = () => {
@@ -483,67 +505,16 @@ export default function VendorLayout({ children }) {
         })}
       </nav>
 
-      {/* Vendor Notifications Modal (Web Portal) */}
-      {notifOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-900 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Bell className="w-4 h-4 text-[#FFB703]" />
-                <h3 className="font-heading font-black text-sm">Store Notifications</h3>
-              </div>
-              <button type="button" onClick={() => setNotifOpen(false)} className="p-1 text-slate-400 hover:text-white rounded-lg">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
-              {vendorNotifs.length === 0 ? (
-                <div className="text-center py-10 text-xs text-slate-500 space-y-1">
-                  <p className="font-bold text-slate-700">No Notifications Yet</p>
-                  <p>Order updates &amp; admin listing alerts appear here.</p>
-                </div>
-              ) : (
-                vendorNotifs.map((n, idx) => {
-                  const reasonText =
-                    n.reason ||
-                    (String(n.body || '').match(/Reason:\s*(.+)$/is)?.[1]?.trim() || '');
-                  const cleanBody = reasonText
-                    ? String(n.body || '').replace(/\n?Reason:\s*[\s\S]*$/i, '').trim()
-                    : n.body;
-                  return (
-                    <div
-                      key={n._id || n.id || idx}
-                      className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${
-                        n.type === 'listing_removed'
-                          ? 'bg-rose-50/70 border-rose-200'
-                          : !n.read
-                          ? 'bg-amber-50/70 border-amber-200'
-                          : 'bg-slate-50 border-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-black text-slate-900">{n.title}</p>
-                        {n.createdAt && (
-                          <span className="text-[10px] text-slate-400 shrink-0">
-                            {new Date(n.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                          </span>
-                        )}
-                      </div>
-                      {cleanBody && <p className="text-slate-600">{cleanBody}</p>}
-                      {reasonText && (
-                        <div className="bg-rose-100/80 border border-rose-200 rounded-xl px-3 py-2 text-rose-900">
-                          <span className="text-[10px] font-black uppercase block text-rose-700">Reason</span>
-                          <span className="font-bold">{reasonText}</span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <NotificationsModal
+        isOpen={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        title="Store Notifications"
+        emptySubtitle="Order updates & admin listing alerts appear here."
+        notifications={vendorNotifs}
+        onDeleteOne={handleDeleteVendorNotif}
+        onClearAll={handleClearAllVendorNotifs}
+        variant="vendor"
+      />
 
     </div>
   );

@@ -18,6 +18,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import Logo from './Logo';
+import NotificationsModal from './NotificationsModal';
 import { useCart } from '../../context/CartContext';
 import { useLocationContext } from '../../context/LocationContext';
 import { useAuth } from '../../context/AuthContext';
@@ -76,6 +77,27 @@ export default function Header() {
         headers: { Authorization: `Bearer ${tok}` }
       }).catch(() => {});
     }
+  };
+
+  const handleDeleteUserNotif = async (id) => {
+    const tok = localStorage.getItem('paw_token');
+    setUserNotifs((prev) => prev.filter((n) => (n._id || n.id) !== id));
+    if (!tok || !id) return;
+    fetch(`${apiBase}/notifications/${id}?role=customer`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tok}` }
+    }).catch(() => {});
+  };
+
+  const handleClearAllUserNotifs = async () => {
+    const tok = localStorage.getItem('paw_token');
+    setUserNotifs([]);
+    setUnreadNotifCount(0);
+    if (!tok) return;
+    fetch(`${apiBase}/notifications?role=customer`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tok}` }
+    }).catch(() => {});
   };
 
   const isHomePage = location.pathname === '/';
@@ -483,71 +505,16 @@ export default function Header() {
         </div>
       )}
 
-      {/* Customer Notifications Modal (Web) */}
-      {notifOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
-          onClick={() => setNotifOpen(false)}
-        >
-          <div
-            className="bg-white rounded-3xl w-full max-w-md max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-900 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Bell className="w-4 h-4 text-[#FFB703]" />
-                <h3 className="font-heading font-black text-sm">Notifications</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNotifOpen(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg"
-                aria-label="Close notifications"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
-              {userNotifs.length === 0 ? (
-                <div className="text-center py-10 text-xs text-slate-500 space-y-1">
-                  <p className="font-bold text-slate-700">No Notifications Yet</p>
-                  <p>Order updates, refunds &amp; offers appear here.</p>
-                </div>
-              ) : (
-                userNotifs.map((n, idx) => (
-                  <div
-                    key={n._id || n.id || idx}
-                    className={`p-3.5 rounded-2xl border text-xs space-y-1 ${
-                      !n.read
-                        ? 'bg-amber-50/70 border-amber-200'
-                        : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-black text-slate-900">{n.title}</p>
-                      {n.createdAt && (
-                        <span className="text-[10px] text-slate-400 shrink-0">
-                          {new Date(n.createdAt).toLocaleString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: 'numeric',
-                            minute: '2-digit',
-                            hour12: true,
-                            timeZone: 'Asia/Kolkata'
-                          })}
-                        </span>
-                      )}
-                    </div>
-                    {(n.body || n.message) && (
-                      <p className="text-slate-600 whitespace-pre-line">{n.body || n.message}</p>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <NotificationsModal
+        isOpen={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        title="Notifications"
+        emptySubtitle="Order updates, refunds & offers appear here."
+        notifications={userNotifs}
+        onDeleteOne={handleDeleteUserNotif}
+        onClearAll={handleClearAllUserNotifs}
+        variant="customer"
+      />
     </header>
   );
 }
