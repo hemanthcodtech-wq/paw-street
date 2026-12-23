@@ -64,6 +64,7 @@ export default function AccountPage() {
   const [refundReason, setRefundReason] = useState('');
   const [submittingRefund, setSubmittingRefund] = useState(false);
   const [copiedRefundId, setCopiedRefundId] = useState(false);
+  const [proofPreviewItem, setProofPreviewItem] = useState(null);
 
   const handleCopyRefundOrderId = async (code) => {
     const clean = String(code || '').replace(/^#/, '').trim();
@@ -808,7 +809,24 @@ export default function AccountPage() {
                       <span>Mode: {r.refundMode === 'wallet' ? 'Wallet (Instant)' : `Account (${r.payoutMethod?.toUpperCase()})`}</span>
                       <span className="text-base font-black text-emerald-700">₹{r.refundAmount}</span>
                     </div>
-                    {!!r.adminRefundProof && <p className="text-xs text-slate-600">Ref: {r.adminRefundProof}</p>}
+                    {!!r.adminRefundProof && (
+                      String(r.adminRefundProof).startsWith('http') || String(r.adminRefundProof).startsWith('data:') ? (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setProofPreviewItem(r)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-extrabold text-xs transition-colors"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>View Admin Payment Proof</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          Ref / Proof: <span className="font-bold text-slate-900">{r.adminRefundProof}</span>
+                        </p>
+                      )
+                    )}
                   </div>
                 ))
               )}
@@ -1094,6 +1112,38 @@ export default function AccountPage() {
               {submittingRefund ? 'Submitting...' : refundMode === 'wallet' ? `Cancel & Credit ₹${refundOrderTarget.totalAmount} to Wallet` : 'Submit Account Refund Request'}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Admin Refund Payment Proof Preview Modal */}
+      {proofPreviewItem && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4"
+          onClick={() => setProofPreviewItem(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-heading font-black text-base text-slate-900">Admin Refund Proof</h3>
+                <p className="text-xs text-slate-500 font-bold">Order #{proofPreviewItem.orderCode} • ₹{proofPreviewItem.refundAmount}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofPreviewItem(null)}
+                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
+              >
+                Close
+              </button>
+            </div>
+            <img
+              src={proofPreviewItem.adminRefundProof}
+              alt="Admin payment proof"
+              className="w-full max-h-[65vh] object-contain rounded-2xl border border-slate-200 bg-slate-50"
+            />
+          </div>
         </div>
       )}
     </div>
