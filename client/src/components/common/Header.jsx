@@ -162,7 +162,7 @@ export default function Header() {
 
             {/* Wishlist Link (Desktop) */}
             <Link
-              to="/account?tab=wishlist"
+              to="/account/wishlist"
               className="relative p-1.5 sm:p-2 text-slate-700 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-colors hidden sm:flex items-center justify-center"
               title="My Wishlist"
             >
@@ -233,7 +233,7 @@ export default function Header() {
                         <span>My Pet Profiles</span>
                       </Link>
                       <Link
-                        to="/account?tab=orders"
+                        to="/account/orders"
                         onClick={() => setIsUserDropdownOpen(false)}
                         className="flex items-center gap-2 p-2 rounded-xl hover:bg-amber-50 hover:text-amber-900 transition-colors"
                       >

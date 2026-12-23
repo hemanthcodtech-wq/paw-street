@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { 
   Package, 
   Plus, 
@@ -222,6 +222,7 @@ function ImageUploadField({ value, onChange, folder = 'pawnear/products', label 
 
 export default function VendorProductsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     vendor,
     products,
@@ -304,7 +305,7 @@ export default function VendorProductsPage() {
 
   // Top Section Mode: 'products' | 'pet-sale' | 'grooming' | 'veterinary' | 'boarding' | 'custom:<name>' | 'services'
   const [activeCatalogMode, setActiveCatalogMode] = useState(() => {
-    const tab = searchParams.get('tab');
+    const tab = location.state?.tab || searchParams.get('tab');
     return ['services', 'pet-sale', 'grooming', 'veterinary', 'boarding'].includes(tab) ? tab : 'products';
   });
 
@@ -624,11 +625,11 @@ export default function VendorProductsPage() {
   }, []);
 
   useEffect(() => {
-    const tab = searchParams.get('tab');
+    const tab = location.state?.tab || searchParams.get('tab');
     if (['services', 'pet-sale', 'grooming', 'veterinary', 'boarding', 'products'].includes(tab)) {
       setActiveCatalogMode(tab);
     }
-  }, [searchParams]);
+  }, [searchParams, location.state?.tab]);
 
   useEffect(() => {
     const visibleTabs = [
@@ -645,14 +646,14 @@ export default function VendorProductsPage() {
   }, [showRetailTab, showVetTab, showGroomingTab, showBoardingTab, customBusinessServices.join(','), activeCatalogMode]);
 
   useEffect(() => {
-    if (searchParams.get('action') === 'new') {
+    if (location.state?.action === 'new' || searchParams.get('action') === 'new') {
       if (['services', 'grooming', 'veterinary', 'boarding'].includes(activeCatalogMode) || activeCatalogMode.startsWith('custom:')) {
         setShowAddServiceModal(true);
       } else {
         setShowAddProductModal(true);
       }
     }
-  }, [searchParams, activeCatalogMode]);
+  }, [searchParams, location.state?.action, activeCatalogMode]);
 
   // Form State for Add / Edit Product
   const [productFormData, setProductFormData] = useState({

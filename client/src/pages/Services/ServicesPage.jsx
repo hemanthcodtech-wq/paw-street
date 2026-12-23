@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
 import {
   Stethoscope,
   Scissors,
@@ -231,10 +231,12 @@ const BASE_HUB_TILES = [
 ];
 
 export default function ServicesPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const { tab: routeTab } = useParams();
+  const navigate = useNavigate();
   const { selectedLocation } = useLocationContext();
 
-  const rawTabParam = searchParams.get('tab');
+  const rawTabParam = routeTab || searchParams.get('tab');
   const showMobileHub = !rawTabParam;
   const rawTab = rawTabParam || 'grooming';
   const activeCategoryTab = rawTab === 'clinic' ? 'clinic' : rawTab === 'boarding' ? 'boarding' : 'grooming';
@@ -268,7 +270,7 @@ export default function ServicesPage() {
   const handleTabChange = (tab) => {
     setLocationChannelFilter('all');
     setSearchQuery('');
-    setSearchParams({ tab });
+    navigate(`/services/${tab}`);
   };
 
   const salons = useMemo(() => {

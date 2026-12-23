@@ -69,7 +69,8 @@ export default function VendorDashboardPage() {
           {/* Quick Primary Actions */}
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
             <Link
-              to="/vendor/products?action=new"
+              to="/vendor/products"
+              state={{ action: 'new' }}
               className="col-span-2 sm:col-span-1 px-3.5 sm:px-4 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 active:scale-95"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
@@ -309,7 +310,8 @@ export default function VendorDashboardPage() {
 
               {hasGrooming && (
                 <Link
-                  to="/vendor/products?tab=grooming"
+                  to="/vendor/products"
+                  state={{ tab: 'grooming' }}
                   className="flex items-center justify-between p-3 rounded-xl hover:bg-amber-50 border border-slate-100 hover:border-amber-200 transition-all text-xs font-bold text-slate-800 group"
                 >
                   <div className="flex items-center gap-2.5">
@@ -322,7 +324,8 @@ export default function VendorDashboardPage() {
 
               {hasVet && (
                 <Link
-                  to="/vendor/products?tab=veterinary"
+                  to="/vendor/products"
+                  state={{ tab: 'veterinary' }}
                   className="flex items-center justify-between p-3 rounded-xl hover:bg-amber-50 border border-slate-100 hover:border-amber-200 transition-all text-xs font-bold text-slate-800 group"
                 >
                   <div className="flex items-center gap-2.5">
@@ -335,7 +338,8 @@ export default function VendorDashboardPage() {
 
               {hasBoarding && (
                 <Link
-                  to="/vendor/products?tab=boarding"
+                  to="/vendor/products"
+                  state={{ tab: 'boarding' }}
                   className="flex items-center justify-between p-3 rounded-xl hover:bg-amber-50 border border-slate-100 hover:border-amber-200 transition-all text-xs font-bold text-slate-800 group"
                 >
                   <div className="flex items-center gap-2.5">

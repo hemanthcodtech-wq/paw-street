@@ -91,9 +91,9 @@ export default function Footer() {
             <h5 className="font-heading font-bold text-white text-sm mb-3">Pet Services</h5>
             <ul className="space-y-2 text-xs text-slate-400">
               <li><Link to="/products" className="hover:text-amber-400 transition-colors">Pet Store</Link></li>
-              <li><Link to="/services?tab=clinic" className="hover:text-amber-400 transition-colors">Veterinary Clinic</Link></li>
-              <li><Link to="/services?tab=grooming" className="hover:text-amber-400 transition-colors">Pet Grooming</Link></li>
-              <li><Link to="/services?tab=boarding" className="hover:text-amber-400 transition-colors">Pet Boarding</Link></li>
+              <li><Link to="/services/clinic" className="hover:text-amber-400 transition-colors">Veterinary Clinic</Link></li>
+              <li><Link to="/services/grooming" className="hover:text-amber-400 transition-colors">Pet Grooming</Link></li>
+              <li><Link to="/services/boarding" className="hover:text-amber-400 transition-colors">Pet Boarding</Link></li>
               <li><Link to="/mobile-pet-van" className="hover:text-amber-400 transition-colors">Mobile Pet Van</Link></li>
               <li><Link to="/lost-pet" className="hover:text-amber-400 transition-colors">Lost Pet Alert</Link></li>
             </ul>

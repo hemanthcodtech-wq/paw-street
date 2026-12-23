@@ -76,6 +76,7 @@ export default function AppRouter() {
           <Route path="/category/:categoryId" element={<ProductsPage />} />
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/services" element={<ServicesPage />} />
+          <Route path="/services/:tab" element={<ServicesPage />} />
           <Route path="/mobile-pet-van" element={<MobilePetVanPage />} />
           <Route path="/lost-pet" element={<LostPetPage />} />
           <Route path="/stores" element={<StoresPage />} />
