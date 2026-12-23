@@ -94,25 +94,43 @@ export default function LiveTrackingPage() {
     );
   }
 
+  const isVan =
+    Boolean(order?.isVanOrder) ||
+    /^VAN-/i.test(String(order?.orderId || order?.id || '')) ||
+    String(order?.orderType || '').toLowerCase() === 'pet_van' ||
+    /pet van/i.test(String(order?.appointment?.serviceCategory || '')) ||
+    (order?.items || []).some((it) => /mobile pet van|pet van/i.test(String(it?.title || it?.name || '')));
+
   const st = String(order.status || 'placed').toLowerCase();
   const rankMap = {
     placed: 0,
     confirmed: 1,
     store_preparing: 2,
     assigned_rider: 2,
+    accepted: 2,
     picked_up: 3,
     out_for_delivery: 3,
-    delivered: 4
+    arrived: 3,
+    delivered: 4,
+    completed: 4
   };
   const currentRank = rankMap[st] ?? 0;
 
-  const steps = [
-    { title: 'Order Placed', done: currentRank >= 0, active: currentRank === 0 },
-    { title: 'Store Accepted', done: currentRank >= 1, active: currentRank === 1 },
-    { title: 'Packed & Assigned', done: currentRank >= 2, active: currentRank === 2 },
-    { title: 'Out for Delivery', done: currentRank >= 3, active: currentRank === 3 },
-    { title: 'Delivered', done: currentRank >= 4, active: currentRank === 4 }
-  ];
+  const steps = isVan
+    ? [
+        { title: 'Van Booked', done: currentRank >= 0, active: currentRank === 0 },
+        { title: 'Confirmed', done: currentRank >= 1, active: currentRank === 1 },
+        { title: 'Van Assigned', done: currentRank >= 2, active: currentRank === 2 },
+        { title: 'Van On The Way', done: currentRank >= 3, active: currentRank === 3 },
+        { title: 'Service Completed', done: currentRank >= 4, active: currentRank === 4 }
+      ]
+    : [
+        { title: 'Order Placed', done: currentRank >= 0, active: currentRank === 0 },
+        { title: 'Store Accepted', done: currentRank >= 1, active: currentRank === 1 },
+        { title: 'Packed & Assigned', done: currentRank >= 2, active: currentRank === 2 },
+        { title: 'Out for Delivery', done: currentRank >= 3, active: currentRank === 3 },
+        { title: 'Delivered', done: currentRank >= 4, active: currentRank === 4 }
+      ];
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-20 md:pb-12">
@@ -127,7 +145,7 @@ export default function LiveTrackingPage() {
             <span className="text-slate-800 font-bold">Track #{order.id}</span>
           </div>
           <h1 className="font-heading font-black text-2xl sm:text-3xl text-slate-900 flex items-center gap-2">
-            <span>Live Order Tracking</span>
+            <span>{isVan ? '🚐 Live Pet Van Tracking' : 'Live Order Tracking'}</span>
             <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold">
               ● {st === 'delivered' ? 'Delivered' : 'Live'}
             </span>

@@ -96,14 +96,27 @@ export default function LiveTrackerMap({ order }) {
       }
     }
 
+    const isVan =
+      Boolean(order?.isVanOrder) ||
+      /^VAN-/i.test(String(order?.orderId || order?.id || '')) ||
+      String(order?.orderType || '').toLowerCase() === 'pet_van' ||
+      /pet van/i.test(String(order?.appointment?.serviceCategory || '')) ||
+      (order?.items || []).some((it) => /mobile pet van|pet van/i.test(String(it?.title || it?.name || '')));
+
     if (hasCaptainGps) {
       points.push([captainLat, captainLon]);
+      const pinEmoji = isVan ? '🚐' : '🛵';
+      const pinLabel = isVan
+        ? (order?.riderName || order?.captainName || 'Mobile Pet Van')
+        : (order?.riderName || order?.captainName || 'Delivery Captain');
+      const pinBg = isVan ? '#0F172A' : '#F59E0B';
       if (!markersRef.current.captain) {
         markersRef.current.captain = L.marker([captainLat, captainLon], {
-          icon: makeIcon('#F59E0B', '🛵', order?.riderName || order?.captainName || 'Captain'),
+          icon: makeIcon(pinBg, pinEmoji, pinLabel),
         }).addTo(map);
       } else {
         markersRef.current.captain.setLatLng([captainLat, captainLon]);
+        markersRef.current.captain.setIcon(makeIcon(pinBg, pinEmoji, pinLabel));
       }
 
       if (hasCustCoords) {

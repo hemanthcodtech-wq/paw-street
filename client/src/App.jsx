@@ -72,6 +72,12 @@ function AppContent() {
     );
   }
 
+  const hideMobileFooter =
+    location.pathname.startsWith('/cart') ||
+    location.pathname.startsWith('/checkout') ||
+    location.pathname.startsWith('/track-order') ||
+    location.pathname.startsWith('/account');
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-slate-800 font-sans selection:bg-[#FFB703] selection:text-slate-950">
       {/* Global Top Navigation */}
@@ -82,8 +88,10 @@ function AppContent() {
         <AppRouter />
       </main>
 
-      {/* Global Footer */}
-      <Footer />
+      {/* Global Footer (hidden on mobile app-like tabs: Cart, Checkout, Track Order, Account) */}
+      <div className={hideMobileFooter ? 'hidden md:block' : ''}>
+        <Footer />
+      </div>
 
       {/* Mobile Bottom Navigation Bar */}
       <BottomNav />

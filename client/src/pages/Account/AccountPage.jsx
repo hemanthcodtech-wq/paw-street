@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { 
   User, 
   Heart, 
@@ -35,15 +35,30 @@ import ProductCard from '../../components/product/ProductCard';
 
 export default function AccountPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const activeTabFromUrl = searchParams.get('tab');
-  
-  const [activeTab, setActiveTab] = useState(
-    activeTabFromUrl === 'wishlist' || window.location.pathname.includes('wishlist')
-      ? 'wishlist'
-      : activeTabFromUrl === 'wallet' || activeTabFromUrl === 'refunds' || activeTabFromUrl === 'orders'
-        ? activeTabFromUrl
-        : 'orders'
-  );
+
+  const resolveTab = () => {
+    if (activeTabFromUrl === 'wishlist' || location.pathname.includes('/wishlist')) return 'wishlist';
+    if (activeTabFromUrl === 'wallet' || location.pathname.includes('/wallet')) return 'wallet';
+    if (activeTabFromUrl === 'refunds' || location.pathname.includes('/refunds')) return 'refunds';
+    if (activeTabFromUrl === 'orders' || location.pathname.includes('/orders')) return 'orders';
+    return 'orders';
+  };
+
+  const [activeTab, setActiveTab] = useState(resolveTab);
+
+  useEffect(() => {
+    setActiveTab(resolveTab());
+  }, [location.pathname, activeTabFromUrl]);
+
+  const isMobileSubScreen =
+    location.pathname.includes('/orders') ||
+    location.pathname.includes('/wishlist') ||
+    activeTabFromUrl === 'orders' ||
+    activeTabFromUrl === 'wishlist' ||
+    activeTabFromUrl === 'wallet' ||
+    activeTabFromUrl === 'refunds';
 
   const { user, pets, addPet, deletePet, uploadAvatar, logout } = useAuth();
   const { wishlist, addToCart } = useCart();
@@ -275,8 +290,8 @@ export default function AccountPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-24 md:pb-12">
       
-      {/* Top User Profile Header */}
-      <div className="bg-white rounded-3xl p-4 sm:p-6 md:p-8 border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
+      {/* Top User Profile Header (hidden on mobile when viewing dedicated Orders/Wishlist screens like User App) */}
+      <div className={`${isMobileSubScreen ? 'hidden md:flex' : 'flex'} bg-white rounded-3xl p-4 sm:p-6 md:p-8 border border-slate-200 shadow-xs flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6`}>
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <div className="relative shrink-0 group">
             {user?.avatar ? (
@@ -347,8 +362,8 @@ export default function AccountPage() {
         </button>
       </div>
 
-      {/* Mobile Horizontal Tabs Pill Bar */}
-      <div className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      {/* Mobile Horizontal Tabs Pill Bar (only on Profile hub, hidden on dedicated Orders/Wishlist screens) */}
+      <div className={`${isMobileSubScreen ? 'hidden' : 'flex'} md:hidden items-center gap-2 overflow-x-auto no-scrollbar pb-1`}>
         {[
           { id: 'orders', label: '📦 Orders', count: orders.length },
           { id: 'wallet', label: `💰 Wallet (₹${walletBalance})`, count: walletTransactions.length },
