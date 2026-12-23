@@ -118,6 +118,33 @@ export function LocationProvider({ children }) {
     }
   }, [user?.id, user?._id, user?.pinnedLocation?.lat, user?.pinnedLocation?.lng]);
 
+  // Auto-open Location popup once per browser session on customer pages so users can confirm/update their location
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const path = window.location.pathname || '/';
+    if (
+      path.startsWith('/vendor') ||
+      path.startsWith('/admin') ||
+      path.startsWith('/delivery') ||
+      path.startsWith('/login') ||
+      path.startsWith('/register') ||
+      path.startsWith('/auth-bridge')
+    ) {
+      return;
+    }
+    const role = String(user?.role || 'customer').toLowerCase();
+    if (user?.isLoggedIn && role !== 'customer') return;
+    if (sessionStorage.getItem('paw_loc_prompted_session') === '1') return;
+
+    const timer = setTimeout(() => {
+      if (sessionStorage.getItem('paw_loc_prompted_session') === '1') return;
+      sessionStorage.setItem('paw_loc_prompted_session', '1');
+      setIsLocationModalOpen(true);
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [user?.isLoggedIn, user?.role]);
+
   const switchLocation = (address) => {
     if (!address) return;
     setSelectedLocation(address);
