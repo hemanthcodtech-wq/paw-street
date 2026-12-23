@@ -32,7 +32,6 @@ export default function VendorLayout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showDemoApprovalBanner, setShowDemoApprovalBanner] = useState(true);
   const [notifOpen, setNotifOpen] = useState(false);
   const [vendorNotifs, setVendorNotifs] = useState([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
@@ -163,56 +162,6 @@ export default function VendorLayout({ children }) {
   return (
     <div className="min-h-screen bg-[#FAF7F2] lg:bg-slate-50 text-slate-900 flex flex-col font-sans">
       
-      {/* Top Demo Status Simulation Bar (Desktop only so mobile stays identical to Partner App) */}
-      {showDemoApprovalBanner && (
-        <div className="hidden lg:flex bg-slate-950 text-white text-xs px-3 sm:px-6 py-2 items-center justify-between gap-2 border-b border-slate-800/80 shadow-inner">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="flex items-center gap-1 bg-amber-400/15 text-amber-300 border border-amber-400/30 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0">
-              <Sparkles className="w-3 h-3 text-amber-400" />
-              <span>Demo</span>
-            </span>
-            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs truncate">
-              <span className="text-slate-400 hidden xs:inline">Store Status:</span>
-              <span className={`font-bold flex items-center gap-1 ${
-                isApproved ? 'text-emerald-400' : 'text-amber-400'
-              }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-                {isApproved ? 'APPROVED' : 'PENDING REVIEW'}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {isApproved ? (
-              <button
-                onClick={() => setApprovalStatus('pending')}
-                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 hover:border-amber-500/50 rounded-lg font-bold text-[10px] sm:text-xs transition-all flex items-center gap-1 shadow-2xs active:scale-95"
-                title="Switch store back to pending verification status"
-              >
-                <Clock className="w-3 h-3" />
-                <span>Simulate Review</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => setApprovalStatus('approved')}
-                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] sm:text-xs rounded-lg shadow-2xs transition-all flex items-center gap-1 active:scale-95"
-                title="Simulate instant admin verification approval"
-              >
-                <CheckCircle2 className="w-3 h-3" />
-                <span>Approve Store</span>
-              </button>
-            )}
-            <button
-              onClick={() => setShowDemoApprovalBanner(false)}
-              className="text-slate-400 hover:text-slate-200 p-1 rounded-md hover:bg-slate-800/80 transition-colors"
-              aria-label="Dismiss banner"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Main Vendor Header / Navbar */}
       <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-0 z-30 shadow-xs">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
