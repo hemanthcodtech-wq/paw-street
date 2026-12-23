@@ -1244,7 +1244,7 @@ router.get('/orders', protect, authorizeRoles('vendor', 'admin'), async (req, re
         riderPhone: o.riderPhone || '',
         placedAt: o.createdAt || new Date().toISOString(),
         orderTime: o.createdAt
-          ? new Date(o.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+          ? new Date(o.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
           : 'Just Now',
         notes: o.appointment?.notes || '',
         boardingDetails: o.appointment?.boardingDetails || null,

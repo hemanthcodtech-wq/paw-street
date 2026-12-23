@@ -17,7 +17,7 @@ export function normalizeOrder(o) {
     _id: o._id || o.id,
     orderId: o.orderId || o._id || o.id,
     date: o.createdAt
-      ? new Date(o.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+      ? new Date(o.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
       : (o.date || 'Just Now'),
     status: o.status || 'placed',
     otp: o.deliveryOtp || o.otp || '----',

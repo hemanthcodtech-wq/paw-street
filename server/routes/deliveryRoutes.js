@@ -163,7 +163,7 @@ const getRiderOrdersHandler = async (req, res) => {
         slotLabel: o.appointment?.slotLabel || '',
         serviceCategory: o.appointment?.serviceCategory || '',
         isVanService: /^VAN-/i.test(String(o.orderId || '')) || /pet van/i.test(String(o.appointment?.serviceCategory || '')) || (o.items || []).some(i => /mobile pet van/i.test(String(i.title || ''))),
-        timestamp: new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: new Date(o.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }),
         store: {
           id: o.vendor?.toString() || 'VND-000',
           name: vDoc?.storeName || o.items?.[0]?.vendorName || 'Pet Store',
@@ -274,7 +274,7 @@ router.get('/cod-transactions', protect, authorizeRoles('delivery', 'admin'), as
         customerName: o.customerName || 'Customer',
         amount: o.pricing?.total || 0,
         collectedAt: isCodCollected
-          ? new Date(o.updatedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+          ? new Date(o.updatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
           : 'Pending',
         paymentMode: isCodCollected ? 'Cash Collected' : 'Awaiting Collection',
         status: isCodCollected ? 'reconciled_with_platform' : 'held_by_rider'
