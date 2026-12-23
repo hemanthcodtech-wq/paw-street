@@ -16,7 +16,9 @@ import {
   DollarSign,
   ChevronRight,
   LogOut,
-  RefreshCw
+  RefreshCw,
+  Users,
+  Wallet
 } from 'lucide-react';
 import { useVendor } from '../../context/VendorContext';
 
@@ -435,6 +437,20 @@ export default function VendorStoreProfilePage() {
 
       {/* Partner Legal Policies & Sign Out Card (matching Partner App VendorProfileScreen) */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden divide-y divide-slate-100">
+        <Link to="/vendor/delivery-team" className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
+          <div className="flex items-center gap-3">
+            <Users className="w-4 h-4 text-amber-600" />
+            <span className="font-bold text-sm text-slate-800">Delivery Fleet</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </Link>
+        <Link to="/vendor/wallet" className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
+          <div className="flex items-center gap-3">
+            <Wallet className="w-4 h-4 text-amber-600" />
+            <span className="font-bold text-sm text-slate-800">Wallet &amp; Payouts</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </Link>
         <Link to="/vendor/subscriptions" className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
           <div className="flex items-center gap-3">
             <ShieldCheck className="w-4 h-4 text-amber-600" />

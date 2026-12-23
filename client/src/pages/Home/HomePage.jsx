@@ -15,32 +15,14 @@ import ProductCard from '../../components/product/ProductCard';
 import BookingModal from '../../components/service/BookingModal';
 import { api } from '../../services/api';
 import { useLocationContext } from '../../context/LocationContext';
+import {
+  getAccurateDistanceKm,
+  formatDistanceLabel,
+  extractTargetCoords,
+  useRoadDistances
+} from '../../utils/distance';
 
 const NEARBY_RADIUS_KM = 5;
-
-function haversineKm(lat1, lng1, lat2, lng2) {
-  const p1 = Number(lat1);
-  const l1 = Number(lng1);
-  const p2 = Number(lat2);
-  const l2 = Number(lng2);
-  if (![p1, l1, p2, l2].every(Number.isFinite)) return null;
-  if ((p1 === 0 && l1 === 0) || (p2 === 0 && l2 === 0)) return null;
-  const R = 6371;
-  const dLat = (p2 - p1) * (Math.PI / 180);
-  const dLon = (l2 - l1) * (Math.PI / 180);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(p1 * (Math.PI / 180)) * Math.cos(p2 * (Math.PI / 180)) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const rawKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return rawKm < 1 ? Math.round(rawKm * 1000) / 1000 : Math.round(rawKm * 10) / 10;
-}
-
-function formatDistLabel(km) {
-  if (!Number.isFinite(km)) return '';
-  if (km < 1) return `${Math.round(km * 1000)}m`;
-  return `${km.toFixed(1)} km`;
-}
 
 const APP_BASE_SERVICES = [
   {
@@ -302,16 +284,18 @@ export default function HomePage() {
     Number.isFinite(Number(selectedLocation?.lng)) &&
     !(Number(selectedLocation?.lat) === 0 && Number(selectedLocation?.lng) === 0);
 
+  const roadRev = useRoadDistances(selectedLocation, catalogProducts);
+
   const retailProducts = React.useMemo(() => {
     return catalogProducts
       .filter((p) => p.type !== 'service' && !p.isService && !String(p.category || '').toLowerCase().startsWith('service'))
       .map((p) => {
-        const dest = p.serviceLocation?.lat ? p.serviceLocation : p.vendor?.location || p.location || null;
-        const distKm = hasValidUserLoc && dest ? haversineKm(selectedLocation.lat, selectedLocation.lng, dest.lat, dest.lng) : null;
+        const dest = extractTargetCoords(p);
+        const distKm = hasValidUserLoc && dest ? getAccurateDistanceKm(selectedLocation, dest.lat, dest.lng) : null;
         return {
           ...p,
           _distanceKm: distKm,
-          _distanceLabel: distKm !== null && distKm < 200 ? formatDistLabel(distKm) : '',
+          _distanceLabel: distKm !== null && distKm < 200 ? formatDistanceLabel(distKm) : '',
         };
       })
       .sort((a, b) => {
@@ -319,7 +303,7 @@ export default function HomePage() {
         const db = Number.isFinite(b._distanceKm) ? b._distanceKm : Number.POSITIVE_INFINITY;
         return da - db;
       });
-  }, [catalogProducts, hasValidUserLoc, selectedLocation?.lat, selectedLocation?.lng]);
+  }, [catalogProducts, hasValidUserLoc, selectedLocation?.lat, selectedLocation?.lng, roadRev]);
 
   const filterNearby = React.useCallback((list) => {
     if (!hasValidUserLoc) return list;

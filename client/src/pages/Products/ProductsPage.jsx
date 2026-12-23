@@ -23,6 +23,13 @@ import {
 } from 'lucide-react';
 import ProductCard from '../../components/product/ProductCard';
 import { api } from '../../services/api';
+import { useLocationContext } from '../../context/LocationContext';
+import {
+  getAccurateDistanceKm,
+  formatDistanceLabel,
+  extractTargetCoords,
+  useRoadDistances
+} from '../../utils/distance';
 
 const DEFAULT_ESSENTIAL_CATEGORIES = ['All', 'Food', 'Medicine', 'Treats', 'Toys', 'Beds', 'Accessories'];
 
@@ -92,7 +99,9 @@ function normalizeProduct(p) {
     deliveryTimeMinutes: 20,
     storeId: vendorId || 'store-1',
     storeName: vendorStoreName,
-    storeDistance: '1.5 km',
+    storeDistance: '',
+    serviceLocation: p.serviceLocation || null,
+    vendorLocation: (typeof p.vendor === 'object' && p.vendor?.location) || p.vendorLocation || null,
     image: p.primaryImage || (p.images && p.images[0]) || '/images/prod_pedigree.jpg',
     gallery: p.images || [p.primaryImage || '/images/prod_pedigree.jpg'],
     type: p.type || 'product',
@@ -121,6 +130,7 @@ function SkeletonCard() {
 
 export default function ProductsPage() {
   const navigate = useNavigate();
+  const { selectedLocation } = useLocationContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const { categoryId } = useParams();
 
@@ -142,6 +152,7 @@ export default function ProductsPage() {
   const [selectedPet, setSelectedPet] = useState('all');
 
   const [products, setProducts] = useState([]);
+  const roadRev = useRoadDistances(selectedLocation, products);
   const [essentialCategories, setEssentialCategories] = useState(DEFAULT_ESSENTIAL_CATEGORIES);
   const [petCategories, setPetCategories] = useState(DEFAULT_PET_CATEGORIES);
   const [isLoading, setIsLoading] = useState(true);
@@ -264,15 +275,28 @@ export default function ProductsPage() {
       );
     }
 
+    list = list.map((p) => {
+      const dest = extractTargetCoords(p);
+      const distKm = dest ? getAccurateDistanceKm(selectedLocation, dest.lat, dest.lng) : null;
+      return {
+        ...p,
+        _distanceKm: distKm,
+        _distanceLabel: distKm !== null && distKm < 200 ? formatDistanceLabel(distKm) : '',
+      };
+    });
+
     list.sort((a, b) => {
       if (selectedSort === 'price_asc') return a.price - b.price;
       if (selectedSort === 'price_desc') return b.price - a.price;
       if (selectedSort === 'newest') return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      const da = Number.isFinite(a._distanceKm) ? a._distanceKm : Number.POSITIVE_INFINITY;
+      const db = Number.isFinite(b._distanceKm) ? b._distanceKm : Number.POSITIVE_INFINITY;
+      if (da !== db) return da - db;
       return (b.isTopPick ? 1 : 0) - (a.isTopPick ? 1 : 0);
     });
 
     return list;
-  }, [products, activeVendorId, shopTab, selectedPet, selectedCategory, searchQuery, selectedSort]);
+  }, [products, activeVendorId, shopTab, selectedPet, selectedCategory, searchQuery, selectedSort, selectedLocation?.lat, selectedLocation?.lng, roadRev]);
 
   const rightHeading = useMemo(() => {
     if (shopTab === 'pets') {
