@@ -25,7 +25,7 @@ import { loadRazorpayScript } from '../../utils/razorpay';
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const { items, itemsTotal, mrpTotal, deliveryFee, platformFee, gstRate = 0, gstAmount = 0, vendorBillingBreakdown = [], couponDiscount, finalTotal, clearCart } = useCart();
-  const { selectedLocation, savedAddresses, switchLocation, addAddress } = useLocationContext();
+  const { selectedLocation, savedAddresses, switchLocation, addAddress, setIsLocationModalOpen } = useLocationContext();
   const { placeOrder, walletBalance } = useOrders();
   const { user } = useAuth();
   const [useWallet, setUseWallet] = useState(false);
@@ -46,8 +46,6 @@ export default function CheckoutPage() {
   };
   const availableDates = getNext5Days();
 
-  const [deliverySpeed, setDeliverySpeed] = useState('instant'); // 'instant' | 'scheduled'
-  const [scheduledSlot, setScheduledSlot] = useState(availableDates[0]);
   const [paymentMethod, setPaymentMethod] = useState('online'); // 'online' | 'cod'
   const [tipAmount, setTipAmount] = useState(0); // Delivery partner tip
   const [isProcessing, setIsProcessing] = useState(false);
@@ -103,7 +101,7 @@ export default function CheckoutPage() {
     // Create new active order (await because placeOrder is now async)
     const newOrder = await placeOrder({
       deliveryAddress: activeAddress,
-      deliverySpeed: deliverySpeed === 'instant' ? 'Instant 20-Min Express' : `Scheduled (${scheduledSlot})`,
+      deliverySpeed: 'Standard Delivery',
       paymentMethod: remainingPayable <= 0 && walletUsedAmount > 0 ? 'Wallet Paid' : paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online (Razorpay / UPI / Cards)',
       paymentDetails,
       customerEmail: user?.email || '',
@@ -280,21 +278,31 @@ export default function CheckoutPage() {
           
           {/* 1. Delivery Address Selection & Form */}
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="font-heading font-extrabold text-sm text-slate-800 uppercase tracking-wider flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center font-black">1</span>
                 Delivery Address
               </h3>
-              {savedAddresses.length > 0 && !showAddressForm && (
+              <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setShowAddressForm(true)}
-                  className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1"
+                  onClick={() => setIsLocationModalOpen(true)}
+                  className="text-xs font-extrabold text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl flex items-center gap-1"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add New</span>
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Pin / Locate Me</span>
                 </button>
-              )}
+                {savedAddresses.length > 0 && !showAddressForm && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddressForm(true)}
+                    className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add New</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Existing Saved Addresses */}
@@ -427,83 +435,10 @@ export default function CheckoutPage() {
             )}
           </div>
 
-          {/* 2. Delivery Speed Options */}
+          {/* 2. Streamlined Payment Method: Online or COD */}
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
             <h3 className="font-heading font-extrabold text-sm text-slate-800 uppercase tracking-wider flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center font-black">2</span>
-              Delivery Speed
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div
-                onClick={() => setDeliverySpeed('instant')}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between space-y-2 ${
-                  deliverySpeed === 'instant'
-                    ? 'border-amber-500 bg-amber-50/60 shadow-xs'
-                    : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="p-1.5 rounded-lg bg-amber-500 text-white">
-                    <Zap className="w-4 h-4" />
-                  </span>
-                  <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full uppercase">
-                    Recommended
-                  </span>
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-900">Instant Express (15-20 mins)</div>
-                  <p className="text-[11px] text-slate-500">Dispatched immediately from nearest pet store</p>
-                </div>
-              </div>
-
-              <div
-                onClick={() => setDeliverySpeed('scheduled')}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all flex flex-col space-y-3 ${
-                  deliverySpeed === 'scheduled'
-                    ? 'border-amber-500 bg-amber-50/60 shadow-xs'
-                    : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="p-1.5 rounded-lg bg-slate-200 text-slate-700">
-                    <Clock className="w-4 h-4" />
-                  </span>
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-900">Scheduled Delivery</div>
-                  <p className="text-[11px] text-slate-500">Pick a convenient delivery date</p>
-                </div>
-                {deliverySpeed === 'scheduled' && (
-                  <div className="pt-2 border-t border-amber-200/60 flex flex-wrap gap-2">
-                    {availableDates.map(date => (
-                      <button
-                        key={date}
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setScheduledSlot(date);
-                        }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                          scheduledSlot === date
-                            ? 'bg-amber-500 text-white shadow-xs'
-                            : 'bg-white border border-slate-200 text-slate-600 hover:border-amber-300'
-                        }`}
-                      >
-                        {date}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Streamlined Payment Method: Online or COD */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
-            <h3 className="font-heading font-extrabold text-sm text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center font-black">3</span>
               Select Payment Method
             </h3>
 
