@@ -65,9 +65,11 @@ const parseTimeTokenToMinutes = (token) => {
 const isSlotPassedForToday = (slotStr, now = new Date()) => {
   const parts = String(slotStr || '').split(/\s*(?:-|–|→|\bto\b)\s*/i);
   const startMin = parseTimeTokenToMinutes(parts[0]);
-  if (startMin === null) return false;
+  const rawEndMin = parts.length > 1 ? parseTimeTokenToMinutes(parts[1]) : null;
+  if (startMin === null && rawEndMin === null) return false;
+  const endMin = rawEndMin !== null ? (rawEndMin === 0 && startMin > 0 ? 1440 : rawEndMin) : startMin;
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  return nowMin >= startMin;
+  return nowMin >= endMin;
 };
 
 export default function ServiceDetailScreen({ navigation, route }) {

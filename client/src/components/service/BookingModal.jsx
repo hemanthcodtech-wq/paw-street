@@ -199,8 +199,10 @@ export default function BookingModal({ salon, isOpen, onClose }) {
   const isSlotPassedForToday = (slotStr, now = new Date()) => {
     const parts = String(slotStr || '').split(/\s*(?:-|–|→|\bto\b)\s*/i);
     const startMin = parseTimeTokenToMinutes(parts[0]);
-    if (startMin === null) return false;
-    return now.getHours() * 60 + now.getMinutes() >= startMin;
+    const rawEndMin = parts.length > 1 ? parseTimeTokenToMinutes(parts[1]) : null;
+    if (startMin === null && rawEndMin === null) return false;
+    const endMin = rawEndMin !== null ? (rawEndMin === 0 && startMin > 0 ? 1440 : rawEndMin) : startMin;
+    return now.getHours() * 60 + now.getMinutes() >= endMin;
   };
 
   const rawSlots = vendorSlots.length > 0
