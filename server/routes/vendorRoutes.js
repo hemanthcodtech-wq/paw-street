@@ -1419,6 +1419,21 @@ router.put('/orders/:id/status', protect, authorizeRoles('vendor', 'admin'), asy
       order.stockDeducted = false;
     }
 
+    // Automatically unassign delivery captain & free them in the fleet when order is cancelled
+    if (targetStatus === 'cancelled') {
+      const prevDeliveryBoyId = order.assignedDeliveryBoyId;
+      if (prevDeliveryBoyId) {
+        await Vendor.updateOne(
+          { _id: vendor._id, 'deliveryTeam._id': prevDeliveryBoyId },
+          { $set: { 'deliveryTeam.$.status': 'available' } }
+        ).catch(() => {});
+      }
+      order.assignedRider = null;
+      order.assignedDeliveryBoyId = null;
+      order.riderName = '';
+      order.riderPhone = '';
+    }
+
     await order.save();
 
     if (targetStatus === 'delivered') {

@@ -113,7 +113,7 @@ const getRiderOrdersHandler = async (req, res) => {
     const rawOrders = await Order.find({
       $and: [
         { $or: orQuery },
-        { status: { $nin: ['cancelled'] } }
+        { status: { $nin: ['cancelled', 'rejected', 'Cancelled', 'Rejected'] } }
       ]
     }).sort({ createdAt: -1 }).limit(50);
 

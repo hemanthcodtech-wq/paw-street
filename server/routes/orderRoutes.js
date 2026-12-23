@@ -794,6 +794,20 @@ router.put('/:id/status', protect, async (req, res) => {
       order.stockDeducted = false;
     }
 
+    // Automatically unassign delivery captain & free them in the fleet when order is cancelled
+    if (String(status || '').toLowerCase() === 'cancelled') {
+      if (order.vendor && order.assignedDeliveryBoyId) {
+        await Vendor.updateOne(
+          { _id: order.vendor, 'deliveryTeam._id': order.assignedDeliveryBoyId },
+          { $set: { 'deliveryTeam.$.status': 'available' } }
+        ).catch(() => {});
+      }
+      order.assignedRider = null;
+      order.assignedDeliveryBoyId = null;
+      order.riderName = '';
+      order.riderPhone = '';
+    }
+
     await order.save();
 
     if (String(status || '').toLowerCase() === 'delivered') {
@@ -1096,13 +1110,17 @@ const handleCancelOrder = async (req, res) => {
       order.stockDeducted = false;
     }
 
-    // Free rider in vendor delivery team if rider was somehow assigned during vendor cancellation
+    // Free rider in vendor delivery team & unassign from order when cancelled
     if (order.vendor && order.assignedDeliveryBoyId) {
       await Vendor.updateOne(
         { _id: order.vendor, 'deliveryTeam._id': order.assignedDeliveryBoyId },
         { $set: { 'deliveryTeam.$.status': 'available' } }
       ).catch(() => {});
     }
+    order.assignedRider = null;
+    order.assignedDeliveryBoyId = null;
+    order.riderName = '';
+    order.riderPhone = '';
 
     const reason = String(req.body?.reason || '').trim();
     const wasPaid = String(order.payment?.status || '').toLowerCase() === 'paid' || Number(order.pricing?.walletUsed || 0) > 0;
