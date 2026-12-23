@@ -1,16 +1,16 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { PawPrint, LayoutGrid, Scissors, Store, ShoppingCart, User } from 'lucide-react';
+import { PawPrint, LayoutGrid, Scissors, Heart, ShoppingCart, User } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
 export default function BottomNav() {
-  const { itemCount } = useCart();
+  const { itemCount, wishlist = [] } = useCart();
 
   const navItems = [
     { label: 'Home', path: '/', icon: PawPrint },
     { label: 'Shop', path: '/products', icon: LayoutGrid },
     { label: 'Services', path: '/services', icon: Scissors },
-    { label: 'Stores', path: '/stores', icon: Store },
+    { label: 'Wishlist', path: '/account/wishlist', icon: Heart, badge: wishlist.length },
     { label: 'Cart', path: '/cart', icon: ShoppingCart, badge: itemCount },
     { label: 'Profile', path: '/account', icon: User }
   ];
