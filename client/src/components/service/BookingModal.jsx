@@ -136,8 +136,9 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         ? ['At-Home Service']
         : ['Clinic / Spa Visit']
   );
-  const homeServiceAvailable = activeServiceModes.includes('At-Home Service');
-  const clinicVisitAvailable = activeServiceModes.includes('Clinic / Spa Visit');
+  const homeServiceAvailable = isVetService ? false : activeServiceModes.includes('At-Home Service');
+  const clinicVisitAvailable = isVetService ? true : activeServiceModes.includes('Clinic / Spa Visit');
+  const isGroomingService = svcCategoryLower.includes('groom') || svcCategoryLower.includes('spa');
   const supportedPetType = activeServiceObj.petType || 'Dogs & Cats';
 
   useEffect(() => {
@@ -699,32 +700,34 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 )}
               </div>
 
-              {/* Step 2: Choose Service Location Mode (Home Service vs In-Clinic Visit) */}
+              {/* Step 2: Choose Service Location Mode (Home Service vs Store/Clinic Visit) */}
               <div>
                 <label className="block text-[11px] font-black text-slate-800 uppercase tracking-wider mb-2">
                   2. Choose Service Delivery Channel *
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={!homeServiceAvailable}
-                    onClick={() => homeServiceAvailable && setServiceType('home')}
-                    className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
-                      !homeServiceAvailable ? 'opacity-45 cursor-not-allowed bg-slate-50' : 'cursor-pointer'
-                    } ${
-                      serviceType === 'home'
-                        ? 'border-[#E5A015] bg-[#E5A015] text-slate-950 shadow-sm ring-2 ring-amber-300'
-                        : 'border-slate-200 bg-slate-50/80 hover:bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    <Home className={`w-5 h-5 mt-0.5 shrink-0 ${serviceType === 'home' ? 'text-slate-950' : 'text-slate-500'}`} />
-                    <div>
-                      <div className="text-xs font-black">🏡 At-Home Doorstep</div>
-                      <div className={`text-[10px] leading-tight mt-0.5 ${serviceType === 'home' ? 'text-slate-950 font-bold' : 'text-slate-500'}`}>
-                        {homeServiceAvailable ? `Mobile Van / Doctor visits your doorstep (+₹${Number(activeServiceObj.visitingFee ?? salon.homeVisitingFee ?? 0)})` : 'Not available for this service'}
+                <div className={`grid gap-2.5 ${isVetService ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                  {!isVetService && (
+                    <button
+                      type="button"
+                      disabled={!homeServiceAvailable}
+                      onClick={() => homeServiceAvailable && setServiceType('home')}
+                      className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
+                        !homeServiceAvailable ? 'opacity-45 cursor-not-allowed bg-slate-50' : 'cursor-pointer'
+                      } ${
+                        serviceType === 'home'
+                          ? 'border-[#E5A015] bg-[#E5A015] text-slate-950 shadow-sm ring-2 ring-amber-300'
+                          : 'border-slate-200 bg-slate-50/80 hover:bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <Home className={`w-5 h-5 mt-0.5 shrink-0 ${serviceType === 'home' ? 'text-slate-950' : 'text-slate-500'}`} />
+                      <div>
+                        <div className="text-xs font-black">🏡 At-Home</div>
+                        <div className={`text-[10px] leading-tight mt-0.5 ${serviceType === 'home' ? 'text-slate-950 font-bold' : 'text-slate-500'}`}>
+                          {homeServiceAvailable ? `Groomer visits your doorstep (+₹${Number(activeServiceObj.visitingFee ?? salon.homeVisitingFee ?? 0)})` : 'Not available for this service'}
+                        </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -733,16 +736,18 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                     className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
                       !clinicVisitAvailable ? 'opacity-45 cursor-not-allowed bg-slate-50' : 'cursor-pointer'
                     } ${
-                      serviceType === 'clinic'
+                      (isVetService || serviceType === 'clinic')
                         ? 'border-[#023047] bg-[#023047] text-white shadow-sm ring-2 ring-amber-300'
                         : 'border-slate-200 bg-slate-50/80 hover:bg-slate-100 text-slate-700'
                     }`}
                   >
-                    <Building className={`w-5 h-5 mt-0.5 shrink-0 ${serviceType === 'clinic' ? 'text-amber-300' : 'text-slate-500'}`} />
+                    <Building className={`w-5 h-5 mt-0.5 shrink-0 ${(isVetService || serviceType === 'clinic') ? 'text-amber-300' : 'text-slate-500'}`} />
                     <div>
-                      <div className="text-xs font-black">🏥 In-Clinic Visit</div>
-                      <div className={`text-[10px] leading-tight mt-0.5 ${serviceType === 'clinic' ? 'text-amber-100 font-medium' : 'text-slate-500'}`}>
-                        {clinicVisitAvailable ? 'Visit salon / hospital room (₹0 Visiting fee)' : 'Not available for this service'}
+                      <div className="text-xs font-black">{isGroomingService ? '🏪 Grooming Store' : '🏥 In-Clinic Visit'}</div>
+                      <div className={`text-[10px] leading-tight mt-0.5 ${(isVetService || serviceType === 'clinic') ? 'text-amber-100 font-medium' : 'text-slate-500'}`}>
+                        {clinicVisitAvailable
+                          ? (isGroomingService ? 'Visit grooming store (₹0 Visiting fee)' : 'Visit clinic facility (₹0 Visiting fee)')
+                          : 'Not available for this service'}
                       </div>
                     </div>
                   </button>
@@ -1211,8 +1216,8 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 {isBoardingService
                   ? `${roomType} Stay (${durationCount} ${durationUnit}${durationCount > 1 ? 's' : ''}):`
                   : showAddons
-                    ? `Service + ${serviceType === 'home' ? `Visiting Fee (₹${visitingFee})` : 'In-Clinic (₹0)'} + Addons:`
-                    : `Service + ${serviceType === 'home' ? `Visiting Fee (₹${visitingFee})` : 'In-Clinic (₹0)'}:`}
+                    ? `Service + ${serviceType === 'home' ? `Visiting Fee (₹${visitingFee})` : (isGroomingService ? 'Grooming Store (₹0)' : 'In-Clinic (₹0)')} + Addons:`
+                    : `Service + ${serviceType === 'home' ? `Visiting Fee (₹${visitingFee})` : (isGroomingService ? 'Grooming Store (₹0)' : 'In-Clinic (₹0)')}:`}
               </span>
               <span className="font-extrabold text-slate-900 text-sm">Total: ₹{finalTotal}</span>
             </div>

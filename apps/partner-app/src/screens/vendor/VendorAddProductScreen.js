@@ -50,7 +50,7 @@ const SERVICE_PET_TYPES = ['Dogs & Cats', 'Dogs Only', 'Cats Only', 'All Pets'];
 
 const DELIVERY_CHANNELS = [
   { id: 'home', label: 'At-Home\nDoorstep', sub: 'Staff travels to home', icon: 'home-outline' },
-  { id: 'clinic', label: 'In-Clinic\nVisit', sub: 'Customer visits center', icon: 'business-outline' },
+  { id: 'clinic', label: 'Grooming\nStore', sub: 'Customer visits store', icon: 'business-outline' },
   { id: 'both', label: 'Both\nOptions', sub: 'Customer chooses', icon: 'options-outline' },
 ];
 
@@ -370,7 +370,9 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const isCategoryLockedFromTab = Boolean(defaultServiceCat || editingProduct);
 
   const [deliveryChannel, setDeliveryChannel] = useState(
-    editingProduct?.deliveryChannel || (/board/i.test(initialServiceCat) ? 'clinic' : 'home')
+    /vet|clinic|vaccin|board/i.test(String(initialServiceCat || ''))
+      ? 'clinic'
+      : (editingProduct?.deliveryChannel || 'home')
   );
   const [serviceCategory, setServiceCategory] = useState(initialServiceCat);
   const [customServiceCategory, setCustomServiceCategory] = useState('');
@@ -380,7 +382,7 @@ export default function VendorAddProductScreen({ navigation, route }) {
   const [visitingFee, setVisitingFee] = useState(
     editingProduct?.visitingFee ? String(editingProduct.visitingFee) : ''
   );
-  const isChannelEligibleService = /vet|clinic|groom|spa|vaccin/i.test(String(serviceCategory || ''));
+  const isChannelEligibleService = /groom|spa/i.test(String(serviceCategory || ''));
   const isVetService = mode === 'services' && /vet|clinic|vaccin/i.test(String(serviceCategory || ''));
   const isBoardingService = mode === 'services' && /board|hostel|daycare/i.test(String(serviceCategory || ''));
   const isGroomingService = mode === 'services' && /groom|spa/i.test(String(serviceCategory || ''));

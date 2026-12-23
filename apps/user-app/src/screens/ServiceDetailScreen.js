@@ -298,7 +298,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
   }, [isBoardingService, serviceVariants.length, packagesSubtotal, roomType, durationUnit, boardingPricing, service.price]);
 
   const activeVisitingFee =
-    !isBoardingService && service.deliveryChannel !== 'clinic' && (service.deliveryChannel === 'home' || chosenChannel === 'home')
+    !isBoardingService && !isVetService && service.deliveryChannel !== 'clinic' && (service.deliveryChannel === 'home' || chosenChannel === 'home')
       ? Number(service.visitingFee || 0)
       : 0;
 
@@ -327,11 +327,11 @@ export default function ServiceDetailScreen({ navigation, route }) {
   };
 
   const channelLabel =
-    service.deliveryChannel === 'clinic'
-      ? (isGroomingService ? 'At Salon / Store Visit' : 'In-Clinic Visit')
+    isVetService || service.deliveryChannel === 'clinic'
+      ? (isGroomingService ? 'At Grooming Store' : 'In-Clinic Visit')
       : service.deliveryChannel === 'both'
-        ? (isGroomingService ? 'At-Home Doorstep & At Salon / Store' : 'At-Home Doorstep & In-Clinic Visit')
-        : 'At-Home Doorstep Service';
+        ? (isGroomingService ? 'At-Home & Grooming Store' : 'In-Clinic Visit')
+        : 'At-Home Service';
 
   const isServicePaused =
     Boolean(service.isPaused) ||
@@ -623,7 +623,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
               </View>
             )}
 
-            {!isBoardingService && service.deliveryChannel === 'both' && (
+            {!isBoardingService && !isVetService && service.deliveryChannel === 'both' && (
               <View style={[styles.section, { marginTop: 14 }]}>
                 <Text style={styles.sectionTitle}>Choose Service Mode</Text>
                 <View style={styles.chipRow}>

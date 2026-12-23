@@ -2927,30 +2927,32 @@ export default function VendorProductsPage() {
                   <label className="block font-bold text-slate-700 mb-1.5">
                     Service Delivery Channel *
                   </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <label 
-                      className={`p-3 rounded-2xl border cursor-pointer flex items-center gap-2.5 transition-all ${
-                        serviceFormData.deliveryMode === 'home_service'
-                          ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-300'
-                          : 'border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="deliveryMode"
-                        checked={serviceFormData.deliveryMode === 'home_service'}
-                        onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'home_service', visitingFee: serviceFormData.visitingFee || '' })}
-                        className="text-amber-500 focus:ring-amber-400"
-                      />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-xs">🏡 At-Home Doorstep</span>
-                        <span className="text-[10px] text-slate-500">Staff travels to home</span>
-                      </div>
-                    </label>
+                  <div className={`grid grid-cols-1 gap-3 ${/vet|clinic|vaccin/i.test(String(serviceFormData.category || '')) ? 'sm:grid-cols-1' : 'sm:grid-cols-3'}`}>
+                    {!/vet|clinic|vaccin/i.test(String(serviceFormData.category || '')) && (
+                      <label 
+                        className={`p-3 rounded-2xl border cursor-pointer flex items-center gap-2.5 transition-all ${
+                          serviceFormData.deliveryMode === 'home_service'
+                            ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-300'
+                            : 'border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="deliveryMode"
+                          checked={serviceFormData.deliveryMode === 'home_service'}
+                          onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'home_service', visitingFee: serviceFormData.visitingFee || '' })}
+                          className="text-amber-500 focus:ring-amber-400"
+                        />
+                        <div>
+                          <span className="font-bold text-slate-900 block text-xs">🏡 At-Home</span>
+                          <span className="text-[10px] text-slate-500">Staff travels to home</span>
+                        </div>
+                      </label>
+                    )}
 
                     <label 
                       className={`p-3 rounded-2xl border cursor-pointer flex items-center gap-2.5 transition-all ${
-                        serviceFormData.deliveryMode === 'clinic_visit'
+                        (/vet|clinic|vaccin/i.test(String(serviceFormData.category || '')) || serviceFormData.deliveryMode === 'clinic_visit')
                           ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-300'
                           : 'border-slate-200 hover:bg-slate-50'
                       }`}
@@ -2958,35 +2960,41 @@ export default function VendorProductsPage() {
                       <input
                         type="radio"
                         name="deliveryMode"
-                        checked={serviceFormData.deliveryMode === 'clinic_visit'}
+                        checked={/vet|clinic|vaccin/i.test(String(serviceFormData.category || '')) || serviceFormData.deliveryMode === 'clinic_visit'}
                         onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'clinic_visit', visitingFee: '' })}
                         className="text-amber-500 focus:ring-amber-400"
                       />
                       <div>
-                        <span className="font-bold text-slate-900 block text-xs">🏥 In-Clinic Visit</span>
-                        <span className="text-[10px] text-slate-500">Customer visits center</span>
+                        <span className="font-bold text-slate-900 block text-xs">
+                          {/groom|spa/i.test(String(serviceFormData.category || '')) ? '🏪 Grooming Store' : '🏥 In-Clinic Visit'}
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          {/groom|spa/i.test(String(serviceFormData.category || '')) ? 'Customer visits grooming store' : 'Customer visits clinic'}
+                        </span>
                       </div>
                     </label>
 
-                    <label
-                      className={`p-3 rounded-2xl border cursor-pointer flex items-center gap-2.5 transition-all ${
-                        serviceFormData.deliveryMode === 'both'
-                          ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-300'
-                          : 'border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="deliveryMode"
-                        checked={serviceFormData.deliveryMode === 'both'}
-                        onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'both', visitingFee: serviceFormData.visitingFee || '' })}
-                        className="text-emerald-500 focus:ring-emerald-400"
-                      />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-xs">🏡 + 🏥 Both Options</span>
-                        <span className="text-[10px] text-slate-500">Customer chooses</span>
-                      </div>
-                    </label>
+                    {!/vet|clinic|vaccin/i.test(String(serviceFormData.category || '')) && (
+                      <label
+                        className={`p-3 rounded-2xl border cursor-pointer flex items-center gap-2.5 transition-all ${
+                          serviceFormData.deliveryMode === 'both'
+                            ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-300'
+                            : 'border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="deliveryMode"
+                          checked={serviceFormData.deliveryMode === 'both'}
+                          onChange={() => setServiceFormData({ ...serviceFormData, deliveryMode: 'both', visitingFee: serviceFormData.visitingFee || '' })}
+                          className="text-emerald-500 focus:ring-emerald-400"
+                        />
+                        <div>
+                          <span className="font-bold text-slate-900 block text-xs">🏡 + 🏪 Both Options</span>
+                          <span className="text-[10px] text-slate-500">At-Home &amp; Grooming Store</span>
+                        </div>
+                      </label>
+                    )}
                   </div>
                 </div>
                 )}

@@ -111,7 +111,11 @@ class ErrorBoundary extends React.Component {
   }
 
   static getDerivedStateFromError(error) {
-    return { hasError: true, errorMessage: error?.message || 'Unexpected error' };
+    return { hasError: true, errorMessage: error?.message || 'Unexpected error', errorStack: error?.stack || '' };
+  }
+
+  componentDidCatch(error, info) {
+    console.error('PAW NEAR ErrorBoundary caught:', error, info);
   }
 
   render() {
@@ -123,6 +127,11 @@ class ErrorBoundary extends React.Component {
             <p className="text-xs text-slate-500">
               Please reload the page to load the latest PAW NEAR update.
             </p>
+            {this.state.errorMessage && (
+              <p className="text-[11px] font-mono text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 break-words text-left">
+                {this.state.errorMessage}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => window.location.reload()}
