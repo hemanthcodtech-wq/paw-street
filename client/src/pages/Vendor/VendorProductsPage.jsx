@@ -153,68 +153,6 @@ function ImageUploadField({ value, onChange, folder = 'pawnear/products', label 
           {uploadError}
         </p>
       )}
-      {showSubModal && createPortal(
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[88vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b pb-3">
-              <div>
-                <h3 className="text-lg font-black text-slate-900">Pet-for-Sale Subscription Plans</h3>
-                <p className="text-xs text-slate-500">Mandatory active plan to list or display Pets for Sale</p>
-              </div>
-              <button onClick={() => setShowSubModal(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {petSubStatus?.hasActiveSubscription ? (
-              <div className="p-5 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-1.5">
-                <p className="text-sm font-black text-emerald-900">
-                  Plan Active: {petSubStatus.subscription?.planName}
-                </p>
-                <p className="text-xs font-semibold text-emerald-700">
-                  Valid till {new Date(petSubStatus.subscription?.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} ({petSubStatus.daysRemaining || 0}d left). You can subscribe to a new plan once your current subscription expires.
-                </p>
-              </div>
-            ) : (!petSubStatus?.plans || petSubStatus.plans.length === 0) ? (
-              <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-200 text-xs font-bold text-slate-600">
-                No subscription plans are configured by Admin yet. Please ask Admin to create plans under Admin Panel → Subscriptions.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {petSubStatus.plans.map((pl) => {
-                  const valNum = Math.max(1, Number(pl.durationValue) || 1);
-                  const validityText =
-                    pl.durationUnit === 'days'
-                      ? `Valid for ${valNum} ${valNum === 1 ? 'Day' : 'Days'}`
-                      : `Valid for ${valNum} ${valNum === 1 ? 'Month' : 'Months'} (${valNum * 30} Days)`;
-                  return (
-                    <div key={pl._id} className="border border-amber-200 bg-amber-50/50 rounded-2xl p-4 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <h4 className="font-black text-slate-900 text-sm">{pl.name}</h4>
-                          <p className="text-[11px] font-bold text-amber-800">{validityText}</p>
-                        </div>
-                        <span className="text-xl font-black text-slate-950">₹{pl.price}</span>
-                      </div>
-                      {pl.description && <p className="text-xs text-slate-600">{pl.description}</p>}
-                      <button
-                        type="button"
-                        disabled={Boolean(payingPlanId)}
-                        onClick={() => handleSubscribePlan(pl)}
-                        className="w-full py-2.5 rounded-xl bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs"
-                      >
-                        {payingPlanId === pl._id ? 'Processing Payment...' : `Subscribe & Pay ₹${pl.price}`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
-
     </div>
   );
 }
