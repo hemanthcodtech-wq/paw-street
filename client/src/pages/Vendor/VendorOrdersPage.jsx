@@ -51,72 +51,105 @@ export default function VendorOrdersPage() {
     e.preventDefault();
     if (selectedOrderForAssignment && selectedDeliveryBoyId) {
       assignDeliveryBoy(selectedOrderForAssignment.id, selectedDeliveryBoyId);
-      // Automatically advance status to out_for_delivery if it was ready
-      if (selectedOrderForAssignment.orderStatus === 'ready' || selectedOrderForAssignment.orderStatus === 'new') {
-        updateOrderStatus(selectedOrderForAssignment.id, 'out_for_delivery');
+      if (activeTab !== 'pet_van' && activeTab !== 'vet_clinic') {
+        setActiveTab('assigned');
       }
       setSelectedOrderForAssignment(null);
     }
   };
 
+  const handleStatusChange = async (orderId, nextStatus) => {
+    await updateOrderStatus(orderId, nextStatus);
+    if (activeTab === 'pet_van' || activeTab === 'vet_clinic') {
+      return;
+    }
+    const low = String(nextStatus || '').toLowerCase();
+    if (low === 'confirmed') setActiveTab('confirmed');
+    else if (low === 'cancelled') setActiveTab('cancelled');
+    else if (low === 'delivered') setActiveTab('completed');
+  };
+
   // Allow all available Delivery Fleet staff to handle store deliveries & Mobile Pet Van trips
   const getEligibleStaff = () => deliveryBoys;
 
-  const [orderTypeFilter, setOrderTypeFilter] = useState('all'); // 'all' | 'product_delivery' | 'home_service' | 'clinic_visit'
+  const ASSIGNED_STATUSES = [
+    'assigned_rider',
+    'rider assigned',
+    'accepted',
+    'picked_up',
+    'out_for_delivery',
+    'out for delivery',
+    'arrived'
+  ];
+  const DELIVERED_STATUSES = ['delivered', 'completed'];
+  const CANCELLED_STATUSES = ['cancelled', 'rejected'];
+  const PENDING_RAW_STATUSES = ['', 'placed', 'pending', 'new'];
+
+  const getRawStatus = (o) => String(o?.rawStatus || o?.orderStatus || o?.status || '').toLowerCase();
 
   const isVanOrderWeb = (o) =>
     Boolean(o?.isVanOrder || /^VAN-/i.test(String(o?.id || o?.orderNumber || '')) || /pet van/i.test(String(o?.serviceCategory || '')));
 
-  const isVetOrderWeb = (o) =>
-    !isVanOrderWeb(o) &&
-    (o?.orderType === 'vet_consultation' ||
-      o?.orderType === 'clinic_visit' ||
-      /vet|clinic|doctor|vaccin|consult/i.test(String(o?.serviceCategory || '')));
+  const isVetOrderWeb = (o) => {
+    if (isVanOrderWeb(o)) return false;
+    const typeStr = String(o?.orderType || '').toLowerCase();
+    const catStr = String(o?.serviceCategory || '').toLowerCase();
+    if (typeStr === 'vet_consultation' || typeStr === 'clinic_visit') return true;
+    if (/vet|clinic|doctor|vaccin|consult/i.test(catStr)) return true;
+    return (
+      Array.isArray(o?.items) &&
+      o.items.some((it) => /vet|clinic|doctor|vaccin/i.test(String(it?.name || it?.title || '')))
+    );
+  };
+
+  const isOrderAssigned = (o, raw) => {
+    if (CANCELLED_STATUSES.includes(raw) || DELIVERED_STATUSES.includes(raw)) return false;
+    if (ASSIGNED_STATUSES.includes(raw)) return true;
+    return Boolean(o?.riderId || o?.assignedDeliveryBoyId);
+  };
 
   const getOrderGroup = (o) => {
-    const raw = String(o.rawStatus || o.orderStatus || o.status || '').toLowerCase();
-    if (raw === 'cancelled' || raw === 'rejected') return 'cancelled';
-    if (raw === 'delivered' || raw === 'completed') return 'completed';
-    if (['assigned_rider', 'accepted', 'picked_up', 'out_for_delivery', 'arrived'].includes(raw) || Boolean(o.assignedDeliveryBoyId)) {
-      return 'assigned';
-    }
-    if (['confirmed', 'preparing', 'ready', 'ready_for_pickup'].includes(raw)) {
-      return 'confirmed';
-    }
-    return 'pending';
+    const raw = getRawStatus(o);
+    if (CANCELLED_STATUSES.includes(raw)) return 'cancelled';
+    if (DELIVERED_STATUSES.includes(raw)) return 'completed';
+    if (isOrderAssigned(o, raw)) return 'assigned';
+    if (PENDING_RAW_STATUSES.includes(raw)) return 'pending';
+    return 'confirmed';
+  };
+
+  const tabCounts = {
+    pending: orders.filter((o) => !isVanOrderWeb(o) && !isVetOrderWeb(o) && getOrderGroup(o) === 'pending').length,
+    confirmed: orders.filter((o) => !isVanOrderWeb(o) && !isVetOrderWeb(o) && getOrderGroup(o) === 'confirmed').length,
+    assigned: orders.filter((o) => !isVanOrderWeb(o) && !isVetOrderWeb(o) && getOrderGroup(o) === 'assigned').length,
+    completed: orders.filter((o) => !isVanOrderWeb(o) && !isVetOrderWeb(o) && getOrderGroup(o) === 'completed').length,
+    cancelled: orders.filter((o) => !isVanOrderWeb(o) && !isVetOrderWeb(o) && getOrderGroup(o) === 'cancelled').length,
+    pet_van: orders.filter((o) => isVanOrderWeb(o)).length,
+    vet_clinic: orders.filter((o) => isVetOrderWeb(o)).length
   };
 
   const filteredOrders = orders.filter(o => {
     const isVan = isVanOrderWeb(o);
     const isVet = isVetOrderWeb(o);
     let matchesTab = false;
-    if (activeTab === 'all') {
-      matchesTab = true;
-    } else if (activeTab === 'pet_van') {
+    if (activeTab === 'pet_van') {
       matchesTab = isVan;
     } else if (activeTab === 'vet_clinic') {
       matchesTab = isVet;
     } else {
       matchesTab = !isVan && !isVet && getOrderGroup(o) === activeTab;
     }
-    const matchesType = orderTypeFilter === 'all' || (o.orderType || 'product_delivery') === orderTypeFilter;
-    const matchesSearch = o.id.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          o.customerPhone.includes(searchQuery) ||
-                          (o.serviceName && o.serviceName.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesTab && matchesType && matchesSearch;
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      String(o.id || '').toLowerCase().includes(q) ||
+      String(o.orderNumber || '').toLowerCase().includes(q) ||
+      String(o.customerName || '').toLowerCase().includes(q) ||
+      String(o.customerPhone || '').includes(q) ||
+      String(o.serviceName || '').toLowerCase().includes(q);
+    return matchesTab && matchesSearch;
   });
 
   const availableBoys = deliveryBoys.filter(b => b.status === 'available');
-
-  const statusConfig = {
-    new: { label: 'New Request', color: 'bg-rose-100 text-rose-800 border-rose-200' },
-    preparing: { label: 'Preparing / In-Slot', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-    ready: { label: 'Ready / Staff Dispatched', color: 'bg-blue-100 text-blue-800 border-blue-200' },
-    out_for_delivery: { label: 'En Route / Ongoing', color: 'bg-purple-100 text-purple-800 border-purple-200' },
-    delivered: { label: 'Completed', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-    cancelled: { label: 'Cancelled', color: 'bg-slate-100 text-slate-700 border-slate-200' }
-  };
 
   return (
     <div className="space-y-6">
@@ -125,10 +158,10 @@ export default function VendorOrdersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-heading font-black text-xl sm:text-2xl text-slate-900 tracking-tight">
-            Store Orders, Home Services & Clinic Appointments
+            Order Fulfillment
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Manage instant delivery packages, at-home grooming/vet visits, and in-clinic pet appointments.
+            Confirm pending orders and assign them to your delivery fleet
           </p>
         </div>
 
@@ -136,31 +169,6 @@ export default function VendorOrdersPage() {
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span>{availableBoys.length} Staff / Riders Available</span>
         </div>
-      </div>
-
-      {/* Order Type Category Switcher */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        {[
-          { id: 'all', label: 'All Orders & Bookings', icon: ShoppingBag, count: orders.length },
-          { id: 'product_delivery', label: '📦 Product Delivery', count: orders.filter(o => (o.orderType || 'product_delivery') === 'product_delivery').length },
-          { id: 'home_service', label: '🏠 At-Home Services', count: orders.filter(o => o.orderType === 'home_service').length },
-          { id: 'clinic_visit', label: '🏥 In-Clinic Visits', count: orders.filter(o => o.orderType === 'clinic_visit').length }
-        ].map(cat => (
-          <button
-            key={cat.id}
-            onClick={() => setOrderTypeFilter(cat.id)}
-            className={`p-3 rounded-2xl border text-left flex items-center justify-between transition-all ${
-              orderTypeFilter === cat.id
-                ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-300/60 shadow-xs'
-                : 'bg-white border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <span className="font-bold text-xs text-slate-900 truncate">{cat.label}</span>
-            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${orderTypeFilter === cat.id ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-600'}`}>
-              {cat.count}
-            </span>
-          </button>
-        ))}
       </div>
 
       {/* Status Filter Tabs & Search */}
@@ -178,13 +186,20 @@ export default function VendorOrdersPage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
+              className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all shrink-0 flex items-center gap-1.5 ${
                 activeTab === tab.id
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               <span>{tab.label}</span>
+              {tabCounts[tab.id] > 0 && (
+                <span className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
+                  activeTab === tab.id ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-700'
+                }`}>
+                  {tabCounts[tab.id]}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -205,9 +220,41 @@ export default function VendorOrdersPage() {
       <div className="space-y-4">
         {filteredOrders.map(order => {
           const assignedBoy = deliveryBoys.find(b => b.id === order.assignedDeliveryBoyId);
-          const st = statusConfig[order.orderStatus] || statusConfig.new;
-          const isHomeService = order.orderType === 'home_service';
-          const isClinicVisit = order.orderType === 'clinic_visit';
+          const raw = getRawStatus(order);
+          const isPending = PENDING_RAW_STATUSES.includes(raw);
+          const isCancelled = CANCELLED_STATUSES.includes(raw);
+          const isDelivered = DELIVERED_STATUSES.includes(raw);
+          const isAssigned = isOrderAssigned(order, raw);
+          const isVanOrder = isVanOrderWeb(order);
+          const isVetClinic = isVetOrderWeb(order);
+          const isHomeService = order.orderType === 'home_service' || isVanOrder;
+          const isClinicVisit = order.orderType === 'clinic_visit' || isVetClinic;
+          const isBoarding = Boolean(
+            order.boardingDetails?.slotId ||
+              order.boardingDetails?.roomType ||
+              order.orderType === 'pet_boarding'
+          );
+          const needsBoardingCheckout = isBoarding && !order.boardingDetails?.checkedOut && !isDelivered && !isCancelled;
+
+          const badgeClass = isCancelled
+            ? 'bg-rose-100 text-rose-700 border-rose-200'
+            : isDelivered
+            ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+            : isAssigned
+            ? 'bg-blue-100 text-blue-700 border-blue-200'
+            : raw === 'confirmed'
+            ? 'bg-amber-100 text-amber-700 border-amber-200'
+            : 'bg-orange-100 text-orange-700 border-orange-200';
+          const badgeLabel =
+            isDelivered && isVanOrder
+              ? 'Service Completed'
+              : isDelivered && isVetClinic
+              ? 'Visit Completed'
+              : isCancelled
+              ? 'Cancelled'
+              : isDelivered
+              ? 'Delivered'
+              : order.status || 'Pending';
 
           return (
             <div 
@@ -221,33 +268,33 @@ export default function VendorOrdersPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-black text-slate-900 text-sm sm:text-base">
-                    {order.id}
+                    {order.orderNumber || order.id}
                   </span>
 
                   {/* Order / Booking Type Badge */}
-                  {isHomeService && (
+                  {isVanOrder && (
                     <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                      <span>🏠 At-Home Service</span>
+                      <span>🚐 Mobile Pet Van</span>
                     </span>
                   )}
-                  {isClinicVisit && (
+                  {!isVanOrder && isVetClinic && (
                     <span className="bg-blue-100 text-blue-900 border border-blue-300 text-[10px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                      <span>🏥 In-Clinic Visit</span>
+                      <span>🏥 Vet Clinic</span>
                     </span>
                   )}
-                  {!isHomeService && !isClinicVisit && (
+                  {!isVanOrder && !isVetClinic && (
                     <span className="bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
                       📦 Product Order
                     </span>
                   )}
 
-                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${st.color}`}>
-                    {st.label}
+                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${badgeClass}`}>
+                    {badgeLabel}
                   </span>
                   
-                  {order.scheduledSlot && (
+                  {order.scheduledSlot && order.scheduledSlot !== 'Instant 15-Min Delivery' && (
                     <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> Slot: {order.scheduledSlot}
+                      <Clock className="w-3 h-3" /> {order.scheduledSlot}
                     </span>
                   )}
                 </div>
@@ -258,7 +305,7 @@ export default function VendorOrdersPage() {
                       ₹{order.totalAmount}
                     </span>
                     <span className="text-[10px] text-slate-400 block font-medium">
-                      {order.paymentMethod} • <strong className="text-emerald-600">{order.paymentStatus}</strong>
+                      {order.orderTime ? `${order.orderTime} • ` : ''}{order.paymentMethod || 'ONLINE'}
                     </span>
                   </div>
                 </div>
@@ -299,15 +346,15 @@ export default function VendorOrdersPage() {
                 {/* Ordered Items or Booked Service */}
                 <div className="bg-slate-50/80 p-3.5 rounded-2xl border border-slate-100 space-y-2">
                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                    {isHomeService ? 'Booked Home Grooming / Healthcare' : isClinicVisit ? 'In-Clinic Appointment Details' : `Ordered Products (${order.items.length})`}
+                    {isVanOrder ? 'Mobile Pet Van Service' : isVetClinic ? 'Vet Clinic Appointment' : `Ordered Products (${(order.items || []).length})`}
                   </span>
                   <div className="space-y-1">
-                    {order.items.map((item, idx) => (
+                    {(order.items || []).map((item, idx) => (
                       <div key={idx} className="flex items-center justify-between text-xs">
                         <span className="font-medium text-slate-800">
-                          <strong className="text-slate-900 font-bold">{item.quantity}x</strong> {item.name}
+                          <strong className="text-slate-900 font-bold">{item.quantity || item.qty || 1}x</strong> {item.name}
                         </span>
-                        <span className="font-bold text-slate-900">₹{item.price * item.quantity}</span>
+                        <span className="font-bold text-slate-900">₹{Number(item.price || 0) * Number(item.quantity || item.qty || 1)}</span>
                       </div>
                     ))}
                   </div>
@@ -315,101 +362,128 @@ export default function VendorOrdersPage() {
 
               </div>
 
-              {/* Bottom Row: Staff / Rider Assignment & Order State Transition Buttons */}
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-100">
-                
-                {/* Assigned Staff / Rider */}
-                <div className="flex items-center gap-2">
-                  {assignedBoy ? (
-                    <div className="flex items-center gap-2.5 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
-                      <img src={assignedBoy.avatar} alt={assignedBoy.name} className="w-6 h-6 rounded-full object-cover" />
+              {/* Bottom Row: Exact Partner App Order Workflow & Actions */}
+              <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                {!isVetClinic && (assignedBoy || order.riderName) && (
+                  <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                    <div className="flex items-center gap-2.5">
+                      {assignedBoy?.avatar && (
+                        <img src={assignedBoy.avatar} alt={assignedBoy.name} className="w-6 h-6 rounded-full object-cover" />
+                      )}
                       <div className="text-xs">
-                        <span className="font-bold text-slate-900">{assignedBoy.name}</span>
-                        <span className="text-[10px] text-slate-500 ml-1">({assignedBoy.roleTitle || assignedBoy.vehicleType})</span>
+                        <span className="font-bold text-slate-900">Rider: {assignedBoy?.name || order.riderName}</span>
+                        {(assignedBoy?.phone || order.riderPhone) && (
+                          <span className="text-[11px] text-slate-600 ml-1">({assignedBoy?.phone || order.riderPhone})</span>
+                        )}
                       </div>
+                    </div>
+                    {!isDelivered && !isCancelled && (
                       <button
                         onClick={() => handleOpenAssign(order)}
-                        className="text-[10px] font-bold text-amber-700 hover:underline ml-2 bg-amber-100 px-2 py-0.5 rounded-md"
+                        className="text-[10px] font-bold text-amber-800 hover:underline bg-amber-100 px-2.5 py-1 rounded-lg"
                       >
                         Re-assign
                       </button>
-                    </div>
-                  ) : (
+                    )}
+                  </div>
+                )}
+
+                {isAssigned && !isDelivered && (
+                  <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 text-blue-800 px-3.5 py-2.5 rounded-xl text-xs font-bold">
+                    <Zap className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span>
+                      {raw === 'arrived'
+                        ? isVanOrder
+                          ? 'Captain arrived at customer location for PetVan service'
+                          : 'Rider arrived at customer location'
+                        : raw === 'out_for_delivery' || raw === 'picked_up'
+                        ? isVanOrder
+                          ? 'Mobile Pet Van on the way to customer'
+                          : 'Rider picked up & out for delivery'
+                        : raw === 'accepted'
+                        ? isVanOrder
+                          ? 'Captain accepted PetVan service'
+                          : 'Rider accepted order'
+                        : isVanOrder
+                        ? 'Assigned PetVan to captain • waiting for accept'
+                        : 'Assigned to rider • waiting for accept'}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {isPending && (
+                    <button
+                      onClick={() => handleStatusChange(order.id, 'confirmed')}
+                      className="flex-1 min-w-[180px] py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{isVetClinic ? 'Confirm Appointment' : 'Confirm Order'}</span>
+                    </button>
+                  )}
+
+                  {!isPending && !isAssigned && !isDelivered && !isCancelled && !isVetClinic && (
                     <button
                       onClick={() => handleOpenAssign(order)}
-                      className="px-3.5 py-1.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1.5"
+                      className="flex-1 min-w-[200px] py-2.5 px-4 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5"
                     >
-                      <Bike className="w-3.5 h-3.5" />
-                      <span>{isHomeService ? 'Assign Home Groomer / Vet' : isClinicVisit ? 'Assign Doctor / Station' : 'Assign Delivery Boy'}</span>
+                      <Bike className="w-4 h-4" />
+                      <span>{isVanOrder ? 'Assign Delivery Fleet (Mobile Pet Van)' : 'Assign Order to Delivery Fleet'}</span>
                     </button>
                   )}
-                </div>
 
-                {/* Status Advancement Actions */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {order.orderStatus === 'new' && (
+                  {isVetClinic && !isPending && !isDelivered && !isCancelled && (
                     <button
-                      onClick={() => updateOrderStatus(order.id, 'preparing')}
-                      className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-colors"
+                      onClick={() => handleStatusChange(order.id, 'Delivered')}
+                      className="flex-1 min-w-[180px] py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5"
                     >
-                      {isClinicVisit ? 'Confirm Appointment Slot' : isHomeService ? 'Accept Home Booking' : 'Accept & Start Packing'}
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Mark Visit Completed</span>
                     </button>
                   )}
 
-                  {order.orderStatus === 'preparing' && (
+                  {needsBoardingCheckout && (
                     <button
-                      onClick={() => updateOrderStatus(order.id, 'ready')}
-                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-colors"
+                      onClick={() => handleStatusChange(order.id, 'Delivered')}
+                      className="flex-1 min-w-[180px] py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5"
                     >
-                      {isClinicVisit ? 'Mark Patient Checked-In' : isHomeService ? 'Mark Groomer Kit Ready' : 'Mark Ready for Dispatch'}
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Check Out Pet & Free Slot</span>
                     </button>
                   )}
 
-                  {order.orderStatus === 'ready' && assignedBoy && (
-                    <button
-                      onClick={() => updateOrderStatus(order.id, 'out_for_delivery')}
-                      className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1"
-                    >
-                      <span>{isHomeService ? `Dispatch ${assignedBoy.name.split(' ')[0]} to Home` : `Handover to ${assignedBoy.name.split(' ')[0]}`}</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                  )}
-
-                  {(order.boardingDetails?.slotId || order.boardingDetails?.roomType || order.orderType === 'pet_boarding') && !order.boardingDetails?.checkedOut && order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled' && (
-                    <button
-                      onClick={() => updateOrderStatus(order.id, 'delivered')}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl transition-colors flex items-center gap-1"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Check Out Pet & Free Slot ({order.boardingDetails?.slotName || order.boardingDetails?.roomType || 'Boarding'})</span>
-                    </button>
-                  )}
-
-                  {order.orderStatus === 'out_for_delivery' && (
-                    <button
-                      onClick={() => updateOrderStatus(order.id, 'delivered')}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{isHomeService || isClinicVisit ? 'Complete Service Session' : 'Confirm Delivered'}</span>
-                    </button>
-                  )}
-
-                  {order.orderStatus !== 'delivered' && order.orderStatus !== 'cancelled' && (
+                  {!isDelivered && !isCancelled && (
                     <button
                       onClick={() => {
                         if (window.confirm(`Are you sure you want to cancel order ${order.orderNumber || order.id}?`)) {
-                          updateOrderStatus(order.id, 'cancelled');
+                          handleStatusChange(order.id, 'cancelled');
                         }
                       }}
-                      className="px-3 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 font-bold text-xs rounded-xl transition-colors flex items-center gap-1"
+                      className="py-2.5 px-4 bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                       <span>Cancel Order</span>
                     </button>
                   )}
                 </div>
 
+                {isCancelled ? (
+                  <div className="flex items-center justify-center gap-1.5 bg-red-50 border border-red-200 text-red-700 py-2 rounded-xl text-xs font-extrabold">
+                    <AlertCircle className="w-4 h-4" />
+                    <span>Order Cancelled</span>
+                  </div>
+                ) : isDelivered && (
+                  <div className="flex items-center justify-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 py-2 rounded-xl text-xs font-extrabold">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      {isVanOrder
+                        ? 'PetVan Service Completed'
+                        : isVetClinic
+                        ? 'Appointment Completed'
+                        : 'Delivered & Completed'}
+                    </span>
+                  </div>
+                )}
               </div>
 
             </div>
