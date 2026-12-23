@@ -143,11 +143,25 @@ function normalizeProductDoc(doc, apiBase) {
             : (Array.isArray(obj.serviceModes) && obj.serviceModes.length > 0 ? obj.serviceModes : ['At-Home Service']))
     : obj.serviceModes;
 
+  const hasVarStock =
+    Array.isArray(obj.variants) &&
+    obj.variants.length > 0 &&
+    obj.variants.some((v) => v && v.stock !== undefined && v.stock !== null && v.stock !== '');
+  const effectiveStock = hasVarStock
+    ? obj.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+    : (typeof obj.stock === 'number' ? obj.stock : 0);
+  const resolvedInStock = obj.type === 'service'
+    ? !isSvcPaused
+    : effectiveStock > 0;
+
   return {
     ...obj,
     vendor: cleanVendor,
     name: obj.name || obj.title,
     title: obj.title || obj.name,
+    stock: obj.type === 'service' ? obj.stock : effectiveStock,
+    stockCount: obj.type === 'service' ? obj.stock : effectiveStock,
+    inStock: resolvedInStock,
     primaryImage: img,
     image: img,
     images: cleanImages.length > 0 ? cleanImages : (img ? [img] : []),

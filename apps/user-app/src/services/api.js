@@ -58,16 +58,30 @@ class ApiService {
   async getProducts() {
     const res = await this.request('/products');
     if (res && res.success && Array.isArray(res.products)) {
-      return res.products.map(p => ({
-        ...p,
-        id: p._id || p.id,
-        name: p.title || p.name,
-        image: p.primaryImage || p.image || p.images?.[0] || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
-        storeName: p.vendorName || p.storeName || 'Paw Street Store',
-        rating: p.rating || 4.8,
-        reviewsCount: p.reviewsCount || 0,
-        inStock: p.stock > 0 || p.inStock !== false
-      }));
+      return res.products.map(p => {
+        const hasVarStock =
+          Array.isArray(p.variants) &&
+          p.variants.length > 0 &&
+          p.variants.some((v) => v && v.stock !== undefined && v.stock !== null && v.stock !== '');
+        const effectiveStock = hasVarStock
+          ? p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+          : (typeof p.stock === 'number' ? p.stock : (Number(p.stockCount ?? 0) || 0));
+        const isService = p.type === 'service';
+        return {
+          ...p,
+          id: p._id || p.id,
+          name: p.title || p.name,
+          image: p.primaryImage || p.image || p.images?.[0] || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
+          storeName: p.vendorName || p.storeName || 'Paw Street Store',
+          rating: p.rating || 4.8,
+          reviewsCount: p.reviewsCount || 0,
+          stock: effectiveStock,
+          stockCount: effectiveStock,
+          inStock: isService
+            ? (!p.isPaused && (typeof p.stock !== 'number' || p.stock > 0))
+            : (effectiveStock > 0 && p.inStock !== false)
+        };
+      });
     }
     return [];
   }
