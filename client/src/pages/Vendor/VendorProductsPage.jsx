@@ -1395,7 +1395,7 @@ export default function VendorProductsPage() {
         </div>
 
         {/* Multi-Tab Business Services & Catalog Switcher */}
-        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 gap-1 self-start sm:self-center">
+        <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 gap-1 w-full sm:w-auto max-w-full no-scrollbar">
           {showRetailTab && (
             <button
               onClick={() => { setActiveCatalogMode('products'); setCategoryFilter('all'); }}
@@ -1588,8 +1588,99 @@ export default function VendorProductsPage() {
             </div>
           </div>
 
-          {/* Product Table */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+          {/* Mobile 2-Column Product Card Grid matching Partner App */}
+          <div className="md:hidden">
+            {filteredProducts.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200/90 py-10 px-4 text-center text-slate-400">
+                <Package className="w-10 h-10 mx-auto mb-2 text-slate-300 stroke-[1.5]" />
+                <p className="font-bold text-slate-700 text-sm">No products found</p>
+                <p className="text-xs text-slate-400 mt-1 mb-4">Add items or adjust your stock filter.</p>
+                <button
+                  onClick={activeCatalogMode === 'pet-sale' ? handleOpenAddPet : handleOpenAddProduct}
+                  className="px-4 py-2 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs rounded-xl shadow-xs inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                  <span>{activeCatalogMode === 'pet-sale' ? 'Add Pet' : 'Add Product'}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                {filteredProducts.map((product) => {
+                  const hasVars = Array.isArray(product.variants) && product.variants.length > 0;
+                  const minVar = hasVars
+                    ? product.variants.reduce((min, v) => (Number(v.price) < Number(min.price) ? v : min), product.variants[0])
+                    : null;
+                  const shownPrice = minVar ? Number(minVar.price) : product.price;
+                  const effStock = hasVars && product.variants.some((v) => v && v.stock !== undefined && v.stock !== null && v.stock !== '')
+                    ? product.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+                    : (Number(product.stockCount ?? product.stock ?? 0) || 0);
+                  const itemInStock = product.inStock !== false && effStock > 0;
+                  return (
+                    <div
+                      key={product.id || product._id}
+                      className="bg-white rounded-2xl border border-slate-200/90 p-2.5 shadow-2xs flex flex-col justify-between min-w-0"
+                    >
+                      <div>
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          className="w-full h-24 rounded-xl object-contain bg-slate-50 p-1 border border-slate-100 mb-2"
+                        />
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 truncate">
+                          {product.category}
+                        </p>
+                        <p className="text-xs font-black text-slate-900 line-clamp-2 leading-snug mt-0.5 min-h-[32px]">
+                          {product.name}
+                        </p>
+                        <p className="text-sm font-black text-slate-900 mt-1">
+                          {hasVars ? `From ₹${shownPrice}` : `₹${shownPrice}`}
+                        </p>
+                        <p className={`text-[10.5px] mt-0.5 leading-tight ${effStock <= 0 ? 'text-rose-600 font-black' : 'text-slate-500 font-semibold'}`}>
+                          {effStock <= 0
+                            ? 'Stock: 0 • Out of Stock'
+                            : (hasVars
+                                ? product.variants.map((v) => `${v.label}: ${v.stock ?? product.stockCount ?? 0}`).join(' · ')
+                                : `Stock: ${effStock}`)}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5 mt-2.5 pt-2 border-t border-slate-100">
+                        <button
+                          onClick={() => handleOpenEditProduct(product)}
+                          className="bg-amber-100 text-amber-800 px-2.5 py-1 rounded-lg text-[10.5px] font-black active:scale-95"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => deleteProduct(product.id || product._id)}
+                          className="bg-rose-50 text-rose-600 p-1.5 rounded-lg active:scale-95"
+                          title="Delete Product"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleProductStock(product.id)}
+                          aria-label={itemInStock ? 'Mark Out of Stock' : 'Mark In Stock'}
+                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                            itemInStock ? 'bg-emerald-500' : 'bg-rose-500'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                              itemInStock ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Product Table */}
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>

@@ -212,17 +212,7 @@ export default function VendorLayout({ children }) {
             </button>
 
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <Logo to="/vendor/dashboard" size="lg" className="shrink-0" />
-              
-              {/* Mobile Partner Store Name matching Partner App Header */}
-              <div className="sm:hidden min-w-0 flex-1">
-                <p className="text-[11px] font-black text-slate-900 truncate max-w-[115px] leading-tight">
-                  {vendor.storeName || 'Pet Store'}
-                </p>
-                <p className="text-[9.5px] font-semibold text-amber-700 truncate leading-tight">
-                  Partner Portal
-                </p>
-              </div>
+              <Logo to="/vendor/dashboard" size="md" className="shrink-0" />
 
               {/* Partner Label & Store Name (Tablet/Desktop) */}
               <div className="hidden sm:flex items-center gap-2 border-l border-slate-200 pl-3 min-w-0">
@@ -236,23 +226,8 @@ export default function VendorLayout({ children }) {
             </div>
           </div>
 
-          {/* Right: Store Status, Links, Notifications, Profile */}
+          {/* Right: Links, Notifications, Profile (Store Open/Closed toggle lives inside Store page like Partner App) */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            
-            {/* Store Open / Closed Toggle Button */}
-            <button
-              onClick={toggleStoreOpen}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-2xs active:scale-95 ${
-                vendor.isStoreOpen
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100'
-                  : 'bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100'
-              }`}
-              title="Toggle whether your store is accepting customer orders"
-            >
-              <span className={`w-2 h-2 rounded-full ${vendor.isStoreOpen ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-              <span className="hidden md:inline font-semibold text-slate-600">Store:</span>
-              <span>{vendor.isStoreOpen ? 'Open' : 'Closed'}</span>
-            </button>
 
             {/* Link to Customer App (Desktop) */}
             <Link
