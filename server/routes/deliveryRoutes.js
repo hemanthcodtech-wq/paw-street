@@ -154,6 +154,7 @@ const getRiderOrdersHandler = async (req, res) => {
         paymentMethod: o.payment?.method || 'RAZORPAY_ONLINE',
         paymentStatus: o.payment?.status || (isCod ? 'pending' : 'paid'),
         totalAmount: Number(o.pricing?.total || 0),
+        tipAmount: Number(o.pricing?.tip ?? o.settlement?.riderTipAmount ?? 0),
         codAmount: isCod ? (o.pricing?.total || 0) : 0,
         isCodCollected: o.payment?.isCodCollected || false,
         customerOtp: o.deliveryOtp || '',

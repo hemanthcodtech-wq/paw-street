@@ -497,7 +497,9 @@ export default function ActiveDeliveryScreen({ navigation }) {
               ]}
             >
               {activeTask.isCod
-                ? `Payment Status: Cash on Delivery • Collect ₹${activeTask.totalAmount || 0}`
+                ? activeTask.tipAmount > 0
+                  ? `Cash on Delivery • Collect ₹${activeTask.totalAmount || 0} Cash (Keep ₹${activeTask.tipAmount} Tip • Give ₹${Math.max(0, (activeTask.totalAmount || 0) - activeTask.tipAmount)} to Store)`
+                  : `Payment Status: Cash on Delivery • Collect ₹${activeTask.totalAmount || 0}`
                 : `Payment Status: Online Paid${activeTask.totalAmount ? ` (₹${activeTask.totalAmount})` : ''} • Do Not Collect Cash`}
             </Text>
           </View>

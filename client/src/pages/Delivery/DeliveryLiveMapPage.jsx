@@ -89,6 +89,10 @@ export default function DeliveryLiveMapPage() {
   const totalAmount = Number(
     currentOrder.totalAmount ?? currentOrder.pricing?.total ?? currentOrder.total ?? 0
   );
+  const tipAmount = Math.max(
+    0,
+    Number(currentOrder.tipAmount ?? currentOrder.pricing?.tip ?? currentOrder.settlement?.riderTipAmount ?? 0)
+  );
   const feeAmount = currentOrder.estimatedPayout || currentOrder.estimatedFee || totalAmount;
 
   const customerLat = currentOrder.customer?.lat ?? currentOrder.shippingAddress?.lat ?? null;
@@ -384,7 +388,9 @@ export default function DeliveryLiveMapPage() {
           />
           <span>
             {isCodOrder
-              ? `Payment Status: Cash on Delivery • Collect ₹${totalAmount} Cash`
+              ? tipAmount > 0
+                ? `Cash on Delivery • Collect ₹${totalAmount} Cash (Keep ₹${tipAmount} Tip • Give ₹${Math.max(0, totalAmount - tipAmount)} to Store)`
+                : `Payment Status: Cash on Delivery • Collect ₹${totalAmount} Cash`
               : `Payment Status: Online Paid${totalAmount ? ` (₹${totalAmount})` : ''} • Do Not Collect Cash`}
           </span>
         </div>

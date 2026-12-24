@@ -172,9 +172,9 @@ async function recordPaidOrderWalletCredits(order) {
     }
   }
 
-  // Record Delivery Captain Rider Tip Credit ONLY when trip/service is completed ('delivered' / 'completed')
+  // Record Delivery Captain Rider Tip Credit ONLY for Online/Wallet orders (for COD, captain keeps tip in cash directly)
   const tipAmt = Math.max(0, Number(order?.pricing?.tip ?? order?.settlement?.riderTipAmount ?? 0));
-  if (tipAmt > 0 && ['delivered', 'completed'].includes(normStatus)) {
+  if (!isCodOrder && tipAmt > 0 && ['delivered', 'completed'].includes(normStatus)) {
     let riderDoc = null;
     if (order.assignedRider && isObjId(order.assignedRider)) {
       riderDoc = await DeliveryPartner.findById(order.assignedRider).catch(() => null);
@@ -801,14 +801,36 @@ async function computeDeliveryWalletData(rider) {
   for (const ord of completedTipOrders) {
     const tipAmt = Math.max(0, Number(ord?.pricing?.tip ?? ord?.settlement?.riderTipAmount ?? 0));
     if (tipAmt <= 0) continue;
-    totalTipsCredited += tipAmt;
-    totalTipsOrdersCount += 1;
+
+    const isCodOrder =
+      String(ord?.payment?.method || '').toUpperCase() === 'COD' ||
+      String(ord?.payment?.paymentCollectedMethod || '').toUpperCase() === 'COD';
 
     const isVan =
       /^VAN-/i.test(String(ord.orderId || '')) ||
       String(ord.orderType || '').toLowerCase() === 'pet_van' ||
       /pet van/i.test(String(ord.appointment?.serviceCategory || ''));
     const storeLabel = ord.vendor?.storeName || ord.items?.[0]?.vendorName || (isVan ? 'PetVan Service' : 'Store Delivery');
+
+    if (isCodOrder) {
+      txMap.set(String(ord.orderId), {
+        id: `tip-${ord._id}`,
+        orderCode: ord.orderId,
+        type: 'credit',
+        category: 'tip_credit',
+        amount: tipAmt,
+        status: 'cash_received',
+        title: `Cash Tip (COD) • Order ${ord.orderId}`,
+        subtitle: `${ord.customerName || 'Pet Parent'} • ${storeLabel} • Kept in cash (not withdrawable)`,
+        proofReceipt: '',
+        adminNote: '',
+        createdAt: ord.updatedAt || ord.createdAt,
+      });
+      continue;
+    }
+
+    totalTipsCredited += tipAmt;
+    totalTipsOrdersCount += 1;
 
     txMap.set(String(ord.orderId), {
       id: `tip-${ord._id}`,
