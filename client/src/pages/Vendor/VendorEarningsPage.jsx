@@ -55,6 +55,15 @@ export default function VendorEarningsPage() {
 
   useEffect(() => {
     fetchData();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') fetchData();
+    };
+    window.addEventListener('focus', fetchData);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('focus', fetchData);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [fetchData]);
 
   const walletBalance = Number(walletSummary?.availableBalance || 0);

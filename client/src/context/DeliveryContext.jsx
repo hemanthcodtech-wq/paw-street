@@ -336,8 +336,7 @@ export function DeliveryProvider({ children }) {
         toggleItemVerified,
         collectCodPayment,
         reconcileCashDeposit,
-        refreshOrders,
-        DEMO_ASSIGNMENTS
+        refreshOrders
       }}
     >
       {children}
