@@ -4,23 +4,14 @@ import { ArrowLeft, MapPin, Package, PawPrint, ShoppingBag } from 'lucide-react'
 import { api } from '../../services/api';
 import { useLocationContext } from '../../context/LocationContext';
 import { useCart } from '../../context/CartContext';
+import {
+  getAccurateDistanceKm,
+  formatDistanceLabel,
+  extractTargetCoords,
+  useRoadDistances,
+} from '../../utils/distance';
 
 const NEARBY_RADIUS_KM = 5;
-
-function haversineKm(lat1, lon1, lat2, lon2) {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return null;
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
-}
 
 export default function BreedProductsPage() {
   const { breedName: rawBreedParam } = useParams();
@@ -80,6 +71,8 @@ export default function BreedProductsPage() {
   const hasUserCoords =
     Number.isFinite(userLat) && Number.isFinite(userLng) && !(userLat === 0 && userLng === 0);
 
+  const roadRev = useRoadDistances(selectedLocation, allProducts);
+
   // Match products tagged with this breed in suitableBreeds OR mentioning breedName in title/brand/breed/description
   const breedMatchedProducts = useMemo(() => {
     const matched = allProducts
@@ -95,14 +88,10 @@ export default function BreedProductsPage() {
       })
       .map((p) => {
         const vendorObj = typeof p.vendor === 'object' && p.vendor ? p.vendor : null;
-        const loc = p.effectiveLocation?.lat
-          ? p.effectiveLocation
-          : vendorObj?.location?.lat
-            ? vendorObj.location
-            : null;
+        const dest = extractTargetCoords(p);
         const distKm =
-          hasUserCoords && loc?.lat && loc?.lng
-            ? haversineKm(userLat, userLng, Number(loc.lat), Number(loc.lng))
+          hasUserCoords && dest
+            ? getAccurateDistanceKm(selectedLocation, dest.lat, dest.lng)
             : null;
         return {
           ...p,
@@ -111,14 +100,16 @@ export default function BreedProductsPage() {
           image: p.primaryImage || p.image || (Array.isArray(p.images) ? p.images[0] : ''),
           storeName: vendorObj?.storeName || p.vendorName || p.brand || 'PAWS NEAR Store',
           _distanceKm: distKm,
+          _distanceLabel: distKm !== null && distKm < 200 ? formatDistanceLabel(distKm) : '',
         };
       });
 
     return matched.sort((a, b) => {
-      if (a._distanceKm != null && b._distanceKm != null) return a._distanceKm - b._distanceKm;
-      return 0;
+      const da = Number.isFinite(a._distanceKm) ? a._distanceKm : Number.POSITIVE_INFINITY;
+      const db = Number.isFinite(b._distanceKm) ? b._distanceKm : Number.POSITIVE_INFINITY;
+      return da - db;
     });
-  }, [allProducts, breedLower, hasUserCoords, userLat, userLng]);
+  }, [allProducts, breedLower, hasUserCoords, selectedLocation, roadRev]);
 
   // Build sub-category / category filter tabs cleanly (All | Dry Food | Wet Food | ... )
   const filterTabs = useMemo(() => {
@@ -274,9 +265,9 @@ export default function BreedProductsPage() {
                 onClick={() => navigate(`/product/${prod.id}`)}
                 className="bg-white rounded-2xl border border-slate-200/90 hover:border-[#E5A015] p-3 flex flex-col justify-between gap-2 shadow-2xs hover:shadow-md transition-all cursor-pointer relative"
               >
-                {Number.isFinite(prod._distanceKm) && prod._distanceKm < 200 && (
+                {!!prod._distanceLabel && (
                   <span className="absolute top-2.5 left-2.5 z-10 bg-slate-900/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-                    {prod._distanceKm} km
+                    {prod._distanceLabel}
                   </span>
                 )}
 
