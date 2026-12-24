@@ -6,6 +6,8 @@ import LoadingFallback from '../components/common/LoadingFallback';
 // 1. Customer Storefront Pages (Lazy Loaded)
 const HomePage = lazy(() => import('../pages/Home/HomePage'));
 const ProductsPage = lazy(() => import('../pages/Products/ProductsPage'));
+const ShopByBreedPage = lazy(() => import('../pages/Shop/ShopByBreedPage'));
+const BreedProductsPage = lazy(() => import('../pages/Shop/BreedProductsPage'));
 const ProductDetailPage = lazy(() => import('../pages/ProductDetail/ProductDetailPage'));
 const ServicesPage = lazy(() => import('../pages/Services/ServicesPage'));
 const MobilePetVanPage = lazy(() => import('../pages/Services/MobilePetVanPage'));
@@ -75,6 +77,8 @@ export default function AppRouter() {
           {/* Public Discovery & Storefront */}
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductsPage />} />
+          <Route path="/shop-by-breed" element={<ShopByBreedPage />} />
+          <Route path="/breed/:breedName" element={<BreedProductsPage />} />
           <Route path="/category/:categoryId" element={<ProductsPage />} />
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/services" element={<ServicesPage />} />

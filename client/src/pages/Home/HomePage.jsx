@@ -565,7 +565,7 @@ export default function HomePage() {
               Shop by Breed
             </h2>
             <Link
-              to="/products"
+              to="/shop-by-breed"
               className="text-xs sm:text-sm font-bold text-[#E5A015] hover:text-[#B45309] flex items-center gap-1 transition-colors"
             >
               <span>View All →</span>
@@ -575,7 +575,8 @@ export default function HomePage() {
             {shopByBreeds.slice(0, 6).map((b, idx) => (
               <Link
                 key={b._id || b.name || idx}
-                to={`/products?q=${encodeURIComponent(b.name)}`}
+                to={`/breed/${encodeURIComponent(b.name)}`}
+                state={{ breed: b }}
                 className="group bg-gradient-to-b from-amber-50 to-white border border-amber-100 hover:border-amber-300 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-between text-center shadow-2xs hover:shadow-md transition-all"
               >
                 <span className="text-[11px] sm:text-xs font-black text-slate-900 line-clamp-2 mb-1.5">
