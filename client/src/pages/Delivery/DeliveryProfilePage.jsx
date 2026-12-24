@@ -1,25 +1,21 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Phone,
   Mail,
   Wallet,
-  Banknote,
-  Package,
-  CheckCircle2,
-  Navigation,
-  FileText,
-  ShieldCheck,
+  User,
+  Store,
+  Bike,
   LogOut,
-  ChevronRight,
-  Bike
+  ChevronRight
 } from 'lucide-react';
 import { useDelivery } from '../../context/DeliveryContext';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 export default function DeliveryProfilePage() {
-  const { rider, assignments = [] } = useDelivery();
+  const { rider } = useDelivery();
   const navigate = useNavigate();
   const [tipBalance, setTipBalance] = useState(null);
 
@@ -41,15 +37,6 @@ export default function DeliveryProfilePage() {
     fetchTipWallet();
   }, [fetchTipWallet]);
 
-  const deliveredCount = assignments.filter((a) => {
-    const st = String(a?.dbStatus || a?.status || '').toLowerCase();
-    return st === 'delivered' || st === 'completed';
-  }).length;
-  const activeCount = assignments.filter((a) => {
-    const st = String(a?.dbStatus || a?.status || '').toLowerCase();
-    return st !== 'delivered' && st !== 'completed' && st !== 'cancelled';
-  }).length;
-
   const handleSignOut = () => {
     localStorage.removeItem('paw_rider_token');
     localStorage.removeItem('paw_delivery_token');
@@ -60,117 +47,118 @@ export default function DeliveryProfilePage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4 pb-20 lg:pb-8">
-      {/* Captain Profile Hero Card matching Partner App DeliveryProfileScreen */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-xs flex items-center gap-4">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-slate-900 to-slate-700 text-amber-400 flex items-center justify-center font-black text-2xl shadow-sm shrink-0">
-          {(rider?.name || 'C').charAt(0).toUpperCase()}
-        </div>
+    <div className="max-w-xl mx-auto space-y-4 pb-20 lg:pb-8">
+      {/* Header Band matching Partner App DeliveryProfileScreen */}
+      <div className="bg-gradient-to-r from-[#FFCC33] via-[#FFD84D] to-[#FFE066] rounded-3xl px-5 py-4 shadow-xs">
+        <h1 className="font-heading font-black text-xl text-slate-950">Captain Profile</h1>
+        <p className="text-xs font-semibold text-slate-800 mt-0.5">
+          Account details, store &amp; tip wallet
+        </p>
+      </div>
+
+      {/* Profile Header Card */}
+      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-xs flex items-center gap-4">
+        {rider?.avatar ? (
+          <img
+            src={rider.avatar}
+            alt={rider?.name || 'Captain'}
+            className="w-16 h-16 rounded-full object-cover border-2 border-amber-400 shrink-0"
+          />
+        ) : (
+          <div className="w-16 h-16 rounded-full bg-slate-900 text-white flex items-center justify-center font-black text-2xl shrink-0">
+            <User className="w-7 h-7" />
+          </div>
+        )}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="font-heading font-black text-lg sm:text-xl text-slate-900 truncate">
-              {rider?.name || 'Delivery Captain'}
-            </h1>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase">
-              <Bike className="w-3 h-3" /> Captain
-            </span>
-          </div>
-          {rider?.phone && (
-            <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
-              <Phone className="w-3 h-3" /> {rider.phone}
-            </p>
-          )}
-          {rider?.email && (
-            <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5 truncate">
-              <Mail className="w-3 h-3" /> {rider.email}
-            </p>
-          )}
+          <h2 className="font-heading font-black text-lg text-slate-900 truncate">
+            {rider?.name || 'Delivery Captain'}
+          </h2>
+          <p className="text-xs font-bold text-amber-700">Delivery Captain</p>
         </div>
       </div>
 
-      {/* Quick Stats */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        <div className="bg-white rounded-2xl p-3.5 border border-slate-200/90 text-center">
-          <div className="text-lg sm:text-xl font-black text-slate-900">{activeCount}</div>
-          <div className="text-[10.5px] font-bold text-slate-500 mt-0.5">Assigned</div>
-        </div>
-        <div className="bg-white rounded-2xl p-3.5 border border-slate-200/90 text-center">
-          <div className="text-lg sm:text-xl font-black text-emerald-700">{deliveredCount}</div>
-          <div className="text-[10.5px] font-bold text-slate-500 mt-0.5">Delivered</div>
-        </div>
-        <div className="bg-white rounded-2xl p-3.5 border border-slate-200/90 text-center">
-          <div className="text-lg sm:text-xl font-black text-amber-700">
-            ₹{tipBalance !== null ? tipBalance.toLocaleString('en-IN') : (rider?.cashInHand || 0)}
+      {/* Account Details Card (Vendor-Added Captain Details Only) */}
+      <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-1">
+        <h3 className="text-sm font-black text-slate-900 pb-2">Account Details</h3>
+
+        {rider?.storeName && (
+          <div className="flex items-center gap-3 py-3 border-b border-slate-100">
+            <Store className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-slate-400">Assigned Vendor Store</p>
+              <p className="text-sm font-black text-amber-700 truncate">{rider.storeName}</p>
+            </div>
           </div>
-          <div className="text-[10.5px] font-bold text-slate-500 mt-0.5">Tip Wallet</div>
+        )}
+
+        <div className="flex items-center gap-3 py-3 border-b border-slate-100">
+          <User className="w-4 h-4 text-slate-600 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-slate-400">Full Name</p>
+            <p className="text-sm font-bold text-slate-900 truncate">{rider?.name || '-'}</p>
+          </div>
         </div>
+
+        {rider?.phone && (
+          <div className="flex items-center gap-3 py-3 border-b border-slate-100">
+            <Phone className="w-4 h-4 text-slate-600 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-slate-400">Mobile Number</p>
+              <p className="text-sm font-bold text-slate-900 truncate">{rider.phone}</p>
+            </div>
+          </div>
+        )}
+
+        {rider?.email && (
+          <div className="flex items-center gap-3 py-3 border-b border-slate-100">
+            <Mail className="w-4 h-4 text-slate-600 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-slate-400">Email Address</p>
+              <p className="text-sm font-bold text-slate-900 truncate">{rider.email}</p>
+            </div>
+          </div>
+        )}
+
+        {rider?.vehicleNumber && (
+          <div className="flex items-center gap-3 py-3">
+            <Bike className="w-4 h-4 text-slate-600 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-slate-400">Vehicle Number</p>
+              <p className="text-sm font-bold text-slate-900 truncate">{rider.vehicleNumber}</p>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Menu Links matching Partner App DeliveryProfileScreen */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden divide-y divide-slate-100">
-        <Link to="/delivery/cod" className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50">
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
-            <Wallet className="w-4 h-4 text-amber-600" />
-            <span>
-              Tip Wallet &amp; Earnings{tipBalance !== null ? ` (₹${tipBalance.toLocaleString('en-IN')})` : ''}
-            </span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </Link>
-        <Link to="/delivery/dashboard" className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50">
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
-            <Package className="w-4 h-4 text-slate-700" />
-            <span>Assigned Deliveries</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </Link>
-        <Link to="/delivery/history" className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50">
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>Delivered Orders</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </Link>
-        <Link to="/delivery/navigation" className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50">
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
-            <Navigation className="w-4 h-4 text-blue-600" />
-            <span>Live GPS Navigation</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </Link>
-        <Link to="/delivery/cod" className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50">
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
-            <Banknote className="w-4 h-4 text-amber-700" />
-            <span>COD Cash Held (₹{rider?.cashInHand || 0})</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </Link>
-        <Link to="/terms" className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50">
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
-            <FileText className="w-4 h-4 text-slate-600" />
-            <span>Terms &amp; Conditions</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </Link>
-        <Link to="/privacy" className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50">
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
-            <ShieldCheck className="w-4 h-4 text-slate-600" />
-            <span>Privacy Policy</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </Link>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-rose-50 transition-colors"
-        >
-          <div className="flex items-center gap-3 text-xs font-bold text-rose-600">
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-rose-400" />
-        </button>
-      </div>
+      {/* My Tip Wallet & Payouts Entry */}
+      <button
+        type="button"
+        onClick={() => navigate('/delivery/cod')}
+        className="w-full text-left bg-amber-50 hover:bg-amber-100/80 border border-amber-300 rounded-3xl p-4 shadow-xs flex items-center gap-3.5 transition-colors active:scale-[0.99]"
+      >
+        <div className="w-11 h-11 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+          <Wallet className="w-5 h-5" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-black text-slate-900">My Tip Wallet &amp; Payouts</p>
+          <p className="text-xs font-semibold text-amber-900/80 truncate mt-0.5">
+            {tipBalance !== null
+              ? `Available Tip Balance: ₹${tipBalance.toLocaleString('en-IN')} • Tap to withdraw`
+              : 'View tip credits by Order ID, withdraw & check proof'}
+          </p>
+        </div>
+        <ChevronRight className="w-5 h-5 text-amber-700 shrink-0" />
+      </button>
+
+      {/* Sign Out Button */}
+      <button
+        type="button"
+        onClick={handleSignOut}
+        className="w-full py-3.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 rounded-2xl text-sm font-black flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+      >
+        <LogOut className="w-4 h-4" />
+        <span>Sign Out</span>
+      </button>
     </div>
   );
 }
