@@ -128,7 +128,8 @@ export default function DeliveryLiveMapPage() {
     try {
       const token =
         localStorage.getItem('paw_rider_token') || localStorage.getItem('paw_token');
-      const targetId = currentOrder._id || currentOrder.id || currentOrder.orderId;
+      const targetId =
+        currentOrder._dbOrderId || currentOrder._id || currentOrder.orderId || currentOrder.id;
       const res = await fetch(`${api.getBaseUrl()}/orders/${targetId}/status`, {
         method: 'PUT',
         headers: {
