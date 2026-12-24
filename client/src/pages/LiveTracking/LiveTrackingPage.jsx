@@ -10,7 +10,10 @@ import {
 } from 'lucide-react';
 import { useOrders } from '../../context/OrderContext';
 import { api } from '../../services/api';
+import { io } from 'socket.io-client';
 import LiveTrackerMap from '../../components/tracking/LiveTrackerMap';
+
+const SOCKET_URL = (import.meta.env.VITE_API_URL || window.location.origin).replace(/\/api\/?$/, '');
 
 const normalizeWebOrder = (o, fallback) => {
   if (!o) return fallback || null;
@@ -70,9 +73,60 @@ export default function LiveTrackingPage() {
 
   useEffect(() => {
     fetchLiveOrder();
-    const timer = setInterval(fetchLiveOrder, 3000);
+    const timer = setInterval(fetchLiveOrder, 5000);
     return () => clearInterval(timer);
   }, [fetchLiveOrder]);
+
+  // Real-time Socket.IO subscription matching User App OrderTrackingScreen
+  useEffect(() => {
+    const dbOrderId = order?._id ? String(order._id) : '';
+    const codeOrderId = order?.orderId || order?.id || id || '';
+    if (!dbOrderId && !codeOrderId) return;
+
+    const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+    const joinAll = () => {
+      if (dbOrderId) socket.emit('join_order', dbOrderId);
+      if (codeOrderId && codeOrderId !== dbOrderId) socket.emit('join_order', String(codeOrderId));
+    };
+    socket.on('connect', joinAll);
+    joinAll();
+
+    socket.on('captain_location_changed', (payload) => {
+      if (!payload) return;
+      const lat = Number(payload.lat ?? payload.latitude ?? payload.captainLat);
+      const lng = Number(payload.lng ?? payload.lon ?? payload.longitude ?? payload.captainLon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              captainLat: lat,
+              captainLon: lng,
+              captainHeading: Number(payload.heading ?? payload.captainHeading ?? prev.captainHeading ?? 0),
+              captainSpeed: Number(payload.speed ?? payload.captainSpeed ?? prev.captainSpeed ?? 0),
+              lastLocationUpdate: payload.updatedAt || payload.lastLocationUpdate || new Date().toISOString()
+            }
+          : prev
+      );
+    });
+
+    socket.on('order_status_changed', (payload) => {
+      if (!payload?.status) return;
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: payload.status
+            }
+          : prev
+      );
+      fetchLiveOrder();
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [order?._id, order?.orderId, order?.id, id, fetchLiveOrder]);
 
   if (loading && !order) {
     return (
