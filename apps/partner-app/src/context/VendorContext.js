@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePartnerAuth } from './PartnerAuthContext';
 
@@ -135,7 +136,21 @@ export function VendorProvider({ children }) {
 
   useEffect(() => {
     refreshVendorData();
-  }, [refreshVendorData]);
+    if (!isLoggedIn || partnerRole !== 'vendor') return undefined;
+
+    const timer = setInterval(() => {
+      refreshVendorData();
+    }, 15000);
+
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshVendorData();
+    });
+
+    return () => {
+      clearInterval(timer);
+      if (sub && typeof sub.remove === 'function') sub.remove();
+    };
+  }, [refreshVendorData, isLoggedIn, partnerRole]);
 
   const toggleStock = async (productId) => {
     const existing = products.find((p) => p.id === productId);

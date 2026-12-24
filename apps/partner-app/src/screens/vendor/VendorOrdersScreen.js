@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   Alert,
   FlatList,
@@ -69,6 +70,12 @@ export default function VendorOrdersScreen({ navigation, route }) {
 
   const [selectedFilter, setSelectedFilter] = useState('Pending Orders');
   const [refreshing, setRefreshing] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshVendorData?.();
+    }, [refreshVendorData])
+  );
 
   useEffect(() => {
     if (route?.params?.focusTab) {
