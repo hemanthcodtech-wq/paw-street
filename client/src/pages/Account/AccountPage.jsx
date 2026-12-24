@@ -43,7 +43,7 @@ export default function AccountPage() {
     if (activeTabFromUrl === 'wallet' || location.pathname.includes('/wallet')) return 'wallet';
     if (activeTabFromUrl === 'refunds' || location.pathname.includes('/refunds')) return 'refunds';
     if (activeTabFromUrl === 'orders' || location.pathname.includes('/orders')) return 'orders';
-    return 'orders';
+    return typeof window !== 'undefined' && window.innerWidth < 768 ? 'profile' : 'orders';
   };
 
   const [activeTab, setActiveTab] = useState(resolveTab);
@@ -53,12 +53,10 @@ export default function AccountPage() {
   }, [location.pathname, activeTabFromUrl]);
 
   const isMobileSubScreen =
-    location.pathname.includes('/orders') ||
-    location.pathname.includes('/wishlist') ||
-    activeTabFromUrl === 'orders' ||
-    activeTabFromUrl === 'wishlist' ||
-    activeTabFromUrl === 'wallet' ||
-    activeTabFromUrl === 'refunds';
+    activeTab === 'orders' ||
+    activeTab === 'wishlist' ||
+    activeTab === 'wallet' ||
+    activeTab === 'refunds';
 
   const { user, pets, addPet, deletePet, uploadAvatar, logout } = useAuth();
   const { wishlist, addToCart } = useCart();
@@ -362,8 +360,8 @@ export default function AccountPage() {
         </button>
       </div>
 
-      {/* Mobile Horizontal Tabs Pill Bar (only on Profile hub, hidden on dedicated Orders/Wishlist screens) */}
-      <div className={`${isMobileSubScreen ? 'hidden' : 'flex'} md:hidden items-center gap-2 overflow-x-auto no-scrollbar pb-1`}>
+      {/* Mobile Horizontal Tabs Pill Bar (hidden — Profile uses menu list matching User App) */}
+      <div className="hidden">
         {[
           { id: 'orders', label: '📦 Orders', count: orders.length },
           { id: 'wallet', label: `💰 Wallet (₹${walletBalance})`, count: walletTransactions.length },
@@ -1087,8 +1085,30 @@ export default function AccountPage() {
             </div>
           )}
 
-          {/* Mobile App Support, Legal Policies & Sign Out Card matching AccountScreen */}
-          <div className="md:hidden bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden divide-y divide-slate-100">
+          {/* Mobile App Profile Menu Card matching AccountScreen (ONLY on Profile screen, hidden on Orders/Wishlist) */}
+          <div className={`${isMobileSubScreen ? 'hidden' : 'block'} md:hidden bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden divide-y divide-slate-100`}>
+            <button
+              type="button"
+              onClick={() => setActiveTab('wallet')}
+              className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors"
+            >
+              <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+                <CreditCard className="w-4 h-4 text-amber-600" />
+                <span>My Wallet &amp; Transactions (₹{walletBalance})</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('refunds')}
+              className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors"
+            >
+              <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
+                <RotateCcw className="w-4 h-4 text-emerald-600" />
+                <span>Refund Orders</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
             <button
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent('open-pawbot'))}
@@ -1096,7 +1116,7 @@ export default function AccountPage() {
             >
               <div className="flex items-center gap-3 text-xs font-bold text-slate-800">
                 <HelpCircle className="w-4 h-4 text-slate-700" />
-                <span>Help &amp; Pet Care Support (PawBot)</span>
+                <span>Help &amp; Pet Care Support</span>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </button>
