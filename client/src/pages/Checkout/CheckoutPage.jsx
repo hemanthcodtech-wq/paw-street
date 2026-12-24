@@ -610,7 +610,7 @@ export default function CheckoutPage() {
                 <>
                   {gstAmount > 0 && (
                     <div className="flex justify-between text-slate-600">
-                      <span>GST ({gstRate}%)</span>
+                      <span>GST ({gstRate}% on Products)</span>
                       <span>₹{gstAmount}</span>
                     </div>
                   )}

@@ -86,8 +86,7 @@ export function computePerVendorBilling(items = [], billingMap = {}, discountAmo
     const proportionalDiscount =
       totalCartSubtotal > 0 ? (safeDiscount * grp.subtotal) / totalCartSubtotal : 0;
     const netProductAmount = Math.max(0, grp.subtotal - proportionalDiscount);
-    const taxableAmount = netProductAmount + gDelivery;
-    const rawGst = gRate > 0 ? (taxableAmount * gRate) / 100 : 0;
+    const rawGst = gRate > 0 ? (netProductAmount * gRate) / 100 : 0;
     const gGst = gRate > 0 ? Math.round(rawGst * 100) / 100 : 0;
 
     totalGst += gGst;
@@ -104,17 +103,18 @@ export function computePerVendorBilling(items = [], billingMap = {}, discountAmo
     });
   }
 
+  const roundedTotalGst = Math.round(totalGst * 100) / 100;
   const effectiveGstRate =
     breakdown.length === 1
       ? breakdown[0].gstRate
-      : totalCartSubtotal > 0 && totalGst > 0
-        ? Math.round((totalGst / Math.max(1, totalCartSubtotal - safeDiscount)) * 1000) / 10
+      : totalCartSubtotal > 0 && roundedTotalGst > 0
+        ? Math.round((roundedTotalGst / Math.max(1, totalCartSubtotal - safeDiscount)) * 1000) / 10
         : 0;
 
   return {
     deliveryFee: totalDelivery,
     gstRate: effectiveGstRate,
-    gstAmount: totalGst,
+    gstAmount: roundedTotalGst,
     vendorBillingBreakdown: breakdown,
   };
 }
