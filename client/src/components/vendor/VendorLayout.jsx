@@ -25,8 +25,8 @@ import {
 import { useVendor } from '../../context/VendorContext';
 import Logo from '../common/Logo';
 import NotificationsModal from '../common/NotificationsModal';
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+import LiveNotificationBanner from '../common/LiveNotificationBanner';
+import useRealtimeNotifications from '../../hooks/useRealtimeNotifications';
 
 export default function VendorLayout({ children }) {
   const { vendor, metrics, toggleStoreOpen, setApprovalStatus, isLoading, hasCheckedVendor } = useVendor();
@@ -34,63 +34,40 @@ export default function VendorLayout({ children }) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [vendorNotifs, setVendorNotifs] = useState([]);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
-  const fetchVendorNotifications = useCallback(async () => {
-    const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
-    if (!tok) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/notifications?role=vendor`, {
-        headers: { Authorization: `Bearer ${tok}` }
-      });
-      const data = await res.json().catch(() => null);
-      if (data?.success && Array.isArray(data.notifications)) {
-        setVendorNotifs(data.notifications);
-        setUnreadNotifCount(Number(data.unreadCount ?? data.notifications.filter((n) => !n.read).length));
-      }
-    } catch (_) {}
-  }, []);
+  const vendorToken =
+    typeof window !== 'undefined'
+      ? localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token') || ''
+      : '';
+  let storedUserId = '';
+  try {
+    const u = JSON.parse(localStorage.getItem('paw_user') || '{}');
+    storedUserId = u?._id || u?.id || '';
+  } catch {}
 
-  useEffect(() => {
-    fetchVendorNotifications();
-    const timer = setInterval(fetchVendorNotifications, 20000);
-    return () => clearInterval(timer);
-  }, [fetchVendorNotifications]);
+  const {
+    notifications: vendorNotifs,
+    unreadCount: unreadNotifCount,
+    liveToast,
+    dismissLiveToast,
+    refresh: fetchVendorNotifications,
+    markAllRead: markAllVendorRead,
+    deleteOne: handleDeleteVendorNotif,
+    clearAll: handleClearAllVendorNotifs,
+  } = useRealtimeNotifications({
+    role: 'vendor',
+    token: vendorToken,
+    userId: storedUserId,
+    vendorId: vendor?._id || vendor?.id || '',
+    enabled: Boolean(vendorToken),
+  });
 
   const openNotifModal = async () => {
     setNotifOpen(true);
     await fetchVendorNotifications();
-    const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
-    if (tok && unreadNotifCount > 0) {
-      setUnreadNotifCount(0);
-      setVendorNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
-      fetch(`${API_BASE_URL}/notifications/read-all?role=vendor`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${tok}` }
-      }).catch(() => {});
+    if (unreadNotifCount > 0) {
+      await markAllVendorRead();
     }
-  };
-
-  const handleDeleteVendorNotif = async (id) => {
-    const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
-    setVendorNotifs((prev) => prev.filter((n) => (n._id || n.id) !== id));
-    if (!tok || !id) return;
-    fetch(`${API_BASE_URL}/notifications/${id}?role=vendor`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${tok}` }
-    }).catch(() => {});
-  };
-
-  const handleClearAllVendorNotifs = async () => {
-    const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
-    setVendorNotifs([]);
-    setUnreadNotifCount(0);
-    if (!tok) return;
-    fetch(`${API_BASE_URL}/notifications?role=vendor`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${tok}` }
-    }).catch(() => {});
   };
 
   const handleVendorSignOut = () => {
@@ -492,6 +469,12 @@ export default function VendorLayout({ children }) {
           );
         })}
       </nav>
+
+      <LiveNotificationBanner
+        toast={liveToast}
+        onDismiss={dismissLiveToast}
+        onOpen={openNotifModal}
+      />
 
       <NotificationsModal
         isOpen={notifOpen}

@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const router = express.Router();
 const Notification = require('../models/Notification');
 const Vendor = require('../models/Vendor');
+const DeliveryPartner = require('../models/DeliveryPartner');
 const { protect } = require('../middleware/authMiddleware');
 
 const isObjId = (v) => Boolean(v && mongoose.Types.ObjectId.isValid(String(v)));
@@ -37,6 +38,21 @@ async function buildRecipientFilter(req) {
       if (vendor?._id) {
         orConds.push({ vendorId: vendor._id, recipientRole: 'vendor' });
       }
+    }
+  }
+
+  if (role === 'delivery' || req.user?.role === 'delivery') {
+    const dQuery = [];
+    if (isObjId(userId)) dQuery.push({ user: userId }, { _id: userId });
+    if (email) dQuery.push({ email });
+    if (dQuery.length > 0) {
+      const rider = await DeliveryPartner.findOne({ $or: dQuery })
+        .select('_id user email')
+        .lean()
+        .catch(() => null);
+      if (rider?._id) orConds.push({ recipientUser: rider._id });
+      if (rider?.user && isObjId(rider.user)) orConds.push({ recipientUser: rider.user });
+      if (rider?.email) orConds.push({ recipientEmail: String(rider.email).toLowerCase().trim() });
     }
   }
 

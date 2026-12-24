@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import Logo from './Logo';
 import NotificationsModal from './NotificationsModal';
+import LiveNotificationBanner from './LiveNotificationBanner';
+import useRealtimeNotifications from '../../hooks/useRealtimeNotifications';
 import { useCart } from '../../context/CartContext';
 import { useLocationContext } from '../../context/LocationContext';
 import { useAuth } from '../../context/AuthContext';
@@ -34,70 +36,30 @@ export default function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [userNotifs, setUserNotifs] = useState([]);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
-  const apiBase = import.meta.env.VITE_API_URL || '/api';
-
-  const fetchUserNotifications = useCallback(async () => {
-    const tok = localStorage.getItem('paw_token');
-    if (!tok || !user) return;
-    try {
-      const res = await fetch(`${apiBase}/notifications?role=customer`, {
-        headers: { Authorization: `Bearer ${tok}` }
-      });
-      const data = await res.json().catch(() => null);
-      if (data?.success && Array.isArray(data.notifications)) {
-        setUserNotifs(data.notifications);
-        setUnreadNotifCount(Number(data.unreadCount ?? data.notifications.filter((n) => !n.read).length));
-      }
-    } catch (_) {}
-  }, [apiBase, user]);
-
-  useEffect(() => {
-    if (!user) {
-      setUserNotifs([]);
-      setUnreadNotifCount(0);
-      return;
-    }
-    fetchUserNotifications();
-    const timer = setInterval(fetchUserNotifications, 20000);
-    return () => clearInterval(timer);
-  }, [user, fetchUserNotifications]);
+  const userToken = typeof window !== 'undefined' ? localStorage.getItem('paw_token') || '' : '';
+  const {
+    notifications: userNotifs,
+    unreadCount: unreadNotifCount,
+    liveToast,
+    dismissLiveToast,
+    refresh: fetchUserNotifications,
+    markAllRead: markAllUserRead,
+    deleteOne: handleDeleteUserNotif,
+    clearAll: handleClearAllUserNotifs,
+  } = useRealtimeNotifications({
+    role: 'customer',
+    token: userToken,
+    userId: user?._id || user?.id || '',
+    enabled: Boolean(user && userToken),
+  });
 
   const openNotifModal = async () => {
     setNotifOpen(true);
     await fetchUserNotifications();
-    const tok = localStorage.getItem('paw_token');
-    if (tok && unreadNotifCount > 0) {
-      setUnreadNotifCount(0);
-      setUserNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
-      fetch(`${apiBase}/notifications/read-all?role=customer`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${tok}` }
-      }).catch(() => {});
+    if (unreadNotifCount > 0) {
+      await markAllUserRead();
     }
-  };
-
-  const handleDeleteUserNotif = async (id) => {
-    const tok = localStorage.getItem('paw_token');
-    setUserNotifs((prev) => prev.filter((n) => (n._id || n.id) !== id));
-    if (!tok || !id) return;
-    fetch(`${apiBase}/notifications/${id}?role=customer`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${tok}` }
-    }).catch(() => {});
-  };
-
-  const handleClearAllUserNotifs = async () => {
-    const tok = localStorage.getItem('paw_token');
-    setUserNotifs([]);
-    setUnreadNotifCount(0);
-    if (!tok) return;
-    fetch(`${apiBase}/notifications?role=customer`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${tok}` }
-    }).catch(() => {});
   };
 
   const isHomePage = location.pathname === '/';
@@ -504,6 +466,12 @@ export default function Header() {
           </div>
         </div>
       )}
+
+      <LiveNotificationBanner
+        toast={liveToast}
+        onDismiss={dismissLiveToast}
+        onOpen={openNotifModal}
+      />
 
       <NotificationsModal
         isOpen={notifOpen}

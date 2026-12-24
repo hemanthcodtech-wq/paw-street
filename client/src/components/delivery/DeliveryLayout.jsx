@@ -24,8 +24,8 @@ import {
 import { useDelivery } from '../../context/DeliveryContext';
 import Logo from '../common/Logo';
 import NotificationsModal from '../common/NotificationsModal';
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+import LiveNotificationBanner from '../common/LiveNotificationBanner';
+import useRealtimeNotifications from '../../hooks/useRealtimeNotifications';
 
 export default function DeliveryLayout({ children }) {
   const { 
@@ -38,63 +38,39 @@ export default function DeliveryLayout({ children }) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifs, setNotifs] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
 
-  const fetchDeliveryNotifs = useCallback(async () => {
-    const tok = localStorage.getItem('paw_rider_token') || localStorage.getItem('paw_token');
-    if (!tok) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/notifications?role=delivery`, {
-        headers: { Authorization: `Bearer ${tok}` }
-      });
-      const data = await res.json().catch(() => null);
-      if (data?.success && Array.isArray(data.notifications)) {
-        setNotifs(data.notifications);
-        setUnreadCount(Number(data.unreadCount ?? data.notifications.filter((n) => !n.read).length));
-      }
-    } catch (_) {}
-  }, []);
+  const riderToken =
+    typeof window !== 'undefined'
+      ? localStorage.getItem('paw_rider_token') || localStorage.getItem('paw_token') || ''
+      : '';
+  let storedUserId = '';
+  try {
+    const u = JSON.parse(localStorage.getItem('paw_user') || '{}');
+    storedUserId = u?._id || u?.id || '';
+  } catch {}
 
-  useEffect(() => {
-    fetchDeliveryNotifs();
-    const timer = setInterval(fetchDeliveryNotifs, 20000);
-    return () => clearInterval(timer);
-  }, [fetchDeliveryNotifs]);
+  const {
+    notifications: notifs,
+    unreadCount,
+    liveToast,
+    dismissLiveToast,
+    refresh: fetchDeliveryNotifs,
+    markAllRead: markAllDeliveryRead,
+    deleteOne: handleDeleteNotif,
+    clearAll: handleClearAllNotifs,
+  } = useRealtimeNotifications({
+    role: 'delivery',
+    token: riderToken,
+    userId: storedUserId || rider?.id || rider?._id || '',
+    enabled: Boolean(riderToken),
+  });
 
   const openNotifModal = async () => {
     setNotifOpen(true);
     await fetchDeliveryNotifs();
-    const tok = localStorage.getItem('paw_rider_token') || localStorage.getItem('paw_token');
-    if (tok && unreadCount > 0) {
-      setUnreadCount(0);
-      setNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
-      fetch(`${API_BASE_URL}/notifications/read-all?role=delivery`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${tok}` }
-      }).catch(() => {});
+    if (unreadCount > 0) {
+      await markAllDeliveryRead();
     }
-  };
-
-  const handleDeleteNotif = async (id) => {
-    const tok = localStorage.getItem('paw_rider_token') || localStorage.getItem('paw_token');
-    setNotifs((prev) => prev.filter((n) => (n._id || n.id) !== id));
-    if (!tok || !id) return;
-    fetch(`${API_BASE_URL}/notifications/${id}?role=delivery`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${tok}` }
-    }).catch(() => {});
-  };
-
-  const handleClearAllNotifs = async () => {
-    const tok = localStorage.getItem('paw_rider_token') || localStorage.getItem('paw_token');
-    setNotifs([]);
-    setUnreadCount(0);
-    if (!tok) return;
-    fetch(`${API_BASE_URL}/notifications?role=delivery`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${tok}` }
-    }).catch(() => {});
   };
 
   const pendingAssignedCount = assignments.filter(a => a.status === 'assigned').length;
@@ -419,6 +395,12 @@ export default function DeliveryLayout({ children }) {
           );
         })}
       </nav>
+
+      <LiveNotificationBanner
+        toast={liveToast}
+        onDismiss={dismissLiveToast}
+        onOpen={openNotifModal}
+      />
 
       <NotificationsModal
         isOpen={notifOpen}
