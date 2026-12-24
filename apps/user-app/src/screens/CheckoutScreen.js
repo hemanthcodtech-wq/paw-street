@@ -37,7 +37,7 @@ export default function CheckoutScreen({ navigation }) {
   const isCodEligible = cartItems.length > 0 && cartItems.every((it) => {
     const t = String(it?.type || '').toLowerCase();
     const c = String(it?.category || '').toLowerCase();
-    const isSvc = it?.isService || t === 'service' || /pet.?for.?sale|pet-sale|vet|groom|board|van/.test(c);
+    const isSvc = Boolean(it?.isService) || t === 'service' || /pet.?for.?sale|pet-sale/.test(c);
     return !isSvc;
   });
   const [addressLine, setAddressLine] = useState(

@@ -45,7 +45,7 @@ export default function CheckoutPage() {
   const isCodEligible = items.length > 0 && items.every((it) => {
     const t = String(it?.type || '').toLowerCase();
     const c = String(it?.category || '').toLowerCase();
-    const isSvc = it?.isService || t === 'service' || /pet.?for.?sale|pet-sale|vet|groom|board|van/.test(c);
+    const isSvc = Boolean(it?.isService) || t === 'service' || /pet.?for.?sale|pet-sale/.test(c);
     return !isSvc;
   });
 

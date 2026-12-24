@@ -465,16 +465,21 @@ router.post('/', protect, async (req, res) => {
         ? 'WALLET'
         : (payment?.method || 'RAZORPAY_ONLINE');
 
-    // Enforce COD strictly for retail products only (no services / pet van / bookings)
+    // Enforce COD strictly for retail products only (no services / pet van / pets for sale bookings)
     if (String(resolvedPaymentMethod).toUpperCase() === 'COD') {
+      const isServiceAppointment =
+        Boolean(appointment?.mode && appointment.mode !== 'product_delivery') ||
+        appointmentMode === 'clinic_visit' ||
+        appointmentMode === 'home_service' ||
+        Boolean(bDetails);
       const hasNonProductItem =
-        Boolean(appointmentMode) ||
+        isServiceAppointment ||
         normalizedItems.some((it) => {
           const t = String(it?.type || '').toLowerCase();
           const c = String(it?.category || '').toLowerCase();
           return (
             t === 'service' ||
-            /pet.?for.?sale|pet-sale|vet|groom|board|van/.test(c) ||
+            /pet.?for.?sale|pet-sale/.test(c) ||
             /mobile pet van/i.test(String(it?.title || ''))
           );
         });
