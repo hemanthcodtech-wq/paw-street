@@ -268,6 +268,19 @@ export default function ServicesPage() {
     loadServices();
   }, [loadServices]);
 
+  const salons = useMemo(() => {
+    const uLat = selectedLocation?.lat;
+    const uLng = selectedLocation?.lng;
+    return rawProducts
+      .filter((p) => p && (p.type === 'service' || (p.category || '').toLowerCase().includes('service') || p.availableSlots || p.boardingConfig))
+      .filter((p) => matchesServiceTab(p, activeCategoryTab))
+      .map((p) => serviceToSalonItem(p, uLat, uLng))
+      .sort((a, b) => {
+        if (a.distanceKm != null && b.distanceKm != null) return a.distanceKm - b.distanceKm;
+        return 0;
+      });
+  }, [rawProducts, activeCategoryTab, selectedLocation?.lat, selectedLocation?.lng]);
+
   const filteredSalons = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return salons.filter((salon) => {
