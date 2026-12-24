@@ -57,11 +57,11 @@ export default function BreedProductsPage() {
         if (catRes.productSubCategories && typeof catRes.productSubCategories === 'object') {
           setSubCategoriesMap(catRes.productSubCategories);
         }
-        if (!breedMeta && Array.isArray(catRes.shopByBreeds)) {
+        if (Array.isArray(catRes.shopByBreeds)) {
           const found = catRes.shopByBreeds.find(
             (b) => String(b?.name || '').trim().toLowerCase() === breedLower
           );
-          if (found) setBreedMeta(found);
+          if (found) setBreedMeta((prev) => prev || found);
         }
       }
     } catch {
@@ -69,7 +69,7 @@ export default function BreedProductsPage() {
     } finally {
       setLoading(false);
     }
-  }, [breedLower, breedMeta]);
+  }, [breedLower]);
 
   useEffect(() => {
     loadData();

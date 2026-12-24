@@ -68,6 +68,7 @@ export const api = {
   // 1. Health Check
   getHealth: () => request('/health'),
   getPlatformCms: () => request('/platform/cms'),
+  getAppCategories: () => request(`/platform/app-categories?t=${Date.now()}`),
 
   // 2. Authentication & Google Auth
   register: (body) => request('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
