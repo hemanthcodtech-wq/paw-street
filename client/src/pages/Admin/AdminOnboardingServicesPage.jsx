@@ -39,9 +39,8 @@ const ICON_OPTIONS = [
 const SECTION_LABELS = {
   basic: 'Step 1: Store & Owner Information',
   kyc: 'Step 2: KYC, Licences, PAN & Aadhaar',
-  bank: 'Step 3: Bank Account & Payouts',
-  location: 'Step 4: Store Location & GPS Pin',
-  photos: 'Step 5: Store Photographs & Branding'
+  location: 'Step 3: Store Location & GPS Pin',
+  photos: 'Step 4: Store Photographs & Branding'
 };
 
 export default function AdminOnboardingServicesPage() {
@@ -248,9 +247,11 @@ export default function AdminOnboardingServicesPage() {
     const rawOrder = Array.isArray(config.sectionOrder) ? config.sectionOrder : [];
     const out = [];
     for (const k of rawOrder) {
+      if (k === 'bank') continue;
       if (config.sections[k] && !out.includes(k)) out.push(k);
     }
     for (const k of Object.keys(config.sections)) {
+      if (k === 'bank') continue;
       if (!out.includes(k)) out.push(k);
     }
     return out;
