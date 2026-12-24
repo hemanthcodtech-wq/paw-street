@@ -549,12 +549,12 @@ export default function VendorOnboardingPage() {
           (isReq('location.pincode', true) && !formData.location.pincode) ||
           (isReq('location.landmark', false) && !formData.location.landmark)
         ) {
-          alert('Please fill all required address fields in Step 4.');
+          alert('Please fill all required address fields in Step 3.');
           return false;
         }
         for (const cf of (onboardingConfig?.customFields || [])) {
           if (cf.section === 'location' && cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
-            alert(`Please complete "${cf.label}" in Step 4.`);
+            alert(`Please complete "${cf.label}" in Step 3.`);
             return false;
           }
         }
@@ -567,12 +567,12 @@ export default function VendorOnboardingPage() {
           (isReq('photos.interior', true) && !formData.photos.interior) ||
           (isReq('photos.logo', false) && !formData.photos.logo)
         ) {
-          alert('Please upload required Store photos in Step 5.');
+          alert('Please upload required Store photos in Step 4.');
           return false;
         }
         for (const cf of (onboardingConfig?.customFields || [])) {
           if (cf.section === 'photos' && cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
-            alert(`Please complete "${cf.label}" in Step 5.`);
+            alert(`Please complete "${cf.label}" in Step 4.`);
             return false;
           }
         }
@@ -1372,7 +1372,7 @@ export default function VendorOnboardingPage() {
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
                   <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                    {sectionMeta('location', 'Step 4: Real-Time Store Location Capture (Google Maps / GPS)', '').title}
+                    {`Step 3: ${String(sectionMeta('location', 'Real-Time Store Location Capture (Google Maps / GPS)', '').title).replace(/^Step\s*\d+\s*:\s*/i, '')}`}
                   </h3>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
@@ -1596,7 +1596,7 @@ export default function VendorOnboardingPage() {
             <div key="photos" className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                  {sectionMeta('photos', 'Step 5: Store Photographs & Branding', '').title}
+                  {`Step 4: ${String(sectionMeta('photos', 'Store Photographs & Branding', '').title).replace(/^Step\s*\d+\s*:\s*/i, '')}`}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                   {sectionMeta('photos', '', 'High-quality photographs of your storefront and shelves build trust with nearby pet parents.').subtitle}
@@ -1761,12 +1761,12 @@ export default function VendorOnboardingPage() {
             );
           })}
 
-          {/* STEP 6: Final Review & Application Submission */}
+          {/* STEP 5: Final Review & Application Submission */}
           {true && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="font-heading font-black text-lg sm:text-xl text-slate-900">
-                  Step 6: Final Review & Submission for Admin Approval
+                  Step 5: Final Review & Submission for Admin Approval
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                   Verify your submitted credentials before transmitting to the PAW NEAR admin team.

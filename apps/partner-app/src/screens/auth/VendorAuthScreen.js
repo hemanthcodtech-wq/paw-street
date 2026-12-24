@@ -1612,7 +1612,8 @@ export default function VendorAuthScreen({ navigation }) {
                 }
 
                 if (secKey === 'location') {
-                  const sec = sectionMeta('location', 'Step 4: Store Location & GPS Pin');
+                  const secRaw = sectionMeta('location', 'Store Location & GPS Pin');
+                  const sec = { ...secRaw, title: `Step 3: ${String(secRaw.title || '').replace(/^Step\s*\d+\s*:\s*/i, '')}` };
                   if (!sec.enabled) return null;
                   const mAddress = fieldMeta('location.address', 'Full Street Address', '', true);
                   const mLandmark = fieldMeta('location.landmark', 'Nearby Landmark', '', false);
@@ -1770,7 +1771,8 @@ export default function VendorAuthScreen({ navigation }) {
                 }
 
                 if (secKey === 'photos') {
-                  const sec = sectionMeta('photos', 'Step 5: Store Photographs & Branding');
+                  const secRaw = sectionMeta('photos', 'Store Photographs & Branding');
+                  const sec = { ...secRaw, title: `Step 4: ${String(secRaw.title || '').replace(/^Step\s*\d+\s*:\s*/i, '')}` };
                   if (!sec.enabled) return null;
                   const slots = [
                     { key: 'exteriorPhoto', cfgKey: 'photos.storeFront', fb: 'Storefront Exterior (Signboard)', reqFb: true },
