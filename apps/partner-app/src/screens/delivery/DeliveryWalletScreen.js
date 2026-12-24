@@ -165,8 +165,8 @@ export default function DeliveryWalletScreen({ navigation }) {
       accountHolder.trim() && bankName.trim() && accountNumber.trim() && ifscCode.trim()
     );
 
-    if (method === 'upi' && !hasUpi && !hasQr) {
-      Alert.alert('Required', 'Please enter your UPI ID (or upload QR Code).');
+    if (method === 'upi' && !hasUpi) {
+      Alert.alert('Required', 'Please enter your UPI ID.');
       return;
     }
     if (method === 'qr' && !hasQr) {
@@ -438,79 +438,85 @@ export default function DeliveryWalletScreen({ navigation }) {
                 ))}
               </View>
 
-              <Text style={styles.inputLabel}>
-                UPI ID {method === 'upi' ? '(Required)' : '(Optional)'}
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. captain@okaxis"
-                placeholderTextColor="#64748B"
-                autoCapitalize="none"
-                value={upiId}
-                onChangeText={setUpiId}
-              />
+              {method === 'upi' && (
+                <>
+                  <Text style={styles.inputLabel}>UPI ID (Required)</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. captain@okaxis"
+                    placeholderTextColor="#64748B"
+                    autoCapitalize="none"
+                    value={upiId}
+                    onChangeText={setUpiId}
+                  />
+                </>
+              )}
 
-              <Text style={styles.inputLabel}>
-                Upload Payment QR Code {method === 'qr' ? '(Required)' : '(Optional)'}
-              </Text>
-              <TouchableOpacity
-                style={styles.qrUploadBtn}
-                onPress={handlePickQr}
-                disabled={uploadingQr}
-                activeOpacity={0.85}
-              >
-                {uploadingQr ? (
-                  <ActivityIndicator size="small" color={colors.delivery} />
-                ) : qrImage ? (
-                  <View style={{ alignItems: 'center', gap: 6 }}>
-                    <Image source={{ uri: qrImage }} style={{ width: 110, height: 110, borderRadius: 12 }} />
-                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#047857' }}>
-                      QR Code Ready ✓ (Tap to change)
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={{ alignItems: 'center', gap: 4 }}>
-                    <Ionicons name="qr-code-outline" size={26} color={colors.delivery} />
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>
-                      Tap to Upload QR Code Screenshot
-                    </Text>
-                  </View>
-                )}
-              </TouchableOpacity>
+              {method === 'qr' && (
+                <>
+                  <Text style={styles.inputLabel}>Upload Payment QR Code (Required)</Text>
+                  <TouchableOpacity
+                    style={styles.qrUploadBtn}
+                    onPress={handlePickQr}
+                    disabled={uploadingQr}
+                    activeOpacity={0.85}
+                  >
+                    {uploadingQr ? (
+                      <ActivityIndicator size="small" color={colors.delivery} />
+                    ) : qrImage ? (
+                      <View style={{ alignItems: 'center', gap: 6 }}>
+                        <Image source={{ uri: qrImage }} style={{ width: 110, height: 110, borderRadius: 12 }} />
+                        <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#047857' }}>
+                          QR Code Ready ✓ (Tap to change)
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={{ alignItems: 'center', gap: 4 }}>
+                        <Ionicons name="qr-code-outline" size={26} color={colors.delivery} />
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>
+                          Tap to Upload QR Code Screenshot
+                        </Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                </>
+              )}
 
-              <Text style={styles.inputLabel}>
-                Bank Account Details {method === 'bank' ? '(Required)' : '(Optional)'}
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Account Holder Full Name"
-                placeholderTextColor="#64748B"
-                value={accountHolder}
-                onChangeText={setAccountHolder}
-              />
-              <TextInput
-                style={[styles.input, { marginTop: 8 }]}
-                placeholder="Bank Name (e.g. SBI, HDFC)"
-                placeholderTextColor="#64748B"
-                value={bankName}
-                onChangeText={setBankName}
-              />
-              <TextInput
-                style={[styles.input, { marginTop: 8 }]}
-                placeholder="Account Number"
-                placeholderTextColor="#64748B"
-                keyboardType="numeric"
-                value={accountNumber}
-                onChangeText={setAccountNumber}
-              />
-              <TextInput
-                style={[styles.input, { marginTop: 8 }]}
-                placeholder="IFSC Code (e.g. SBIN0001234)"
-                placeholderTextColor="#64748B"
-                autoCapitalize="characters"
-                value={ifscCode}
-                onChangeText={setIfscCode}
-              />
+              {method === 'bank' && (
+                <>
+                  <Text style={styles.inputLabel}>Bank Account Details (Required)</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Account Holder Full Name"
+                    placeholderTextColor="#64748B"
+                    value={accountHolder}
+                    onChangeText={setAccountHolder}
+                  />
+                  <TextInput
+                    style={[styles.input, { marginTop: 8 }]}
+                    placeholder="Bank Name (e.g. SBI, HDFC)"
+                    placeholderTextColor="#64748B"
+                    value={bankName}
+                    onChangeText={setBankName}
+                  />
+                  <TextInput
+                    style={[styles.input, { marginTop: 8 }]}
+                    placeholder="Account Number"
+                    placeholderTextColor="#64748B"
+                    keyboardType="numeric"
+                    value={accountNumber}
+                    onChangeText={setAccountNumber}
+                  />
+                  <TextInput
+                    style={[styles.input, { marginTop: 8 }]}
+                    placeholder="IFSC Code (e.g. SBIN0001234)"
+                    placeholderTextColor="#64748B"
+                    autoCapitalize="characters"
+                    value={ifscCode}
+                    onChangeText={setIfscCode}
+                  />
+                </>
+              )}
             </ScrollView>
 
             <TouchableOpacity
