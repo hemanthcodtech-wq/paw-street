@@ -101,23 +101,34 @@ const deductStockForOrder = async (order) => {
       const variantLabel = String(
         item.serviceMode || item.weight || item.selectedSize || (/\(([^)]+)\)$/.exec(item.title || '')?.[1]) || ''
       ).trim().toLowerCase();
-      if (Array.isArray(productDoc.variants) && productDoc.variants.length > 0 && variantLabel) {
-        const matchIdx = productDoc.variants.findIndex(
-          (v) => String(v.label || '').trim().toLowerCase() === variantLabel
-        );
-        if (matchIdx >= 0) {
-          const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number'
-            ? productDoc.variants[matchIdx].stock
-            : (typeof productDoc.stock === 'number' ? productDoc.stock : 0);
-          productDoc.variants[matchIdx].stock = Math.max(0, curVarStock - qty);
-          productDoc.markModified('variants');
-          productDoc.stock = productDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
-        } else {
-          const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
-          productDoc.stock = Math.max(0, currentStock - qty);
+      if (Array.isArray(productDoc.variants) && productDoc.variants.length > 0) {
+        let matchIdx = -1;
+        if (variantLabel && variantLabel !== 'standard') {
+          matchIdx = productDoc.variants.findIndex(
+            (v) => String(v.label || '').trim().toLowerCase() === variantLabel
+          );
         }
+        if (matchIdx < 0 && Number(item.price) > 0) {
+          matchIdx = productDoc.variants.findIndex(
+            (v) => Number(v.price) === Number(item.price) && (Number(v.stock) || 0) > 0
+          );
+          if (matchIdx < 0) {
+            matchIdx = productDoc.variants.findIndex((v) => Number(v.price) === Number(item.price));
+          }
+        }
+        if (matchIdx < 0) {
+          matchIdx = productDoc.variants.findIndex((v) => (Number(v.stock) || 0) > 0);
+        }
+        if (matchIdx < 0) matchIdx = 0;
+
+        const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number'
+          ? productDoc.variants[matchIdx].stock
+          : (Number(productDoc.variants[matchIdx].stock) || (typeof productDoc.stock === 'number' ? productDoc.stock : 0));
+        productDoc.variants[matchIdx].stock = Math.max(0, curVarStock - qty);
+        productDoc.markModified('variants');
+        productDoc.stock = productDoc.variants.reduce((sum, v) => sum + Math.max(0, Number(v.stock) || 0), 0);
       } else {
-        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
+        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : (Number(productDoc.stock) || 0);
         productDoc.stock = Math.max(0, currentStock - qty);
       }
       await productDoc.save();
@@ -293,17 +304,19 @@ router.post('/', protect, async (req, res) => {
           ).trim().toLowerCase();
           let availableStock = typeof pDoc.stock === 'number' ? pDoc.stock : 0;
           if (Array.isArray(pDoc.variants) && pDoc.variants.length > 0) {
-            if (variantLabel) {
-              const matchVar = pDoc.variants.find(
+            let matchVar = null;
+            if (variantLabel && variantLabel !== 'standard') {
+              matchVar = pDoc.variants.find(
                 (v) => String(v.label || '').trim().toLowerCase() === variantLabel
               );
-              if (matchVar && matchVar.stock !== undefined && matchVar.stock !== null) {
-                availableStock = Number(matchVar.stock);
-              } else {
-                availableStock = pDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
-              }
+            }
+            if (!matchVar && Number(it.price) > 0) {
+              matchVar = pDoc.variants.find((v) => Number(v.price) === Number(it.price));
+            }
+            if (matchVar && matchVar.stock !== undefined && matchVar.stock !== null) {
+              availableStock = Number(matchVar.stock) || 0;
             } else {
-              availableStock = pDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
+              availableStock = pDoc.variants.reduce((sum, v) => sum + Math.max(0, Number(v.stock) || 0), 0);
             }
           }
           if (availableStock <= 0) {

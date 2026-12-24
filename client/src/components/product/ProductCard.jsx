@@ -43,6 +43,35 @@ export default function ProductCard({ product, layout = 'grid' }) {
           (product.stockCount !== undefined && product.stockCount !== null && Number(product.stockCount) <= 0))
   );
 
+  const isStoreClosed = (() => {
+    if (isServiceCard) return false;
+    const v = product.vendor || product.store || {};
+    if (v.isStoreOpen === false || v.isOpen === false || product.storeClosed === true) return true;
+    const hoursStr = String(v.operatingHours || product.storeOperatingHours || '').trim();
+    const parseMin = (tok) => {
+      const m = /(\d{1,2})(?:[:.](\d{2}))?\s*(AM|PM)?/i.exec(String(tok || '').trim());
+      if (!m) return null;
+      let h = Number(m[1]);
+      const min = Number(m[2] || 0);
+      const ap = (m[3] || '').toUpperCase();
+      if (ap === 'PM' && h < 12) h += 12;
+      if (ap === 'AM' && h === 12) h = 0;
+      return h * 60 + min;
+    };
+    const parts = hoursStr.split(/\s*(?:-|to|–|—)\s*/i);
+    if (parts.length >= 2) {
+      const start = parseMin(parts[0]);
+      const end = parseMin(parts[1]);
+      if (start !== null && end !== null) {
+        const nowIst = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+        const nowMin = nowIst.getHours() * 60 + nowIst.getMinutes();
+        if (end <= start) return nowMin < start && nowMin >= end;
+        return nowMin < start || nowMin >= end;
+      }
+    }
+    return false;
+  })();
+
   const serviceSalon = isServiceCard ? {
     id: product.vendorId || product.storeId || product.id,
     vendorId: product.vendorId || product.vendor || product.storeId || '',
@@ -377,7 +406,14 @@ export default function ProductCard({ product, layout = 'grid' }) {
 
         {/* Quick Add CTA Bar with Full Pill Rounded Stepper matching screenshot */}
         <div className="mt-3 flex items-center gap-2">
-          {isOutOfStock ? (
+          {isStoreClosed ? (
+            <button
+              disabled
+              className="w-full py-1.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-full text-[11px] font-black tracking-wide cursor-not-allowed text-center"
+            >
+              Available Tomorrow
+            </button>
+          ) : isOutOfStock ? (
             <button
               disabled
               className="w-full py-1.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-full text-xs font-black uppercase tracking-wide cursor-not-allowed text-center"

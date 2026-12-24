@@ -182,40 +182,6 @@ export default function AccountScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Track Your Order */}
-      <View style={styles.sectionCard}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Track Your Order</Text>
-        </View>
-        {orders && orders.length > 0 ? (
-          orders.map(ord => (
-            <TouchableOpacity
-              key={ord.id}
-              style={styles.orderTile}
-              onPress={() => navigation.navigate('OrderTracking', { order: ord })}
-            >
-              <View style={styles.orderLeft}>
-                <Text style={styles.orderId}>{ord.id}</Text>
-                <Text style={styles.orderDate}>{ord.date} • ₹{ord.total}</Text>
-                <Text style={styles.orderStatusText}>Status: {ord.status}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
-          ))
-        ) : (
-          <View style={styles.emptyOrdersBox}>
-            <Text style={styles.emptyOrdersText}>No orders yet</Text>
-            <TouchableOpacity
-              style={styles.orderNowBtn}
-              onPress={() => navigation.navigate('CatalogTab')}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.orderNowBtnText}>Order Now →</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-
       {/* Account Settings / Links */}
       <View style={styles.menuCard}>
         <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Wallet')}>

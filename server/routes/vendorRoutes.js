@@ -65,23 +65,34 @@ const deductStockForOrder = async (order, vendorId) => {
       const variantLabel = String(
         item.serviceMode || item.weight || item.selectedSize || (/\(([^)]+)\)$/.exec(item.title || '')?.[1]) || ''
       ).trim().toLowerCase();
-      if (Array.isArray(productDoc.variants) && productDoc.variants.length > 0 && variantLabel) {
-        const matchIdx = productDoc.variants.findIndex(
-          (v) => String(v.label || '').trim().toLowerCase() === variantLabel
-        );
-        if (matchIdx >= 0) {
-          const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number'
-            ? productDoc.variants[matchIdx].stock
-            : (typeof productDoc.stock === 'number' ? productDoc.stock : 0);
-          productDoc.variants[matchIdx].stock = Math.max(0, curVarStock - qty);
-          productDoc.markModified('variants');
-          productDoc.stock = productDoc.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
-        } else {
-          const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
-          productDoc.stock = Math.max(0, currentStock - qty);
+      if (Array.isArray(productDoc.variants) && productDoc.variants.length > 0) {
+        let matchIdx = -1;
+        if (variantLabel && variantLabel !== 'standard') {
+          matchIdx = productDoc.variants.findIndex(
+            (v) => String(v.label || '').trim().toLowerCase() === variantLabel
+          );
         }
+        if (matchIdx < 0 && Number(item.price) > 0) {
+          matchIdx = productDoc.variants.findIndex(
+            (v) => Number(v.price) === Number(item.price) && (Number(v.stock) || 0) > 0
+          );
+          if (matchIdx < 0) {
+            matchIdx = productDoc.variants.findIndex((v) => Number(v.price) === Number(item.price));
+          }
+        }
+        if (matchIdx < 0) {
+          matchIdx = productDoc.variants.findIndex((v) => (Number(v.stock) || 0) > 0);
+        }
+        if (matchIdx < 0) matchIdx = 0;
+
+        const curVarStock = typeof productDoc.variants[matchIdx].stock === 'number'
+          ? productDoc.variants[matchIdx].stock
+          : (Number(productDoc.variants[matchIdx].stock) || (typeof productDoc.stock === 'number' ? productDoc.stock : 0));
+        productDoc.variants[matchIdx].stock = Math.max(0, curVarStock - qty);
+        productDoc.markModified('variants');
+        productDoc.stock = productDoc.variants.reduce((sum, v) => sum + Math.max(0, Number(v.stock) || 0), 0);
       } else {
-        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : 0;
+        const currentStock = typeof productDoc.stock === 'number' ? productDoc.stock : (Number(productDoc.stock) || 0);
         productDoc.stock = Math.max(0, currentStock - qty);
       }
       await productDoc.save();
