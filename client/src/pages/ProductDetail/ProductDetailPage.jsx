@@ -280,12 +280,16 @@ export default function ProductDetailPage() {
               {selectedSize && <p className="text-sm font-bold text-slate-700 mt-0.5">{selectedSize}</p>}
             </div>
 
-            {/* Ratings & Reviews */}
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-              <span className="text-amber-500">★</span>
-              <span>{product.rating}</span>
-              <span className="text-slate-400 font-normal">({product.reviewsCount || 450} reviews)</span>
-            </div>
+            {/* Ratings (real vendor data only) */}
+            {Number(product.rating) > 0 && (
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <span className="text-amber-500">★</span>
+                <span>{product.rating}</span>
+                {Number(product.reviewsCount) > 0 && (
+                  <span className="text-slate-400 font-normal">({product.reviewsCount} reviews)</span>
+                )}
+              </div>
+            )}
 
             {/* Price section */}
             <div className="flex items-baseline gap-3 py-1">
@@ -443,142 +447,72 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
-      {/* Tabs Section */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-6">
-        
-        {/* Tab Headers */}
-        <div className="flex items-center gap-4 sm:gap-8 border-b border-slate-200 overflow-x-auto no-scrollbar text-sm font-bold">
-          <button
-            onClick={() => setActiveTab('desc')}
-            className={`pb-3 transition-colors border-b-2 whitespace-nowrap ${
-              activeTab === 'desc' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            Product Description
-          </button>
-          {!product.isService && (
-            <>
-              <button
-                onClick={() => setActiveTab('feeding')}
-                className={`pb-3 transition-colors border-b-2 whitespace-nowrap ${
-                  activeTab === 'feeding' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Usage / Guide
-              </button>
-              <button
-                onClick={() => setActiveTab('nutrition')}
-                className={`pb-3 transition-colors border-b-2 whitespace-nowrap ${
-                  activeTab === 'nutrition' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Composition / Ingredients
-              </button>
-            </>
-          )}
-          <button
-            onClick={() => setActiveTab('reviews')}
-            className={`pb-3 transition-colors border-b-2 whitespace-nowrap ${
-              activeTab === 'reviews' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            Customer Reviews ({product.reviewsCount || 450})
-          </button>
-        </div>
-
-        {/* Tab Contents */}
-        <div className="text-sm text-slate-600 leading-relaxed">
-          {activeTab === 'desc' && (
-            <div className="space-y-4">
-              {product.description ? (
-                <div className="space-y-2">
-                  {String(product.description).split(/\r?\n/).map((rawLine, idx) => {
-                    const line = rawLine.trim();
-                    if (!line) return <div key={idx} className="h-1.5" />;
-                    const numMatch = /^(\d+[.)])\s+(.+)$/.exec(line);
-                    if (numMatch) {
-                      return (
-                        <div key={idx} className="flex items-start gap-2.5 text-slate-700 leading-relaxed">
-                          <span className="font-bold text-slate-900 min-w-[22px] shrink-0">{numMatch[1]}</span>
-                          <span>{numMatch[2]}</span>
-                        </div>
-                      );
-                    }
-                    const bulletMatch = /^[•●▪◦\-*]\s*(.+)$/.exec(line);
-                    if (bulletMatch) {
-                      return (
-                        <div key={idx} className="flex items-start gap-2.5 text-slate-700 leading-relaxed">
-                          <span className="font-black text-amber-600 shrink-0">•</span>
-                          <span>{bulletMatch[1]}</span>
-                        </div>
-                      );
-                    }
-                    return <p key={idx} className="text-slate-600 leading-relaxed">{line}</p>;
-                  })}
-                </div>
-              ) : (
-                <p>No detailed description available.</p>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-                  <h6 className="font-heading font-bold text-xs text-slate-800 mb-1">Pet Type</h6>
-                  <p className="text-xs text-slate-500">{product.petType}</p>
-                </div>
-                {product.category === 'pet-sale' && (
-                  <div className="p-4 rounded-2xl bg-lime-50 border border-lime-200">
-                    <h6 className="font-heading font-bold text-xs text-slate-800 mb-1">Pet Details</h6>
-                    <p className="text-xs text-slate-500">
-                      {product.breed || 'Breed not specified'}{product.ageYears !== null && product.ageYears !== undefined ? ` • ${product.ageYears} years old` : ''}
-                    </p>
-                  </div>
-                )}
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-                  <h6 className="font-heading font-bold text-xs text-slate-800 mb-1">Instant Store Dispatch</h6>
-                  <p className="text-xs text-slate-500">Shipped with temperature-regulated express delivery</p>
-                </div>
+      {/* About This Item — Only Vendor-Entered Details (matching User App) */}
+      {(product.description || product.feedingGuide || product.composition || product.petType || product.category === 'pet-sale') && (
+        <div className="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200/80 shadow-xs space-y-4">
+          {!!product.description && (
+            <div className="space-y-3">
+              <h3 className="font-heading font-extrabold text-slate-900 text-base">About this item</h3>
+              <div className="space-y-2 text-sm text-slate-600 leading-relaxed">
+                {String(product.description).split(/\r?\n/).map((rawLine, idx) => {
+                  const line = rawLine.trim();
+                  if (!line) return <div key={idx} className="h-1.5" />;
+                  const numMatch = /^(\d+[.)])\s+(.+)$/.exec(line);
+                  if (numMatch) {
+                    return (
+                      <div key={idx} className="flex items-start gap-2.5 text-slate-700 leading-relaxed">
+                        <span className="font-bold text-slate-900 min-w-[22px] shrink-0">{numMatch[1]}</span>
+                        <span>{numMatch[2]}</span>
+                      </div>
+                    );
+                  }
+                  const bulletMatch = /^[•●▪◦\-*]\s*(.+)$/.exec(line);
+                  if (bulletMatch) {
+                    return (
+                      <div key={idx} className="flex items-start gap-2.5 text-slate-700 leading-relaxed">
+                        <span className="font-black text-amber-600 shrink-0">•</span>
+                        <span>{bulletMatch[1]}</span>
+                      </div>
+                    );
+                  }
+                  return <p key={idx} className="text-slate-600 leading-relaxed">{line}</p>;
+                })}
               </div>
             </div>
           )}
 
-          {activeTab === 'feeding' && (
-            <div className="space-y-3">
-              <h5 className="font-heading font-bold text-slate-800 text-sm">Recommended Guideline</h5>
-              <p className="p-4 rounded-2xl bg-amber-50/50 border border-amber-200 text-xs text-amber-950 font-medium">
-                {product.feedingGuide || 'Follow general instructions based on pet weight and activity levels.'}
-              </p>
+          {!!product.feedingGuide && (
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <h4 className="font-heading font-bold text-slate-900 text-sm">Usage / Feeding Guide</h4>
+              <p className="text-sm text-slate-600 leading-relaxed">{product.feedingGuide}</p>
             </div>
           )}
 
-          {activeTab === 'nutrition' && (
-            <div className="space-y-3">
-              <h5 className="font-heading font-bold text-slate-800 text-sm">Key Composition</h5>
-              <p>{product.composition || '100% natural, vet-approved formulation.'}</p>
+          {!!product.composition && (
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <h4 className="font-heading font-bold text-slate-900 text-sm">Composition / Ingredients</h4>
+              <p className="text-sm text-slate-600 leading-relaxed">{product.composition}</p>
             </div>
           )}
 
-          {activeTab === 'reviews' && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
-                <div className="text-center pr-4 border-r border-slate-200">
-                  <div className="text-3xl font-black text-slate-900">{product.rating}</div>
-                  <div className="flex items-center text-amber-500 justify-center">
-                    <Star className="w-3.5 h-3.5 fill-amber-500" />
-                    <Star className="w-3.5 h-3.5 fill-amber-500" />
-                    <Star className="w-3.5 h-3.5 fill-amber-500" />
-                    <Star className="w-3.5 h-3.5 fill-amber-500" />
-                    <Star className="w-3.5 h-3.5 fill-amber-500" />
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-1">{product.reviewsCount || 450} Reviews</div>
-                </div>
-                <div className="text-xs text-slate-600 space-y-1">
-                  <div><strong>94%</strong> of pet parents recommend this product.</div>
-                  <div className="text-slate-400">"My pet loves this! Highly recommended!" - Customer</div>
-                </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            {!!product.petType && (
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <h6 className="font-heading font-bold text-xs text-slate-800 mb-0.5">Pet Type</h6>
+                <p className="text-xs text-slate-500">{product.petType}</p>
               </div>
-            </div>
-          )}
+            )}
+            {product.category === 'pet-sale' && (
+              <div className="p-3.5 rounded-2xl bg-lime-50 border border-lime-200">
+                <h6 className="font-heading font-bold text-xs text-slate-800 mb-0.5">Pet Details</h6>
+                <p className="text-xs text-slate-500">
+                  {product.breed || 'Breed not specified'}{product.ageYears !== null && product.ageYears !== undefined ? ` • ${product.ageYears} years old` : ''}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Related Products Carousel */}
       {relatedProducts.length > 0 && (

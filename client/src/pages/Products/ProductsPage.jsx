@@ -77,8 +77,9 @@ function normalizePetValue(val) {
 }
 
 function normalizeProduct(p) {
-  const vendorId = p.vendor?._id || p.vendor || '';
-  const vendorStoreName = p.vendor?.storeName || p.vendorName || 'PAWS NEAR Store';
+  const vendorObj = typeof p.vendor === 'object' && p.vendor ? p.vendor : null;
+  const vendorId = vendorObj?._id || p.vendor || '';
+  const vendorStoreName = vendorObj?.storeName || p.vendorName || 'PAWS NEAR Store';
   return {
     id: p._id || p.id,
     _id: p._id || p.id,
@@ -101,8 +102,10 @@ function normalizeProduct(p) {
     storeId: vendorId || 'store-1',
     storeName: vendorStoreName,
     storeDistance: '',
+    storeClosed: p.storeClosed === true || vendorObj?.isStoreOpen === false || vendorObj?.isOpen === false,
+    storeOperatingHours: p.storeOperatingHours || vendorObj?.operatingHours || '',
     serviceLocation: p.serviceLocation || null,
-    vendorLocation: (typeof p.vendor === 'object' && p.vendor?.location) || p.vendorLocation || null,
+    vendorLocation: vendorObj?.location || p.vendorLocation || null,
     image: p.primaryImage || (p.images && p.images[0]) || '/images/prod_pedigree.jpg',
     gallery: p.images || [p.primaryImage || '/images/prod_pedigree.jpg'],
     type: p.type || 'product',
@@ -113,7 +116,7 @@ function normalizeProduct(p) {
     variants: Array.isArray(p.variants) ? p.variants : [],
     isFlashDeal: p.isFlashDeal || false,
     createdAt: p.createdAt,
-    vendor: vendorId,
+    vendor: vendorObj || vendorId,
     vendorId: vendorId ? vendorId.toString() : ''
   };
 }
