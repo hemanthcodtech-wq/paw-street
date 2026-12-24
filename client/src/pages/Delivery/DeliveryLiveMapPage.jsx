@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { 
   Navigation, 
   MapPin, 
@@ -22,16 +22,21 @@ import {
 import { useDelivery } from '../../context/DeliveryContext';
 
 export default function DeliveryLiveMapPage() {
-  const navigate = useNavigate();
+  const location = useLocation();
   const { 
     activeOrder, 
     assignments, 
+    acceptOrder,
     updateDeliveryStatus, 
     toggleItemVerified 
   } = useDelivery();
 
-  // If no active in-progress order, fallback to first assigned
-  const currentOrder = activeOrder || assignments[0];
+  const requestedId = location.state?.orderId ? String(location.state.orderId) : '';
+  const requestedOrder = requestedId
+    ? assignments.find((a) => String(a.id || a._id) === requestedId)
+    : null;
+  // Prefer explicitly selected order, then active in-progress order, then first assigned
+  const currentOrder = requestedOrder || activeOrder || assignments[0];
   const [showItemChecklist, setShowItemChecklist] = useState(false);
   const [simulatedProgress, setSimulatedProgress] = useState(65); // 0% = Store, 100% = Customer
 
@@ -45,36 +50,47 @@ export default function DeliveryLiveMapPage() {
           to="/delivery/dashboard"
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#FFB703] text-slate-950 font-black text-xs rounded-xl"
         >
-          <span>Go to Tasks Roster</span>
+          <span>Go to Assigned Deliveries</span>
           <ArrowRight className="w-4 h-4" />
         </Link>
       </div>
     );
   }
 
+  const orderIdKey = currentOrder.id || currentOrder._id;
+  const orderItems = Array.isArray(currentOrder.items) ? currentOrder.items : [];
+  const storeName = currentOrder.store?.name || 'Store';
+  const customerName = currentOrder.customer?.name || 'Customer';
+  const storePhone = currentOrder.store?.phone || '';
+  const customerPhone = currentOrder.customer?.phone || '';
+  const storeLat = currentOrder.store?.lat || 17.385;
+  const storeLng = currentOrder.store?.lng || 78.4867;
+  const customerLat = currentOrder.customer?.lat || 17.385;
+  const customerLng = currentOrder.customer?.lng || 78.4867;
+  const currentInstruction =
+    currentOrder.navigationSteps?.[currentOrder.currentStepIndex || 0]?.instruction ||
+    'Continue on route toward customer doorstep';
+
   const isStoreStage = ['assigned', 'accepted', 'arrived_at_store'].includes(currentOrder.status);
-  const isEnRouteStage = ['picked_up', 'on_the_way_to_customer'].includes(currentOrder.status);
-  const isDoorstepStage = currentOrder.status === 'arrived_at_doorstep';
   const isDelivered = currentOrder.status === 'delivered';
 
   // Advance status pipeline (skip "arrived_at_store" since captains start from their vendor store)
   const handleNextStage = () => {
-    if (currentOrder.status === 'accepted' || currentOrder.status === 'arrived_at_store') {
-      updateDeliveryStatus(currentOrder.id, 'picked_up');
+    if (currentOrder.status === 'assigned') {
+      acceptOrder(orderIdKey);
+      setSimulatedProgress(25);
+    } else if (currentOrder.status === 'accepted' || currentOrder.status === 'arrived_at_store') {
+      updateDeliveryStatus(orderIdKey, 'picked_up');
       setSimulatedProgress(40);
     } else if (currentOrder.status === 'picked_up') {
-      updateDeliveryStatus(currentOrder.id, 'on_the_way_to_customer');
+      updateDeliveryStatus(orderIdKey, 'on_the_way_to_customer');
       setSimulatedProgress(75);
     } else if (currentOrder.status === 'on_the_way_to_customer') {
-      updateDeliveryStatus(currentOrder.id, 'arrived_at_doorstep');
+      updateDeliveryStatus(orderIdKey, 'arrived_at_doorstep');
       setSimulatedProgress(95);
     } else if (currentOrder.status === 'arrived_at_doorstep') {
-      if (currentOrder.paymentType === 'COD' && !currentOrder.isCodCollected) {
-        navigate('/delivery/cod');
-      } else {
-        updateDeliveryStatus(currentOrder.id, 'delivered');
-        setSimulatedProgress(100);
-      }
+      updateDeliveryStatus(orderIdKey, 'delivered');
+      setSimulatedProgress(100);
     }
   };
 
@@ -91,14 +107,14 @@ export default function DeliveryLiveMapPage() {
             <span className="font-mono text-xs font-bold text-slate-500">Order #{currentOrder.orderId}</span>
           </div>
           <h1 className="font-heading font-black text-lg sm:text-xl text-slate-900 mt-1">
-            {isStoreStage ? `Pickup: ${currentOrder.store.name}` : `Delivery: ${currentOrder.customer.name}`}
+            {isStoreStage ? `Pickup: ${storeName}` : `Delivery: ${customerName}`}
           </h1>
         </div>
 
         {/* 1-Tap Quick Action Calling Buttons */}
         <div className="flex items-center gap-2">
           <a
-            href={`tel:${isStoreStage ? currentOrder.store.phone : currentOrder.customer.phone}`}
+            href={`tel:${isStoreStage ? storePhone : customerPhone}`}
             className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors"
           >
             <Phone className="w-3.5 h-3.5 text-emerald-600" />
@@ -106,7 +122,7 @@ export default function DeliveryLiveMapPage() {
           </a>
 
           <a
-            href={`https://maps.google.com/?q=${isStoreStage ? currentOrder.store.lat : currentOrder.customer.lat},${isStoreStage ? currentOrder.store.lng : currentOrder.customer.lng}`}
+            href={`https://maps.google.com/?q=${isStoreStage ? storeLat : customerLat},${isStoreStage ? storeLng : customerLng}`}
             target="_blank"
             rel="noreferrer"
             className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors"
@@ -131,7 +147,7 @@ export default function DeliveryLiveMapPage() {
                 Next Maneuver • In 400m
               </span>
               <p className="font-bold text-xs sm:text-sm text-white truncate">
-                {currentOrder.navigationSteps[currentOrder.currentStepIndex]?.instruction || 'Continue on route toward destination'}
+                {currentInstruction}
               </p>
             </div>
           </div>
@@ -174,7 +190,7 @@ export default function DeliveryLiveMapPage() {
               <Store className="w-5 h-5" />
             </div>
             <span className="mt-1 bg-slate-900/90 text-amber-300 font-bold text-[10px] px-2 py-0.5 rounded-md border border-slate-700 whitespace-nowrap shadow-md">
-              🏪 {currentOrder.store.name.split(' ')[0]}
+              🏪 {storeName.split(' ')[0]}
             </span>
           </div>
 
@@ -202,7 +218,7 @@ export default function DeliveryLiveMapPage() {
               <MapPin className="w-5 h-5" />
             </div>
             <span className="mt-1 bg-slate-900/90 text-emerald-300 font-bold text-[10px] px-2 py-0.5 rounded-md border border-slate-700 whitespace-nowrap shadow-md">
-              📍 {currentOrder.customer.name.split(' ')[0]}'s Doorstep
+              📍 {customerName.split(' ')[0]}'s Doorstep
             </span>
           </div>
         </div>
@@ -276,7 +292,7 @@ export default function DeliveryLiveMapPage() {
             <div className="flex items-center gap-2">
               <Package className="w-4 h-4 text-amber-600" />
               <span className="font-bold text-xs text-slate-900">
-                Package Item Verification Manifest ({currentOrder.items.length} items)
+                Package Item Verification Manifest ({orderItems.length} items)
               </span>
             </div>
             <button
@@ -289,10 +305,10 @@ export default function DeliveryLiveMapPage() {
 
           {showItemChecklist && (
             <div className="space-y-2 pt-2 border-t border-slate-200/70 text-xs">
-              {currentOrder.items.map((it, idx) => (
+              {orderItems.map((it, idx) => (
                 <div 
                   key={idx}
-                  onClick={() => toggleItemVerified(currentOrder.id, idx)}
+                  onClick={() => toggleItemVerified(orderIdKey, idx)}
                   className="flex items-center justify-between p-2.5 bg-white rounded-xl border border-slate-200 cursor-pointer hover:border-amber-400 transition-colors"
                 >
                   <div className="flex items-center gap-2.5">
@@ -321,6 +337,17 @@ export default function DeliveryLiveMapPage() {
 
         {/* Primary Milestone Progress Action Button */}
         <div className="pt-2">
+          {currentOrder.status === 'assigned' && (
+            <button
+              onClick={handleNextStage}
+              className="w-full py-3.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-sm rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-98 transition-all"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Accept Order &amp; Start Pickup</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+
           {(currentOrder.status === 'accepted' || currentOrder.status === 'arrived_at_store') && (
             <button
               onClick={handleNextStage}
@@ -355,34 +382,13 @@ export default function DeliveryLiveMapPage() {
           )}
 
           {currentOrder.status === 'arrived_at_doorstep' && (
-            <div className="space-y-3">
-              {currentOrder.paymentType === 'COD' && !currentOrder.isCodCollected ? (
-                <div className="bg-rose-50 border-2 border-rose-300 p-4 rounded-2xl text-xs space-y-2">
-                  <div className="flex items-center gap-2 text-rose-800 font-black">
-                    <Banknote className="w-4 h-4" />
-                    <span>MANDATORY CASH-ON-DELIVERY COLLECTION: ₹{currentOrder.codAmount}</span>
-                  </div>
-                  <p className="text-slate-600">
-                    You must record payment collection before marking this order as delivered.
-                  </p>
-                  <Link
-                    to="/delivery/cod"
-                    className="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs rounded-xl flex items-center justify-center gap-2 shadow-md transition-colors"
-                  >
-                    <Banknote className="w-4 h-4" />
-                    <span>Collect COD Cash (₹{currentOrder.codAmount}) &amp; Enter OTP</span>
-                  </Link>
-                </div>
-              ) : (
-                <button
-                  onClick={handleNextStage}
-                  className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-98 transition-all"
-                >
-                  <CheckCircle2 className="w-5 h-5" />
-                  <span>5. Mark Order as Successfully Delivered</span>
-                </button>
-              )}
-            </div>
+            <button
+              onClick={handleNextStage}
+              className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-98 transition-all"
+            >
+              <CheckCircle2 className="w-5 h-5" />
+              <span>Mark Order as Successfully Delivered</span>
+            </button>
           )}
 
           {currentOrder.status === 'delivered' && (

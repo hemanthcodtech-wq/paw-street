@@ -221,7 +221,7 @@ export default function DeliveryDashboardPage() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => navigate('/delivery/navigation')}
+                      onClick={() => navigate('/delivery/navigation', { state: { orderId: oid } })}
                       className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs flex items-center gap-1.5 shadow-xs active:scale-95 transition-all"
                     >
                       <Navigation className="w-3.5 h-3.5 text-amber-400" />

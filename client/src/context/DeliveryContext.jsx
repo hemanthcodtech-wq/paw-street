@@ -183,37 +183,49 @@ export function DeliveryProvider({ children }) {
   };
 
   const declineOrder = (deliveryId) => {
-    setAssignments(prev => prev.filter(a => a.id !== deliveryId));
+    const targetId = String(deliveryId || '');
+    setAssignments((prev) => prev.filter((a) => String(a.id || a._id) !== targetId));
   };
 
   // 3. Update Delivery Milestone Status
   const updateDeliveryStatus = (deliveryId, nextStatus) => {
-    setAssignments(prev => prev.map(a => {
-      if (a.id === deliveryId) {
-        if (nextStatus === 'delivered') {
-          setRider(r => ({
-            ...r,
-            todayTrips: r.todayTrips + 1,
-            todayEarnings: r.todayEarnings + a.estimatedPayout,
-            totalDeliveries: r.totalDeliveries + 1
-          }));
+    const targetId = String(deliveryId || '');
+    setAssignments((prev) =>
+      prev.map((a) => {
+        if (String(a.id || a._id) === targetId) {
+          if (nextStatus === 'delivered') {
+            setRider((r) => ({
+              ...r,
+              todayTrips: (r.todayTrips || 0) + 1,
+              todayEarnings: (r.todayEarnings || 0) + Number(a.estimatedPayout || 0),
+              totalDeliveries: (r.totalDeliveries || 0) + 1
+            }));
+          }
+          return { ...a, status: nextStatus, dbStatus: nextStatus };
         }
-        return { ...a, status: nextStatus };
-      }
-      return a;
-    }));
+        return a;
+      })
+    );
   };
 
   // 4. Toggle Item Verified at Store Pickup
   const toggleItemVerified = (deliveryId, itemIndex) => {
-    setAssignments(prev => prev.map(a => {
-      if (a.id === deliveryId) {
-        const updatedItems = [...a.items];
-        updatedItems[itemIndex].verified = !updatedItems[itemIndex].verified;
-        return { ...a, items: updatedItems };
-      }
-      return a;
-    }));
+    const targetId = String(deliveryId || '');
+    setAssignments((prev) =>
+      prev.map((a) => {
+        if (String(a.id || a._id) === targetId) {
+          const updatedItems = [...(a.items || [])];
+          if (updatedItems[itemIndex]) {
+            updatedItems[itemIndex] = {
+              ...updatedItems[itemIndex],
+              verified: !updatedItems[itemIndex].verified
+            };
+          }
+          return { ...a, items: updatedItems };
+        }
+        return a;
+      })
+    );
   };
 
   // 5. Collect COD Payment (Mandatory before marking delivered)
