@@ -31,6 +31,7 @@ export default function DeliveryProfilePage() {
   }).length;
 
   const handleSignOut = () => {
+    localStorage.removeItem('paw_rider_token');
     localStorage.removeItem('paw_delivery_token');
     localStorage.removeItem('paw_delivery_rider');
     localStorage.removeItem('paw_token');
