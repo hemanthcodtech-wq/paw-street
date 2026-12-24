@@ -124,7 +124,11 @@ export default function DeliveryDashboardPage() {
               order.address ||
               'Customer Address';
             const displayTotal = Number(order.totalAmount ?? order.pricing?.total ?? order.total ?? 0);
-            const isPendingAccept = rawStatus === 'assigned' || rawStatus === 'assigned_rider';
+            const mappedStatus = String(order.status || '').toLowerCase();
+            const isPendingAccept =
+              !isDelivered &&
+              (mappedStatus === 'assigned' ||
+                ['assigned', 'assigned_rider', 'placed', 'confirmed', 'store_preparing'].includes(rawStatus));
 
             return (
               <div

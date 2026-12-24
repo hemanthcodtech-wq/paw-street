@@ -163,13 +163,23 @@ export function DeliveryProvider({ children }) {
   };
 
   // 2. Accept or Reject New Order Assignment
-  const acceptOrder = (deliveryId) => {
-    setAssignments(prev => prev.map(a => {
-      if (a.id === deliveryId) {
-        return { ...a, status: 'accepted' };
+  const acceptOrder = async (deliveryId) => {
+    const targetId = String(deliveryId || '');
+    setAssignments((prev) =>
+      prev.map((a) => {
+        if (String(a.id || a._id) === targetId) {
+          return { ...a, status: 'accepted', dbStatus: 'accepted' };
+        }
+        return a;
+      })
+    );
+    try {
+      if (typeof api.updateDeliveryStatus === 'function') {
+        await api.updateDeliveryStatus(deliveryId, 'accepted');
       }
-      return a;
-    }));
+    } catch {
+      // Keep optimistic accepted state on UI
+    }
   };
 
   const declineOrder = (deliveryId) => {
