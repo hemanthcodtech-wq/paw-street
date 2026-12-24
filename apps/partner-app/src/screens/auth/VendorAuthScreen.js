@@ -776,16 +776,6 @@ export default function VendorAuthScreen({ navigation }) {
       return;
     }
     if (
-      (reqCheck('bankDetails.accountHolderName', true, 'bank') && !(formData.accountHolderName || formData.fullName)?.trim()) ||
-      (reqCheck('bankDetails.bankName', true, 'bank') && !formData.bankName?.trim()) ||
-      (reqCheck('bankDetails.accountNumber', true, 'bank') && !formData.accountNumber?.trim()) ||
-      (reqCheck('bankDetails.ifscCode', true, 'bank') && !formData.ifscCode?.trim()) ||
-      (reqCheck('bankDetails.upiId', false, 'bank') && !formData.upiId?.trim())
-    ) {
-      Alert.alert('Required Bank Details', 'Please fill all required banking & settlement details.');
-      return;
-    }
-    if (
       (reqCheck('location.address', true, 'location') && !formData.address?.trim()) ||
       (reqCheck('location.city', true, 'location') && !formData.city?.trim()) ||
       (reqCheck('location.pincode', true, 'location') && !formData.pincode?.trim()) ||
@@ -1504,6 +1494,10 @@ export default function VendorAuthScreen({ navigation }) {
                 }
 
                 if (secKey === 'bank') {
+                  // Bank details removed from onboarding (vendors enter Bank/UPI/QR when requesting payout withdrawal)
+                  return null;
+                }
+                if (false && secKey === 'bank') {
                   const sec = sectionMeta('bank', 'Step 3: Banking & Settlements');
                   if (!sec.enabled) return null;
                   const mHolder = fieldMeta('bankDetails.accountHolderName', 'Account Holder Name', '', true);

@@ -262,11 +262,6 @@ router.post('/onboarding', async (req, res) => {
     if (isFieldReq('kycDocs.tradeLicenceUrl', true) && !kycDocs?.tradeLicenceUrl) missingFields.push('kycDocs.tradeLicenceUrl');
     if (isFieldReq('kycDocs.panCardUrl', true) && !kycDocs?.panCardUrl) missingFields.push('kycDocs.panCardUrl');
     if (isFieldReq('kycDocs.aadhaarUrl', true) && !kycDocs?.aadhaarUrl) missingFields.push('kycDocs.aadhaarUrl');
-    if (isFieldReq('bankDetails.accountHolderName', true) && !bankDetails?.accountHolderName) missingFields.push('bankDetails.accountHolderName');
-    if (isFieldReq('bankDetails.bankName', true) && !bankDetails?.bankName) missingFields.push('bankDetails.bankName');
-    if (isFieldReq('bankDetails.accountNumber', true) && !bankDetails?.accountNumber) missingFields.push('bankDetails.accountNumber');
-    if (isFieldReq('bankDetails.ifscCode', true) && !bankDetails?.ifscCode) missingFields.push('bankDetails.ifscCode');
-    if (isFieldReq('bankDetails.upiId', false) && !bankDetails?.upiId) missingFields.push('bankDetails.upiId');
     if (isFieldReq('location.address', true) && !location?.address) missingFields.push('location.address');
     if (isFieldReq('location.city', true) && !location?.city) missingFields.push('location.city');
     if (isFieldReq('location.pincode', true) && !location?.pincode) missingFields.push('location.pincode');

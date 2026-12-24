@@ -538,37 +538,7 @@ export default function VendorOnboardingPage() {
         return true;
       }
       case 3: {
-        if (!sectionMeta('bank', '', '').enabled) return true;
-        const effectiveHolder = (formData.bankDetails?.accountHolderName || formData.fullName || '').trim();
-        if (
-          (isReq('bankDetails.accountHolderName', true) && !effectiveHolder) ||
-          (isReq('bankDetails.bankName', true) && !formData.bankDetails?.bankName?.trim()) ||
-          (isReq('bankDetails.accountNumber', true) && !formData.bankDetails?.accountNumber?.trim()) ||
-          (isReq('bankDetails.ifscCode', true) && !formData.bankDetails?.ifscCode?.trim()) ||
-          (isReq('bankDetails.upiId', false) && !formData.bankDetails?.upiId?.trim())
-        ) {
-          alert('Please fill all required Bank details in Step 3.');
-          return false;
-        }
-        if (formData.bankDetails.confirmAccountNumber && formData.bankDetails.accountNumber !== formData.bankDetails.confirmAccountNumber) {
-          alert('Bank Account Number and Confirm Account Number do not match.');
-          return false;
-        }
-        if (!formData.bankDetails.accountHolderName && effectiveHolder) {
-          setFormData(prev => ({
-            ...prev,
-            bankDetails: {
-              ...prev.bankDetails,
-              accountHolderName: effectiveHolder
-            }
-          }));
-        }
-        for (const cf of (onboardingConfig?.customFields || [])) {
-          if (cf.section === 'bank' && cf.enabled !== false && cf.required && !formData.customOnboardingFields?.[cf.id]) {
-            alert(`Please complete "${cf.label}" in Step 3.`);
-            return false;
-          }
-        }
+        // Bank details removed from onboarding (provided later at payout withdrawal time)
         return true;
       }
       case 4: {
@@ -614,21 +584,13 @@ export default function VendorOnboardingPage() {
   };
 
   const handleNextStep = (nextStep) => {
-    if (nextStep > currentStep) {
-      for (let i = currentStep; i < nextStep; i++) {
+    const resolvedNext = nextStep === 3 ? (nextStep >= currentStep ? 4 : 2) : nextStep;
+    if (resolvedNext > currentStep) {
+      for (let i = currentStep; i < resolvedNext; i++) {
         if (!validateStep(i)) return;
       }
     }
-    if (nextStep === 3 && !formData.bankDetails.accountHolderName && formData.fullName) {
-      setFormData(prev => ({
-        ...prev,
-        bankDetails: {
-          ...prev.bankDetails,
-          accountHolderName: prev.fullName
-        }
-      }));
-    }
-    setCurrentStep(nextStep);
+    setCurrentStep(resolvedNext);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -670,7 +632,6 @@ export default function VendorOnboardingPage() {
   const steps = [
     { number: 1, title: 'Store & Owner', desc: 'Basic info & contact', icon: Store },
     { number: 2, title: 'Licences & ID', desc: 'Licence, PAN & Aadhaar', icon: FileText },
-    { number: 3, title: 'Bank & Payout', desc: 'Settlement account & UPI', icon: CreditCard },
     { number: 4, title: 'Store Geolocation', desc: 'Google Maps GPS capture', icon: MapPin },
     { number: 5, title: 'Store Photos', desc: 'Exterior & interior gallery', icon: Camera },
     { number: 6, title: 'Review & Submit', desc: 'Admin review submission', icon: CheckCircle2 }
@@ -1204,7 +1165,7 @@ export default function VendorOnboardingPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleNextStep(3)}
+                  onClick={() => handleNextStep(4)}
                   className="px-6 py-2.5 bg-[#FFB703] hover:bg-[#E5A015] text-slate-950 font-black text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 active:scale-95"
                 >
                   <span className="hidden">Proceed to Banking & Payout Details</span>
@@ -1216,6 +1177,10 @@ export default function VendorOnboardingPage() {
             }
 
             if (secKey === 'bank') {
+              // Bank details removed from onboarding (vendors provide Bank/UPI/QR during payout withdrawal)
+              return null;
+            }
+            if (false && secKey === 'bank') {
               if (!sectionMeta('bank', '', '').enabled) return null;
               return (
             <div key="bank" className="space-y-6 animate-in fade-in duration-200">
@@ -1606,7 +1571,7 @@ export default function VendorOnboardingPage() {
               <div className="flex justify-between pt-4 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => handleNextStep(3)}
+                  onClick={() => handleNextStep(2)}
                   className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-1.5"
                 >
                   <ArrowLeft className="w-4 h-4" />
