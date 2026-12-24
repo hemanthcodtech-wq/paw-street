@@ -83,50 +83,39 @@ export default function VendorDeliveryTeamPage() {
     phone: '',
     email: '',
     password: '',
-    role: 'delivery_rider',
-    roleTitle: 'Quick Delivery Partner',
-    vehicleType: '',
-    vehicleNumber: '',
-    drivingLicence: '',
-    bankDetails: {
-      accountHolderName: '',
-      accountNumber: '',
-      ifscCode: '',
-      bankName: '',
-      upiId: ''
-    }
+    confirmPassword: '',
   });
-
-  const isServiceRole = formData.role === 'home_groomer' || formData.role === 'mobile_vet';
+  const [formError, setFormError] = useState('');
 
   const handleCreateDeliveryBoy = (e) => {
     e.preventDefault();
-    const roleTitles = {
-      delivery_rider: 'Quick Delivery Partner',
-      home_groomer: 'Certified Home Pet Groomer',
-      mobile_vet: 'Mobile Doctor / Vet Assistant'
-    };
+    setFormError('');
+    if (!formData.name.trim() || !formData.phone.trim() || !formData.email.trim()) {
+      setFormError('Please fill Name, Mobile Number, and Email Address.');
+      return;
+    }
+    if (!formData.password || formData.password.length < 6) {
+      setFormError('Password must be at least 6 characters.');
+      return;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      setFormError('Create Password and Confirm Password do not match.');
+      return;
+    }
     addDeliveryBoy({
-      ...formData,
-      roleTitle: roleTitles[formData.role] || 'Delivery Partner'
+      name: formData.name.trim(),
+      phone: formData.phone.trim(),
+      email: formData.email.trim().toLowerCase(),
+      password: formData.password,
+      role: 'delivery_rider',
+      roleTitle: 'Quick Delivery Partner',
     });
     setFormData({
       name: '',
       phone: '',
       email: '',
       password: '',
-      role: 'delivery_rider',
-      roleTitle: 'Quick Delivery Partner',
-      vehicleType: '',
-      vehicleNumber: '',
-      drivingLicence: '',
-      bankDetails: {
-        accountHolderName: '',
-        accountNumber: '',
-        ifscCode: '',
-        bankName: '',
-        upiId: ''
-      }
+      confirmPassword: '',
     });
     setShowAddModal(false);
   };
@@ -467,12 +456,12 @@ export default function VendorDeliveryTeamPage() {
               </button>
             </div>
 
-            {/* Form Body */}
+            {/* Form Body — Strictly 5 Fields matching Partner App */}
             <form onSubmit={handleCreateDeliveryBoy} className="flex flex-col min-h-0 flex-1">
               <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1 space-y-4 text-xs">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Partner Full Name *
+                    Name *
                   </label>
                   <input
                     type="text"
@@ -486,48 +475,7 @@ export default function VendorDeliveryTeamPage() {
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Staff Role & Service Specialization *
-                  </label>
-                  <select
-                    value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-bold text-slate-800"
-                  >
-                    <option value="delivery_rider">📦 Express Delivery Partner (Package courier)</option>
-                    <option value="home_groomer">✂️ Certified Home Pet Groomer (Home visit grooming kit)</option>
-                    <option value="mobile_vet">🩺 Mobile Doctor / Vet Assistant (Home health checks)</option>
-                  </select>
-
-                  {/* Role-specific info banner */}
-                  {formData.role === 'delivery_rider' && (
-                    <div className="mt-2 bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-800 font-medium space-y-1">
-                      <p className="font-bold flex items-center gap-1">📦 Delivery Partner Responsibilities:</p>
-                      <p>• Picks up and delivers <strong>product orders</strong> from your store to customers</p>
-                      <p>• Collects <strong>Cash on Delivery (COD)</strong> amounts from customers</p>
-                      <p>• Deposits collected cash back to store / platform</p>
-                    </div>
-                  )}
-                  {formData.role === 'home_groomer' && (
-                    <div className="mt-2 bg-purple-50 border border-purple-200 rounded-xl p-3 text-[11px] text-purple-800 font-medium space-y-1">
-                      <p className="font-bold flex items-center gap-1">✂️ Home Groomer Responsibilities:</p>
-                      <p>• Visits customer's home to provide <strong>pet grooming services</strong></p>
-                      <p>• Does <strong>NOT</strong> handle product deliveries or COD collection</p>
-                      <p>• Assigned only to <strong>At-Home Service</strong> bookings</p>
-                    </div>
-                  )}
-                  {formData.role === 'mobile_vet' && (
-                    <div className="mt-2 bg-teal-50 border border-teal-200 rounded-xl p-3 text-[11px] text-teal-800 font-medium space-y-1">
-                      <p className="font-bold flex items-center gap-1">🩺 Mobile Vet Responsibilities:</p>
-                      <p>• Visits customer's home for <strong>pet health consultations</strong></p>
-                      <p>• Does <strong>NOT</strong> handle product deliveries or COD collection</p>
-                      <p>• Assigned only to <strong>At-Home Service</strong> bookings</p>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Mobile Phone Number *
+                    Mobile Number *
                   </label>
                   <input
                     type="tel"
@@ -541,128 +489,51 @@ export default function VendorDeliveryTeamPage() {
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    {isServiceRole ? 'ID / Registration Number' : 'Driving Licence Number *'}
+                    Email Address *
                   </label>
                   <input
-                    type="text"
-                    required={!isServiceRole}
-                    value={formData.drivingLicence}
-                    onChange={(e) => setFormData({ ...formData, drivingLicence: e.target.value.toUpperCase() })}
-                    placeholder={isServiceRole ? 'e.g. Professional Certificate No.' : 'DL-0420230099881'}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs uppercase focus:outline-none focus:border-amber-400 font-mono font-bold"
+                    type="email"
+                    required
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    placeholder="captain@example.com"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-medium"
                   />
                 </div>
 
-                {/* ── BANK DETAILS SECTION ── */}
-                <div className="border-t border-slate-200 pt-4 space-y-3">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-base">🏦</span>
-                    <span className="font-black text-slate-800 text-xs">Bank / UPI Details (for Payout)</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 -mt-1">
-                    Used to reconcile COD collections and process salary/payout for this staff member.
-                  </p>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Account Holder Name</label>
-                    <input
-                      type="text"
-                      value={formData.bankDetails.accountHolderName}
-                      onChange={(e) => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, accountHolderName: e.target.value } })}
-                      placeholder="Full name as on bank account"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-emerald-400 font-medium"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">Bank Name</label>
-                      <input
-                        type="text"
-                        value={formData.bankDetails.bankName}
-                        onChange={(e) => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, bankName: e.target.value } })}
-                        placeholder="e.g. SBI, HDFC"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-emerald-400 font-medium"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">IFSC Code</label>
-                      <input
-                        type="text"
-                        value={formData.bankDetails.ifscCode}
-                        onChange={(e) => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, ifscCode: e.target.value.toUpperCase() } })}
-                        placeholder="SBIN0001234"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs uppercase focus:outline-none focus:border-emerald-400 font-mono font-bold"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Account Number</label>
-                    <input
-                      type="text"
-                      value={formData.bankDetails.accountNumber}
-                      onChange={(e) => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, accountNumber: e.target.value } })}
-                      placeholder="Enter bank account number"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-emerald-400 font-mono font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">UPI ID (Optional)</label>
-                    <input
-                      type="text"
-                      value={formData.bankDetails.upiId}
-                      onChange={(e) => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, upiId: e.target.value } })}
-                      placeholder="e.g. ramesh@upi or 9876543210@paytm"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-emerald-400 font-medium"
-                    />
-                  </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Create Password *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    placeholder="Min 6 characters"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-medium"
+                  />
                 </div>
 
-                {/* Login Credentials Section */}
-                <div className="border-t border-slate-200 pt-4 space-y-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    <ShieldCheck className="w-4 h-4 text-indigo-600" />
-                    <span className="font-black text-slate-800 text-xs">Portal Login Credentials (Optional)</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 -mt-1">
-                    Set an email and password so this staff member can log in to the Rider Portal at <strong>/delivery/login</strong> and see their assigned orders.
-                  </p>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      {isServiceRole ? 'Staff Email (for login)' : 'Rider Email (for login)'}
-                    </label>
-                    <input
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="staff@example.com"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-400 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Login Password
-                    </label>
-                    <input
-                      type="password"
-                      value={formData.password}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      placeholder="Min 6 characters"
-                      minLength={formData.email ? 6 : 0}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-400 font-medium"
-                    />
-                    {formData.email && !formData.password && (
-                      <p className="text-[11px] text-amber-600 font-bold mt-1">⚠️ Password is required when email is set</p>
-                    )}
-                    {formData.email && formData.password && formData.password.length >= 6 && (
-                      <p className="text-[11px] text-emerald-600 font-bold mt-1">✅ Staff will be able to log into the portal</p>
-                    )}
-                  </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Confirm Password *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={formData.confirmPassword}
+                    onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                    placeholder="Re-enter password"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-medium"
+                  />
                 </div>
+
+                {formError && (
+                  <p className="text-xs font-bold text-rose-600">{formError}</p>
+                )}
               </div>
 
               {/* Sticky Footer */}
