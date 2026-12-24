@@ -136,8 +136,10 @@ const getRiderOrdersHandler = async (req, res) => {
         confirmed: 'assigned',
         store_preparing: 'assigned',
         assigned_rider: 'assigned',
+        accepted: 'accepted',
         picked_up: 'picked_up',
         out_for_delivery: 'on_the_way_to_customer',
+        arrived: 'arrived_at_doorstep',
         delivered: 'delivered'
       };
 

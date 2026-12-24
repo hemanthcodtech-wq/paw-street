@@ -95,13 +95,10 @@ export function OrderProvider({ children }) {
             deliveryAddress: o.shippingAddress || {}
           };
         });
-        setOrders(prev => {
-          // Keep orders created while offline or with a demo session until they sync.
-          const backendIds = new Set(mapped.map(order => order.id));
-          const localOnly = prev.filter(order => !backendIds.has(order.id));
-          const merged = [...mapped, ...localOnly].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-          localStorage.setItem('paw_orders', JSON.stringify(merged));
-          return merged;
+        setOrders(() => {
+          const sorted = [...mapped].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          localStorage.setItem('paw_orders', JSON.stringify(sorted));
+          return sorted;
         });
       }
     }).catch(err => console.log('Offline orders sync notice'));

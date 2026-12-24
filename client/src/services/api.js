@@ -129,6 +129,7 @@ export const api = {
   // 7. Delivery Partner
   getDeliveryProfile: () => request('/delivery/profile'),
   getDeliveryOrders: () => request('/delivery/my-orders'),
+  updateDeliveryStatus: (orderId, status, notes = '') => request(`/orders/${orderId}/status`, { method: 'PUT', body: JSON.stringify({ status, notes }) }),
   getCodTransactions: () => request('/delivery/cod-transactions'),
   getDeliveryEarnings: () => request('/delivery/earnings'),
   toggleDeliveryDuty: (onlineStatus) => request('/delivery/duty-toggle', { method: 'PUT', body: JSON.stringify({ onlineStatus }) }),

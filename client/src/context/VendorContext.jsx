@@ -214,8 +214,17 @@ export function VendorProvider({ children }) {
     const onAuthChange = () => {
       fetchVendorData();
     };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') fetchVendorData();
+    };
     window.addEventListener('paw_vendor_auth_change', onAuthChange);
-    return () => window.removeEventListener('paw_vendor_auth_change', onAuthChange);
+    window.addEventListener('focus', onAuthChange);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('paw_vendor_auth_change', onAuthChange);
+      window.removeEventListener('focus', onAuthChange);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [fetchVendorData]);
 
   // Operational toggle

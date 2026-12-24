@@ -70,9 +70,9 @@ export default function DeliveryLiveMapPage() {
   const slotText = currentOrder.scheduledSlot || currentOrder.appointment?.scheduledSlot || '';
 
   const isDelivered = statusLow === 'delivered' || statusLow === 'completed';
-  const isArrived = statusLow === 'arrived_at_doorstep' || isDelivered;
+  const isArrived = statusLow === 'arrived' || statusLow === 'arrived_at_doorstep' || isDelivered;
   const isPickedUp =
-    ['picked_up', 'on_the_way_to_customer', 'arrived_at_doorstep', 'delivered', 'completed'].includes(
+    ['picked_up', 'on_the_way_to_customer', 'out_for_delivery', 'arrived', 'arrived_at_doorstep', 'delivered', 'completed'].includes(
       statusLow
     );
 
@@ -107,12 +107,12 @@ export default function DeliveryLiveMapPage() {
           dropAddress
         )}&travelmode=driving`;
 
-  const handlePickup = () => {
-    updateDeliveryStatus(orderIdKey, 'picked_up');
+  const handlePickup = async () => {
+    await updateDeliveryStatus(orderIdKey, 'picked_up');
   };
 
-  const handleArrived = () => {
-    updateDeliveryStatus(orderIdKey, 'arrived_at_doorstep');
+  const handleArrived = async () => {
+    await updateDeliveryStatus(orderIdKey, 'arrived_at_doorstep');
   };
 
   const isCodOrder =

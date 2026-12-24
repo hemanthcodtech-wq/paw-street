@@ -11,53 +11,6 @@ export function useDelivery() {
   return context;
 }
 
-// Static fallback assignments shown when not authenticated / API unreachable
-const DEMO_ASSIGNMENTS = [
-  {
-    id: 'DEL-9901',
-    orderId: 'ORD-8821',
-    status: 'on_the_way_to_customer',
-    paymentType: 'COD',
-    codAmount: 1249,
-    isCodCollected: false,
-    customerOtp: '4821',
-    estimatedPayout: 95,
-    distanceKm: 2.8,
-    durationMins: 9,
-    timestamp: '10:45 AM',
-    store: {
-      id: 'VND-101',
-      name: 'Paws & Whiskers Supermart',
-      address: 'Store Pickup Address',
-      landmark: 'Opposite City Center Mall',
-      phone: '+91 98765 43210',
-      lat: 17.4156,
-      lng: 78.4350,
-      contactPerson: 'Rajesh (Store Manager)'
-    },
-    customer: {
-      name: 'Meera Nambiar',
-      phone: '+91 99881 22345',
-      address: 'Flat 402, Oakwood Heights, Rd 36, Jubilee Hills',
-      landmark: 'Near Peddamma Temple Metro Pillar 18',
-      lat: 17.4319,
-      lng: 78.4073,
-      deliveryInstructions: 'Call upon arrival. Security gate pass pre-approved.'
-    },
-    items: [
-      { name: 'Royal Canin Maxi Adult Dog Food (15kg)', qty: 1, price: 6899, verified: true },
-      { name: 'Natural Rubber Chew Bone Toy', qty: 2, price: 598, verified: true }
-    ],
-    currentRiderPos: { lat: 17.4245, lng: 78.4210, heading: 285 },
-    navigationSteps: [
-      { instruction: 'Head north on Road No. 12 toward Rd No. 10', distance: '400 m', icon: 'straight' },
-      { instruction: 'Turn left onto Jubilee Hills Checkpost Road', distance: '1.2 km', icon: 'turn-left' },
-      { instruction: 'Turn right at Oakwood Heights Gate 1', distance: '400 m', icon: 'turn-right' }
-    ],
-    currentStepIndex: 1
-  }
-];
-
 export function DeliveryProvider({ children }) {
   // ----------------------------------------------------
   // RIDER PROFILE & SHIFT STATE
@@ -89,10 +42,13 @@ export function DeliveryProvider({ children }) {
   // ----------------------------------------------------
   const [assignments, setAssignments] = useState([]);
 
+  const getRiderToken = () =>
+    localStorage.getItem('paw_rider_token') || localStorage.getItem('paw_token');
+
   // Fetch Live Delivery Profile from Backend
   const fetchDeliveryData = useCallback(async () => {
     try {
-      if (!localStorage.getItem('paw_rider_token')) return;
+      if (!getRiderToken()) return;
       const res = await api.getDeliveryProfile();
       if (res && res.success && res.rider) {
         setRider(prev => ({
@@ -108,16 +64,17 @@ export function DeliveryProvider({ children }) {
     }
   }, []);
 
-  // Fetch real assigned orders for this rider
+  // Fetch real assigned orders for this rider (always mirror backend exactly)
   const fetchMyOrders = useCallback(async () => {
     try {
-      if (!localStorage.getItem('paw_rider_token')) return;
+      if (!getRiderToken()) {
+        setAssignments([]);
+        setOrdersLoaded(true);
+        return;
+      }
       const res = await api.getDeliveryOrders();
       if (res && res.success && Array.isArray(res.assignments)) {
-        if (res.assignments.length > 0) {
-          setAssignments(res.assignments);
-        }
-        // If no real orders yet, keep current assignments (could be demo)
+        setAssignments(res.assignments);
         setOrdersLoaded(true);
       }
     } catch (err) {
@@ -127,11 +84,29 @@ export function DeliveryProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchDeliveryData();
-      fetchMyOrders();
-    }
-  }, [isAuthenticated, fetchDeliveryData, fetchMyOrders]);
+    const syncAll = () => {
+      const hasTok = Boolean(getRiderToken());
+      setIsAuthenticated(hasTok);
+      if (hasTok) {
+        fetchDeliveryData();
+        fetchMyOrders();
+      } else {
+        setAssignments([]);
+      }
+    };
+    syncAll();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncAll();
+    };
+    window.addEventListener('focus', syncAll);
+    window.addEventListener('paw_rider_auth_change', syncAll);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', syncAll);
+      window.removeEventListener('paw_rider_auth_change', syncAll);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [fetchDeliveryData, fetchMyOrders]);
 
   // Active primary order being navigated
   const activeOrder = assignments.find(a =>
@@ -162,23 +137,43 @@ export function DeliveryProvider({ children }) {
     }));
   };
 
-  // 2. Accept or Reject New Order Assignment
+  const resolveDbOrderId = (deliveryId) => {
+    const targetId = String(deliveryId || '');
+    const match = assignments.find(
+      (a) =>
+        String(a.id || '') === targetId ||
+        String(a._dbOrderId || '') === targetId ||
+        String(a._id || '') === targetId ||
+        String(a.orderId || '') === targetId
+    );
+    return match?._dbOrderId || match?._id || match?.orderId || deliveryId;
+  };
+
+  // 2. Accept or Reject New Order Assignment (persisted to MongoDB)
   const acceptOrder = async (deliveryId) => {
     const targetId = String(deliveryId || '');
+    const dbId = resolveDbOrderId(deliveryId);
     setAssignments((prev) =>
       prev.map((a) => {
-        if (String(a.id || a._id) === targetId) {
+        if (
+          String(a.id || '') === targetId ||
+          String(a._dbOrderId || '') === targetId ||
+          String(a._id || '') === targetId
+        ) {
           return { ...a, status: 'accepted', dbStatus: 'accepted' };
         }
         return a;
       })
     );
     try {
-      if (typeof api.updateDeliveryStatus === 'function') {
-        await api.updateDeliveryStatus(deliveryId, 'accepted');
-      }
-    } catch {
-      // Keep optimistic accepted state on UI
+      await api.updateDeliveryStatus(
+        dbId,
+        'accepted',
+        'Delivery partner accepted the order and is heading to store.'
+      );
+      await fetchMyOrders();
+    } catch (err) {
+      console.warn('Accept order sync error:', err?.message);
     }
   };
 
@@ -187,12 +182,20 @@ export function DeliveryProvider({ children }) {
     setAssignments((prev) => prev.filter((a) => String(a.id || a._id) !== targetId));
   };
 
-  // 3. Update Delivery Milestone Status
-  const updateDeliveryStatus = (deliveryId, nextStatus) => {
+  // 3. Update Delivery Milestone Status (persisted to MongoDB)
+  const updateDeliveryStatus = async (deliveryId, nextStatus) => {
     const targetId = String(deliveryId || '');
+    const dbId = resolveDbOrderId(deliveryId);
+    const backendStatus =
+      nextStatus === 'arrived_at_doorstep' ? 'arrived' : nextStatus;
+
     setAssignments((prev) =>
       prev.map((a) => {
-        if (String(a.id || a._id) === targetId) {
+        if (
+          String(a.id || '') === targetId ||
+          String(a._dbOrderId || '') === targetId ||
+          String(a._id || '') === targetId
+        ) {
           if (nextStatus === 'delivered') {
             setRider((r) => ({
               ...r,
@@ -201,11 +204,20 @@ export function DeliveryProvider({ children }) {
               totalDeliveries: (r.totalDeliveries || 0) + 1
             }));
           }
-          return { ...a, status: nextStatus, dbStatus: nextStatus };
+          return { ...a, status: nextStatus, dbStatus: backendStatus };
         }
         return a;
       })
     );
+
+    if (['accepted', 'picked_up', 'out_for_delivery', 'arrived'].includes(backendStatus)) {
+      try {
+        await api.updateDeliveryStatus(dbId, backendStatus);
+        await fetchMyOrders();
+      } catch (err) {
+        console.warn('Delivery status sync error:', err?.message);
+      }
+    }
   };
 
   // 4. Toggle Item Verified at Store Pickup
