@@ -1948,7 +1948,7 @@ router.post('/delivery-team', protect, authorizeRoles('vendor', 'admin'), async 
           email: normalizedEmail,
           phone: phone || `+91 ${Math.floor(9000000000 + Math.random() * 999999999)}`,
           vehicleType: vehicleType || 'Electric Bike',
-          vehicleNumber: vehicleNumber || 'Pending KYC'
+          vehicleNumber: vehicleNumber || ''
         });
       } else {
         // Update vendorId if not set

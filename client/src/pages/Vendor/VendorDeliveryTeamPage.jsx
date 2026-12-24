@@ -133,8 +133,7 @@ export default function VendorDeliveryTeamPage() {
 
   const filteredBoys = deliveryBoys.filter(b => 
     b.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    b.phone.includes(searchQuery) ||
-    b.vehicleNumber.toLowerCase().includes(searchQuery.toLowerCase())
+    b.phone.includes(searchQuery)
   );
 
   return (
@@ -539,22 +538,6 @@ export default function VendorDeliveryTeamPage() {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-amber-400 font-medium"
                   />
                 </div>
-
-                {/* Optional Vehicle Number Plate */}
-                {!isServiceRole && (
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Vehicle Number Plate (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.vehicleNumber}
-                      onChange={(e) => setFormData({ ...formData, vehicleNumber: e.target.value.toUpperCase() })}
-                      placeholder="TS 09 AB 1234"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs uppercase focus:outline-none focus:border-amber-400 font-mono font-bold"
-                    />
-                  </div>
-                )}
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">

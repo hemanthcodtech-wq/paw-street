@@ -126,7 +126,7 @@ export default function DeliveryLayout({ children }) {
                   Delivery Partner
                 </span>
                 <span className="text-xs font-bold text-slate-700 truncate max-w-[140px] md:max-w-xs">
-                  {rider.name} • {rider.vehicleNumber}
+                  {rider.name}
                 </span>
               </div>
             </div>
@@ -213,10 +213,6 @@ export default function DeliveryLayout({ children }) {
                   <p className="text-xs font-black truncate">{rider.name}</p>
                   <span className="text-[10px] text-amber-400 font-bold block truncate">{rider.vehicleType}</span>
                 </div>
-              </div>
-              <div className="flex items-center justify-between pt-1.5 border-t border-slate-800 text-[10px] text-slate-400">
-                <span>Vehicle Plate:</span>
-                <span className="font-mono font-bold text-white">{rider.vehicleNumber}</span>
               </div>
               <div className="flex items-center justify-between pt-1 border-t border-slate-800 text-[10px] text-slate-400">
                 <span>Partner Rating:</span>

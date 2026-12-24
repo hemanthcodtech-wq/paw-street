@@ -107,7 +107,7 @@ const ensurePlatformAccount = async (email, password, role) => {
         email: user.email,
         phone: user.phone || '+91 90000 00003',
         vehicleType: 'EV Bike',
-        vehicleNumber: 'Pending KYC'
+        vehicleNumber: ''
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
@@ -263,7 +263,7 @@ router.post('/register', async (req, res) => {
           email: user.email,
           phone: phone || `+91 ${Math.floor(9000000000 + Math.random() * 999999999)}`,
           vehicleType: req.body.vehicleType || 'EV Bike',
-          vehicleNumber: req.body.vehicleNumber || 'Pending KYC'
+          vehicleNumber: req.body.vehicleNumber || ''
         },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );

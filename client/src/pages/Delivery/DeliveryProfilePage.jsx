@@ -168,21 +168,11 @@ export default function DeliveryProfilePage() {
         )}
 
         {rider?.email && (
-          <div className="flex items-center gap-3 py-3 border-b border-slate-100">
+          <div className="flex items-center gap-3 py-3">
             <Mail className="w-4 h-4 text-slate-600 shrink-0" />
             <div className="min-w-0">
               <p className="text-[11px] font-semibold text-slate-400">Email Address</p>
               <p className="text-sm font-bold text-slate-900 truncate">{rider.email}</p>
-            </div>
-          </div>
-        )}
-
-        {rider?.vehicleNumber && (
-          <div className="flex items-center gap-3 py-3">
-            <Bike className="w-4 h-4 text-slate-600 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-slate-400">Vehicle Number</p>
-              <p className="text-sm font-bold text-slate-900 truncate">{rider.vehicleNumber}</p>
             </div>
           </div>
         )}

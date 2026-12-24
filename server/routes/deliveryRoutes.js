@@ -21,7 +21,7 @@ const getAuthenticatedRider = async (req) => {
       email,
       phone: req.user.phone || `+91 ${Math.floor(9000000000 + Math.random() * 999999999)}`,
       vehicleType: 'EV Bike',
-      vehicleNumber: 'Pending KYC'
+      vehicleNumber: ''
     });
   }
 
