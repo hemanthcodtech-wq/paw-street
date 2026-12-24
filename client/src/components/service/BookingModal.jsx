@@ -402,7 +402,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     
     let paymentResponse = null;
     try {
-      if (paymentMethod !== 'cod' && remainingPayable > 0) {
+      if (remainingPayable > 0) {
         paymentResponse = await collectOnlinePayment();
         const verification = await api.verifyRazorpayPayment({
           razorpayOrderId: paymentResponse.razorpay_order_id,
@@ -472,8 +472,8 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         }))
       ],
       totalAmount: finalTotal,
-      paymentMethod: paymentMethod === 'upi' ? 'Prepaid (UPI - GPay)' : paymentMethod === 'card' ? 'Prepaid (Credit Card)' : 'Pay on Arrival / Clinic Counter',
-      paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid',
+      paymentMethod: remainingPayable <= 0 && walletUsedAmount > 0 ? 'Wallet Paid' : 'Online (Razorpay)',
+      paymentStatus: 'paid',
       razorpayOrderId: paymentResponse?.razorpay_order_id || '',
       razorpayPaymentId: paymentResponse?.razorpay_payment_id || '',
       razorpaySignature: paymentResponse?.razorpay_signature || '',
@@ -496,13 +496,8 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         paymentMethod:
           remainingPayable <= 0 && walletUsedAmount > 0
             ? 'Wallet Paid'
-            : paymentMethod === 'cod'
-              ? 'Cash on Delivery'
-              : 'Online (Razorpay / UPI / Cards)',
-        paymentStatus:
-          remainingPayable <= 0 && walletUsedAmount > 0
-            ? 'paid'
-            : bookingPayload.paymentStatus,
+            : 'Online (Razorpay / UPI / Cards)',
+        paymentStatus: 'paid',
         razorpayOrderId: bookingPayload.razorpayOrderId,
         razorpayPaymentId: bookingPayload.razorpayPaymentId,
         razorpaySignature: bookingPayload.razorpaySignature,
@@ -1191,57 +1186,47 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 )}
               </div>
 
-              {/* Step 6: Payment Method */}
-              <div>
-                <label className="block text-[11px] font-black text-slate-800 uppercase tracking-wider mb-2">
-                  6. Payment Method
-                </label>
-
-                {Number(walletBalance) > 0 && (
-                  <label className="mb-2.5 flex items-center justify-between gap-2 p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 cursor-pointer">
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={useWallet}
-                        onChange={(e) => setUseWallet(e.target.checked)}
-                        className="w-4 h-4 accent-emerald-600 rounded"
-                      />
-                      <div>
-                        <p className="text-xs font-black text-slate-900">
-                          Use Paws Near Wallet (Available: ₹{Number(walletBalance).toLocaleString('en-IN')})
-                        </p>
-                        <p className="text-[11px] text-slate-600 font-semibold">
-                          {useWallet
-                            ? `Deducting ₹${walletUsedAmount} from Wallet • Payable ₹${remainingPayable}`
-                            : 'Tick to pay using your wallet balance'}
-                        </p>
-                      </div>
-                    </div>
+              {/* Step 6: Wallet & Razorpay Payment (matching User App) */}
+              {(Number(walletBalance) > 0 || remainingPayable > 0) && (
+                <div>
+                  <label className="block text-[11px] font-black text-slate-800 uppercase tracking-wider mb-2">
+                    6. Payment
                   </label>
-                )}
 
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { id: 'upi', label: 'UPI (GPay/PhonePe)', icon: '⚡' },
-                    { id: 'card', label: 'Credit/Debit Card', icon: '💳' },
-                    { id: 'cod', label: serviceType === 'home' ? 'Pay on Delivery' : 'Pay at Clinic', icon: '💵' }
-                  ].map(pm => (
-                    <button
-                      key={pm.id}
-                      type="button"
-                      onClick={() => setPaymentMethod(pm.id)}
-                      className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
-                        paymentMethod === pm.id
-                          ? 'border-amber-500 bg-amber-50 text-slate-950 font-black ring-1 ring-amber-300'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span className="text-sm">{pm.icon}</span>
-                      <span className="text-[10px] leading-tight">{pm.label}</span>
-                    </button>
-                  ))}
+                  {Number(walletBalance) > 0 && (
+                    <label className="mb-2.5 flex items-center justify-between gap-2 p-3 rounded-xl border border-amber-300 bg-amber-50/70 cursor-pointer">
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={useWallet}
+                          onChange={(e) => setUseWallet(e.target.checked)}
+                          className="w-4 h-4 accent-amber-600 rounded"
+                        />
+                        <div>
+                          <p className="text-xs font-black text-slate-900">
+                            Use Paws Near Wallet (Available: ₹{Number(walletBalance).toLocaleString('en-IN')})
+                          </p>
+                          <p className="text-[11px] text-slate-600 font-semibold">
+                            {useWallet
+                              ? `Deducting ₹${walletUsedAmount} from Wallet • Payable ₹${remainingPayable}`
+                              : 'Tick to pay using your wallet balance'}
+                          </p>
+                        </div>
+                      </div>
+                      {useWallet && (
+                        <span className="text-xs font-black text-emerald-700 shrink-0">-₹{walletUsedAmount}</span>
+                      )}
+                    </label>
+                  )}
+
+                  {remainingPayable > 0 && (
+                    <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 font-semibold">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Online payment via Razorpay Checkout (₹{remainingPayable})</span>
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
 
             </div>
           )}
