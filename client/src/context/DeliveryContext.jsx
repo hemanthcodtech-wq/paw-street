@@ -67,7 +67,7 @@ export function DeliveryProvider({ children }) {
     name: 'Delivery Captain',
     phone: '',
     email: '',
-    avatar: '/images/promo_puppy.jpg',
+    avatar: '',
     vehicleNumber: '',
     vehicleType: 'EV Bike',
     rating: 4.9,

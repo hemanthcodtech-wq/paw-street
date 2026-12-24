@@ -24,8 +24,51 @@ import { useVendor } from '../../context/VendorContext';
 import { getBestBrowserPosition } from '../../utils/gps';
 
 export default function VendorStoreProfilePage() {
-  const { vendor, setApprovalStatus, toggleStoreOpen, updateBillingSettings } = useVendor();
+  const { vendor, setApprovalStatus, toggleStoreOpen, updateBillingSettings, fetchVendorData } = useVendor();
   const isApproved = vendor.status === 'approved';
+  const [avatarPreview, setAvatarPreview] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const handleVendorAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      alert('Please select an image smaller than 3 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUri = String(reader.result || '');
+      if (!dataUri) return;
+      setAvatarPreview(dataUri);
+      setUploadingPhoto(true);
+      try {
+        const tok = localStorage.getItem('paw_vendor_token') || localStorage.getItem('paw_token');
+        const res = await fetch('/api/vendors/profile', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(tok ? { Authorization: `Bearer ${tok}` } : {})
+          },
+          body: JSON.stringify({
+            photos: {
+              ...(vendor.photos || {}),
+              profilePic: dataUri
+            }
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (data?.success) {
+          await fetchVendorData?.();
+        }
+      } catch (_) {
+        alert('Could not upload store profile photo. Please try again.');
+      } finally {
+        setUploadingPhoto(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
   const [deliveryChargeInput, setDeliveryChargeInput] = useState(
     String(vendor.billingSettings?.deliveryCharge ?? 0)
   );
@@ -264,14 +307,33 @@ export default function VendorStoreProfilePage() {
       <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs relative overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-amber-50 border-2 border-amber-400 p-1 shrink-0 flex items-center justify-center">
-              {(vendor.photos?.profilePic || vendor.photos?.logo || vendor.photos?.storeFront) ? (
-                <img src={vendor.photos?.profilePic || vendor.photos?.logo || vendor.photos?.storeFront} alt={vendor.storeName} className="w-full h-full object-cover rounded-xl" />
-              ) : (
-                <span className="font-heading font-black text-2xl text-amber-700">
-                  {vendor.storeName?.charAt(0)?.toUpperCase() || 'P'}
-                </span>
-              )}
+            <div className="relative shrink-0">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-amber-50 border-2 border-amber-400 p-1 flex items-center justify-center">
+                {(avatarPreview || vendor.photos?.profilePic || vendor.photos?.logo || vendor.photos?.storeFront) ? (
+                  <img
+                    src={avatarPreview || vendor.photos?.profilePic || vendor.photos?.logo || vendor.photos?.storeFront}
+                    alt={vendor.storeName}
+                    className="w-full h-full object-cover rounded-xl"
+                  />
+                ) : (
+                  <span className="font-heading font-black text-2xl text-amber-700">
+                    {vendor.storeName?.charAt(0)?.toUpperCase() || 'P'}
+                  </span>
+                )}
+              </div>
+              <label
+                className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-amber-500 hover:bg-amber-600 text-white border-2 border-white shadow flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+                title={uploadingPhoto ? 'Uploading...' : 'Upload profile photo'}
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={uploadingPhoto}
+                  onChange={handleVendorAvatarUpload}
+                />
+              </label>
             </div>
             <div>
               <div className="flex items-center gap-2">
