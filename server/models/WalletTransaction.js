@@ -71,6 +71,7 @@ const walletTransactionSchema = new mongoose.Schema(
         'order_credit',
         'tip_credit',
         'platform_commission',
+        'commission_debit',
         'refund_credit',
         'refund_debit',
         'commission_reversal',

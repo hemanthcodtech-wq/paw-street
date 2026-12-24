@@ -277,12 +277,17 @@ export default function ActiveDeliveryScreen({ navigation }) {
   };
 
   const handleDeliver = async () => {
-    if (activeTask.isCod && !codCollected) {
-      setErrorMsg('Please tap "Collect Payment" first after receiving COD cash.');
+    const cleanOtp = String(otpInput || '').trim();
+    if (!cleanOtp) {
+      setErrorMsg('Please enter customer 4-digit OTP');
       return;
     }
-    if (!otpInput.trim()) {
-      setErrorMsg('Please enter customer 4-digit OTP');
+    if (activeTask.otp && cleanOtp !== String(activeTask.otp).trim()) {
+      setErrorMsg('Invalid customer delivery OTP. Wrong OTP cannot be accepted.');
+      return;
+    }
+    if (activeTask.isCod && !codCollected) {
+      setErrorMsg('Please tap "Mark Cash Collected" after verifying the OTP.');
       return;
     }
     setSubmitting(true);
@@ -516,61 +521,69 @@ export default function ActiveDeliveryScreen({ navigation }) {
               <Text style={styles.completedTagText}>Marked Arrived at Customer Location</Text>
             </View>
 
-            {/* For COD: Rider must Collect Payment BEFORE entering OTP & Finishing Ride */}
-            {activeTask.isCod && (
-              codCollected ? (
-                <View style={[styles.completedTag, { marginTop: 8 }]}>
-                  <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
-                  <Text style={[styles.completedTagText, { color: '#16A34A' }]}>
-                    Payment Collected (₹{activeTask.totalAmount || 0} Cash)
-                  </Text>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  style={[styles.arrivedBtn, { backgroundColor: '#D97706', marginTop: 8 }]}
-                  onPress={() => {
-                    setCodCollected(true);
-                    setErrorMsg('');
-                  }}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="cash-outline" size={17} color={colors.white} />
-                  <Text style={styles.actionBtnText}>
-                    Collect Payment (₹{activeTask.totalAmount || 0})
-                  </Text>
-                </TouchableOpacity>
-              )
-            )}
-
-            {/* OTP & Completion Form (Shown strictly after Arrived at Location) */}
+            {/* OTP -> Mark Cash Collected (COD only) -> Mark Order Delivered */}
             <View style={styles.otpCard}>
               <Text style={styles.otpHeading}>
                 {isVanService ? 'Customer Service OTP' : 'Customer Delivery OTP'}
               </Text>
               <Text style={styles.otpHint}>
-                {activeTask.isCod && !codCollected
-                  ? `Collect COD cash payment above first to unlock OTP & ${isVanService ? 'Completed Service' : 'Finish Ride'}.`
+                {activeTask.isCod
+                  ? 'Step 1: Enter customer 4-digit OTP first, then tap "Mark Cash Collected" before marking delivered.'
                   : isVanService
-                  ? 'Ask customer for their 4-digit OTP on My Orders / Tracking screen to complete PetVan service'
-                  : 'Ask customer for the 4-digit code shown on their My Orders / Tracking screen'}
+                    ? 'Ask customer for their 4-digit OTP on My Orders / Tracking screen to complete PetVan service'
+                    : 'Ask customer for the 4-digit code shown on their My Orders / Tracking screen'}
               </Text>
               <TextInput
-                style={[
-                  styles.otpInput,
-                  activeTask.isCod && !codCollected && { opacity: 0.45 },
-                ]}
+                style={styles.otpInput}
                 placeholder="e.g. 4821"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
                 maxLength={6}
-                editable={!activeTask.isCod || codCollected}
                 value={otpInput}
                 onChangeText={(val) => {
-                  setOtpInput(val);
+                  const clean = val.replace(/[^0-9]/g, '');
+                  setOtpInput(clean);
                   setErrorMsg('');
+                  if (codCollected && activeTask.otp && clean !== String(activeTask.otp).trim()) {
+                    setCodCollected(false);
+                  }
                 }}
               />
               {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
+
+              {activeTask.isCod && (
+                codCollected ? (
+                  <View style={[styles.completedTag, { marginTop: 6, marginBottom: 8 }]}>
+                    <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
+                    <Text style={[styles.completedTagText, { color: '#16A34A' }]}>
+                      Cash Collected (₹{activeTask.totalAmount || 0}) • Ready to Deliver
+                    </Text>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.arrivedBtn, { backgroundColor: '#D97706', marginTop: 6, marginBottom: 8 }]}
+                    onPress={() => {
+                      const clean = String(otpInput || '').trim();
+                      if (!clean) {
+                        setErrorMsg('Please enter customer 4-digit OTP first.');
+                        return;
+                      }
+                      if (activeTask.otp && clean !== String(activeTask.otp).trim()) {
+                        setErrorMsg('Invalid customer delivery OTP. Wrong OTP cannot be accepted.');
+                        return;
+                      }
+                      setCodCollected(true);
+                      setErrorMsg('');
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="cash-outline" size={17} color={colors.white} />
+                    <Text style={styles.actionBtnText}>
+                      Mark Cash Collected (₹{activeTask.totalAmount || 0})
+                    </Text>
+                  </TouchableOpacity>
+                )
+              )}
 
               <TouchableOpacity
                 style={[
@@ -582,7 +595,7 @@ export default function ActiveDeliveryScreen({ navigation }) {
               >
                 <Ionicons name="checkmark-done" size={18} color={colors.white} />
                 <Text style={styles.completeBtnText}>
-                  {submitting ? 'Completing...' : isVanService ? 'Completed Service' : 'Finish Ride'}
+                  {submitting ? 'Completing...' : isVanService ? 'Completed Service' : 'Mark Order Delivered'}
                 </Text>
               </TouchableOpacity>
             </View>

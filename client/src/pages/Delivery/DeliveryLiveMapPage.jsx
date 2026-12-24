@@ -30,6 +30,7 @@ export default function DeliveryLiveMapPage() {
 
   const [otpInput, setOtpInput] = useState('');
   const [otpError, setOtpError] = useState('');
+  const [codCollected, setCodCollected] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const requestedId = location.state?.orderId ? String(location.state.orderId) : '';
@@ -110,7 +111,27 @@ export default function DeliveryLiveMapPage() {
     updateDeliveryStatus(orderIdKey, 'arrived_at_doorstep');
   };
 
+  const isCodOrder =
+    String(currentOrder.paymentMethod || currentOrder.paymentType || '').toUpperCase() === 'COD' ||
+    String(currentOrder.payment?.method || '').toUpperCase() === 'COD';
   const expectedOtp = String(currentOrder.customerOtp || currentOrder.deliveryOtp || currentOrder.otp || '').trim();
+  const isOtpValid = Boolean(
+    otpInput.trim() && (!expectedOtp || otpInput.trim() === expectedOtp)
+  );
+
+  const handleMarkCashCollected = () => {
+    const cleanOtp = String(otpInput || '').trim();
+    if (!cleanOtp) {
+      setOtpError('Please enter the 4-digit customer OTP first.');
+      return;
+    }
+    if (expectedOtp && cleanOtp !== expectedOtp) {
+      setOtpError('Invalid customer delivery OTP. Wrong OTP cannot be accepted.');
+      return;
+    }
+    setOtpError('');
+    setCodCollected(true);
+  };
 
   const handleCompleteDelivery = async () => {
     const cleanOtp = String(otpInput || '').trim();
@@ -120,6 +141,10 @@ export default function DeliveryLiveMapPage() {
     }
     if (expectedOtp && cleanOtp !== expectedOtp) {
       setOtpError('Invalid customer delivery OTP. Wrong OTP cannot be accepted.');
+      return;
+    }
+    if (isCodOrder && !codCollected) {
+      setOtpError('Please tap "Mark Cash Collected" after verifying the OTP.');
       return;
     }
 
@@ -139,10 +164,12 @@ export default function DeliveryLiveMapPage() {
         body: JSON.stringify({
           status: 'delivered',
           otp: cleanOtp,
-          paymentCollectedMethod: 'ONLINE',
+          paymentCollectedMethod: isCodOrder ? 'COD' : 'ONLINE',
           notes: isVanService
             ? 'Completed PetVan Service with customer OTP verification (Online Payment).'
-            : 'Delivered to customer with OTP verification (Online Payment).'
+            : isCodOrder
+              ? `Delivered with OTP verification & COD cash collected (₹${totalAmount}).`
+              : 'Delivered to customer with OTP verification (Online Payment).'
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -344,11 +371,21 @@ export default function DeliveryLiveMapPage() {
           </div>
         )}
 
-        {/* Payment Status Banner (Online Paid — No COD) */}
-        <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-300 rounded-xl px-3.5 py-2.5 text-emerald-800 text-xs font-black">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+        {/* Payment Status Banner (COD vs Online Paid) */}
+        <div
+          className={`flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-black border ${
+            isCodOrder
+              ? 'bg-amber-50 border-amber-300 text-amber-900'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+          }`}
+        >
+          <CheckCircle2
+            className={`w-4 h-4 shrink-0 ${isCodOrder ? 'text-amber-600' : 'text-emerald-600'}`}
+          />
           <span>
-            Payment Status: Online Paid{totalAmount ? ` (₹${totalAmount})` : ''} • Do Not Collect Cash
+            {isCodOrder
+              ? `Payment Status: Cash on Delivery • Collect ₹${totalAmount} Cash`
+              : `Payment Status: Online Paid${totalAmount ? ` (₹${totalAmount})` : ''} • Do Not Collect Cash`}
           </span>
         </div>
 
@@ -391,8 +428,12 @@ export default function DeliveryLiveMapPage() {
                 placeholder="e.g. 4821"
                 value={otpInput}
                 onChange={(e) => {
-                  setOtpInput(e.target.value.replace(/[^0-9]/g, ''));
+                  const nextVal = e.target.value.replace(/[^0-9]/g, '');
+                  setOtpInput(nextVal);
                   setOtpError('');
+                  if (codCollected && expectedOtp && nextVal !== expectedOtp) {
+                    setCodCollected(false);
+                  }
                 }}
                 className="w-full px-4 py-3 rounded-xl bg-white border border-amber-300 focus:border-amber-500 focus:outline-none text-center font-mono text-lg font-black tracking-[0.35em] text-slate-900 placeholder:tracking-normal placeholder:font-sans placeholder:font-semibold placeholder:text-slate-400"
               />
@@ -404,11 +445,33 @@ export default function DeliveryLiveMapPage() {
                 </div>
               )}
 
+              {/* For COD: Verify OTP FIRST -> Mark Cash Collected -> Mark Order Delivered */}
+              {isCodOrder && (
+                codCollected ? (
+                  <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-300 rounded-xl px-3.5 py-2.5 text-emerald-800 text-xs font-black">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Cash Collected (₹{totalAmount}) • Ready to Mark Delivered</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleMarkCashCollected}
+                    className={`w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all ${
+                      isOtpValid
+                        ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                        : 'bg-slate-200 text-slate-500'
+                    }`}
+                  >
+                    <span>💵 Mark Cash Collected (₹{totalAmount})</span>
+                  </button>
+                )
+              )}
+
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || (isCodOrder && !codCollected)}
                 onClick={handleCompleteDelivery}
-                className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all"
+                className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>

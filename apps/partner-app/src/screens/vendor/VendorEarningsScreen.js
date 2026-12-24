@@ -38,7 +38,7 @@ export default function VendorEarningsScreen({ navigation }) {
 
   const walletBalance =
     walletSummary && typeof walletSummary.availableBalance === 'number'
-      ? Math.max(0, walletSummary.availableBalance)
+      ? walletSummary.availableBalance
       : Math.max(0, fallbackCredited - fallbackDebited);
 
   const fetchPayouts = async () => {
@@ -183,22 +183,38 @@ export default function VendorEarningsScreen({ navigation }) {
             </Text>
           </View>
           <Text style={styles.balanceLabel}>AVAILABLE WALLET BALANCE</Text>
-          <Text style={styles.balanceVal}>₹{walletBalance.toLocaleString('en-IN')}</Text>
+          <Text style={[styles.balanceVal, walletBalance < 0 && { color: '#DC2626' }]}>
+            {walletBalance < 0
+              ? `-₹${Math.abs(walletBalance).toLocaleString('en-IN')}`
+              : `₹${walletBalance.toLocaleString('en-IN')}`}
+          </Text>
+          {walletBalance < 0 && (
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#DC2626', marginBottom: 4 }}>
+              COD commission due to Admin — auto-adjusts from future online orders
+            </Text>
+          )}
           {walletSummary && (
             <Text style={styles.balanceSub}>
-              Net Credited: ₹{Number(walletSummary.netCredited || 0).toLocaleString('en-IN')} • Refund Debits: -₹{Number(walletSummary.refundDebited || 0).toLocaleString('en-IN')} • Withdrawn: -₹{Number(walletSummary.withdrawnAmount || 0).toLocaleString('en-IN')}
+              Net Credited: ₹{Number(walletSummary.netCredited || 0).toLocaleString('en-IN')}
+              {Number(walletSummary.codCommissionDebited || 0) > 0
+                ? ` • COD Comm: -₹${Number(walletSummary.codCommissionDebited).toLocaleString('en-IN')}`
+                : ''}
+              {` • Refund Debits: -₹${Number(walletSummary.refundDebited || 0).toLocaleString('en-IN')} • Withdrawn: -₹${Number(walletSummary.withdrawnAmount || 0).toLocaleString('en-IN')}`}
             </Text>
           )}
           <Text style={styles.balanceSub}>
             Min Withdraw: ₹{limits.minAmount}
           </Text>
           <TouchableOpacity
-            style={styles.withdrawBtn}
+            style={[styles.withdrawBtn, walletBalance < 0 && { opacity: 0.45 }]}
+            disabled={walletBalance < 0}
             onPress={() => setWithdrawModalVisible(true)}
             activeOpacity={0.85}
           >
             <Ionicons name="wallet" size={16} color={colors.white} />
-            <Text style={styles.withdrawBtnText}>Withdraw</Text>
+            <Text style={styles.withdrawBtnText}>
+              {walletBalance < 0 ? 'Balance Due' : 'Withdraw'}
+            </Text>
           </TouchableOpacity>
         </View>
 

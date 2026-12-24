@@ -32,6 +32,14 @@ export default function CheckoutScreen({ navigation }) {
   const { placeOrder, walletBalance, refreshWallet } = useOrder();
 
   const [useWallet, setUseWallet] = useState(false);
+  const [selectedPayMode, setSelectedPayMode] = useState('ONLINE'); // 'ONLINE' | 'COD'
+
+  const isCodEligible = cartItems.length > 0 && cartItems.every((it) => {
+    const t = String(it?.type || '').toLowerCase();
+    const c = String(it?.category || '').toLowerCase();
+    const isSvc = it?.isService || t === 'service' || /pet.?for.?sale|pet-sale|vet|groom|board|van/.test(c);
+    return !isSvc;
+  });
   const [addressLine, setAddressLine] = useState(
     selectedLocation?.formattedAddress || selectedLocation?.area || ''
   );
@@ -199,7 +207,8 @@ export default function CheckoutScreen({ navigation }) {
     setLoading(true);
     try {
       let paymentProof = {};
-      if (remainingPayable > 0) {
+      const useCod = isCodEligible && selectedPayMode === 'COD' && remainingPayable > 0;
+      if (remainingPayable > 0 && !useCod) {
         paymentProof = await collectRazorpayPayment({
           amount: remainingPayable,
           description: `PAWS NEAR Order (${cartItems.length} item${cartItems.length === 1 ? '' : 's'})`,
@@ -211,7 +220,9 @@ export default function CheckoutScreen({ navigation }) {
 
       const finalMethod = remainingPayable <= 0 && walletUsedAmount > 0
         ? 'WALLET'
-        : 'RAZORPAY_ONLINE';
+        : useCod
+          ? 'COD'
+          : 'RAZORPAY_ONLINE';
 
       const order = await placeOrder({
         customerName: user?.name || 'Pet Parent',
@@ -370,14 +381,45 @@ export default function CheckoutScreen({ navigation }) {
             </TouchableOpacity>
           )}
 
-          <View style={[styles.payOption, styles.payOptionActive]}>
-            <Ionicons name="qr-code" size={20} color={colors.primaryDark} />
+          <TouchableOpacity
+            style={[styles.payOption, (!isCodEligible || selectedPayMode === 'ONLINE') && styles.payOptionActive]}
+            onPress={() => setSelectedPayMode('ONLINE')}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="qr-code" size={20} color={(!isCodEligible || selectedPayMode === 'ONLINE') ? colors.primaryDark : '#64748B'} />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={styles.payOptionTitle}>UPI, Cards & NetBanking (Razorpay)</Text>
               <Text style={styles.payOptionSubtitle}>Instant 100% secure online payment</Text>
             </View>
-            <Ionicons name="checkmark-circle" size={20} color={colors.primaryDark} />
-          </View>
+            <Ionicons
+              name={(!isCodEligible || selectedPayMode === 'ONLINE') ? 'checkmark-circle' : 'ellipse-outline'}
+              size={20}
+              color={(!isCodEligible || selectedPayMode === 'ONLINE') ? colors.primaryDark : '#94A3B8'}
+            />
+          </TouchableOpacity>
+
+          {isCodEligible && (
+            <TouchableOpacity
+              style={[
+                styles.payOption,
+                { marginTop: 10 },
+                selectedPayMode === 'COD' && { borderColor: '#16A34A', backgroundColor: '#F0FDF4' },
+              ]}
+              onPress={() => setSelectedPayMode('COD')}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="cash-outline" size={20} color={selectedPayMode === 'COD' ? '#15803D' : '#64748B'} />
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={styles.payOptionTitle}>Cash on Delivery (COD)</Text>
+                <Text style={styles.payOptionSubtitle}>Pay cash to Delivery Captain on arrival (Products only)</Text>
+              </View>
+              <Ionicons
+                name={selectedPayMode === 'COD' ? 'checkmark-circle' : 'ellipse-outline'}
+                size={20}
+                color={selectedPayMode === 'COD' ? '#15803D' : '#94A3B8'}
+              />
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Delivery Captain Tip Section */}
@@ -511,7 +553,9 @@ export default function CheckoutScreen({ navigation }) {
               ? 'Placing Order...'
               : remainingPayable <= 0 && walletUsedAmount > 0
                 ? `Pay ₹${walletUsedAmount} via Wallet`
-                : `Pay Online (₹${remainingPayable})`}
+                : isCodEligible && selectedPayMode === 'COD'
+                  ? `Place COD Order (₹${remainingPayable})`
+                  : `Pay Online (₹${remainingPayable})`}
           </Text>
         </TouchableOpacity>
       </View>

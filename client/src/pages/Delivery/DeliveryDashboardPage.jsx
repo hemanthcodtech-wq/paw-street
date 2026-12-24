@@ -198,7 +198,20 @@ export default function DeliveryDashboardPage() {
                 {/* Bottom Row: Amount + Action Button */}
                 <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-3">
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Order Value</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase">Order Value</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-black uppercase ${
+                          String(order.paymentMethod || order.paymentType || '').toUpperCase() === 'COD'
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}
+                      >
+                        {String(order.paymentMethod || order.paymentType || '').toUpperCase() === 'COD'
+                          ? '💵 COD'
+                          : 'Online Paid'}
+                      </span>
+                    </div>
                     <span className="font-black text-base text-slate-900">
                       ₹{displayTotal.toLocaleString('en-IN')}
                     </span>

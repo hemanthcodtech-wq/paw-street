@@ -40,6 +40,14 @@ export default function CheckoutPage() {
   const { placeOrder, walletBalance } = useOrders();
   const { user } = useAuth();
   const [useWallet, setUseWallet] = useState(false);
+  const [selectedPayMode, setSelectedPayMode] = useState('ONLINE'); // 'ONLINE' | 'COD'
+
+  const isCodEligible = items.length > 0 && items.every((it) => {
+    const t = String(it?.type || '').toLowerCase();
+    const c = String(it?.category || '').toLowerCase();
+    const isSvc = it?.isService || t === 'service' || /pet.?for.?sale|pet-sale|vet|groom|board|van/.test(c);
+    return !isSvc;
+  });
 
   const [addressLine, setAddressLine] = useState(
     selectedLocation?.formattedAddress || selectedLocation?.addressLine1 || selectedLocation?.area || ''
@@ -198,7 +206,7 @@ export default function CheckoutPage() {
     }
   };
 
-  const completeOrderSuccess = async (paymentDetails = null) => {
+  const completeOrderSuccess = async (paymentDetails = null, forcedMethod = null) => {
     const cleanAddr = addressLine.trim();
     const activeAddress = {
       name: user?.name || selectedLocation?.name || 'Pet Parent',
@@ -213,11 +221,20 @@ export default function CheckoutPage() {
       shortDisplay: [cleanAddr, selectedLocation?.area, selectedLocation?.city].filter(Boolean).join(', ')
     };
 
+    const resolvedMethod =
+      forcedMethod ||
+      (remainingPayable <= 0 && walletUsedAmount > 0
+        ? 'Wallet Paid'
+        : isCodEligible && selectedPayMode === 'COD'
+          ? 'Cash on Delivery'
+          : 'Online (Razorpay / UPI / Cards)');
+
     // Create new active order
     const newOrder = await placeOrder({
       deliveryAddress: activeAddress,
       deliverySpeed: 'Standard Delivery',
-      paymentMethod: remainingPayable <= 0 && walletUsedAmount > 0 ? 'Wallet Paid' : 'Online (Razorpay / UPI / Cards)',
+      paymentMethod: resolvedMethod,
+      paymentStatus: resolvedMethod === 'Cash on Delivery' ? 'pending' : undefined,
       paymentDetails,
       customerEmail: user?.email || '',
       customerPhone: user?.phone || activeAddress.phone || '',
@@ -262,7 +279,19 @@ export default function CheckoutPage() {
 
     // 1. WALLET FULL PAYMENT
     if (remainingPayable <= 0 && walletUsedAmount > 0) {
-      completeOrderSuccess({ mode: 'wallet', status: 'paid' });
+      completeOrderSuccess({ mode: 'wallet', status: 'paid' }, 'Wallet Paid');
+      return;
+    }
+
+    // 1B. CASH ON DELIVERY (Retail Products Only)
+    if (isCodEligible && selectedPayMode === 'COD') {
+      try {
+        await completeOrderSuccess({ mode: 'cod', status: 'pending' }, 'Cash on Delivery');
+      } catch (codErr) {
+        submittingRef.current = false;
+        setIsProcessing(false);
+        alert(codErr?.message || 'Could not place COD order. Please try again.');
+      }
       return;
     }
 
@@ -487,10 +516,20 @@ export default function CheckoutPage() {
                 </label>
               )}
 
-              {/* Online Payment via Razorpay (Always pre-selected) */}
-              <div className="p-4 rounded-2xl border border-amber-500 bg-amber-50/50 shadow-xs flex items-start justify-between">
+              {/* Online Payment via Razorpay */}
+              <button
+                type="button"
+                onClick={() => setSelectedPayMode('ONLINE')}
+                className={`w-full text-left p-4 rounded-2xl border shadow-xs flex items-start justify-between transition-all ${
+                  !isCodEligible || selectedPayMode === 'ONLINE'
+                    ? 'border-amber-500 bg-amber-50/50'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-500 text-white">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    !isCodEligible || selectedPayMode === 'ONLINE' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600'
+                  }`}>
                     <CreditCard className="w-5 h-5" />
                   </div>
                   <div>
@@ -505,10 +544,49 @@ export default function CheckoutPage() {
                     </p>
                   </div>
                 </div>
-                <div className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 bg-amber-500 text-white">
-                  <Check className="w-3.5 h-3.5" />
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                  !isCodEligible || selectedPayMode === 'ONLINE' ? 'bg-amber-500 text-white' : 'border-2 border-slate-300'
+                }`}>
+                  {(!isCodEligible || selectedPayMode === 'ONLINE') && <Check className="w-3.5 h-3.5" />}
                 </div>
-              </div>
+              </button>
+
+              {/* Cash on Delivery (Retail Products Only) */}
+              {isCodEligible && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedPayMode('COD')}
+                  className={`w-full text-left p-4 rounded-2xl border shadow-xs flex items-start justify-between transition-all ${
+                    selectedPayMode === 'COD'
+                      ? 'border-emerald-500 bg-emerald-50/50'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      selectedPayMode === 'COD' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
+                    }`}>
+                      <span className="text-lg">💵</span>
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-slate-900">Cash on Delivery (COD)</span>
+                        <span className="text-[10px] font-extrabold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                          Products Only
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Pay cash directly to the Delivery Captain when your order arrives
+                      </p>
+                    </div>
+                  </div>
+                  <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                    selectedPayMode === 'COD' ? 'bg-emerald-600 text-white' : 'border-2 border-slate-300'
+                  }`}>
+                    {selectedPayMode === 'COD' && <Check className="w-3.5 h-3.5" />}
+                  </div>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -649,10 +727,12 @@ export default function CheckoutPage() {
               <Lock className="w-4 h-4" />
               <span>
                 {isProcessing 
-                  ? 'Connecting to Payment...' 
+                  ? (isCodEligible && selectedPayMode === 'COD' ? 'Placing COD Order...' : 'Connecting to Payment...')
                   : remainingPayable <= 0 && walletUsedAmount > 0
                     ? `Pay ₹${walletUsedAmount} via Wallet`
-                    : `Pay Online (₹${remainingPayable})`
+                    : isCodEligible && selectedPayMode === 'COD'
+                      ? `Place COD Order (₹${remainingPayable})`
+                      : `Pay Online (₹${remainingPayable})`
                 }
               </span>
             </button>

@@ -57,7 +57,8 @@ export default function VendorEarningsPage() {
     fetchData();
   }, [fetchData]);
 
-  const walletBalance = Math.max(0, Number(walletSummary?.availableBalance || 0));
+  const walletBalance = Number(walletSummary?.availableBalance || 0);
+  const isNegativeBalance = walletBalance < 0;
   const minWithdraw = Number(limits?.minAmount ?? 100);
 
   const handleUploadQr = async (file) => {
@@ -181,11 +182,21 @@ export default function VendorEarningsPage() {
             <p className="text-xs font-extrabold text-slate-400 uppercase tracking-wider pt-1">
               Available Wallet Balance
             </p>
-            <p className="text-3xl sm:text-4xl font-black text-slate-900">
-              ₹{walletBalance.toLocaleString('en-IN')}
+            <p className={`text-3xl sm:text-4xl font-black ${isNegativeBalance ? 'text-rose-600' : 'text-slate-900'}`}>
+              {isNegativeBalance ? `-₹${Math.abs(walletBalance).toLocaleString('en-IN')}` : `₹${walletBalance.toLocaleString('en-IN')}`}
             </p>
+            {isNegativeBalance && (
+              <p className="text-[11px] font-black text-rose-600">
+                COD commission due to Admin — will auto-adjust from future online orders
+              </p>
+            )}
             <p className="text-xs text-slate-500">
               Net Credited: <strong className="text-emerald-700">₹{Number(walletSummary?.netCredited || 0).toLocaleString('en-IN')}</strong>
+              {Number(walletSummary?.codCommissionDebited || 0) > 0 && (
+                <>
+                  {' • '}COD Comm: <strong className="text-amber-700">-₹{Number(walletSummary.codCommissionDebited).toLocaleString('en-IN')}</strong>
+                </>
+              )}
               {' • '}Refund Debits: <strong className="text-rose-600">-₹{Number(walletSummary?.refundDebited || 0).toLocaleString('en-IN')}</strong>
               {' • '}Withdrawn: <strong className="text-slate-700">-₹{Number(walletSummary?.withdrawnAmount || 0).toLocaleString('en-IN')}</strong>
             </p>
@@ -194,11 +205,12 @@ export default function VendorEarningsPage() {
 
           <button
             type="button"
+            disabled={isNegativeBalance}
             onClick={() => setWithdrawOpen(true)}
-            className="px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs sm:text-sm flex items-center gap-2 cursor-pointer"
+            className="px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm flex items-center gap-2 cursor-pointer"
           >
             <Wallet className="w-4 h-4 text-[#FFB703]" />
-            <span>Withdraw Funds</span>
+            <span>{isNegativeBalance ? 'Balance Due' : 'Withdraw Funds'}</span>
           </button>
         </div>
       </div>

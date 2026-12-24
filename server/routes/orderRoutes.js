@@ -464,10 +464,32 @@ router.post('/', protect, async (req, res) => {
       requestedWalletUsed > 0 && remainingAfterWallet <= 0
         ? 'WALLET'
         : (payment?.method || 'RAZORPAY_ONLINE');
+
+    // Enforce COD strictly for retail products only (no services / pet van / bookings)
+    if (String(resolvedPaymentMethod).toUpperCase() === 'COD') {
+      const hasNonProductItem =
+        Boolean(appointmentMode) ||
+        normalizedItems.some((it) => {
+          const t = String(it?.type || '').toLowerCase();
+          const c = String(it?.category || '').toLowerCase();
+          return (
+            t === 'service' ||
+            /pet.?for.?sale|pet-sale|vet|groom|board|van/.test(c) ||
+            /mobile pet van/i.test(String(it?.title || ''))
+          );
+        });
+      if (hasNonProductItem) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cash on Delivery is available only for retail products.'
+        });
+      }
+    }
+
     const resolvedPaymentStatus =
       requestedWalletUsed > 0 && remainingAfterWallet <= 0
         ? 'paid'
-        : (payment?.status || (resolvedPaymentMethod === 'COD' ? 'pending' : 'paid'));
+        : (resolvedPaymentMethod === 'COD' ? 'pending' : (payment?.status || 'paid'));
 
     const order = await Order.create({
       orderId,

@@ -50,65 +50,129 @@ async function resolveVendorForOrder(order) {
 async function recordPaidOrderWalletCredits(order) {
   if (!order) return;
   const payStatus = String(order?.payment?.status || '').toLowerCase();
-  const isPaid = payStatus === 'paid' || order.status === 'delivered';
-  if (!isPaid) return;
+  const normStatus = String(order.status || '').toLowerCase();
+  const isCodOrder =
+    String(order?.payment?.method || '').toUpperCase() === 'COD' ||
+    String(order?.payment?.paymentCollectedMethod || '').toUpperCase() === 'COD';
+  const isDelivered = normStatus === 'delivered' || normStatus === 'completed';
+
+  // For COD orders, only record wallet commission debit/credit ONCE the order is delivered with cash collected
+  if (isCodOrder) {
+    if (!isDelivered) return;
+  } else {
+    const isPaid = payStatus === 'paid' || isDelivered;
+    if (!isPaid) return;
+  }
 
   const vendor = await resolveVendorForOrder(order);
   const split = computeOrderVendorSplit(order, vendor?.commissionRate ?? 15);
 
-  if (vendor && split.vendorNetAmount > 0) {
-    const existingVendorTx = await WalletTransaction.findOne({
-      ownerRole: 'vendor',
-      vendor: vendor._id,
-      orderCode: order.orderId,
-      category: 'order_credit',
-    }).lean();
-
-    if (!existingVendorTx) {
-      await WalletTransaction.create({
+  if (isCodOrder) {
+    // Vendor collected full cash via Delivery Captain -> DEBIT only Admin Commission from Vendor Wallet (allows negative balance)
+    if (vendor && split.platformCommission > 0) {
+      const existingCodDebit = await WalletTransaction.findOne({
         ownerRole: 'vendor',
         vendor: vendor._id,
-        order: order._id,
         orderCode: order.orderId,
-        type: 'credit',
-        amount: split.vendorNetAmount,
-        commissionRate: split.commissionRate,
-        commissionAmount: split.platformCommission,
-        vendorShareAmount: split.vendorNetAmount,
-        category: 'order_credit',
-        title: `Order ${order.orderId} Earnings Credited`,
-        description: `Net after ${split.commissionRate}% platform fee (₹${split.platformCommission})`,
-      }).catch(() => {});
+        category: 'commission_debit',
+      }).lean();
+
+      if (!existingCodDebit) {
+        await WalletTransaction.create({
+          ownerRole: 'vendor',
+          vendor: vendor._id,
+          order: order._id,
+          orderCode: order.orderId,
+          type: 'debit',
+          amount: split.platformCommission,
+          commissionRate: split.commissionRate,
+          commissionAmount: split.platformCommission,
+          vendorShareAmount: split.vendorNetAmount,
+          category: 'commission_debit',
+          title: `COD Commission Deducted - ${order.orderId}`,
+          description: `Cash collected ₹${split.grossAmount} • ${split.commissionRate}% platform fee debited`,
+        }).catch(() => {});
+      }
     }
-  }
 
-  if (split.platformCommission > 0) {
-    const existingAdminTx = await WalletTransaction.findOne({
-      ownerRole: 'admin',
-      orderCode: order.orderId,
-      category: 'platform_commission',
-    }).lean();
-
-    if (!existingAdminTx) {
-      await WalletTransaction.create({
+    if (split.platformCommission > 0) {
+      const existingAdminTx = await WalletTransaction.findOne({
         ownerRole: 'admin',
-        vendor: vendor?._id || undefined,
-        order: order._id,
         orderCode: order.orderId,
-        type: 'credit',
-        amount: split.platformCommission,
-        commissionRate: split.commissionRate,
-        commissionAmount: split.platformCommission,
-        vendorShareAmount: split.vendorNetAmount,
         category: 'platform_commission',
-        title: `Commission (${split.commissionRate}%) - ${order.orderId}`,
-        description: `${vendor?.storeName || 'Store'} • Gross ₹${split.grossAmount}`,
-      }).catch(() => {});
+      }).lean();
+
+      if (!existingAdminTx) {
+        await WalletTransaction.create({
+          ownerRole: 'admin',
+          vendor: vendor?._id || undefined,
+          order: order._id,
+          orderCode: order.orderId,
+          type: 'credit',
+          amount: split.platformCommission,
+          commissionRate: split.commissionRate,
+          commissionAmount: split.platformCommission,
+          vendorShareAmount: split.vendorNetAmount,
+          category: 'platform_commission',
+          title: `COD Commission (${split.commissionRate}%) - ${order.orderId}`,
+          description: `COD • ${vendor?.storeName || 'Store'} • Gross ₹${split.grossAmount}`,
+        }).catch(() => {});
+      }
+    }
+  } else {
+    if (vendor && split.vendorNetAmount > 0) {
+      const existingVendorTx = await WalletTransaction.findOne({
+        ownerRole: 'vendor',
+        vendor: vendor._id,
+        orderCode: order.orderId,
+        category: 'order_credit',
+      }).lean();
+
+      if (!existingVendorTx) {
+        await WalletTransaction.create({
+          ownerRole: 'vendor',
+          vendor: vendor._id,
+          order: order._id,
+          orderCode: order.orderId,
+          type: 'credit',
+          amount: split.vendorNetAmount,
+          commissionRate: split.commissionRate,
+          commissionAmount: split.platformCommission,
+          vendorShareAmount: split.vendorNetAmount,
+          category: 'order_credit',
+          title: `Order ${order.orderId} Earnings Credited`,
+          description: `Net after ${split.commissionRate}% platform fee (₹${split.platformCommission})`,
+        }).catch(() => {});
+      }
+    }
+
+    if (split.platformCommission > 0) {
+      const existingAdminTx = await WalletTransaction.findOne({
+        ownerRole: 'admin',
+        orderCode: order.orderId,
+        category: 'platform_commission',
+      }).lean();
+
+      if (!existingAdminTx) {
+        await WalletTransaction.create({
+          ownerRole: 'admin',
+          vendor: vendor?._id || undefined,
+          order: order._id,
+          orderCode: order.orderId,
+          type: 'credit',
+          amount: split.platformCommission,
+          commissionRate: split.commissionRate,
+          commissionAmount: split.platformCommission,
+          vendorShareAmount: split.vendorNetAmount,
+          category: 'platform_commission',
+          title: `Commission (${split.commissionRate}%) - ${order.orderId}`,
+          description: `${vendor?.storeName || 'Store'} • Gross ₹${split.grossAmount}`,
+        }).catch(() => {});
+      }
     }
   }
 
   // Record Delivery Captain Rider Tip Credit ONLY when trip/service is completed ('delivered' / 'completed')
-  const normStatus = String(order.status || '').toLowerCase();
   const tipAmt = Math.max(0, Number(order?.pricing?.tip ?? order?.settlement?.riderTipAmount ?? 0));
   if (tipAmt > 0 && ['delivered', 'completed'].includes(normStatus)) {
     let riderDoc = null;
@@ -189,6 +253,7 @@ async function computeVendorWalletData(vendor) {
 
   let grossCredited = 0;
   let commissionDeducted = 0;
+  let codCommissionDebited = 0;
   let netCredited = 0;
   let refundDebited = 0;
   const transactions = [];
@@ -196,10 +261,39 @@ async function computeVendorWalletData(vendor) {
   for (const ord of orders) {
     const payStatus = String(ord?.payment?.status || '').toLowerCase();
     const ordStatus = String(ord?.status || '').toLowerCase();
+    const isCodOrder =
+      String(ord?.payment?.method || '').toUpperCase() === 'COD' ||
+      String(ord?.payment?.paymentCollectedMethod || '').toUpperCase() === 'COD';
+    const isDelivered = ordStatus === 'delivered' || ordStatus === 'completed';
+
+    if (isCodOrder) {
+      if (!isDelivered) continue;
+      const split = computeOrderVendorSplit(ord, vendor.commissionRate ?? 15);
+      grossCredited += split.grossAmount;
+      commissionDeducted += split.platformCommission;
+      codCommissionDebited += split.platformCommission;
+
+      transactions.push({
+        id: `cod-comm-${ord._id}`,
+        orderCode: ord.orderId,
+        type: 'debit',
+        category: 'commission_debit',
+        paymentMethod: 'COD',
+        amount: split.platformCommission,
+        grossAmount: split.grossAmount,
+        commissionRate: split.commissionRate,
+        commissionAmount: split.platformCommission,
+        title: `COD Commission • ${ord.orderId}`,
+        subtitle: `Cash collected ₹${split.grossAmount} • −${split.commissionRate}% Admin fee: ₹${split.platformCommission}`,
+        createdAt: ord.updatedAt || ord.createdAt,
+      });
+      continue;
+    }
+
     const wasPaidOrDelivered =
       payStatus === 'paid' ||
       payStatus === 'refunded' ||
-      ordStatus === 'delivered' ||
+      isDelivered ||
       Boolean(ord?.payment?.refundMode) ||
       refundByOrderCode.has(String(ord.orderId));
 
@@ -278,12 +372,14 @@ async function computeVendorWalletData(vendor) {
   transactions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const round2 = (n) => Number(Number(n || 0).toFixed(2));
-  const availableBalance = round2(Math.max(0, netCredited - refundDebited - withdrawnAmount));
+  // Allow negative balance when COD commission exceeds online wallet credits
+  const availableBalance = round2(netCredited - refundDebited - withdrawnAmount - codCommissionDebited);
 
   return {
     availableBalance,
     grossCredited: round2(grossCredited),
     commissionDeducted: round2(commissionDeducted),
+    codCommissionDebited: round2(codCommissionDebited),
     netCredited: round2(netCredited),
     refundDebited: round2(refundDebited),
     withdrawnAmount: round2(withdrawnAmount),
@@ -347,6 +443,7 @@ async function computeAdminWalletData() {
       cancelledOrdersCount: 0,
       grossAmount: 0,
       platformCommission: 0,
+      codCommissionDebited: 0,
       commissionReversed: 0,
       vendorCredited: 0,
       refundDebited: 0,
@@ -361,6 +458,7 @@ async function computeAdminWalletData() {
 
   let totalOnlineCollected = 0;
   let totalCommissionEarned = 0;
+  let totalCodCommissionEarned = 0;
   let totalCommissionReversed = 0;
   let totalRefundedToUsers = 0;
   let totalDeliveryAndGstRetained = 0;
@@ -369,13 +467,22 @@ async function computeAdminWalletData() {
   for (const ord of orders) {
     const payStatus = String(ord?.payment?.status || '').toLowerCase();
     const ordStatus = String(ord?.status || '').toLowerCase();
+    const isCodOrder =
+      String(ord?.payment?.method || '').toUpperCase() === 'COD' ||
+      String(ord?.payment?.paymentCollectedMethod || '').toUpperCase() === 'COD';
+    const isDelivered = ordStatus === 'delivered' || ordStatus === 'completed';
     const refReq = refundByOrderCode.get(String(ord.orderId));
+
+    if (isCodOrder && !isDelivered) continue;
+
     const wasPaid =
-      payStatus === 'paid' ||
-      payStatus === 'refunded' ||
-      ordStatus === 'delivered' ||
-      Boolean(ord?.payment?.refundMode) ||
-      Boolean(refReq);
+      isCodOrder
+        ? isDelivered
+        : (payStatus === 'paid' ||
+            payStatus === 'refunded' ||
+            isDelivered ||
+            Boolean(ord?.payment?.refundMode) ||
+            Boolean(refReq));
 
     if (!wasPaid) continue;
 
@@ -386,11 +493,7 @@ async function computeAdminWalletData() {
     const vDoc = vId ? vendorMap.get(vId) : null;
     const split = computeOrderVendorSplit(ord, vDoc?.commissionRate ?? globalCommissionRate ?? 15);
 
-    const isOnlineCollection =
-      String(ord?.payment?.method || '').toUpperCase() !== 'COD' ||
-      payStatus === 'paid' ||
-      payStatus === 'refunded';
-    if (isOnlineCollection) {
+    if (!isCodOrder) {
       totalOnlineCollected += totalAmt;
     }
 
@@ -401,6 +504,7 @@ async function computeAdminWalletData() {
 
     if (!isCancelledOrRefunded && !hiddenTxSet.has(`adm-comm-${ord._id}`)) {
       totalCommissionEarned += split.platformCommission;
+      if (isCodOrder) totalCodCommissionEarned += split.platformCommission;
     }
     if (isCancelledOrRefunded && !hiddenTxSet.has(`adm-rev-${ord._id}`)) {
       totalCommissionEarned += split.platformCommission;
@@ -413,7 +517,11 @@ async function computeAdminWalletData() {
     if (vRow) {
       vRow.ordersCount += 1;
       vRow.grossAmount += split.grossAmount;
-      vRow.vendorCredited += split.vendorNetAmount;
+      if (isCodOrder) {
+        vRow.codCommissionDebited += split.platformCommission;
+      } else {
+        vRow.vendorCredited += split.vendorNetAmount;
+      }
     }
 
     if (isCancelledOrRefunded) {
@@ -532,13 +640,18 @@ async function computeAdminWalletData() {
           id: txId,
           orderCode: ord.orderId,
           vendorName: vDoc?.storeName || 'Direct Store',
+          paymentMethod: isCodOrder ? 'COD' : (ord.payment?.method || 'ONLINE'),
           type: 'credit',
           amount: split.platformCommission,
           grossAmount: split.grossAmount,
           commissionRate: split.commissionRate,
           vendorShareAmount: split.vendorNetAmount,
-          title: `Platform Commission (${split.commissionRate}%) - ${ord.orderId}`,
-          subtitle: `${vDoc?.storeName || 'Store'} • Gross ₹${split.grossAmount} • Vendor ₹${split.vendorNetAmount}`,
+          title: isCodOrder
+            ? `💵 COD Commission (${split.commissionRate}%) - ${ord.orderId}`
+            : `Platform Commission (${split.commissionRate}%) - ${ord.orderId}`,
+          subtitle: isCodOrder
+            ? `COD Cash • ${vDoc?.storeName || 'Store'} • Gross ₹${split.grossAmount} • Debited from vendor wallet`
+            : `${vDoc?.storeName || 'Store'} • Gross ₹${split.grossAmount} • Vendor ₹${split.vendorNetAmount}`,
           status: 'credited',
           createdAt: ord.createdAt,
         });
@@ -554,8 +667,11 @@ async function computeAdminWalletData() {
   const vendorBreakdown = [];
 
   for (const row of perVendor.values()) {
-    row.netEarned = Math.max(0, row.vendorCredited - row.refundDebited);
-    row.availableWalletBalance = Math.max(0, row.vendorCredited - row.refundDebited - row.withdrawnAmount);
+    row.netEarned = Number((row.vendorCredited - row.refundDebited).toFixed(2));
+    // Allow negative balance when COD commission exceeds online credits
+    row.availableWalletBalance = Number(
+      (row.vendorCredited - row.refundDebited - row.withdrawnAmount - row.codCommissionDebited).toFixed(2)
+    );
     row.productBreakdown = Array.from(row._productMap.values()).sort(
       (a, b) => b.vendorEarnedAmount - a.vendorEarnedAmount
     );
