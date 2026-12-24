@@ -700,22 +700,21 @@ export default function VendorProductsScreen({ navigation }) {
                 numberOfLines={2}
               >
                 {effStock <= 0
-                  ? (Array.isArray(item.variants) && item.variants.length > 0
-                      ? `Out of Stock (0)`
-                      : 'Stock: 0 • Out of Stock')
+                  ? 'Stock: 0 • Out of Stock'
                   : (Array.isArray(item.variants) && item.variants.length > 0
                       ? item.variants.map((v) => `${v.label}: ${v.stock ?? item.stock ?? 0}`).join(' · ')
                       : `Stock: ${effStock}`)}
+                {item.isPaused ? ' · Hidden' : ''}
               </Text>
             ) : (
               <Text
                 style={[
                   styles.stockCount,
-                  { color: itemInStock ? '#15803D' : '#DC2626', fontWeight: '800' },
+                  { color: !item.isPaused ? '#15803D' : '#64748B', fontWeight: '800' },
                 ]}
                 numberOfLines={1}
               >
-                {itemInStock ? 'Accepting Bookings' : 'Bookings Paused'}
+                {!item.isPaused ? 'Visible to Users' : 'Hidden from Users'}
               </Text>
             )}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
@@ -737,9 +736,9 @@ export default function VendorProductsScreen({ navigation }) {
                 <Ionicons name="trash-outline" size={14} color="#DC2626" />
               </TouchableOpacity>
               <Switch
-                value={itemInStock}
+                value={!item.isPaused}
                 onValueChange={() => toggleStock(item.id)}
-                trackColor={{ false: '#EF4444', true: '#22C55E' }}
+                trackColor={{ false: '#94A3B8', true: '#22C55E' }}
                 thumbColor={colors.white}
               />
             </View>

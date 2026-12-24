@@ -139,22 +139,17 @@ export function VendorProvider({ children }) {
 
   const toggleStock = async (productId) => {
     const existing = products.find((p) => p.id === productId);
-    const nextInStock = existing ? !existing.inStock : false;
-    const isService = existing?.type === 'service';
-    const nextStockCount = nextInStock
-      ? Math.max(1, Number(existing?.stockCount || existing?.stock || (isService ? 99 : 25)))
-      : 0;
+    // Toggle strictly controls visibility (hide/show via isPaused), NEVER modifies stock count!
+    const nextPaused = existing ? !Boolean(existing.isPaused) : true;
+    const nextVisible = !nextPaused;
 
     setProducts((prev) =>
       prev.map((p) =>
         p.id === productId
           ? {
               ...p,
-              inStock: nextInStock,
-              isActive: nextInStock,
-              isPaused: isService ? !nextInStock : Boolean(p.isPaused),
-              stock: nextStockCount,
-              stockCount: nextStockCount,
+              isPaused: nextPaused,
+              isActive: nextVisible,
             }
           : p
       )
@@ -163,16 +158,13 @@ export function VendorProvider({ children }) {
     try {
       const token = await getToken();
       if (token) {
-        const payload = isService
-          ? { isActive: nextInStock, isPaused: !nextInStock, stock: nextStockCount, stockCount: nextStockCount }
-          : { stock: nextStockCount, stockCount: nextStockCount };
         await fetch(`${API_URL}/vendors/products/${productId}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ isPaused: nextPaused }),
         });
       }
     } catch (_) {}

@@ -180,7 +180,7 @@ router.get('/', async (req, res) => {
   try {
     const { category, petType, type, search, vendorId, isFeatured, isFlashDeal } = req.query;
 
-    let query = { status: 'approved' };
+    let query = { status: 'approved', isPaused: { $ne: true } };
 
     if (category) query.category = category;
     if (petType && petType !== 'All') query.petType = { $in: [petType, 'All Pets'] };

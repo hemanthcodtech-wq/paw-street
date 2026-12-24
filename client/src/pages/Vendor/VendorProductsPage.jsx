@@ -1641,6 +1641,7 @@ export default function VendorProductsPage() {
                             : (hasVars
                                 ? product.variants.map((v) => `${v.label}: ${v.stock ?? product.stockCount ?? 0}`).join(' · ')
                                 : `Stock: ${effStock}`)}
+                          {product.isPaused ? ' · Hidden' : ''}
                         </p>
                       </div>
                       <div className="flex items-center justify-between gap-1.5 mt-2.5 pt-2 border-t border-slate-100">
@@ -1659,15 +1660,15 @@ export default function VendorProductsPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => toggleProductStock(product.id)}
-                          aria-label={itemInStock ? 'Mark Out of Stock' : 'Mark In Stock'}
+                          onClick={() => toggleProductActive(product.id)}
+                          aria-label={product.isPaused ? 'Show Product' : 'Hide Product'}
                           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                            itemInStock ? 'bg-emerald-500' : 'bg-rose-500'
+                            !product.isPaused ? 'bg-emerald-500' : 'bg-slate-400'
                           }`}
                         >
                           <span
                             className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                              itemInStock ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                              !product.isPaused ? 'translate-x-[18px]' : 'translate-x-[3px]'
                             }`}
                           />
                         </button>

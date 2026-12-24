@@ -1085,24 +1085,24 @@ router.put('/products/:id', protect, authorizeRoles('vendor', 'admin'), async (r
       delete updates.deliveryMode;
     }
     if (product.type === 'service') {
-      // Keep services visible on storefront while marking bookings paused instead of unapproving
+      // Toggle hides/shows the service without destroying stock count
       if (updates.isPaused !== undefined) {
-        const paused = Boolean(updates.isPaused);
-        updates.isPaused = paused;
+        updates.isPaused = Boolean(updates.isPaused);
         updates.status = 'approved';
-        updates.stock = paused ? 0 : Math.max(1, Number(updates.stock || product.stock || 99));
       } else if (updates.isActive !== undefined) {
-        const active = Boolean(updates.isActive);
-        updates.isPaused = !active;
-        updates.status = 'approved';
-        updates.stock = active ? Math.max(1, Number(updates.stock || product.stock || 99)) : 0;
-      } else if (updates.stock !== undefined) {
-        updates.isPaused = Number(updates.stock) <= 0;
+        updates.isPaused = !Boolean(updates.isActive);
         updates.status = 'approved';
       }
       delete updates.isActive;
+    } else if (updates.isPaused !== undefined) {
+      // Retail product hide/show toggle: keep stock untouched (Out of Stock is strictly stock === 0)
+      updates.isPaused = Boolean(updates.isPaused);
+      updates.status = 'approved';
+      delete updates.isActive;
     } else if (updates.isActive !== undefined) {
-      updates.status = updates.isActive ? 'approved' : 'pending_approval';
+      updates.isPaused = !Boolean(updates.isActive);
+      updates.status = 'approved';
+      delete updates.isActive;
     }
     if (updates.isPopularEssential !== undefined) {
       const nextPopular = Boolean(updates.isPopularEssential);
