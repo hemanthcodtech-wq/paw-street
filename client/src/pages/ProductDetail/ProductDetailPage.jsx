@@ -75,7 +75,7 @@ function normalizeProduct(p) {
 export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { addToCart, toggleWishlist, isWishlisted } = useCart();
+  const { items, addToCart, updateQuantity, toggleWishlist, isWishlisted } = useCart();
 
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
@@ -169,15 +169,21 @@ export default function ProductDetailPage() {
 
   const galleryImages = product.gallery || [product.image];
 
+  const cartSizeKey = selectedSize || product.selectedSize || (product.sizes && product.sizes[0]?.size) || 'Standard';
+  const cartItem = items.find((i) => i.id === product.id && i.selectedSize === cartSizeKey);
+  const qtyInCart = cartItem ? cartItem.quantity : 0;
+
   const handleAddToCart = () => {
     addToCart(product, selectedSize || null, quantity);
   };
 
-  const handleBuyNow = () => {
-    const success = addToCart(product, selectedSize || null, quantity);
-    if (success) {
-      navigate('/checkout');
+  const handlePrimaryCartAction = () => {
+    if (isSelectedSizeOutOfStock) return;
+    if (qtyInCart > 0) {
+      navigate('/cart');
+      return;
     }
+    addToCart(product, selectedSize || null, quantity);
   };
 
   return (
@@ -403,27 +409,22 @@ export default function ProductDetailPage() {
                 <button
                   type="button"
                   disabled={isSelectedSizeOutOfStock}
-                  onClick={handleAddToCart}
-                  className={`w-full py-3.5 font-bold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 ${
+                  onClick={handlePrimaryCartAction}
+                  className={`w-full py-3.5 font-extrabold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 ${
                     isSelectedSizeOutOfStock
                       ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                      : 'bg-[#E5A015] hover:bg-[#D49010] active:scale-98 text-slate-950'
+                      : qtyInCart > 0
+                        ? 'bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white'
+                        : 'bg-[#E5A015] hover:bg-[#D49010] active:scale-98 text-slate-950'
                   }`}
                 >
-                  <span>{isSelectedSizeOutOfStock ? 'Out of Stock' : 'Add to Cart'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isSelectedSizeOutOfStock}
-                  onClick={handleBuyNow}
-                  className={`w-full py-3 font-bold text-sm rounded-xl border shadow-2xs transition-all flex items-center justify-center gap-2 ${
-                    isSelectedSizeOutOfStock
-                      ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
-                      : 'bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border-slate-200'
-                  }`}
-                >
-                  <span>Buy Now</span>
+                  <span>
+                    {isSelectedSizeOutOfStock
+                      ? 'Out of Stock'
+                      : qtyInCart > 0
+                        ? `Go to Cart • ₹${currentPrice * qtyInCart}`
+                        : `Add to Cart • ₹${currentPrice * quantity}`}
+                  </span>
                 </button>
               </div>
             )}
@@ -595,11 +596,13 @@ export default function ProductDetailPage() {
 
       {/* Mobile Sticky Bottom Action Bar */}
       <div className="md:hidden fixed bottom-16 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3 px-4 flex items-center justify-between gap-3 shadow-2xl">
-        <div>
-          <span className="text-[10px] text-slate-400 block font-semibold">Total Price</span>
-          <span className="text-lg font-black text-slate-900">₹{currentPrice * quantity}</span>
-        </div>
-        <div className="flex items-center gap-2">
+        {/pet.?for.?sale|pet-sale/i.test(String(product?.category || '')) && (
+          <div>
+            <span className="text-[10px] text-slate-400 block font-semibold">Total Price</span>
+            <span className="text-lg font-black text-slate-900">₹{currentPrice * quantity}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-2 flex-1 justify-end">
           {/pet.?for.?sale|pet-sale/i.test(String(product?.category || '')) ? (
             <>
               {!!(product.consultationContact?.phone || product.sellerPhone || product.vendorPhone) && (
@@ -625,30 +628,58 @@ export default function ProductDetailPage() {
               )}
             </>
           ) : (
-            <>
+            <div className="flex items-center gap-2.5 flex-1">
+              <div className="flex items-center bg-slate-100 rounded-xl border border-slate-200 overflow-hidden shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (qtyInCart > 0) updateQuantity(product.id, cartSizeKey, -1);
+                  }}
+                  className="px-3 py-2 text-slate-800 font-black text-sm active:bg-slate-200"
+                >
+                  −
+                </button>
+                <span className="px-2.5 text-xs font-black text-slate-900 min-w-[20px] text-center">
+                  {qtyInCart}
+                </span>
+                <button
+                  type="button"
+                  disabled={isSelectedSizeOutOfStock}
+                  onClick={() => {
+                    if (isSelectedSizeOutOfStock) return;
+                    addToCart(product, selectedSize || null, 1);
+                  }}
+                  className="px-3 py-2 text-slate-800 font-black text-sm active:bg-slate-200 disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
               <button
+                type="button"
                 disabled={isSelectedSizeOutOfStock}
-                onClick={handleAddToCart}
-                className={`px-4 py-2.5 border font-bold text-xs rounded-xl ${
-                  isSelectedSizeOutOfStock
-                    ? 'bg-rose-50 text-rose-600 border-rose-200 cursor-not-allowed'
-                    : 'bg-amber-50 text-amber-900 border-amber-300'
-                }`}
-              >
-                {isSelectedSizeOutOfStock ? 'Out of Stock' : 'Add'}
-              </button>
-              <button
-                disabled={isSelectedSizeOutOfStock}
-                onClick={handleBuyNow}
-                className={`px-5 py-2.5 font-bold text-xs rounded-xl shadow-md ${
+                onClick={() => {
+                  if (isSelectedSizeOutOfStock) return;
+                  if (qtyInCart > 0) {
+                    navigate('/cart');
+                    return;
+                  }
+                  addToCart(product, selectedSize || null, 1);
+                }}
+                className={`flex-1 py-2.5 px-4 font-extrabold text-xs rounded-xl shadow-md transition-all text-center ${
                   isSelectedSizeOutOfStock
                     ? 'bg-slate-200 text-slate-500 cursor-not-allowed shadow-none'
-                    : 'bg-amber-500 text-white'
+                    : qtyInCart > 0
+                      ? 'bg-emerald-600 text-white active:scale-98'
+                      : 'bg-amber-500 text-white active:scale-98'
                 }`}
               >
-                {isSelectedSizeOutOfStock ? 'Unavailable' : 'Buy Now'}
+                {isSelectedSizeOutOfStock
+                  ? 'Out of Stock'
+                  : qtyInCart > 0
+                    ? `Go to Cart • ₹${currentPrice * qtyInCart}`
+                    : `Add to Cart • ₹${currentPrice}`}
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>
