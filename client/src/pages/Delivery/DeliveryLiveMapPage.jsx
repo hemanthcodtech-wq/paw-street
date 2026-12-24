@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -12,9 +12,11 @@ import {
   Lock,
   MapPin,
   Clock,
-  ArrowRight
+  ArrowRight,
+  AlertCircle
 } from 'lucide-react';
 import { useDelivery } from '../../context/DeliveryContext';
+import api from '../../services/api';
 
 export default function DeliveryLiveMapPage() {
   const location = useLocation();
@@ -22,8 +24,13 @@ export default function DeliveryLiveMapPage() {
   const {
     activeOrder,
     assignments,
-    updateDeliveryStatus
+    updateDeliveryStatus,
+    refreshOrders
   } = useDelivery();
+
+  const [otpInput, setOtpInput] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const requestedId = location.state?.orderId ? String(location.state.orderId) : '';
   const requestedOrder = requestedId
@@ -103,8 +110,56 @@ export default function DeliveryLiveMapPage() {
     updateDeliveryStatus(orderIdKey, 'arrived_at_doorstep');
   };
 
-  const handleCompleteDelivery = () => {
-    updateDeliveryStatus(orderIdKey, 'delivered');
+  const expectedOtp = String(currentOrder.customerOtp || currentOrder.deliveryOtp || currentOrder.otp || '').trim();
+
+  const handleCompleteDelivery = async () => {
+    const cleanOtp = String(otpInput || '').trim();
+    if (!cleanOtp) {
+      setOtpError('Please enter the 4-digit customer OTP.');
+      return;
+    }
+    if (expectedOtp && cleanOtp !== expectedOtp) {
+      setOtpError('Invalid customer delivery OTP. Wrong OTP cannot be accepted.');
+      return;
+    }
+
+    setOtpError('');
+    setSubmitting(true);
+    try {
+      const token =
+        localStorage.getItem('paw_rider_token') || localStorage.getItem('paw_token');
+      const targetId = currentOrder._id || currentOrder.id || currentOrder.orderId;
+      const res = await fetch(`${api.getBaseUrl()}/orders/${targetId}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          status: 'delivered',
+          otp: cleanOtp,
+          paymentCollectedMethod: 'ONLINE',
+          notes: isVanService
+            ? 'Completed PetVan Service with customer OTP verification (Online Payment).'
+            : 'Delivered to customer with OTP verification (Online Payment).'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        setOtpError(data?.message || 'Invalid customer delivery OTP. Please try again.');
+        return;
+      }
+
+      updateDeliveryStatus(orderIdKey, 'delivered');
+      setOtpInput('');
+      if (typeof refreshOrders === 'function') {
+        await refreshOrders();
+      }
+    } catch (err) {
+      setOtpError(err?.message || 'Network error while verifying OTP.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -309,19 +364,61 @@ export default function DeliveryLiveMapPage() {
         )}
 
         {isArrived && !isDelivered && (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-emerald-700 text-xs font-black">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Marked Arrived at Customer Location</span>
             </div>
-            <button
-              type="button"
-              onClick={handleCompleteDelivery}
-              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{isVanService ? 'Mark Service Completed' : 'Mark Order Delivered'}</span>
-            </button>
+
+            {/* OTP & Completion Card (Shown strictly after Arrived at Location) */}
+            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+              <div>
+                <h3 className="font-heading font-black text-sm text-slate-900">
+                  {isVanService ? 'Customer Service OTP' : 'Customer Delivery OTP'}
+                </h3>
+                <p className="text-[11px] font-semibold text-slate-600 mt-0.5 leading-snug">
+                  {isVanService
+                    ? 'Ask customer for their 4-digit OTP on My Orders / Tracking screen to complete PetVan service.'
+                    : 'Ask customer for the 4-digit code shown on their My Orders / Tracking screen.'}
+                </p>
+              </div>
+
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="e.g. 4821"
+                value={otpInput}
+                onChange={(e) => {
+                  setOtpInput(e.target.value.replace(/[^0-9]/g, ''));
+                  setOtpError('');
+                }}
+                className="w-full px-4 py-3 rounded-xl bg-white border border-amber-300 focus:border-amber-500 focus:outline-none text-center font-mono text-lg font-black tracking-[0.35em] text-slate-900 placeholder:tracking-normal placeholder:font-sans placeholder:font-semibold placeholder:text-slate-400"
+              />
+
+              {otpError && (
+                <div className="flex items-center gap-1.5 text-rose-600 text-xs font-bold">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{otpError}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleCompleteDelivery}
+                className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  {submitting
+                    ? 'Verifying OTP...'
+                    : isVanService
+                      ? 'Completed Service'
+                      : 'Mark Order Delivered'}
+                </span>
+              </button>
+            </div>
           </div>
         )}
 
