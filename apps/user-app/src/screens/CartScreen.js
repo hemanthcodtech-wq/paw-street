@@ -179,7 +179,7 @@ export default function CartScreen({ navigation }) {
                 <>
                   {gstAmount > 0 && (
                     <View style={styles.billRow}>
-                      <Text style={styles.billLabel}>GST ({gstRate}% on Products)</Text>
+                      <Text style={styles.billLabel}>GST ({gstRate}%)</Text>
                       <Text style={styles.billValue}>₹{gstAmount}</Text>
                     </View>
                   )}

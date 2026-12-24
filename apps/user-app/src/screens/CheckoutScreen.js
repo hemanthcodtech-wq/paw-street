@@ -463,7 +463,7 @@ export default function CheckoutScreen({ navigation }) {
             <>
               {gstAmount > 0 && (
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryItemText}>GST ({gstRate}% on Products)</Text>
+                  <Text style={styles.summaryItemText}>GST ({gstRate}%)</Text>
                   <Text style={styles.summaryItemPrice}>₹{gstAmount}</Text>
                 </View>
               )}

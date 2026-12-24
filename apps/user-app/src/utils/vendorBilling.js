@@ -86,7 +86,9 @@ export function computePerVendorBilling(items = [], billingMap = {}, discountAmo
     const proportionalDiscount =
       totalCartSubtotal > 0 ? (safeDiscount * grp.subtotal) / totalCartSubtotal : 0;
     const netProductAmount = Math.max(0, grp.subtotal - proportionalDiscount);
-    const gGst = gRate > 0 ? Math.round((netProductAmount * gRate) / 100) : 0;
+    const taxableAmount = netProductAmount + gDelivery;
+    const rawGst = gRate > 0 ? (taxableAmount * gRate) / 100 : 0;
+    const gGst = gRate > 0 ? Math.round(rawGst * 100) / 100 : 0;
 
     totalGst += gGst;
     totalDelivery += gDelivery;
