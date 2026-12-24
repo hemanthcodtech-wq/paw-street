@@ -140,277 +140,277 @@ export default function AccountScreen({ navigation }) {
         contentContainerStyle={{ paddingBottom: 110 + insets.bottom }}
         showsVerticalScrollIndicator={false}
       >
-      {/* Profile Header */}
-      <View style={styles.profileHeader}>
-        <TouchableOpacity onPress={handlePickAvatar} activeOpacity={0.8} style={{ position: 'relative' }}>
-          {user?.avatar ? (
-            <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
-          ) : (
-            <View style={styles.avatarPlaceholder}>
-              <Text style={styles.avatarInitials}>
-                {(user?.name || 'Pet Parent').split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2)}
-              </Text>
-            </View>
-          )}
-          <View style={styles.cameraBadge}>
-            <Ionicons name="camera" size={12} color="#FFF" />
-          </View>
-        </TouchableOpacity>
-        <View style={styles.profileInfo}>
-          <Text style={styles.userName}>{user?.name || 'Pet Parent'}</Text>
-          {!!user?.email && <Text style={styles.userEmail}>{user.email}</Text>}
-          {!!user?.phone && <Text style={styles.userPhone}>{user.phone}</Text>}
-          {!!user?.deliveryOtp && (
-            <View style={styles.deliveryPinPill}>
-              <Ionicons name="shield-checkmark" size={12} color="#B45309" />
-              <Text style={styles.deliveryPinText}>Fixed Delivery OTP: {user.deliveryOtp}</Text>
-            </View>
-          )}
-          {saveSuccessNotice && (
-            <View style={styles.savedPill}>
-              <Ionicons name="checkmark-circle" size={12} color="#15803D" />
-              <Text style={styles.savedPillText}>Profile updated!</Text>
-            </View>
-          )}
-        </View>
-        <TouchableOpacity
-          style={styles.editBtn}
-          onPress={openEditProfile}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="pencil" size={16} color={colors.textPrimary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Account Settings / Links */}
-      <View style={styles.menuCard}>
-        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Wallet')}>
-          <Ionicons name="wallet-outline" size={20} color={colors.primaryDark} />
-          <Text style={styles.menuText}>My Wallet &amp; Transactions</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('RefundOrders')}>
-          <Ionicons name="cash-outline" size={20} color="#16A34A" />
-          <Text style={styles.menuText}>Refund Orders</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('ChatBot')}>
-          <Ionicons name="help-buoy-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.menuText}>Help & Pet Care Support</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Legal', { type: 'terms' })}>
-          <Ionicons name="document-text-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.menuText}>Terms & Conditions</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Legal', { type: 'privacy' })}>
-          <Ionicons name="shield-checkmark-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.menuText}>Privacy Policy</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={[styles.menuItem, { borderBottomWidth: 0 }]} onPress={() => navigation.navigate('Legal', { type: 'refund' })}>
-          <Ionicons name="refresh-circle-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.menuText}>Refund Policy</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Sign Out Button */}
-      <TouchableOpacity
-        style={styles.logoutBtn}
-        onPress={async () => {
-          try {
-            await logout();
-          } finally {
-            navigation.dispatch(
-              CommonActions.reset({
-                index: 0,
-                routes: [{ name: 'Auth' }],
-              })
-            );
-          }
-        }}
-      >
-        <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-        <Text style={styles.logoutBtnText}>Sign Out</Text>
-      </TouchableOpacity>
-
-      {/* Add Pet Modal */}
-      <Modal visible={modalVisible} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Add Furry Family Member 🐶</Text>
-
-            <Text style={styles.inputLabel}>Pet Name</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Bella"
-              value={petName}
-              onChangeText={setPetName}
-            />
-
-            <Text style={styles.inputLabel}>Pet Type</Text>
-            <View style={styles.typeRow}>
-              {['Dog', 'Cat', 'Bird', 'Fish'].map(type => (
-                <TouchableOpacity
-                  key={type}
-                  style={[styles.typeBtn, species === type && styles.typeBtnActive]}
-                  onPress={() => setSpecies(type)}
-                >
-                  <Text style={[styles.typeText, species === type && styles.typeTextActive]}>{type}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <Text style={styles.inputLabel}>Breed</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Golden Retriever / Persian"
-              value={breed}
-              onChangeText={setBreed}
-            />
-
-            <Text style={styles.inputLabel}>Age</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 2 Years"
-              value={age}
-              onChangeText={setAge}
-            />
-
-            <View style={styles.modalBtnRow}>
-              <TouchableOpacity
-                style={styles.modalCancel}
-                onPress={() => setModalVisible(false)}
-              >
-                <Text style={styles.modalCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalSave}
-                onPress={handleSavePet}
-              >
-                <Text style={styles.modalSaveText}>Save Pet</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Edit Profile Modal (Centered Popup with KeyboardAvoidingView) */}
-      <Modal visible={editModalVisible} transparent animationType="fade" onRequestClose={() => setEditModalVisible(false)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.centerModalOverlay}
-        >
-          <View style={styles.centerModalContent}>
-            <View style={styles.editModalHeaderRow}>
-              <View style={styles.editModalIconCircle}>
-                <Ionicons name="person" size={20} color="#0F172A" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Edit Profile ✏️</Text>
-                <Text style={styles.modalSubtitle}>Update your personal details for orders & bookings</Text>
-              </View>
-              <TouchableOpacity onPress={() => setEditModalVisible(false)} style={styles.closeModalBtn}>
-                <Ionicons name="close" size={20} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
-              <Text style={styles.inputLabel}>Full Name</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Your full name"
-                placeholderTextColor={colors.textMuted}
-                value={editName}
-                onChangeText={setEditName}
-              />
-
-              <Text style={styles.inputLabel}>Email Address</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="email@example.com"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={editEmail}
-                onChangeText={setEditEmail}
-              />
-
-              <Text style={styles.inputLabel}>Phone Number</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="+91 98450 11223"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="phone-pad"
-                value={editPhone}
-                onChangeText={setEditPhone}
-              />
-            </ScrollView>
-
-            <View style={styles.modalBtnRow}>
-              <TouchableOpacity
-                style={styles.modalCancel}
-                onPress={() => setEditModalVisible(false)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.modalCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalSave}
-                onPress={handleSaveProfile}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.modalSaveText}>Save Profile</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Terms & Privacy Policy Modal */}
-      <Modal visible={legalModalVisible} transparent animationType="slide" onRequestClose={() => setLegalModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxHeight: '85%', paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
-            <View style={styles.editModalHeaderRow}>
-              <View style={styles.editModalIconCircle}>
-                <Ionicons name={legalType === 'terms' ? 'document-text' : 'shield-checkmark'} size={20} color="#0F172A" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>
-                  {legalType === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'}
-                </Text>
-                <Text style={styles.modalSubtitle}>PAWS NEAR Pet Care Platform</Text>
-              </View>
-              <TouchableOpacity onPress={() => setLegalModalVisible(false)} style={styles.closeModalBtn}>
-                <Ionicons name="close" size={20} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            {legalLoading ? (
-              <ActivityIndicator size="large" color={colors.primaryDark} style={{ marginVertical: 40 }} />
+        {/* Profile Header */}
+        <View style={styles.profileHeader}>
+          <TouchableOpacity onPress={handlePickAvatar} activeOpacity={0.8} style={{ position: 'relative' }}>
+            {user?.avatar ? (
+              <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
             ) : (
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
-                {legalPoints.map((pt, idx) => (
-                  <View key={pt._id || idx} style={styles.legalPointCard}>
-                    <Text style={styles.legalPointTitle}>{pt.title}</Text>
-                    <Text style={styles.legalPointDesc}>{pt.description}</Text>
-                  </View>
-                ))}
-              </ScrollView>
+              <View style={styles.avatarPlaceholder}>
+                <Text style={styles.avatarInitials}>
+                  {(user?.name || 'Pet Parent').split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2)}
+                </Text>
+              </View>
+            )}
+            <View style={styles.cameraBadge}>
+              <Ionicons name="camera" size={12} color="#FFF" />
+            </View>
+          </TouchableOpacity>
+          <View style={styles.profileInfo}>
+            <Text style={styles.userName}>{user?.name || 'Pet Parent'}</Text>
+            {!!user?.email && <Text style={styles.userEmail}>{user.email}</Text>}
+            {!!user?.phone && <Text style={styles.userPhone}>{user.phone}</Text>}
+            {!!user?.deliveryOtp && (
+              <View style={styles.deliveryPinPill}>
+                <Ionicons name="shield-checkmark" size={12} color="#B45309" />
+                <Text style={styles.deliveryPinText}>Fixed Delivery OTP: {user.deliveryOtp}</Text>
+              </View>
+            )}
+            {saveSuccessNotice && (
+              <View style={styles.savedPill}>
+                <Ionicons name="checkmark-circle" size={12} color="#15803D" />
+                <Text style={styles.savedPillText}>Profile updated!</Text>
+              </View>
             )}
           </View>
+          <TouchableOpacity
+            style={styles.editBtn}
+            onPress={openEditProfile}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="pencil" size={16} color={colors.textPrimary} />
+          </TouchableOpacity>
         </View>
-      </Modal>
 
-      <View style={{ height: 40 }} />
-    </ScrollView>
+        {/* Account Settings / Links */}
+        <View style={styles.menuCard}>
+          <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Wallet')}>
+            <Ionicons name="wallet-outline" size={20} color={colors.primaryDark} />
+            <Text style={styles.menuText}>My Wallet &amp; Transactions</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('RefundOrders')}>
+            <Ionicons name="cash-outline" size={20} color="#16A34A" />
+            <Text style={styles.menuText}>Refund Orders</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('ChatBot')}>
+            <Ionicons name="help-buoy-outline" size={20} color={colors.textPrimary} />
+            <Text style={styles.menuText}>Help & Pet Care Support</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Legal', { type: 'terms' })}>
+            <Ionicons name="document-text-outline" size={20} color={colors.textPrimary} />
+            <Text style={styles.menuText}>Terms & Conditions</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Legal', { type: 'privacy' })}>
+            <Ionicons name="shield-checkmark-outline" size={20} color={colors.textPrimary} />
+            <Text style={styles.menuText}>Privacy Policy</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.menuItem, { borderBottomWidth: 0 }]} onPress={() => navigation.navigate('Legal', { type: 'refund' })}>
+            <Ionicons name="refresh-circle-outline" size={20} color={colors.textPrimary} />
+            <Text style={styles.menuText}>Refund Policy</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Sign Out Button */}
+        <TouchableOpacity
+          style={styles.logoutBtn}
+          onPress={async () => {
+            try {
+              await logout();
+            } finally {
+              navigation.dispatch(
+                CommonActions.reset({
+                  index: 0,
+                  routes: [{ name: 'Auth' }],
+                })
+              );
+            }
+          }}
+        >
+          <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+          <Text style={styles.logoutBtnText}>Sign Out</Text>
+        </TouchableOpacity>
+
+        {/* Add Pet Modal */}
+        <Modal visible={modalVisible} transparent animationType="slide">
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Add Furry Family Member 🐶</Text>
+
+              <Text style={styles.inputLabel}>Pet Name</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Bella"
+                value={petName}
+                onChangeText={setPetName}
+              />
+
+              <Text style={styles.inputLabel}>Pet Type</Text>
+              <View style={styles.typeRow}>
+                {['Dog', 'Cat', 'Bird', 'Fish'].map(type => (
+                  <TouchableOpacity
+                    key={type}
+                    style={[styles.typeBtn, species === type && styles.typeBtnActive]}
+                    onPress={() => setSpecies(type)}
+                  >
+                    <Text style={[styles.typeText, species === type && styles.typeTextActive]}>{type}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.inputLabel}>Breed</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Golden Retriever / Persian"
+                value={breed}
+                onChangeText={setBreed}
+              />
+
+              <Text style={styles.inputLabel}>Age</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. 2 Years"
+                value={age}
+                onChangeText={setAge}
+              />
+
+              <View style={styles.modalBtnRow}>
+                <TouchableOpacity
+                  style={styles.modalCancel}
+                  onPress={() => setModalVisible(false)}
+                >
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalSave}
+                  onPress={handleSavePet}
+                >
+                  <Text style={styles.modalSaveText}>Save Pet</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Edit Profile Modal (Centered Popup with KeyboardAvoidingView) */}
+        <Modal visible={editModalVisible} transparent animationType="fade" onRequestClose={() => setEditModalVisible(false)}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.centerModalOverlay}
+          >
+            <View style={styles.centerModalContent}>
+              <View style={styles.editModalHeaderRow}>
+                <View style={styles.editModalIconCircle}>
+                  <Ionicons name="person" size={20} color="#0F172A" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle}>Edit Profile ✏️</Text>
+                  <Text style={styles.modalSubtitle}>Update your personal details for orders & bookings</Text>
+                </View>
+                <TouchableOpacity onPress={() => setEditModalVisible(false)} style={styles.closeModalBtn}>
+                  <Ionicons name="close" size={20} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
+                <Text style={styles.inputLabel}>Full Name</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Your full name"
+                  placeholderTextColor={colors.textMuted}
+                  value={editName}
+                  onChangeText={setEditName}
+                />
+
+                <Text style={styles.inputLabel}>Email Address</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="email@example.com"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={editEmail}
+                  onChangeText={setEditEmail}
+                />
+
+                <Text style={styles.inputLabel}>Phone Number</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="+91 98450 11223"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="phone-pad"
+                  value={editPhone}
+                  onChangeText={setEditPhone}
+                />
+              </ScrollView>
+
+              <View style={styles.modalBtnRow}>
+                <TouchableOpacity
+                  style={styles.modalCancel}
+                  onPress={() => setEditModalVisible(false)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalSave}
+                  onPress={handleSaveProfile}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.modalSaveText}>Save Profile</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+
+        {/* Terms & Privacy Policy Modal */}
+        <Modal visible={legalModalVisible} transparent animationType="slide" onRequestClose={() => setLegalModalVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContent, { maxHeight: '85%', paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+              <View style={styles.editModalHeaderRow}>
+                <View style={styles.editModalIconCircle}>
+                  <Ionicons name={legalType === 'terms' ? 'document-text' : 'shield-checkmark'} size={20} color="#0F172A" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle}>
+                    {legalType === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>PAWS NEAR Pet Care Platform</Text>
+                </View>
+                <TouchableOpacity onPress={() => setLegalModalVisible(false)} style={styles.closeModalBtn}>
+                  <Ionicons name="close" size={20} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              {legalLoading ? (
+                <ActivityIndicator size="large" color={colors.primaryDark} style={{ marginVertical: 40 }} />
+              ) : (
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+                  {legalPoints.map((pt, idx) => (
+                    <View key={pt._id || idx} style={styles.legalPointCard}>
+                      <Text style={styles.legalPointTitle}>{pt.title}</Text>
+                      <Text style={styles.legalPointDesc}>{pt.description}</Text>
+                    </View>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+          </View>
+        </Modal>
+
+        <View style={{ height: 40 }} />
+      </ScrollView>
     </SafeScreen>
   );
 }
