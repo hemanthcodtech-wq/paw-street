@@ -137,9 +137,17 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         ? ['At-Home Service']
         : ['Clinic / Spa Visit']
   );
-  const homeServiceAvailable = isVetService ? false : activeServiceModes.includes('At-Home Service');
-  const clinicVisitAvailable = isVetService ? true : activeServiceModes.includes('Clinic / Spa Visit');
+  const svcCategoryLower = String(activeServiceObj?.category || salon?.type || salon?.category || '').toLowerCase();
+  const isBoardingService = svcCategoryLower.includes('board');
+  const isVetService = svcCategoryLower.includes('vet') || svcCategoryLower.includes('clinic');
   const isGroomingService = svcCategoryLower.includes('groom') || svcCategoryLower.includes('spa');
+
+  const homeServiceAvailable = isVetService ? false : activeServiceModes.includes('At-Home Service');
+  const clinicVisitAvailable = isVetService
+    ? true
+    : activeServiceModes.includes('Clinic / Spa Visit') ||
+      activeServiceModes.includes('Grooming Store') ||
+      activeServiceModes.includes('Clinic Visit');
   const supportedPetType = activeServiceObj.petType || 'Dogs & Cats';
 
   useEffect(() => {
@@ -169,10 +177,6 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     : [];
 
   const showAddons = addOnOptions.length > 0;
-
-  const svcCategoryLower = String(activeServiceObj?.category || salon?.type || salon?.category || '').toLowerCase();
-  const isBoardingService = svcCategoryLower.includes('board');
-  const isVetService = svcCategoryLower.includes('vet') || svcCategoryLower.includes('clinic');
 
   const vendorSlots = Array.isArray(activeServiceObj?.availableSlots) && activeServiceObj.availableSlots.length > 0
     ? activeServiceObj.availableSlots
