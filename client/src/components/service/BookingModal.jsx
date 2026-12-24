@@ -39,7 +39,8 @@ function petMatchesService(pet, supportedPetType) {
 export default function BookingModal({ salon, isOpen, onClose }) {
   const { user, pets, setIsAuthModalOpen } = useAuth();
   const { addOrder, fetchVendorData } = useVendor();
-  const { placeOrder } = useOrders();
+  const { placeOrder, walletBalance = 0, refreshWallet } = useOrders();
+  const [useWallet, setUseWallet] = useState(false);
 
   const initialDates = Array.from({ length: 4 }, (_, index) => {
     const date = new Date();
@@ -301,6 +302,11 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     : 0;
   const addonsTotal = selectedAddons.reduce((sum, a) => sum + a.price, 0);
   const finalTotal = computedBasePrice + visitingFee + addonsTotal;
+  const walletUsedAmount =
+    useWallet && Number(walletBalance) > 0
+      ? Math.min(finalTotal, Number(walletBalance || 0))
+      : 0;
+  const remainingPayable = Math.max(0, finalTotal - walletUsedAmount);
 
   const toggleAddon = (addon) => {
     if (selectedAddons.some(a => a.id === addon.id)) {
@@ -316,7 +322,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
       throw new Error('Razorpay could not be loaded. Please try again.');
     }
 
-    const razorpayRes = await api.createRazorpayOrder(finalTotal, `appointment_${Date.now()}`);
+    const razorpayRes = await api.createRazorpayOrder(remainingPayable, `appointment_${Date.now()}`);
     if (!razorpayRes?.order) {
       throw new Error('Unable to create the Razorpay payment order.');
     }
@@ -392,7 +398,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
     
     let paymentResponse = null;
     try {
-      if (paymentMethod !== 'cod') {
+      if (paymentMethod !== 'cod' && remainingPayable > 0) {
         paymentResponse = await collectOnlinePayment();
         const verification = await api.verifyRazorpayPayment({
           razorpayOrderId: paymentResponse.razorpay_order_id,
@@ -483,8 +489,16 @@ export default function BookingModal({ salon, isOpen, onClose }) {
           pincode: '500034'
         },
         deliverySpeed: bookingPayload.scheduledSlot,
-        paymentMethod: paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online (Razorpay / UPI / Cards)',
-        paymentStatus: bookingPayload.paymentStatus,
+        paymentMethod:
+          remainingPayable <= 0 && walletUsedAmount > 0
+            ? 'Wallet Paid'
+            : paymentMethod === 'cod'
+              ? 'Cash on Delivery'
+              : 'Online (Razorpay / UPI / Cards)',
+        paymentStatus:
+          remainingPayable <= 0 && walletUsedAmount > 0
+            ? 'paid'
+            : bookingPayload.paymentStatus,
         razorpayOrderId: bookingPayload.razorpayOrderId,
         razorpayPaymentId: bookingPayload.razorpayPaymentId,
         razorpaySignature: bookingPayload.razorpaySignature,
@@ -495,6 +509,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
         couponDiscount: 0,
         deliveryFee: 0,
         platformFee: 0,
+        walletUsed: walletUsedAmount,
         finalTotal,
         appointment: {
           mode: bookingPayload.orderType,
@@ -527,6 +542,7 @@ export default function BookingModal({ salon, isOpen, onClose }) {
       });
       bookingPayload.id = saved?.id || bookingPayload.id;
       bookingPayload._id = saved?._id;
+      if (walletUsedAmount > 0) refreshWallet?.();
       if (paymentResponse && (saved?._id || saved?.id)) {
         await api.verifyRazorpayPayment({
           razorpayOrderId: paymentResponse.razorpay_order_id,
@@ -1176,6 +1192,30 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                 <label className="block text-[11px] font-black text-slate-800 uppercase tracking-wider mb-2">
                   6. Payment Method
                 </label>
+
+                {Number(walletBalance) > 0 && (
+                  <label className="mb-2.5 flex items-center justify-between gap-2 p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 cursor-pointer">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={useWallet}
+                        onChange={(e) => setUseWallet(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600 rounded"
+                      />
+                      <div>
+                        <p className="text-xs font-black text-slate-900">
+                          Use Paws Near Wallet (Available: ₹{Number(walletBalance).toLocaleString('en-IN')})
+                        </p>
+                        <p className="text-[11px] text-slate-600 font-semibold">
+                          {useWallet
+                            ? `Deducting ₹${walletUsedAmount} from Wallet • Payable ₹${remainingPayable}`
+                            : 'Tick to pay using your wallet balance'}
+                        </p>
+                      </div>
+                    </div>
+                  </label>
+                )}
+
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { id: 'upi', label: 'UPI (GPay/PhonePe)', icon: '⚡' },
@@ -1219,7 +1259,9 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                     ? `Service + ${serviceType === 'home' ? `Visiting Fee (₹${visitingFee})` : (isGroomingService ? 'Grooming Store (₹0)' : 'In-Clinic (₹0)')} + Addons:`
                     : `Service + ${serviceType === 'home' ? `Visiting Fee (₹${visitingFee})` : (isGroomingService ? 'Grooming Store (₹0)' : 'In-Clinic (₹0)')}:`}
               </span>
-              <span className="font-extrabold text-slate-900 text-sm">Total: ₹{finalTotal}</span>
+              <span className="font-extrabold text-slate-900 text-sm">
+                {walletUsedAmount > 0 ? `Payable: ₹${remainingPayable}` : `Total: ₹${finalTotal}`}
+              </span>
             </div>
             <button
               onClick={handleConfirm}
@@ -1233,7 +1275,9 @@ export default function BookingModal({ salon, isOpen, onClose }) {
                     ? 'Booking Filled'
                     : isProcessing
                       ? 'Processing Payment...'
-                      : `Confirm & Book Appointment (₹${finalTotal})`}
+                      : remainingPayable <= 0 && walletUsedAmount > 0
+                        ? `Pay ₹${walletUsedAmount} via Wallet & Book`
+                        : `Confirm & Book Appointment (₹${remainingPayable})`}
               </span>
               {!isActiveServicePaused && !isSelectedRoomFilled && <ArrowRight className="w-4 h-4" />}
             </button>

@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
+import { useOrder } from '../context/OrderContext';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
 import { collectRazorpayPayment } from '../utils/razorpayCheckout';
@@ -103,6 +104,8 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
   const storeLogoUri = resolveLogoUri(store);
   const [logoFailed, setLogoFailed] = useState(false);
   const { selectedLocation, user } = useAuth();
+  const { walletBalance = 0, refreshWallet } = useOrder() || {};
+  const [useWallet, setUseWallet] = useState(false);
   const services = Array.isArray(store.petVanServices) ? store.petVanServices : [];
 
   const today = useMemo(() => toStartOfDay(new Date()), []);
@@ -228,13 +231,19 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
         ? `Tomorrow (${formatDisplayDate(selectedDateObj)})`
         : formatDisplayDate(selectedDateObj);
 
-      const paymentProof = await collectRazorpayPayment({
-        amount: activePrice,
-        description: `Mobile Pet Van - ${store.storeName}`,
-        customerName: user?.name || 'Pet Parent',
-        customerEmail: user?.email || '',
-        customerPhone: user?.phone || '',
-      });
+      const walletUsedAmount = useWallet ? Math.min(Number(walletBalance || 0), activePrice) : 0;
+      const remainingPayable = Math.max(0, activePrice - walletUsedAmount);
+
+      const paymentProof =
+        remainingPayable > 0
+          ? await collectRazorpayPayment({
+              amount: remainingPayable,
+              description: `Mobile Pet Van - ${store.storeName}`,
+              customerName: user?.name || 'Pet Parent',
+              customerEmail: user?.email || '',
+              customerPhone: user?.phone || '',
+            })
+          : {};
 
       const firstItem = selectedItems[0];
 
@@ -252,6 +261,7 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
               : firstItem.serviceName,
           breedTier: selectedItems.length > 1 ? 'Multiple' : firstItem.breedTier,
           price: activePrice,
+          walletUsed: walletUsedAmount,
           selectedItems: selectedItems.map((it) => ({
             serviceName: it.serviceName,
             breedTier: it.breedTier,
@@ -263,7 +273,7 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
           address: selectedLocation?.formattedAddress || selectedLocation?.area || selectedLocation?.city || 'Doorstep Location',
           lat: selectedLocation?.lat,
           lng: selectedLocation?.lng,
-          paymentMethod: 'RAZORPAY_ONLINE',
+          paymentMethod: remainingPayable <= 0 ? 'WALLET' : 'RAZORPAY_ONLINE',
           ...paymentProof,
         }),
       });
@@ -272,6 +282,7 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
         Alert.alert('Booking Failed', data?.message || 'Could not book service.');
         return;
       }
+      refreshWallet?.();
 
       Alert.alert(
         '🚐 Pet Van Scheduled!',
@@ -468,6 +479,45 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
                   {`${formatDisplayDate(selectedDateObj)} • ${timeWindowLabel} — Vendor assigns a Delivery Fleet rider in the Pet Van for this exact window.`}
                 </Text>
               </View>
+
+              {Number(walletBalance) > 0 && activePrice > 0 && (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setUseWallet((v) => !v)}
+                  style={{
+                    marginTop: 12,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    backgroundColor: useWallet ? '#FFFBEB' : '#F8FAFC',
+                    borderWidth: 1.5,
+                    borderColor: useWallet ? '#F59E0B' : '#E2E8F0',
+                    borderRadius: 14,
+                    padding: 13,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    <Ionicons
+                      name={useWallet ? 'checkbox' : 'square-outline'}
+                      size={22}
+                      color={useWallet ? '#D97706' : '#64748B'}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>
+                        Use Paws Near Wallet
+                      </Text>
+                      <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
+                        Available Balance: ₹{Number(walletBalance).toFixed(0)}
+                      </Text>
+                    </View>
+                  </View>
+                  {useWallet && (
+                    <Text style={{ fontSize: 13.5, fontWeight: '900', color: '#059669' }}>
+                      -₹{Math.min(Number(walletBalance), activePrice)}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
           </>
         )}
@@ -722,7 +772,10 @@ export default function VendorPetVanDetailScreen({ navigation, route }) {
                 ? `${selectedItems[0].serviceName} (${selectedItems[0].breedTier})`
                 : `${selectedItems.length} Services Selected`}
             </Text>
-            <Text style={styles.footerPrice}>₹{activePrice}</Text>
+            <Text style={styles.footerPrice}>
+              ₹{Math.max(0, activePrice - (useWallet ? Math.min(Number(walletBalance || 0), activePrice) : 0))}
+              {useWallet && Number(walletBalance) > 0 ? `  (Wallet -₹${Math.min(Number(walletBalance), activePrice)})` : ''}
+            </Text>
           </View>
           <TouchableOpacity style={styles.bookBtn} onPress={handleBook} disabled={booking}>
             {booking ? (

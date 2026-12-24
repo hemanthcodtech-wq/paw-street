@@ -4,6 +4,8 @@ const PetVanBooking = require('../models/PetVanBooking');
 const PlatformCMS = require('../models/PlatformCMS');
 const Vendor = require('../models/Vendor');
 const Order = require('../models/Order');
+const User = require('../models/User');
+const WalletTransaction = require('../models/WalletTransaction');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 const { dispatchNotification } = require('../utils/notify');
 const { getOrAssignUserDeliveryOtp } = require('../utils/deliveryPin');
@@ -804,7 +806,21 @@ router.put('/admin/custom-requests/:reqId/approve', protect, authorizeRoles('adm
       }
       await vendor.save();
 
-      const io = req.app.get('io');
+      if (requestedWalletUsed > 0 && req.user?._id) {
+      await WalletTransaction.create({
+        ownerRole: 'customer',
+        user: req.user._id,
+        order: order._id,
+        orderCode: order.orderId,
+        type: 'debit',
+        amount: requestedWalletUsed,
+        category: 'checkout_debit',
+        title: `Paid via Wallet - ${order.orderId}`,
+        description: `Used ₹${requestedWalletUsed} wallet balance for Mobile Pet Van booking`,
+      }).catch(() => {});
+    }
+
+    const io = req.app.get('io');
       dispatchNotification({
         io,
         recipientRole: 'vendor',
@@ -841,7 +857,21 @@ router.put('/admin/custom-requests/:reqId/reject', protect, authorizeRoles('admi
     await cms.save();
 
     if (reqDoc.vendorId) {
-      const io = req.app.get('io');
+      if (requestedWalletUsed > 0 && req.user?._id) {
+      await WalletTransaction.create({
+        ownerRole: 'customer',
+        user: req.user._id,
+        order: order._id,
+        orderCode: order.orderId,
+        type: 'debit',
+        amount: requestedWalletUsed,
+        category: 'checkout_debit',
+        title: `Paid via Wallet - ${order.orderId}`,
+        description: `Used ₹${requestedWalletUsed} wallet balance for Mobile Pet Van booking`,
+      }).catch(() => {});
+    }
+
+    const io = req.app.get('io');
       dispatchNotification({
         io,
         recipientRole: 'vendor',
@@ -1098,10 +1128,26 @@ router.post('/book-vendor-van', protect, async (req, res) => {
           ];
 
     const amount = orderItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+    const requestedWalletUsed = Math.min(amount, Math.max(0, Number(req.body?.walletUsed) || 0));
+    let updatedCustomerWallet = null;
+    if (requestedWalletUsed > 0) {
+      const debitedUser = await User.findOneAndUpdate(
+        { _id: req.user._id, walletBalance: { $gte: requestedWalletUsed } },
+        { $inc: { walletBalance: -requestedWalletUsed } },
+        { new: true }
+      );
+      if (!debitedUser) {
+        return res.status(400).json({ success: false, message: 'Insufficient wallet balance for this booking.' });
+      }
+      updatedCustomerWallet = Number(debitedUser.walletBalance || 0);
+    }
+
+    const remainingAfterWallet = Math.max(0, amount - requestedWalletUsed);
     const vanCommissionRate = Number(vendor.commissionRate ?? 15);
     const vanPlatformCommission = Math.round((amount * vanCommissionRate) / 100);
     const vanVendorNet = Math.max(0, amount - vanPlatformCommission);
-    const isPaidOnline = Boolean(razorpayPaymentId) && paymentMethod !== 'COD';
+    const isPaidViaWallet = requestedWalletUsed > 0 && remainingAfterWallet <= 0;
+    const isPaidOnline = isPaidViaWallet || (Boolean(razorpayPaymentId) && paymentMethod !== 'COD');
     const deliveryOtp = await getOrAssignUserDeliveryOtp({
       userId: req.user?._id,
       email: req.user?.email || '',
@@ -1120,6 +1166,8 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       pricing: {
         subtotal: amount,
         deliveryFee: 0,
+        walletUsed: requestedWalletUsed,
+        onlinePaidAmount: remainingAfterWallet,
         total: amount
       },
       settlement: {
@@ -1132,7 +1180,7 @@ router.post('/book-vendor-van', protect, async (req, res) => {
         riderPayoutRate: 0.6
       },
       payment: {
-        method: isPaidOnline ? 'RAZORPAY_ONLINE' : 'COD',
+        method: isPaidViaWallet ? 'WALLET' : isPaidOnline ? 'RAZORPAY_ONLINE' : 'COD',
         status: isPaidOnline ? 'paid' : 'pending',
         razorpayOrderId: razorpayOrderId || '',
         razorpayPaymentId: razorpayPaymentId || '',
@@ -1163,6 +1211,20 @@ router.post('/book-vendor-van', protect, async (req, res) => {
       }
     });
 
+    if (requestedWalletUsed > 0 && req.user?._id) {
+      await WalletTransaction.create({
+        ownerRole: 'customer',
+        user: req.user._id,
+        order: order._id,
+        orderCode: order.orderId,
+        type: 'debit',
+        amount: requestedWalletUsed,
+        category: 'checkout_debit',
+        title: `Paid via Wallet - ${order.orderId}`,
+        description: `Used ₹${requestedWalletUsed} wallet balance for Mobile Pet Van booking`,
+      }).catch(() => {});
+    }
+
     const io = req.app.get('io');
     dispatchNotification({
       io,
@@ -1191,7 +1253,8 @@ router.post('/book-vendor-van', protect, async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Mobile Pet Van booked! Track your assigned captain live on the map.',
-      order
+      order,
+      ...(updatedCustomerWallet !== null ? { walletBalance: updatedCustomerWallet } : {})
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

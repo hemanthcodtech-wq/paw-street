@@ -14,6 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
+import { useOrder } from '../context/OrderContext';
 import { colors } from '../theme/colors';
 import SafeScreen from '../components/SafeScreen';
 import HeaderGradient from '../components/HeaderGradient';
@@ -75,6 +76,8 @@ const isSlotPassedForToday = (slotStr, now = new Date()) => {
 export default function ServiceDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { walletBalance = 0, refreshWallet } = useOrder() || {};
+  const [useWallet, setUseWallet] = useState(false);
   const initialService = route?.params?.service || {};
   const [service, setService] = useState(initialService);
 
@@ -382,13 +385,19 @@ export default function ServiceDetailScreen({ navigation, route }) {
         return;
       }
 
-      const paymentProof = await collectRazorpayPayment({
-        amount: totalPrice,
-        description: `${service.title} (${service.provider || 'PAWS NEAR Partner'})`,
-        customerName: user?.name || 'Pet Parent',
-        customerEmail: user?.email || '',
-        customerPhone: user?.phone || '',
-      });
+      const walletUsedAmount = useWallet ? Math.min(Number(walletBalance || 0), totalPrice) : 0;
+      const remainingPayable = Math.max(0, totalPrice - walletUsedAmount);
+
+      const paymentProof =
+        remainingPayable > 0
+          ? await collectRazorpayPayment({
+              amount: remainingPayable,
+              description: `${service.title} (${service.provider || 'PAWS NEAR Partner'})`,
+              customerName: user?.name || 'Pet Parent',
+              customerEmail: user?.email || '',
+              customerPhone: user?.phone || '',
+            })
+          : {};
 
       const chosenSlot = isBoardingService
         ? (selectedBoardingSlot || boardingSlots.find((s) => !s.isOccupied) || null)
@@ -437,10 +446,11 @@ export default function ServiceDetailScreen({ navigation, route }) {
             pricing: {
               subtotal: totalPrice,
               deliveryFee: 0,
+              walletUsed: walletUsedAmount,
               total: totalPrice,
             },
             payment: {
-              method: 'RAZORPAY_ONLINE',
+              method: remainingPayable <= 0 ? 'WALLET' : 'RAZORPAY_ONLINE',
               status: 'paid',
               razorpayOrderId: paymentProof.razorpayOrderId || '',
               razorpayPaymentId: paymentProof.razorpayPaymentId || '',
@@ -479,6 +489,7 @@ export default function ServiceDetailScreen({ navigation, route }) {
           setSubmitting(false);
           return;
         }
+        refreshWallet?.();
       }
 
       Alert.alert(
@@ -948,14 +959,57 @@ export default function ServiceDetailScreen({ navigation, route }) {
                 )}
               </View>
             )}
+
+            {Number(walletBalance) > 0 && totalPrice > 0 && (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setUseWallet((v) => !v)}
+                style={{
+                  marginTop: 14,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: useWallet ? '#FFFBEB' : '#F8FAFC',
+                  borderWidth: 1.5,
+                  borderColor: useWallet ? '#F59E0B' : '#E2E8F0',
+                  borderRadius: 14,
+                  padding: 13,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                  <Ionicons
+                    name={useWallet ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={useWallet ? '#D97706' : '#64748B'}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>
+                      Use Paws Near Wallet
+                    </Text>
+                    <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
+                      Available Balance: ₹{Number(walletBalance).toFixed(0)}
+                    </Text>
+                  </View>
+                </View>
+                {useWallet && (
+                  <Text style={{ fontSize: 13.5, fontWeight: '900', color: '#059669' }}>
+                    -₹{Math.min(Number(walletBalance), totalPrice)}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
 
         {/* Sticky Footer */}
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 6 }]}>
           <View>
-            <Text style={styles.footerLabel}>Total Payable</Text>
-            <Text style={styles.footerPrice}>₹{totalPrice}</Text>
+            <Text style={styles.footerLabel}>
+              {useWallet && Number(walletBalance) > 0 ? 'Payable After Wallet' : 'Total Payable'}
+            </Text>
+            <Text style={styles.footerPrice}>
+              ₹{Math.max(0, totalPrice - (useWallet ? Math.min(Number(walletBalance || 0), totalPrice) : 0))}
+            </Text>
           </View>
           <TouchableOpacity
             style={[styles.bookBtn, (isServicePaused || isSelectedRoomFilled || (!isBoardingService && availableSlots.length === 0)) && { opacity: 0.55, backgroundColor: isSelectedRoomFilled ? '#DC2626' : '#94A3B8' }]}

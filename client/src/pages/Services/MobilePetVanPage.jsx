@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Truck, MapPin, Star, ArrowLeft, CheckCircle2, Calendar, Clock } from 'lucide-react';
 import api from '../../services/api';
 import { useLocationContext } from '../../context/LocationContext';
+import { useOrders } from '../../context/OrderContext';
 import { loadRazorpayScript } from '../../utils/razorpay';
 
 const formatTime24To12 = (hhmm) => {
@@ -57,6 +58,8 @@ export default function MobilePetVanPage() {
   const [fromTime, setFromTime] = useState('10:00');
   const [toTime, setToTime] = useState('11:30');
   const [booking, setBooking] = useState(false);
+  const { walletBalance = 0, refreshWallet } = useOrders() || {};
+  const [useWallet, setUseWallet] = useState(false);
 
   useEffect(() => {
     const fetchNearby = (lat, lng) => {
@@ -114,16 +117,18 @@ export default function MobilePetVanPage() {
     setBooking(true);
     try {
       const totalPrice = selectedItems.reduce((s, it) => s + (Number(it.price) || 0), 0);
+      const walletUsedAmount = useWallet ? Math.min(Number(walletBalance || 0), totalPrice) : 0;
+      const remainingPayable = Math.max(0, totalPrice - walletUsedAmount);
       let paymentProof = {};
 
-      if (totalPrice > 0) {
+      if (remainingPayable > 0) {
         const isLoaded = await loadRazorpayScript();
         if (!isLoaded || !window.Razorpay) {
           alert('Razorpay Checkout failed to load. Please retry.');
           setBooking(false);
           return;
         }
-        const rzpOrderRes = await api.createRazorpayOrder(totalPrice, `van_${Date.now()}`);
+        const rzpOrderRes = await api.createRazorpayOrder(remainingPayable, `van_${Date.now()}`);
         const key = rzpOrderRes?.keyId || rzpOrderRes?.key || import.meta.env.VITE_RAZORPAY_KEY_ID;
         if (!rzpOrderRes?.success || !rzpOrderRes?.order || !key) {
           alert(rzpOrderRes?.message || 'Unable to initiate Razorpay payment. Please log in and retry.');
@@ -176,6 +181,8 @@ export default function MobilePetVanPage() {
               : firstItem.serviceName,
           breedTier: selectedItems.length > 1 ? 'Multiple' : firstItem.breedTier,
           price: totalPrice,
+          walletUsed: walletUsedAmount,
+          paymentMethod: remainingPayable <= 0 ? 'WALLET' : 'RAZORPAY_ONLINE',
           selectedItems: selectedItems.map((it) => ({
             serviceName: it.serviceName,
             breedTier: it.breedTier,
@@ -187,6 +194,7 @@ export default function MobilePetVanPage() {
         }),
       });
       if (res?.success && res?.order) {
+        refreshWallet?.();
         alert('Mobile Pet Van booked! Track your assigned captain live on the map.');
         navigate(`/track-order/${res.order._id}`);
       } else {
@@ -354,13 +362,37 @@ export default function MobilePetVanPage() {
                       />
                     </label>
                   </div>
+                  {Number(walletBalance) > 0 && activePrice > 0 && (
+                    <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 cursor-pointer">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={useWallet}
+                          onChange={(e) => setUseWallet(e.target.checked)}
+                          className="h-4 w-4 accent-amber-400 rounded"
+                        />
+                        <span className="text-xs font-bold text-amber-200">
+                          Use Wallet Balance (₹{Number(walletBalance).toFixed(0)})
+                        </span>
+                      </div>
+                      {useWallet && (
+                        <span className="text-xs font-black text-emerald-400">
+                          -₹{Math.min(Number(walletBalance), activePrice)}
+                        </span>
+                      )}
+                    </label>
+                  )}
                 </div>
                 <button
                   disabled={booking}
                   onClick={handleBook}
                   className="px-6 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-sm shrink-0"
                 >
-                  {booking ? 'Booking...' : 'Book & Track Live →'}
+                  {booking
+                    ? 'Booking...'
+                    : useWallet && Math.max(0, activePrice - Math.min(Number(walletBalance || 0), activePrice)) <= 0
+                      ? `Pay ₹${Math.min(Number(walletBalance || 0), activePrice)} via Wallet →`
+                      : `Book & Track Live (₹${Math.max(0, activePrice - (useWallet ? Math.min(Number(walletBalance || 0), activePrice) : 0))}) →`}
                 </button>
               </div>
             )}
