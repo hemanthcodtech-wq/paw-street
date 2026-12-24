@@ -60,8 +60,10 @@ const AdminSubscriptionsPage = lazy(() => import('../pages/Admin/AdminSubscripti
 const DeliveryLayout = lazy(() => import('../components/delivery/DeliveryLayout'));
 const DeliveryLoginPage = lazy(() => import('../pages/Delivery/DeliveryLoginPage'));
 const DeliveryDashboardPage = lazy(() => import('../pages/Delivery/DeliveryDashboardPage'));
+const DeliveryHistoryPage = lazy(() => import('../pages/Delivery/DeliveryHistoryPage'));
 const DeliveryLiveMapPage = lazy(() => import('../pages/Delivery/DeliveryLiveMapPage'));
 const DeliveryCodPage = lazy(() => import('../pages/Delivery/DeliveryCodPage'));
+const DeliveryProfilePage = lazy(() => import('../pages/Delivery/DeliveryProfilePage'));
 
 export default function AppRouter() {
   const location = useLocation();
@@ -150,13 +152,16 @@ export default function AppRouter() {
 
           {/* 5. Delivery / Rider Partner Module Routes */}
           <Route path="/delivery/login" element={<DeliveryLoginPage />} />
+          <Route path="/delivery-captain" element={<Navigate to="/delivery/login" replace />} />
           <Route path="/rider/login" element={<DeliveryLoginPage />} />
           
           {/* Protected Delivery Operations Routes */}
           <Route path="/delivery" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryDashboardPage /></DeliveryLayout></ProtectedRoute>} />
           <Route path="/delivery/dashboard" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryDashboardPage /></DeliveryLayout></ProtectedRoute>} />
+          <Route path="/delivery/history" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryHistoryPage /></DeliveryLayout></ProtectedRoute>} />
           <Route path="/delivery/navigation" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryLiveMapPage /></DeliveryLayout></ProtectedRoute>} />
           <Route path="/delivery/cod" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryCodPage /></DeliveryLayout></ProtectedRoute>} />
+          <Route path="/delivery/profile" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryProfilePage /></DeliveryLayout></ProtectedRoute>} />
           <Route path="/rider" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryDashboardPage /></DeliveryLayout></ProtectedRoute>} />
           <Route path="/rider/dashboard" element={<ProtectedRoute role="delivery"><DeliveryLayout><DeliveryDashboardPage /></DeliveryLayout></ProtectedRoute>} />
 

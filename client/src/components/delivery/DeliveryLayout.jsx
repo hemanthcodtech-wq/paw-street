@@ -40,13 +40,20 @@ export default function DeliveryLayout({ children }) {
 
   const navItems = [
     {
-      name: 'Duty Tasks',
-      shortName: 'Tasks',
+      name: 'Assigned Deliveries',
+      shortName: 'Assigned',
       path: '/delivery/dashboard',
       altPath: '/delivery',
       icon: Layers,
       badge: pendingAssignedCount > 0 ? `${pendingAssignedCount} New` : null,
       badgeColor: 'bg-[#FFB703] text-slate-950 font-black'
+    },
+    {
+      name: 'Delivered Orders',
+      shortName: 'Delivered',
+      path: '/delivery/history',
+      icon: CheckCircle2,
+      badge: null
     },
     {
       name: 'Live GPS Navigation',
@@ -57,12 +64,19 @@ export default function DeliveryLayout({ children }) {
       badgeColor: 'bg-emerald-500 text-white font-black animate-pulse'
     },
     {
-      name: 'Cash on Delivery (COD)',
-      shortName: 'COD & Cash',
+      name: 'Wallet & COD',
+      shortName: 'COD',
       path: '/delivery/cod',
       icon: Banknote,
       badge: rider.cashInHand > 0 ? `₹${rider.cashInHand}` : null,
       badgeColor: 'bg-amber-100 text-amber-900 border border-amber-300 font-black'
+    },
+    {
+      name: 'Profile',
+      shortName: 'Profile',
+      path: '/delivery/profile',
+      icon: User,
+      badge: null
     },
   ];
 
